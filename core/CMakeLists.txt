@@ -1,4 +1,15 @@
 # simant_core: the deterministic game. No dependencies, no I/O, no clocks, no globals.
-add_library(simant_core INTERFACE)
-target_include_directories(simant_core INTERFACE include)
-simant_warnings(simant_core INTERFACE)
+add_library(simant_core STATIC
+    src/ant_lists.cpp
+    src/binding.cpp
+    src/creatures.cpp
+    src/digging.cpp
+    src/game.cpp
+    src/life_tiles.cpp
+    src/map_patches.cpp
+    src/new_game.cpp
+    src/world_generation.cpp
+    src/yard.cpp
+)
+target_include_directories(simant_core PUBLIC include)
+simant_warnings(simant_core PUBLIC)

@@ -13,7 +13,7 @@ Last update: 2026-12-11.
 |---|---|
 | `simant_recon` gate (`python tools/validate.py`) at `d886f4d2` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (7 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 10 topics, 1,734 functions, 978 globals; 129 missing facts (110 function purposes: 90 runtime library members and 20 empty entries; 12 global meanings; 7 global types) |
-| `simant_definitive` `python tools/check.py` | 5 of 5 tests pass under GCC 12.2 and MSVC 19.50, with the original game files |
+| `simant_definitive` `python tools/check.py` | 7 of 7 tests pass under GCC 12.2 and MSVC 19.50, with the original game files |
 
 ## Implementation (simant_definitive)
 
@@ -22,6 +22,8 @@ Last update: 2026-12-11.
 | 16-bit integer model (`simant/num.hpp`) | yes | 89,217 results of 1,134 probes compiled by the original compiler agree; 18,608 excluded inputs raise `Fault` (`tests/core/num_compiler.md`) |
 | S and R random generators | yes | cycle structure and published MSC sequence only; original vectors pending |
 | Resource reader (`resources/`) | yes | all 840 records of the three databases, the four fonts and the configuration file equal the reconstruction's independent decoder (decoded form, digest per record); three records without a known schema are kept opaque |
+| State model and binding table (`simant/game.hpp`, `simant/binding.hpp`) | 270 canonical names bound | every element readable and writable through its binding (`test_binding`) |
+| World generation: `NewGame` for the four game types, `RandYard`, `RandWorld` and their call trees | yes | 61 calls executed side by side with the original machine code from the same state: all 270 bindings and both generator states equal afterwards (`tests/oracle/worldgen_compare.py`; a one-constant mutation is detected) |
 | everything else | no | - |
 
 ## Reconstruction (simant_recon), as audited
@@ -74,6 +76,9 @@ Ordered within each group. Owner names are worker streams.
 5c. Logical audio model: requests, arbitration, effects of audio on state, RNG and timing
    (`recon-audio`).
 
+5d. A canonical name for the C runtime generator state (`DGROUP:7BBE`), which the
+   semantic export's globals do not carry; the snapshot schema calls it `runtime_lcg`.
+
 **Missing modern abstractions**
 6. Portable checkpoint: logical content of window, animation, control, text and event
    objects; pending operations (`recon-state`).
@@ -81,7 +86,8 @@ Ordered within each group. Owner names are worker streams.
    mappings, text and window roles (`recon-content`).
 
 **Missing implementation**
-8. State model and world generation (`definitive-worldgen`).
+8. State model and world generation: done. The comparison harness is interim and is
+   replaced by the vector runner (10).
 9. Resource loading from the original files: done.
 10. Vector runner, snapshot export, first-divergence report (`definitive-oracle`, after 1
     fixes the vector format).
@@ -99,4 +105,13 @@ uncommitted; the supervising session reviews, verifies and publishes.
 
 ## Open questions for the owner
 
-None yet.
+1. **A patch seed of zero hangs the original.** `RandYard` draws 192 patch seeds from the
+   C runtime generator; a seed of 0 leaves the simulation generator at 0 for good (it only
+   ever returns 0), and `InitSow` then searches for a free tile forever. Observed on the
+   original with runtime seed 30069, where the start patch gets seed 0. About 0.6% of
+   yards contain such a patch (192 patches, 1 in 32,768 each). The implementation
+   currently raises `Fault` when the search state repeats. Options: (a) keep the hang's
+   equivalent, an error (not acceptable in a product); (b) replace a zero patch seed by a
+   fixed non-zero one at generation; (c) redraw the seed. Recommendation: (b), with seed
+   1: it changes nothing the original could play, costs no extra random draw, and so keeps
+   every other patch identical to the original. Not blocking; nothing depends on it yet.

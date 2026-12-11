@@ -1,0 +1,252 @@
+#include "simant/digging.hpp"
+#include "simant/life_tiles.hpp"
+
+namespace simant {
+
+namespace {
+
+// recon: CanBeHouseHole (src/simulation/digging.c)
+i16 can_be_house_hole(i16 v) {
+    if (v == 0) return 0x86;
+    if (v == 2) return 0x8a;
+    if (v == 3) return 0x8a;
+    if (v >= 0x5e) {
+        if (v < 0x62) return v + 0x22;
+        if (v == 0x66) return 0x85;
+        if (v == 0x68) return 0x84;
+    }
+    return 0;
+}
+
+// recon: HoleBorder (src/simulation/digging.c)
+void hole_border(Game& g, i16 x, i16 y) {
+    i16 i;
+    i16 nx;
+    i16 ny;
+
+    for (i = 0; i < 8; i++) {
+        ny = g.tables.dy[i] + y;
+        nx = g.tables.dx[i] + x;
+        if (nx < 0 || nx > 127 || ny < 0 || ny > 63) continue;
+        if (g.surface.terrain[nx][ny] < tile_ids::yard_hole)
+            g.surface.terrain[nx][ny] = g.tables.hole_border[i];
+    }
+}
+
+// recon: RIsItDirt (src/simulation/digging.c)
+i16 smoothing_solid(i16 v) {
+    if (v < tile_ids::dirt_first) return 0;
+    if (v > tile_ids::smooth_dry_last && v < 0x4f) return 0;
+    return 1;
+}
+
+// recon: SmoothEdgesR (src/simulation/digging.c)
+// recon: SmoothEdgesB (src/simulation/digging.c)
+void smooth_edges(Game& g, Nest& nest, i16 x, i16 y) {
+    i16 v;
+    i16 bits;
+
+    if (x < 0 || x > 63 || y > 63) return;
+    if (y == 0) {
+        if (nest.terrain[x][y] < 0x30) nest.terrain[x][y] = tile_ids::nest_hole;
+        return;
+    }
+    // The original has no negative-y guard. Generation enters at row 1 or deeper.
+    v = nest.terrain[x][y];
+    if (v < tile_ids::dirt_first) return;
+    if (v > tile_ids::smooth_dry_last && v < 0x4f) return;
+    v = v > 0x4d ? i16{0x2f} : i16{0};
+    bits = 0;
+    if (y < 2)
+        bits = 1;
+    else if (smoothing_solid(nest.terrain[x][y - 1]))
+        bits = 1;
+    if (x > 0x3e)
+        bits |= 2;
+    else if (smoothing_solid(nest.terrain[x + 1][y]))
+        bits |= 2;
+    if (y > 0x3e)
+        bits |= 4;
+    else if (smoothing_solid(nest.terrain[x][y + 1]))
+        bits |= 4;
+    if (x < 1)
+        bits |= 8;
+    else if (smoothing_solid(nest.terrain[x - 1][y]))
+        bits |= 8;
+    if (bits)
+        nest.terrain[x][y] = bits + v + 0x1f;
+    else if (v == 0)
+        nest.terrain[x][y] = g.sim.rand8();
+    else
+        nest.terrain[x][y] = 0x4e;
+}
+
+// recon: FixExitMapR (src/simulation/digging.c)
+// recon: FixExitMapB (src/simulation/digging.c)
+void fix_exit_map(const Game& g, Nest& nest, i16 x, i16 y) {
+    i16 i;
+    i16 nx;
+    i16 ny;
+    i16 best;
+
+    if (y < 2) {
+        if (nest.terrain[x][y] == tile_ids::nest_hole)
+            nest.exits[x][y] = 0xff;
+        else
+            nest.exits[x][y] = 0xfe;
+        return;
+    }
+    best = 0;
+    for (i = 0; i < 8; i++) {
+        nx = g.tables.dx[i] + x;
+        ny = g.tables.dy[i] + y;
+        if (nx < 0 || nx > 63 || ny < 0 || ny > 63) continue;
+        if (nest.exits[nx][ny] > best) best = nest.exits[nx][ny];
+    }
+    if (best)
+        nest.exits[x][y] = best - 1;
+    else
+        nest.exits[x][y] = 0;
+}
+
+// recon: DigTileB (src/simulation/digging.c)
+// recon: DigTileR (src/simulation/digging.c)
+// recon: DigTileThemB (src/simulation/digging.c)
+// recon: DigTileThemR (src/simulation/digging.c)
+void count_dig(Nest& nest, i16 x, i16 y) {
+    nest.total_x += x;
+    nest.total_y += y;
+    ++nest.dug;
+    if (nest.dug > 0) {
+        nest.center_x = nest.total_x / nest.dug;
+        nest.center_y = nest.total_y / nest.dug;
+    }
+}
+
+// recon: DigTileB (src/simulation/digging.c)
+// recon: DigTileR (src/simulation/digging.c)
+// recon: DigTileThemB (src/simulation/digging.c)
+// recon: DigTileThemR (src/simulation/digging.c)
+void finish_dig(Game& g, Nest& nest, i16 x, i16 y) {
+    smooth_edges(g, nest, x, y - 1);
+    smooth_edges(g, nest, x + 1, y);
+    smooth_edges(g, nest, x, y + 1);
+    smooth_edges(g, nest, x - 1, y);
+    fix_exit_map(g, nest, x, y);
+}
+
+}  // namespace
+
+// recon: DigTileB (src/simulation/digging.c)
+// recon: DigTileR (src/simulation/digging.c)
+void dig_tile(Game& g, Side side, i16 x, i16 y) {
+    Nest& nest = side == Side::black ? g.black.nest : g.red.nest;
+    if (is_dirt(nest.terrain[x][y])) {
+        nest.terrain[x][y] = g.sim.rand8();
+        count_dig(nest, x, y);
+        if (side == Side::black && y > 0x35 && g.sim.below(64) == 0) {
+            nest.terrain[x][y] = 0x14;
+            dig_tile(g, Side::red, x, y);
+            g.red.nest.terrain[x][y] = 0x14;
+        }
+    }
+    finish_dig(g, nest, x, y);
+}
+
+// recon: MakeNewHoleB (src/simulation/digging.c)
+// recon: MakeNewHoleR (src/simulation/digging.c)
+void make_new_hole(Game& g, Side side, i16 x) {
+    Nest& nest = side == Side::black ? g.black.nest : g.red.nest;
+    const i16 start = g.sim.below(31);
+    for (i16 i = 0; i < 34; ++i) {
+        const i16 offset = (start + i) % 32;
+        // The nest column x is the surface row. Only the horizontal scan mirrors.
+        const i16 y = side == Side::black ? offset + 2 : 0x7e - offset;
+        if (g.surface.terrain_set) {
+            const i16 tile = can_be_house_hole(g.surface.terrain[y][x]);
+            if (!tile) continue;
+            g.surface.terrain[y][x] = tile;
+        } else {
+            if (!is_clear_3x3(g, 1, y, x)) continue;
+            g.surface.terrain[y][x] = tile_ids::yard_hole;
+        }
+        nest.last_hole[0] = y;
+        nest.last_hole[1] = x;
+        nest.last_exit[0] = x;
+        nest.last_exit[1] = 0;
+        if (!g.surface.terrain_set) hole_border(g, y, x);
+        nest.holes[x] = y;
+        dig_tile(g, side, x, 1);
+        break;
+    }
+}
+
+// recon: DigTileThemB (src/simulation/digging.c)
+// recon: DigTileThemR (src/simulation/digging.c)
+i16 dig_tile_them(Game& g, Side side, i16 x, i16 y) {
+    Nest& nest = side == Side::black ? g.black.nest : g.red.nest;
+    if (y < 0x3f && !is_dirt(nest.terrain[x][y + 1])) return 0;
+    if (y > 2 && !is_dirt(nest.terrain[x][y - 1])) return 0;
+    if (x == 0 || x > 0x3e) return 0;
+    if (y == 0) {
+        nest.terrain[x][y] = tile_ids::nest_hole;
+        make_new_hole(g, side, x);
+    } else {
+        nest.terrain[x][y] = g.sim.rand8();
+    }
+    count_dig(nest, x, y);
+    finish_dig(g, nest, x, y);
+    return 1;
+}
+
+// recon: DigMyTile (src/simulation/digging.c)
+void dig_my_tile(Game& g, i16 plane, i16 x, i16 y) {
+    if (is_diggable(g, plane, x, y)) {
+        const Side side = plane == 2 ? Side::black : Side::red;
+        if (y <= 1) {
+            Nest& nest = side == Side::black ? g.black.nest : g.red.nest;
+            nest.terrain[x][0] = tile_ids::nest_hole;
+            make_new_hole(g, side, x);
+            if (y != 1) return;
+        }
+        dig_tile(g, side, x, y);
+    }
+}
+
+// recon: DigOutRNest (src/simulation/world_generation.c)
+// recon: DigOutBNest (src/simulation/world_generation.c)
+void dig_out_nest(Game& g, Side side, i16 count) {
+    const Nest& nest = side == Side::black ? g.black.nest : g.red.nest;
+    i16 dir, y, x, new_x, new_y;
+
+    dir = 4;
+    y = 1;
+    x = 0x20;
+    dig_tile(g, side, x, y);
+    for (; count != 0; count--) {
+        dir = (g.sim.below(5) + dir - 3) & 7;
+        new_x = x + g.tables.dx[dir];
+        new_y = y + g.tables.dy[dir];
+        if (new_x < 1) {
+            new_x = 1;
+            dir = 2;
+        } else if (new_x > 0x3e) {
+            new_x = 0x3e;
+            dir = 6;
+        }
+        if (new_y < 2) {
+            new_y = 1;
+            dir = 4;
+        } else if (new_y > 0x3e) {
+            new_y = 0x3e;
+            dir = 0;
+        }
+        if (dig_tile_them(g, side, new_x, new_y) == 1) {
+            x = new_x;
+            y = new_y;
+            if (y == 1 && nest.holes[x] == 0) make_new_hole(g, side, new_x);
+        }
+    }
+}
+
+}  // namespace simant

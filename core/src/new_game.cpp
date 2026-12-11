@@ -1,0 +1,110 @@
+#include "simant/world_generation.hpp"
+
+namespace simant {
+namespace {
+
+// recon: BoundEditPosition (src/ui/edit_view.c)
+void bound_edit_position(View& view) {
+    const i16 limit = view.plane <= 1 ? i16{128} : i16{64};
+    auto& p = view.origin;
+    if (p[0] < 0)
+        p[0] = 0;
+    else if (p[0] + view.columns > limit)
+        p[0] = limit - view.columns;
+    if (p[1] < 0)
+        p[1] = 0;
+    else if (p[1] + view.rows > 64)
+        p[1] = 64 - view.rows;
+}
+
+// recon: edit_scroll_and_redraw (src/ui/edit_view.c)
+// The logical origin affects visibility tests. Keep the fractional error:
+// the shorter axis can fall one tile short on a single call.
+void scroll(View& view, i16 dx, i16 dy) {
+    if (!dx && !dy) return;
+    i16 x_step = 1, y_step = 1;
+    if (dx < 0) {
+        dx = -dx;
+        x_step = -1;
+    }
+    if (dy < 0) {
+        dy = -dy;
+        y_step = -1;
+    }
+    u32 error = 0;
+    if (dy >= dx) {
+        const u32 fraction = (u32(dx) << 16) / dy;
+        for (i16 i = 0; i < dy; ++i) {
+            view.origin[1] += y_step;
+            error += fraction;
+            if ((error >> 16) & 1) {
+                view.origin[0] += x_step;
+                error ^= 0x10000;
+            }
+        }
+    } else {
+        const u32 fraction = (u32(dy) << 16) / dx;
+        for (i16 i = 0; i < dx; ++i) {
+            view.origin[0] += x_step;
+            error += fraction;
+            if ((error >> 16) & 1) {
+                view.origin[1] += y_step;
+                error ^= 0x10000;
+            }
+        }
+    }
+    bound_edit_position(view);
+}
+
+// recon: CenterEdit (src/ui/edit_view.c)
+void center_edit(View& view, i16 x, i16 y) {
+    scroll(view, x - view.columns / 2 - view.origin[0], y - view.rows / 2 - view.origin[1]);
+    bound_edit_position(view);
+}
+
+// recon: SetMapPlane (src/ui/view_commands.c)
+// recon: SetMapPlaneLocation (src/ui/view_commands.c)
+// Only the two starting player planes are reachable from NewGame.
+void set_start_plane(Game& g) {
+    auto& view = g.view;
+    view.plane = g.player.plane;
+    view.scroll_max_x = (view.plane == 1 ? i16{128} : i16{64}) - view.edit_columns;
+    view.edit_mode = g.tables.edit_modes[view.plane];
+    const Point& p = view.plane == 1 ? view.surface : view.black;
+    center_edit(view, p[0], p[1]);
+    view.mode = view.plane;
+    center_edit(view, p[0], p[1]);
+    view.mode = view.plane;
+}
+
+}  // namespace
+
+// recon: NewGame (src/startup/game_session.c)
+// Fresh scenario choice only. Windows, prompt strings and drawing are external.
+void new_game(Game& g, i16 type) {
+    if (type < game_type::tutorial || type > game_type::experimental)
+        throw Fault("NewGame: unsupported scenario");
+
+    g.dirty = 0;
+    g.type = type;
+    if (g.controls.tool == game_tool::life_transfer ||
+        g.controls.tool == game_tool::spider_target) {
+        // EndLifeTransferMode / EndTargetMode restore the previous pause.
+        g.controls.tool = game_tool::normal;
+        g.clocks.paused = g.controls.saved_pause;
+    }
+    g.just_transferred = 1;
+    g.black.stored_queens = 0;
+    rand_yard(g);
+    set_start_plane(g);
+    if (g.type == game_type::tutorial) {
+        g.lesson = 1;
+        g.lesson_given = 0;
+    }
+    set_start_plane(g);  // SetDefaultWindows
+    set_start_plane(g);
+    center_edit(g.view, g.player.x, g.player.y);
+    g.dirty = 0;
+}
+
+}  // namespace simant
