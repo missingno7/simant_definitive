@@ -83,9 +83,7 @@ the linker. Only the behaviour of `DoCalcTile` and `DrawBalloons` matters (item 
 
 GPT-6.3 Astra takes the hardest investigations and architecture (function vectors,
 portable state, the game-level schedule profile, world generation), GPT-6.1 Sol the other
-reasoning work, GPT-6 Luna mechanical work. Astra needs the current Codex binary: the
-worker launcher found a stale one, so workers are started with `CODEX_BIN` pointing at the
-installed app's `codex.exe`.
+reasoning work, GPT-6 Luna mechanical work.
 
 ## Open questions for the owner
 
