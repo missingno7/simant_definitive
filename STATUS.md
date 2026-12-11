@@ -13,14 +13,15 @@ Last update: 2026-12-11.
 |---|---|
 | `simant_recon` gate (`python tools/validate.py`) at `d886f4d2` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (7 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 10 topics, 1,734 functions, 978 globals; 129 missing facts (110 function purposes: 90 runtime library members and 20 empty entries; 12 global meanings; 7 global types) |
-| `simant_definitive` `python tools/check.py` | integer model and RNG tests pass under GCC 12.2 and MSVC |
+| `simant_definitive` `python tools/check.py` | 5 of 5 tests pass under GCC 12.2 and MSVC 19.50, with the original game files |
 
 ## Implementation (simant_definitive)
 
 | Subsystem | Implemented | Verified against the original |
 |---|---|---|
-| 16-bit integer model (`simant/num.hpp`) | yes | against the C rules of the 16-bit target; not yet against the original compiler |
+| 16-bit integer model (`simant/num.hpp`) | yes | 89,217 results of 1,134 probes compiled by the original compiler agree; 18,608 excluded inputs raise `Fault` (`tests/core/num_compiler.md`) |
 | S and R random generators | yes | cycle structure and published MSC sequence only; original vectors pending |
+| Resource reader (`resources/`) | yes | all 840 records of the three databases, the four fonts and the configuration file equal the reconstruction's independent decoder (decoded form, digest per record); three records without a known schema are kept opaque |
 | everything else | no | - |
 
 ## Reconstruction (simant_recon), as audited
@@ -61,6 +62,11 @@ Ordered within each group. Owner names are worker streams.
 5. Remaining semantic uncertainty: event queue fields, Experimental tool selection, yard
    animation table bounds, `DoCalcTile`, `DrawBalloons`, 18 unresolved adjacency findings
    (`recon-uncertainty`).
+5a. Format reference: where the resource reader had to choose between `docs/formats.md`,
+   `tools/formats.py` and the game's own readers (font height limit, zero-length
+   compressed records, signedness of counts, records without a schema: SHARED kind 9
+   id 1001 and kind 11 ids 0 and 1). None affects a shipped record; to be settled in the
+   reconstruction's format reference.
 
 **Missing modern abstractions**
 6. Portable checkpoint: logical content of window, animation, control, text and event
@@ -70,7 +76,7 @@ Ordered within each group. Owner names are worker streams.
 
 **Missing implementation**
 8. State model and world generation (`definitive-worldgen`).
-9. Resource loading from the original files (`definitive-resources`).
+9. Resource loading from the original files: done.
 10. Vector runner, snapshot export, first-divergence report (`definitive-oracle`, after 1
     fixes the vector format).
 11. Simulation step by subsystem, commands, schedule, persistence, presentation, audio, UI.

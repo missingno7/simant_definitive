@@ -2,6 +2,9 @@
 
 Finds CMake and Ninja on PATH or in a Visual Studio installation, uses the C++ compiler
 CMake selects (set CXX to choose one), and fails on the first failing step.
+
+Ninja stalls inside the Codex worker sandbox on Windows. There, pass
+--generator "MinGW Makefiles" (mingw32-make must be on PATH).
 """
 import argparse
 import os
@@ -33,15 +36,24 @@ def find(name, relative):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--build-dir", default=str(ROOT / "build" / "check"))
+    parser.add_argument("--generator", default="Ninja", help="CMake generator (default: Ninja)")
     args = parser.parse_args()
 
     cmake = find("cmake", "CMake/bin/cmake.exe")
-    ninja = find("ninja", "Ninja/ninja.exe")
     ctest = str(pathlib.Path(cmake).with_name("ctest" + pathlib.Path(cmake).suffix))
+    configure = [cmake, "-S", str(ROOT), "-B", args.build_dir, "-G", args.generator, "-DCMAKE_BUILD_TYPE=Debug"]
+    if args.generator == "Ninja":
+        configure.append("-DCMAKE_MAKE_PROGRAM=" + find("ninja", "Ninja/ninja.exe"))
+
+    # Tests against the original game files read them from SIMANT_ASSETS and are skipped
+    # without it. The sibling simant_recon checkout holds them on the development machine.
+    sibling = ROOT.parent / "simant_recon" / "assets"
+    if "SIMANT_ASSETS" not in os.environ and sibling.is_dir():
+        os.environ["SIMANT_ASSETS"] = str(sibling)
+    print("check: original game files:", os.environ.get("SIMANT_ASSETS", "none (those tests are skipped)"), flush=True)
 
     steps = [
-        [cmake, "-S", str(ROOT), "-B", args.build_dir, "-G", "Ninja", f"-DCMAKE_MAKE_PROGRAM={ninja}",
-         "-DCMAKE_BUILD_TYPE=Debug"],
+        configure,
         [cmake, "--build", args.build_dir],
         [ctest, "--test-dir", args.build_dir, "--output-on-failure"],
     ]
