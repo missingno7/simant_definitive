@@ -58,7 +58,8 @@ Ordered within each group. Owner names are worker streams.
 
 **Missing knowledge about the original game**
 4. Player command catalogue: every action, preconditions, effects, RNG, admission
-   (`recon-commands`).
+   (`recon-commands`). First delivery reviewed: 132 operations with a verifier; returned
+   to the worker because parameter domains contradicted the source on eight commands.
 5. Remaining semantic uncertainty: event queue fields, Experimental tool selection, yard
    animation table bounds, `DoCalcTile`, `DrawBalloons`, 18 unresolved adjacency findings
    (`recon-uncertainty`).
@@ -68,11 +69,16 @@ Ordered within each group. Owner names are worker streams.
    id 1001 and kind 11 ids 0 and 1). None affects a shipped record; to be settled in the
    reconstruction's format reference.
 
+5b. Integer and representation views that carry behaviour among the 390 incompatible
+   declaration views; one logical type per object (`recon-intviews`).
+5c. Logical audio model: requests, arbitration, effects of audio on state, RNG and timing
+   (`recon-audio`).
+
 **Missing modern abstractions**
 6. Portable checkpoint: logical content of window, animation, control, text and event
    objects; pending operations (`recon-state`).
-7. Logical resource catalogue: identities and relationships of tiles, sprites,
-   animations, sounds, texts (`recon-resources`, wave 2).
+7. Logical content catalogue: what each resource record is in the game, value-to-tile
+   mappings, text and window roles (`recon-content`).
 
 **Missing implementation**
 8. State model and world generation (`definitive-worldgen`).
@@ -87,9 +93,9 @@ the linker. Only the behaviour of `DoCalcTile` and `DrawBalloons` matters (item 
 
 ## Worker environment
 
-GPT-6.3 Astra takes the hardest investigations and architecture (function vectors,
-portable state, the game-level schedule profile, world generation), GPT-6.1 Sol the other
-reasoning work, GPT-6 Luna mechanical work.
+GPT-6.3 Astra is the default worker model; GPT-6.1 Sol is the fallback and GPT-6 Luna
+takes mechanical work. Every worker runs in its own Codex worktree and leaves its changes
+uncommitted; the supervising session reviews, verifies and publishes.
 
 ## Open questions for the owner
 
