@@ -2,6 +2,7 @@
 add_library(simant_core STATIC
     src/ant_lists.cpp
     src/binding.cpp
+    src/black_nest.cpp
     src/creatures.cpp
     src/digging.cpp
     src/food_water_counts.cpp
@@ -15,6 +16,7 @@ add_library(simant_core STATIC
     src/pheromones.cpp
     src/presentation.cpp
     src/random.cpp
+    src/red_nest.cpp
     src/world_generation.cpp
     src/yard.cpp
 )

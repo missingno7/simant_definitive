@@ -66,6 +66,8 @@ struct Colony {
     Nest nest;
     ScentGrid home_scent, trail_scent; // half-resolution surface coordinates
     i16 food, health, queens, lost;
+    i16 eat_count, fly_away;
+    Array<i16, 20> mode_counts; // current pass, by colony across all three lists
     Point last_egg;
     Array<i16, 6> castes; // eggs, workers, soldiers, males, new queens, queens
     i16 adults, swarm_count, stored_queens;
@@ -199,6 +201,7 @@ struct Tables {
     Array<i8, 8> dx, dy;
     Array<i8, 8> search_dirs;
     Array<i8, 16> uncarry;
+    Array<i8, 48> red_hatch_castes;
     Array<u8, 4> food_dx, food_dy;
     Array<u8, 8> hole_border, sow;
     Array<u8, 150> rocks5;
@@ -215,6 +218,8 @@ struct Game {
 
     Surface surface;
     Colony black, red;
+    i16 ant_index; // shared descending list cursor
+    i16 next_black_caste{2}, red_strategy;
     Array<i16, 32> census;
     i16 water_table, warn_black_health;
     Player player;

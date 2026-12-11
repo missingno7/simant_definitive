@@ -1,4 +1,4 @@
-"""Differential base-layer vectors. Run from the repository root after tools/check.py.
+"""Differential simulation vectors. Run from the repository root after tools/check.py.
 
 python tests/oracle/sim_compare.py build/check/core/libsimant_core.a [function ...]
 
@@ -35,27 +35,35 @@ def message_lists():
 
 
 messages = message_lists()
+nest_sources = {"src/simulation/black_nest.c", "src/simulation/red_nest.c"}
+reporters = {"EggBalloons", "FightBalloons", "QueenBalloons", "RestBalloons"}
 
 
 def inventory():
     files = "ant_lists digging life_tiles maps_lists food_water_counts pheromones random".split()
-    paths = {f"src/simulation/{name}.c" for name in files}
+    paths = {f"src/simulation/{name}.c" for name in files} | nest_sources
     actions = {"reimplement_behaviour", "preserve_algorithm", "extract_side_effects"}
     for f in read(e / "functions.json")["functions"]:
         decl = f["signature"].get("declaration", {})
         if ((decl.get("path") in paths and f["disposition"] in actions)
-                or f["name"] in ("GotoMyAnt", "DoAntSim")):
+                or f["name"] in ("GotoMyAnt", "DoAntSim") or f["name"] in reporters):
             yield f["name"], f["signature"]
 
 
 def leaders(name):
     """Static DOS basic blocks within this function only, split also at calls.
 
-    These resident functions have direct local branches. Count a fall-through
-    into a branch target even if Unicorn merged it into a larger translation.
+    Count a fall-through into a branch target even if Unicorn merged it into
+    a larger translation. The nest partitions include switch destinations.
     """
     f = b.functions.get(name)
     base, start = f["seg"] * 16, f["off"]
+    if name in nest_functions:
+        # Use the handoff's static partition (including the two inline
+        # switch tables and the S25 overlay). Hits come only from this run.
+        info = nest_blocks[name]
+        assert len(info["starts"]) == info["blocks_total"]
+        return {base + int(pc.split(":")[-1], 16) for pc in info["starts"]}
     pos = base + start
     code = b.exe.load().image[pos:pos + f["size"]]
     result = {start}
@@ -74,13 +82,26 @@ def leaders(name):
 
 class Original(b.Machine):
     def _on_block(self, cpu, pc, size, userdata):
-        if self.first <= pc < self.last:
+        if self.first <= pc < self.last and (self.unit == "root" or self.unit in self.loaded_units):
             self.ranges.add((pc, size))
+        # A callback in another overlay can share an address with live
+        # black-nest code. Only intercept its vector or its loaded body.
+        if pc in self.callback_addresses:
+            name, _ = self.callback_addresses[pc]
+            unit = b.symbol(name).get("unit", "root")
+            if pc == address(name) and unit != "root" and unit not in self.loaded_units:
+                saved = self.callback_addresses.pop(pc)
+                try:
+                    return super()._on_block(cpu, pc, size, userdata)
+                finally:
+                    self.callback_addresses[pc] = saved
         super()._on_block(cpu, pc, size, userdata)
 
     def invoke(self, name, args, state, keys=0, ticks=(1000, 1001), opened=False, repeat=1):
         f = b.functions.get(name)
         self.first = address(name)
+        self.unit = f["unit"]
+        self.calls = []
         self.last = self.first + f["size"]
         self.ranges = set()
         # Install the full snapshot outside the undo log after undoing the
@@ -109,6 +130,20 @@ class Original(b.Machine):
         if opened or name == "GotoMyAnt":
             self.graphics(callbacks)
         callbacks["TickCount"] = b.Callback(0, clock)
+        if name in nest_functions:
+            def double(key):
+                def invoke(vm, words):
+                    self.calls.append(",".join([key, *map(str, words)]))
+                    if key in ("YellowFight", "DoTroph"):
+                        return None
+                    return words[1] if key == "GetWinner" else words[0]
+                return invoke
+
+            for key, count in (("GetWinner", 2), ("RandTurn", 1), ("GetNewMode", 2),
+                               ("GetNewModeB", 1), ("GetNewModeR", 1),
+                               ("YellowFight", 2), ("DoTroph", 3)):
+                callbacks[key] = b.Callback(count, double(key))
+            callbacks["PictStrnDialog"] = b.Callback(0, lambda *_: 0)
         argv = list(args)
         outputs = 5 if name == "GetAntIndex" else 1 if name in ("FindLifeAt", "FindEggAt") else 0
         if outputs:
@@ -157,8 +192,9 @@ class Compare:
         self.counts = collections.Counter()
         self.blocks = {}
         self.hit = collections.defaultdict(set)
+        self.doubles = collections.defaultdict(list)
         self.vm = Original(types.SimpleNamespace(
-            function=b.functions.get("GetDir"),
+            function=b.functions.get("DoAntSimB"),  # preload S25 for direct nest entries
             vectors={b.exe.MANAGER_SEG * 16 + v.offset: v for v in b.exe.load().vectors}))
         self.schema = {}
         while (line := self.line()) != "-":
@@ -173,7 +209,7 @@ class Compare:
         for key in ("UnCarryCaste", "absSearchDirs", "food_walk_dx", "food_walk_dy",
                     "fd_3D57_0798", "MeFoodInType", "AdviceFeedbackEnabled", "PictureDialogsEnabled",
                     "SillySoundsOptionStorage", "spider_message_variant", "gfx_display_mode",
-                    "tileWidth", "tileHeight", "edit_message_dirty"):
+                    "tileWidth", "tileHeight", "edit_message_dirty", "CasteTabC", "MakeMe"):
             data = self.fresh[key]
             assert self.vm.read(address(key), len(data)) == data, key
         state = self.world(0xba61)
@@ -232,7 +268,8 @@ class Compare:
         try:
             self.send(" ".join(map(str, (fn, keys, *ticks, int(opened), *args))) + "\n" +
                       b"".join(state.values()).hex())
-            native_return = list(map(int, self.line().split()))
+            result, calls = self.line().split("|")
+            native_return = list(map(int, result.split()))
             native = self.state()
             expected, original = self.vm.invoke(fn, args, state, keys, ticks, opened)
             for key, data in original.items():
@@ -241,6 +278,10 @@ class Compare:
                     raise AssertionError(f"{key} byte {i}: DOS {data[i]}, C++ {native[key][i]}")
             if native_return != expected:
                 raise AssertionError(f"return/out: DOS {expected}, C++ {native_return}")
+            if calls.split() != self.vm.calls:
+                raise AssertionError(f"calls: DOS {self.vm.calls}, C++ {calls}")
+            for key in {call.split(",")[0] for call in self.vm.calls}:
+                self.doubles[fn, key].append(self.counts[fn] + 1)
         except Exception:
             print(label, "advanced" if base is self.advanced else "fresh",
                   "changes", {k: v if not isinstance(v, bytes) else f"{len(v)} bytes"
@@ -271,6 +312,10 @@ class Compare:
             missed = " ".join(f"{p-base:04X}" for p in sorted(self.blocks[fn] - self.hit[fn]))
             print(f"| {fn} | {self.counts[fn]} | {covered}/{total} | {covered/total:.1%} | {missed} |")
         print(f"\n{sum(self.counts.values())} cases on {len(self.counts)} functions, zero differences.")
+        if self.doubles:
+            print("\n| Function | Double | Cases (1-based) |\n|---|---|---|")
+            for (fn, key), cases in sorted(self.doubles.items()):
+                print(f"| {fn} | {key} | {', '.join(map(str, cases))} |")
         if not self.only:
             print("\nPending external simulation definitions, all blocks untested.\n")
             print("| Function | Cases | DOS blocks | Share | Required definition(s) |")
@@ -280,6 +325,9 @@ class Compare:
 
 
 signatures = dict(inventory())
+nest_functions = {name for name, sig in signatures.items()
+                  if sig["declaration"]["path"] in nest_sources}
+nest_blocks = read(r / "build/current/handoff/vectors/coverage.json")["functions"]
 
 pending = {
     "CountUpdate": "Feedback", "FullCount": "Feedback",
@@ -611,6 +659,230 @@ def redraw(run):
         AlistX={0: 7, 1: 7}, AlistY={0: 9, 1: 10}, **kwargs)
 
 
+def nests(run):
+    for name in sorted(reporters):
+        prefix = name.removesuffix("Balloons")
+        view = dict(MapPlane=2, MapPnt=b.words(2, 1),
+                    edit_view_columns_tiles=8, edit_view_rows_tiles=12)
+        for x, y, plane in ((7, 9, 3), (1, 9, 2), (10, 9, 2), (7, 3, 2), (7, 13, 2),
+                            (2, 4, 2), (9, 12, 2)):
+            run(name, x, y, plane, **view)
+        for count, x, y, plane in ((1, 7, 9, 2), (0, 7, 9, 2), (0, 7, 8, 2), (0, 7, 9, 3)):
+            run(name, 7, 9, 2, **view, **{"Cur" + prefix + "Pnt": b.words(x, y),
+                                         "Cur" + prefix + "Plane": plane,
+                                         prefix + "BalloonCnt": count})
+
+    for plane, side, color in ((2, "B", 0), (3, "R", 128)):
+        worker, carrier = color + 18, color + 26
+        head, tail, egg = color + 98, color + 106, color + 5
+        enemy = worker ^ 128
+        queens = "BlkQueens" if side == "B" else "RedQueens"
+
+        # Default to a clear chamber, one inactive slot under the current
+        # ant and no gradients. All coordinates use [x][y] storage order.
+        def case(fn, *args, x=7, y=9, ant=worker, mode=1, status=0, cell=None,
+                 other=0, ox=None, oy=None, floor=0, walls=0, terrain=None, life=None,
+                 exits=None, seed=1, health=100, adults=2, silly=0, **changes):
+            i = x * 64 + y
+            ground = bytearray([walls]) * 4096
+            ground[i] = floor
+            for index, value in (terrain or {}).items():
+                ground[index] = value
+            occupants = bytearray(4096)
+            occupants[i] = ant if cell is None else cell
+            for index, value in (life or {}).items():
+                occupants[index] = value
+            potential = bytearray(4096)
+            for index, value in (exits or {}).items():
+                potential[index] = value
+            data = {
+                "Tindex": 1, "ListIndex" + side: 2,
+                side + "listX": {0: x if ox is None else ox, 1: x},
+                side + "listY": {0: y if oy is None else oy, 1: y},
+                side + "listT": {0: other, 1: ant},
+                side + "listM": {0: 8, 1: mode}, side + "listS": {0: 0, 1: status},
+                "Map" + side: bytes(ground), "Life" + side: bytes(occupants),
+                "ExitMap" + side: bytes(potential), "Health" + side: health,
+                side + "popT": adults, "simulation_lfsr_state": seed,
+                "SillySoundsOptionStorage": b.words(silly, 0),
+                "MapPlane": plane, "MapPnt": b.words(0, 0),
+                "edit_view_columns_tiles": 16, "edit_view_rows_tiles": 16,
+                "MeWantFood": 0, "MeColor": 0, "Cycle": 1,
+            }
+            name = fn if fn in ("GetBestDir", "StayInR", "DoRecruitN", "LeaveNestB") else fn + side
+            run(name, *args, **(data | changes))
+
+        # Unmodified generated and original-advanced worlds, then tombstones,
+        # mixed lists and a tail appending a new egg during the reverse pass.
+        run("DoAntSim" + side)
+        run("DoAntSim" + side)
+        case("DoAntSim", **{"ListIndex" + side: 0})
+        case("DoAntSim", ant=tail, mode=9, Cycle=0, **{queens: 0})
+        case("DoAntSim", ant=enemy, mode=7, other=egg, cell=egg)
+        case("DoAntSim", ant=worker, other=egg, cell=egg)
+        for mode in range(20):
+            ant = {3: carrier, 8: egg, 9: head, 10: color + 112, 14: color + 32}.get(mode, worker)
+            case("DoNestAnt", 7, 9, ant, ant=ant, mode=mode, **{"FlyAway" + side: 100})
+        for mode in (0, 9, 14):
+            ant = head if mode == 9 else worker
+            case("DoNestAnt", 7, 9, ant, ant=ant, mode=mode, seed=0x4000, health=1)
+        case("DoNestAnt", 7, 9, worker, mode=14, **{"FlyAway" + side: 101})
+        case("DoNestAnt", 7, 9, worker, seed=128)
+        for ant in (enemy, 0xf0 ^ color, egg ^ 128):
+            case("DoNestAnt", 7, 9, ant, ant=ant, mode=7)
+        for cell, other in ((0, 0), (egg, egg), (head, head), (worker, worker),
+                            (worker, 0), (tail, 0), (255, 0)):
+            case("DoNestAnt", 7, 9, enemy, ant=enemy, cell=cell, other=other)
+        for player in (2, 3):
+            case("DoNestAnt", 7, 9, enemy, ant=enemy, mode=6, MePlane=player, cell=255, MeColor=1)
+
+        for fn in ["RaidIn"] + (["StayInR"] if side == "R" else []):
+            for floor in (0x10, 0x13, 0x14, 0):
+                case(fn, 7, 9, enemy, ant=enemy, floor=floor)
+            case(fn, 7, 9, enemy, ant=enemy, walls=0x30)
+            case(fn, 7, 9, enemy, ant=enemy, walls=0x30, terrain={458: 0}, exits={457: 2, 458: 1})
+        for walls, exits in ((0, {}), (0x30, {}), (0, {458: 4}), (0x30, {458: 4})):
+            case("RaidOut", 7, 9, enemy, ant=enemy, walls=walls, exits=exits)
+        case("RaidOut", 7, 9, enemy, ant=enemy, terrain={458: 0x30}, exits={458: 5})
+
+        for cell, other, player in ((0, 0, 0), (enemy, 0, 0), (enemy, enemy, 0), (255, 0, 0),
+                                    (254, 0, 1), (0xe8, 0, 0), (5, 0, 0)):
+            case("CheckNestFight", 7, 9, worker, cell=cell, other=other, MeColor=player)
+        for seed, silly in ((1, 0), (1, 1), (1, 2), (10, 0)):
+            case("DoRest", 7, 9, worker, seed=seed, silly=silly)
+            case("DoNestFight", 7, 9, ant=color + 112, status=worker, seed=seed, silly=silly)
+        for winner in (head, worker, enemy, head ^ 128):
+            case("DoNestFight", 7, 9, ant=color + 112, status=winner, seed=4)
+        for ant, terrain, seed in ((worker, 0x13, 1), (worker, 0x14, 1), (worker, 0x14, 25),
+                                   (enemy, 0x14, 25)):
+            case("DoDrown", 7, 9, ant, ant=ant, floor=terrain, seed=seed)
+        for fn in ["DoRest", "DoRand"] + (["DoRecruitN"] if side == "B" else []):
+            args = (7, 9, worker, 2) if fn == "DoRand" else (7, 9, worker)
+            case(fn, *args, cell=enemy, other=enemy, MePlane=2)
+            if fn != "DoRest":
+                case(fn, *args, MePlane=2)
+                case(fn, *args, MePlane=2, walls=0x30, seed=16)
+        if side == "B":
+            case("DoRecruitN", 7, 9, worker, MePlane=1)
+
+        for floor, ant in ((0, carrier), (16, carrier), (18, worker), (19, carrier), (48, worker)):
+            case("DropFood", 7, 9, floor=floor, ant=ant)
+        for fn in ("TryEatFood", "EatFood", "StealFood"):
+            for tile, count, adults, health in ((15, 0, 2, 0), (16, 1, 1, 99), (17, 0, 2, 100),
+                                                (19, 3, 160, 50), (20, 1, 1, 100)):
+                case(fn, 7, 9, floor=tile, adults=adults, health=health,
+                     **{"Food" + side: count, "EatCount" + side: 1})
+        for budget, health, always in ((1, 50, 0), (0, 0, 0), (0, 10, 1), (0, 20, 0)):
+            case("DecEat", adults=65, health=health, AlwaysHealthy=always,
+                 **{"EatCount" + side: budget})
+
+        for adults, cycle, age in ((1, 32, 4), (2, 32, 7), (3, 32, 5), (3, 128, 7), (1, 1, 7)):
+            case("SimEgg", 7, 9, ant=color + age, status=31, adults=adults, Cycle=cycle, silly=1)
+        if side == "B":
+            for automatic, level, caste in ((0, 0, 2), (0, 65535, 2), (1, 0, 6), (0, 256, 6)):
+                case("SimEgg", 7, 9, ant=7, Cycle=0, ModeAuto=automatic, modeLevels={2: level},
+                     MakeMe=caste)
+        else:
+            for row in range(6):
+                case("SimEgg", 7, 9, ant=135, Cycle=0, StrategicModeR=row, seed=row * 9 + 1)
+
+        case("MakeNewTail", 1, ant=head)
+        case("MakeNewTail", 1, ant=head, **{"ListIndex" + side: 500})
+        case("KillTail", 1, ant=tail)
+        for fn, ant, partner, col in (("LostHead", tail, head, 8), ("LostTail", head, tail, 6)):
+            for cell, other in ((partner, 0), (0, partner), (0, 0)):
+                case(fn, 7, 9, ant, ant=ant, life={col * 64 + 9: cell}, other=other, ox=col)
+        for target, y, walls, other in (((7, 9), 9, 0, 0), ((9, 9), 9, 0, tail),
+                                         ((9, 9), 9, 0, 0), ((9, 9), 9, 0x30, tail),
+                                         ((5, 2), 2, 0, tail), ((7, 1), 2, 0, tail),
+                                         ((7, 5), 2, 0, tail)):
+            case("QueenMove", 7, y, head, ant=head, other=other, ox=6, y=y, walls=walls,
+                 **{"TileMassX" + side: target[0], "TileMassY" + side: target[1]})
+        for seed, health, partner, silly in ((32, 0, tail, 0), (32, 10, tail, 0),
+                                             (1, 10, 0, 1), (1, 10, tail, 1)):
+            case("SimQueen", 7, 9, 12, head, ant=head, life={393: partner}, seed=seed,
+                 health=health, silly=silly, **{"TileMassX" + side: 10, "TileMassY" + side: 9})
+        case("SimQueen", 7, 9, 12, head, ant=head, seed=32,
+             **{"TileMassX" + side: 7, "TileMassY" + side: 9})
+        for count, partner, cycle, health in ((0, 0, 0, 100), (1, 0, 1, 0), (1, head, 1, 0),
+                                              (1, head, 16, 0), (1, head, 16, 2)):
+            case("SimQueen", 7, 9, 13, tail, ant=tail, life={521: partner}, Cycle=cycle,
+                 health=health, **{queens: count})
+        case("SimQueen", 0, 9, 13, tail, x=0, ant=tail, **{queens: 0})
+        case("SimQueen", 7, 9, 2, worker)
+        if side == "B":
+            for target, walls, cell in (((7, 9), 0, 0), ((8, 9), 0, 0), ((8, 9), 0, 16),
+                                         ((8, 9), 0x10, 0), ((8, 9), 0x30, 0),
+                                         ((8, 9), 0x40, 0), ((208, 9), 0, 0)):
+                case("GetBestDir", plane, 7, 9, *target, walls=walls, life={521: cell})
+
+        for x, y, d in ((7, 9, -1), (63, 9, 2), (0, 9, 6), (7, 63, 4), (7, 9, 3)):
+            case("TryMoveDir", x, y, d, x=x, y=y)
+        case("TryMoveDir", 7, 9, 2, terrain={521: 0x1c})
+        case("TryMoveDir", 7, 1, 0, y=1, terrain={448: 24}, MapA=bytes(8192))
+        if side == "B":
+            for wants, stored_x in ((0, 7), (1, 7), (1, 128)):
+                case("TryMoveDir", 7, 9, 2, life={521: 255}, MeWantFood=wants, BlistX={1: stored_x})
+
+        # A decreasing potential to the east and an increasing one south.
+        inward, outward = {457: 2, 521: 1}, {457: 2, 458: 4}
+        nurse = color + 10
+        for seed, floor, status, cell, exits in (
+                (2, 0, 13, 0, {}), (2, 18, 12, egg, outward), (1, 0, 5, nurse, {}),
+                (0x4001, 0, 5, nurse, inward), (1, 0, 12, nurse, outward)):
+            case("DoNesting", 7, 9, nurse, 1, ant=nurse, floor=floor, seed=seed, status=status,
+                 cell=cell, exits=exits)
+        for seed, status, cell, other, health, walls, exits in (
+                (2, 0, egg, egg, 100, 0, {}), (2, 0, egg, 0, 100, 0, {}),
+                (2, 0, 0, 0, 0, 0, {}), (4, 0, worker, 0, 100, 0, {}),
+                (1, 0, worker, 0, 100, 48, {}), (4, 8, 0, 0, 100, 0, outward),
+                (1, 8, 0, 0, 100, 0, {}), (0x4000, 0, 0, 0, 100, 0, {})):
+            case("DoNesting", 7, 9, worker, 2, seed=seed, status=status, cell=cell, other=other,
+                 health=health, walls=walls, exits=exits, floor=17)
+        for seed, health in ((1, 0), (2, 100)):
+            case("DoNesting", 7, 9, color + 50, 6, ant=color + 50, seed=seed, health=health)
+
+        for fn, ant in (("DoFoodIn", carrier), ("DoDigIn", worker), ("DoDigOut", worker)):
+            extra = (2,) if fn == "DoDigIn" else ()
+            gradient = {521: 4} if fn == "DoDigOut" else inward
+            for tile, seed, health in ((0, 1, 100), (16, 1, 0), (0x30, 2, 100),
+                                       (0x20, 1, 0), (0, 8, 100)):
+                case(fn, 7, 9, ant, *extra, ant=ant, terrain={521: tile}, exits=gradient,
+                     seed=seed, health=health, floor=17)
+            for cell, other, player in ((enemy, enemy, 0), (enemy, 0, 0), (255, 0, 0), (255, 0, 1)):
+                case(fn, 7, 9, ant, *extra, ant=ant, life={521: cell}, other=other, ox=8,
+                     MeColor=player, exits=gradient)
+            case(fn, 7, 1, ant, *extra, ant=ant, y=1, terrain={448: 24}, exits={449: 2, 448: 1},
+                 MapA=bytes(8192))
+            case(fn, 7, 9, ant, *extra, ant=ant, health=0)
+
+        for caste in (1, 2, 6):
+            ant = color + 8 * caste + 2
+            case("DoDigIn", 7, 9, ant, caste, ant=ant, exits=inward, walls=0x20)
+            case("DoDigIn", 7, 9, ant, caste, ant=ant, exits=inward, terrain={521: 0x14})
+            case("DoDigIn", 7, 63, ant, caste, ant=ant, y=63)
+        for x, seed in ((63, 1), (0, 3)):
+            case("DoDigIn", x, 9, worker, 2, x=x, seed=seed)
+        for caste in (2, 5, 6, 9, 10):
+            ant = color + 8 * caste + 2
+            case("DoDigOut", 7, 9, ant, ant=ant, exits={457: 3, 521: 4}, walls=0x30)
+        for x, y, d in ((0, 9, 6), (63, 9, 2), (7, 63, 4)):
+            ant = color + 16 + d
+            case("DoDigOut", x, y, ant, ant=ant, x=x, y=y)
+
+        for hole, surface in ((0, 0), (25, 0), (25, 0x51)):
+            settings = {"HoleMap" + side: {7: hole}, "MapA": bytes([surface]) * 8192}
+            case("GetOut", 7, y=1, terrain={448: 24}, mode=6, status=55, **settings)
+            if side == "B":
+                case("LeaveNestB", 7, 9, mode=3, **settings)
+        case("GetOut", 7, y=1, seed=0, terrain={448: 24}, MapA=bytes(8192),
+             **{"HoleMap" + side: {7: 45}})
+        # Seed 2 retries north several times before finding a lateral step.
+        for x, seed, walls in ((0, 0x8001, 0), (63, 1, 0), (7, 1, 0x20),
+                               (7, 0x8001, 0x20), (7, 1, 0), (7, 0x8001, 0), (7, 2, 0)):
+            case("GetOut", x, x=x, y=1, seed=seed, walls=walls, exits={64 * x: walls})
+
+
 def compare(executable, only):
     with subprocess.Popen([Path(executable).resolve()], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True) as process:
@@ -624,6 +896,7 @@ def compare(executable, only):
         exchange(c.run)
         nest_actions(c.run)
         redraw(c.run)
+        nests(c.run)
         c.report()
         process.stdin.close()
         if process.wait():

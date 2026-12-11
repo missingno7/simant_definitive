@@ -25,6 +25,9 @@ Game::Game() {
     tables.dy = table<i8>({-1, -1, 0, 1, 1, 1, 0, -1});
     tables.search_dirs = table<i8>({0, 1, -1, 2, -2, 3, -3, 4});
     tables.uncarry = table<i8>({0, 2, 2, 2, 4, 2, 6, 6, 8, 6, 10, 11, 12, 13, 14, 15});
+    tables.red_hatch_castes = table<i8>({2, 2, 2, 2, 2, 6, 6, 6, 4, 4, 8, 8, 2, 2, 2, 6,
+                                         4, 8, 2, 2, 2, 2, 6, 6, 2, 2, 2, 2, 2, 6, 6, 6,
+                                         2, 2, 2, 2, 2, 2, 6, 6, 2, 2, 2, 2, 2, 2, 2, 6});
     // food_water_counts.c uses unsigned offsets, including 255.
     tables.food_dx = table<u8>({0, 1, 0, 255});
     tables.food_dy = table<u8>({255, 0, 1, 0});

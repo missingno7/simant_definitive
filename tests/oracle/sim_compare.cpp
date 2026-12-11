@@ -8,11 +8,17 @@
 
 #include "simant/ant_lists.hpp"
 #include "simant/binding.hpp"
+#include "simant/black_nest.hpp"
 #include "simant/food_water_counts.hpp"
 #include "simant/life_tiles.hpp"
 #include "simant/pheromones.hpp"
 #include "simant/random.hpp"
+#include "simant/red_nest.hpp"
+#include "simant/strategy.hpp"
+#include "simant/surface_ants.hpp"
 #include "simant/world_generation.hpp"
+#include "simant/yellow_ant.hpp"
+#include "simant/yellow_commands.hpp"
 
 using namespace simant;
 
@@ -27,6 +33,40 @@ extern "C" i16 GUARD_IS_SURFACE_HOLE(const Game&, i16, i16) {
 extern "C" void GUARD_ENTER_NEST(Game&) {
     throw Fault("test reached unimplemented EnterNest");
 }
+
+// Nest-only doubles, mirrored by sim_compare.py. Check the sequence and all
+// argument words as well as the final state, even for calls returning void.
+static std::ostringstream calls;
+
+static void record(const char* name, std::initializer_list<i16> args) {
+    calls << ' ' << name;
+    for (auto arg : args) calls << ',' << u16(arg).raw();
+}
+
+namespace simant {
+i16 get_winner(Game&, i16 a, i16 b) {
+    record("GetWinner", {a, b});
+    return b;
+}
+i16 rand_turn(Game&, i16 dir) {
+    record("RandTurn", {dir});
+    return dir;
+}
+i16 get_new_mode(Game&, i16 caste, i16 type) {
+    record("GetNewMode", {caste, type});
+    return caste;
+}
+i16 get_new_mode_b(Game&, i16 caste) {
+    record("GetNewModeB", {caste});
+    return caste;
+}
+i16 get_new_mode_r(Game&, i16 caste) {
+    record("GetNewModeR", {caste});
+    return caste;
+}
+void yellow_fight(Game&, i16 list, i16 index) { record("YellowFight", {list, index}); }
+void do_troph(Game&, i16 x, i16 y, i16 index) { record("DoTroph", {x, y, index}); }
+}  // namespace simant
 
 static int width(ElementType t) { return 1 << (static_cast<int>(t) / 2); }
 
@@ -180,8 +220,75 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
     else if (fn == "IsItYellow") std::cout << is_player_at(g, a(0), a(1), a(2)).raw();
     else if (fn == "IsLessThanHole") std::cout << is_less_than_hole(g, a(0)).raw();
     else if (fn == "IsSamePlane") std::cout << is_same_plane(g, a(0)).raw();
+    else if (fn == "DoAntSimB") do_ant_sim_b(g);
+    else if (fn == "DoNestAntB") do_nest_ant_b(g, a(0), a(1), a(2));
+    else if (fn == "RaidInB") raid_in_b(g, a(0), a(1), a(2));
+    else if (fn == "RaidOutB") raid_out_b(g, a(0), a(1), a(2));
+    else if (fn == "DoRestB") do_rest_b(g, a(0), a(1), a(2));
+    else if (fn == "DoDrownB") do_drown_b(g, a(0), a(1), a(2));
+    else if (fn == "DoRandB") do_rand_b(g, a(0), a(1), a(2), a(3));
+    else if (fn == "DoRecruitN") do_recruit_n(g, a(0), a(1), a(2));
+    else if (fn == "DoNestFightB") do_nest_fight_b(g, a(0), a(1));
+    else if (fn == "CheckNestFightB") std::cout << check_nest_fight_b(g, a(0), a(1), a(2)).raw();
+    else if (fn == "DropFoodB") std::cout << drop_food_b(g, a(0), a(1)).raw();
+    else if (fn == "SimEggB") sim_egg_b(g, a(0), a(1));
+    else if (fn == "SimQueenB") sim_queen_b(g, a(0), a(1), a(2), a(3));
+    else if (fn == "GetBestDir") std::cout << get_best_dir(g, a(0), a(1), a(2), a(3), a(4)).raw();
+    else if (fn == "QueenMoveB") std::cout << queen_move_b(g, a(0), a(1), a(2)).raw();
+    else if (fn == "MakeNewTailB") make_new_tail_b(g, a(0));
+    else if (fn == "KillTailB") kill_tail_b(g, a(0));
+    else if (fn == "LostHeadB") std::cout << lost_head_b(g, a(0), a(1), a(2)).raw();
+    else if (fn == "LostTailB") std::cout << lost_tail_b(g, a(0), a(1), a(2)).raw();
+    else if (fn == "TryMoveDirB") std::cout << try_move_dir_b(g, a(0), a(1), a(2)).raw();
+    else if (fn == "DoNestingB") do_nesting_b(g, a(0), a(1), a(2), a(3));
+    else if (fn == "TryEatFoodB") try_eat_food_b(g, a(0), a(1));
+    else if (fn == "EatFoodB") eat_food_b(g, a(0), a(1));
+    else if (fn == "StealFoodB") steal_food_b(g, a(0), a(1));
+    else if (fn == "DecEatB") dec_eat_b(g);
+    else if (fn == "DoFoodInB") do_food_in_b(g, a(0), a(1), a(2));
+    else if (fn == "DoDigInB") do_dig_in_b(g, a(0), a(1), a(2), a(3));
+    else if (fn == "DoDigOutB") do_dig_out_b(g, a(0), a(1), a(2));
+    else if (fn == "LeaveNestB") std::cout << leave_nest_b(g, a(0), a(1)).raw();
+    else if (fn == "GetOutB") std::cout << get_out_b(g, a(0)).raw();
+    else if (fn == "DoAntSimR") do_ant_sim_r(g);
+    else if (fn == "DoNestAntR") do_nest_ant_r(g, a(0), a(1), a(2));
+    else if (fn == "RaidInR") raid_in_r(g, a(0), a(1), a(2));
+    else if (fn == "StayInR") stay_in_r(g, a(0), a(1), a(2));
+    else if (fn == "RaidOutR") raid_out_r(g, a(0), a(1), a(2));
+    else if (fn == "DoRestR") do_rest_r(g, a(0), a(1), a(2));
+    else if (fn == "DoDrownR") do_drown_r(g, a(0), a(1), a(2));
+    else if (fn == "DoRandR") do_rand_r(g, a(0), a(1), a(2), a(3));
+    else if (fn == "DoNestFightR") do_nest_fight_r(g, a(0), a(1));
+    else if (fn == "CheckNestFightR") std::cout << check_nest_fight_r(g, a(0), a(1), a(2)).raw();
+    else if (fn == "DropFoodR") std::cout << drop_food_r(g, a(0), a(1)).raw();
+    else if (fn == "SimEggR") sim_egg_r(g, a(0), a(1));
+    else if (fn == "SimQueenR") sim_queen_r(g, a(0), a(1), a(2), a(3));
+    else if (fn == "QueenMoveR") std::cout << queen_move_r(g, a(0), a(1), a(2)).raw();
+    else if (fn == "MakeNewTailR") make_new_tail_r(g, a(0));
+    else if (fn == "KillTailR") kill_tail_r(g, a(0));
+    else if (fn == "LostHeadR") std::cout << lost_head_r(g, a(0), a(1), a(2)).raw();
+    else if (fn == "LostTailR") std::cout << lost_tail_r(g, a(0), a(1), a(2)).raw();
+    else if (fn == "TryMoveDirR") std::cout << try_move_dir_r(g, a(0), a(1), a(2)).raw();
+    else if (fn == "DoNestingR") do_nesting_r(g, a(0), a(1), a(2), a(3));
+    else if (fn == "TryEatFoodR") try_eat_food_r(g, a(0), a(1));
+    else if (fn == "EatFoodR") eat_food_r(g, a(0), a(1));
+    else if (fn == "StealFoodR") steal_food_r(g, a(0), a(1));
+    else if (fn == "DecEatR") dec_eat_r(g);
+    else if (fn == "DoFoodInR") do_food_in_r(g, a(0), a(1), a(2));
+    else if (fn == "DoDigInR") do_dig_in_r(g, a(0), a(1), a(2), a(3));
+    else if (fn == "DoDigOutR") do_dig_out_r(g, a(0), a(1), a(2));
+    else if (fn == "GetOutR") std::cout << get_out_r(g, a(0)).raw();
+    else if (fn == "FightBalloons")
+        report_balloon(g.view, g.view.balloons.fight, a(0), a(1), a(2));
+    else if (fn == "RestBalloons")
+        report_balloon(g.view, g.view.balloons.rest, a(0), a(1), a(2));
+    else if (fn == "QueenBalloons")
+        report_balloon(g.view, g.view.balloons.queen, a(0), a(1), a(2));
+    else if (fn == "EggBalloons")
+        report_balloon(g.view, g.view.balloons.egg, a(0), a(1), a(2));
     else throw Fault("unknown simulation function " + fn);
-    std::cout << '\n';
+    std::cout << " |" << calls.str() << '\n';
+    calls.str("");
 }
 
 int main() try {

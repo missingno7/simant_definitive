@@ -6,6 +6,7 @@ namespace simant {
 
 enum class Side { black, red };
 
+void fix_exit_map(const Game& g, Nest& nest, i16 x, i16 y);
 void make_new_hole(Game& g, Side side, i16 x);
 void dig_tile(Game& g, Side side, i16 x, i16 y);
 i16 dig_tile_them(Game& g, Side side, i16 x, i16 y);

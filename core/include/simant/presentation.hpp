@@ -51,4 +51,12 @@ void goto_my_ant(Game& g, EditInput input);
 // Eating dialog waits may admit events and redraws. No direct RNG.
 void eating_dialog(const Game& g);
 
+// recon: EggBalloons (src/ui/edit_view.c)
+// recon: FightBalloons (src/ui/edit_view.c)
+// recon: QueenBalloons (src/ui/edit_view.c)
+// recon: RestBalloons (src/ui/edit_view.c)
+// Retain a visible speech target or replace its pending point and plane.
+// No draws here. DrawCurBalloons makes the choices on an admitted redraw.
+void report_balloon(const View& view, SpeechTarget& target, i16 x, i16 y, i16 plane);
+
 }  // namespace simant

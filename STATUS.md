@@ -13,7 +13,7 @@ Last update: 2026-12-11.
 |---|---|
 | `simant_recon` gate (`python tools/validate.py`) at `d886f4d2` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (7 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 10 topics, 1,734 functions, 978 globals; 129 missing facts (110 function purposes: 90 runtime library members and 20 empty entries; 12 global meanings; 7 global types) |
-| `simant_definitive` `python tools/check.py` | 8 of 8 tests pass under GCC 12.2 and MSVC 19.50, with the original game files |
+| `simant_definitive` `python tools/check.py` | 9 of 9 tests pass under GCC 12.2 and MSVC 19.50, with the original game files |
 
 ## Implementation (simant_definitive)
 
@@ -25,6 +25,7 @@ Last update: 2026-12-11.
 | State model and binding table (`simant/game.hpp`, `simant/binding.hpp`) | 270 canonical names bound | every element readable and writable through its binding (`test_binding`) |
 | World generation: `NewGame` for the four game types, `RandYard`, `RandWorld` and their call trees | yes | 61 calls executed side by side with the original machine code from the same state: all 270 bindings and both generator states equal afterwards (`tests/oracle/worldgen_compare.py`; a one-constant mutation is detected) |
 | Simulation base layer: life tiles, ant lists, digging, food and water counts, pheromones, random helpers, and the logical side of the presentation calls they make (224 original functions implemented in total) | yes, except four calls into files not written yet (`IsItFood`, `IsItHole`, `EnterNest`, `Feedback`) | 739 calls of 94 functions side by side with the original machine code, 347 bindings equal, 97.4% of those functions' original basic blocks executed (`tests/oracle/sim_compare.py`; a one-constant mutation is detected). `CountUpdate` and `FullCount` are unverified until `Feedback` exists |
+| Nest behaviour of both colonies (`black_nest.c`, `red_nest.c`: 58 functions; 286 original functions implemented in total) | yes; calls into surface ants, strategy and the player ant are declared and undefined until those land | 479 calls side by side with the original machine code, 357 bindings equal, 1,078 of 1,082 original basic blocks executed (the four missing are bounds checks their callers exclude); the whole comparison now stands at 1,262 calls of 156 functions with no difference |
 | everything else | no | - |
 
 ## Reconstruction (simant_recon), as audited
@@ -119,6 +120,8 @@ uncommitted; the supervising session reviews, verifies and publishes.
    yards contain such a patch (192 patches, 1 in 32,768 each). The implementation
    currently raises `Fault` when the search state repeats. Options: (a) keep the hang's
    equivalent, an error (not acceptable in a product); (b) replace a zero patch seed by a
-   fixed non-zero one at generation; (c) redraw the seed. Recommendation: (b), with seed
+   fixed non-zero one at generation; (c) redraw the seed. The same zero state also makes
+   a nest ant looking for an exit recurse without end in the original (`GetOutB`/`GetOutR`
+   with no hole in its column), which a non-zero seed avoids as well. Recommendation: (b), with seed
    1: it changes nothing the original could play, costs no extra random draw, and so keeps
    every other patch identical to the original. Not blocking; nothing depends on it yet.

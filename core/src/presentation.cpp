@@ -233,4 +233,19 @@ void edit_update_draw(Game& g, EditInput& input) {
     view.edit_dirty = 0;
 }
 
+// recon: EggBalloons (src/ui/edit_view.c)
+// recon: FightBalloons (src/ui/edit_view.c)
+// recon: QueenBalloons (src/ui/edit_view.c)
+// recon: RestBalloons (src/ui/edit_view.c)
+void report_balloon(const View& view, SpeechTarget& target, i16 x, i16 y, i16 plane) {
+    if (target.count || !visible(view, plane, x, y)) return;
+    if (target.current[0] == x && target.current[1] == y && target.plane == plane) {
+        target.count++;
+        return;
+    }
+    target.pending[0] = x;
+    target.pending[1] = y;
+    target.pending_plane = plane;
+}
+
 }  // namespace simant

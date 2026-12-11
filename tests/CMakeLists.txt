@@ -23,4 +23,7 @@ target_link_libraries(test_world_generation PRIVATE simant_core)
 simant_test(test_sim_base core/test_sim_base.cpp)
 target_link_libraries(test_sim_base PRIVATE simant_core)
 
+simant_test(test_nests core/test_nests.cpp)
+target_link_libraries(test_nests PRIVATE simant_core)
+
 add_subdirectory(resources)

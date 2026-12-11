@@ -81,6 +81,8 @@ void smooth_edges(Game& g, Nest& nest, i16 x, i16 y) {
         nest.terrain[x][y] = 0x4e;
 }
 
+}  // namespace
+
 // recon: FixExitMapR (src/simulation/digging.c)
 // recon: FixExitMapB (src/simulation/digging.c)
 void fix_exit_map(const Game& g, Nest& nest, i16 x, i16 y) {
@@ -108,6 +110,8 @@ void fix_exit_map(const Game& g, Nest& nest, i16 x, i16 y) {
     else
         nest.exits[x][y] = 0;
 }
+
+namespace {
 
 // recon: DigTileB (src/simulation/digging.c)
 // recon: DigTileR (src/simulation/digging.c)
