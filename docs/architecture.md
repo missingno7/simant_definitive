@@ -1,0 +1,129 @@
+# Architecture
+
+SimAnt Definitive is a native implementation of the 1991 game: the original algorithms,
+content and behaviour, without the original machine. The reconstructed DOS source in
+`simant_recon` is the description of the algorithms. The original `SIMANT.EXE` is the
+development oracle. Neither is needed at runtime.
+
+This page fixes the boundaries. Decisions and their reasons are in
+[decisions.md](decisions.md); verified progress is in [../STATUS.md](../STATUS.md).
+
+## Layers
+
+```
+simant-app         SDL3: window, renderer, audio device, input, UI layout
+   |  reads state and logical events, sends commands
+simant-resources   original data files -> logical resources (tiles, sprites, sounds, text)
+simant-oracle      headless runner: vectors, replays, snapshots, checkpoints, first divergence
+   |
+simant-core        deterministic game: state, RNG, simulation, schedule, commands,
+                   logical presentation and audio operations
+```
+
+Dependencies point downward only. `simant-core` has no dependencies, performs no I/O,
+reads no clock and holds no global state. Everything above it can be replaced without
+changing a game result.
+
+## simant-core
+
+One `Game` value owns the complete state needed to continue a game deterministically:
+
+| Part | Contents |
+|---|---|
+| gameplay state | maps, ant lists, colonies, player, creatures, yard, history, score, options |
+| logical presentation state | view and window facts that game rules read (map mode, yard mode, viewed plane, viewport predicates), balloon and speech timers, animation phases |
+| pending operations | queued commands and events, deferred transitions, modal sequences in progress |
+| RNG | the S LFSR and the R LCG, exactly as in the original |
+| schedule | simulation counters, logical clocks, outer-pass phase, deadlines |
+
+The core advances only when told to:
+
+* `apply(command)`: a semantic command (dig here, set speed, select tool, open the yard
+  view). Commands are game operations, not screen coordinates or key presses.
+* `advance(schedule input)`: one logical pass of the outer schedule. The schedule decides
+  whether a simulation step is admitted, which logical presentation operations run and in
+  which order. The reference profile reproduces the original outer loop
+  (`simant_recon/docs/scheduling.md`) so that runs can be compared with the original
+  step for step.
+* It emits logical events (sound requested, message posted, animation started, game
+  over). Presentation and audio consume them. They never write back except through
+  commands and declared logical inputs.
+
+### Presentation-coupled behaviour
+
+The original draws, plays sound and simulates in the same routines: some drawing code
+consumes simulation random numbers, changes saved state or gates a rule on what is on
+screen (`simant_recon/docs/presentation-effects.md`, 27 effect families). Here each such
+routine is split. Its logical part (RNG draws in the original order, state changes,
+admission condition) is an explicit operation in `simant-core`, run by the schedule. Its
+pixels belong to `simant-app`, which only reads state. A headless run and a rendered run
+produce the same game.
+
+View-dependent rules stay rules: the condition is expressed over logical view state held
+in `Game` (for example `map_mode == 0 && yard_mode < 2`), never over what a renderer
+actually painted.
+
+### Audio
+
+A sound or music request is a logical event. Where the original waits on a sound or song
+(animation loops, end dialog), the core waits on a logical duration that is part of the
+game data, not on the audio device or on the length of a replacement asset.
+
+### Clocks
+
+Physical time, frame rate and device timing never enter the core. The core knows
+simulation steps and logical ticks supplied by the schedule. `simant-app` converts real
+time into schedule inputs; `simant-oracle` supplies them from a script.
+
+## Integer and ordering discipline
+
+The original is 16-bit C. Results depend on integer width, signedness, wrap-around,
+truncating division, evaluation order, list order and sentinel values.
+
+* Every stored quantity has the width and signedness the original has, as a Rust integer
+  type (`i16`, `u16`, `u8`, `i8`, `i32`). No `usize` or `i32` arithmetic stands in for a
+  16-bit computation whose intermediate value can leave 16 bits.
+* Wrap-around the original relies on is written explicitly (`wrapping_add`). An overflow
+  panic in a debug build is a finding: either the original wraps there (make it explicit
+  and cite the source) or the implementation is wrong.
+* Iteration order, tombstones, exclusive bounds and RNG draw order are preserved. A
+  modern data structure is allowed only when its observable behaviour is identical.
+* An original algorithm is not replaced because another one looks cleaner.
+
+## Traceability
+
+* Each simulation function names the reconstructed function it implements in a comment:
+  `// recon: GetWinner (src/simulation/surface_ants.c)`.
+* State fields are bound to the canonical global names of `simant_recon` in one table
+  (`simant-core::binding`). Vectors, snapshots and checkpoints all go through that table,
+  so there is one mapping, not three.
+* `reference/recon.lock.json` pins the `simant_recon` revision and the handoff package the
+  current code was verified against.
+
+## Verification
+
+Built in from the first commit, strongest method first (the ladder is defined in
+`simant_recon/oracle/README.md`):
+
+1. **Function vectors.** `simant_recon` runs the original machine code of one function
+   from a recorded state and seeds and publishes the state it read, the state it wrote, the
+   return value, the RNG draws and the logical effects, keyed by canonical names. The
+   vector runner sets that state through the binding table, runs our function and compares.
+2. **Subsystem vectors.** The same for a whole step phase.
+3. **Scenario replays.** The headless runner executes a command script under the reference
+   schedule and writes semantic snapshots; they are compared with snapshots captured from
+   the original.
+4. **Conditional decisions, statistics, invariants** where exact comparison does not apply.
+
+The implementation under test never receives the original's decisions, random outcomes or
+outputs. It receives initial state, seeds and commands. A failing comparison is reported
+as the first differing step, subsystem and field, and is investigated; comparators are not
+weakened. An unbound name in a vector is an error, not a skip.
+
+## What is not here
+
+No DOS memory model, segments, heap handles, VGA registers, interrupt timing, overlay
+manager or original window manager. Information those structures carried (which windows
+are open, which animation is running, what is queued) is kept as logical state. The
+original save format is read and written by a persistence module as a file format, not as
+a memory image.
