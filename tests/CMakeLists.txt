@@ -1,0 +1,11 @@
+function(simant_test name)
+    add_executable(${name} ${ARGN})
+    target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+simant_test(test_num core/test_num.cpp)
+target_link_libraries(test_num PRIVATE simant_core)
+
+simant_test(test_rng core/test_rng.cpp)
+target_link_libraries(test_rng PRIVATE simant_core)

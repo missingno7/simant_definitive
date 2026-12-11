@@ -11,20 +11,21 @@ This page fixes the boundaries. Decisions and their reasons are in
 ## Layers
 
 ```
-simant-app         SDL3: window, renderer, audio device, input, UI layout
+app/         SDL3: window, renderer, audio device, input, UI layout
    |  reads state and logical events, sends commands
-simant-resources   original data files -> logical resources (tiles, sprites, sounds, text)
-simant-oracle      headless runner: vectors, replays, snapshots, checkpoints, first divergence
+resources/   original data files -> logical resources (tiles, sprites, sounds, text)
+oracle/      headless runner: vectors, replays, snapshots, checkpoints, first divergence
    |
-simant-core        deterministic game: state, RNG, simulation, schedule, commands,
-                   logical presentation and audio operations
+core/        deterministic game: state, RNG, simulation, schedule, commands,
+             logical presentation and audio operations
 ```
 
-Dependencies point downward only. `simant-core` has no dependencies, performs no I/O,
-reads no clock and holds no global state. Everything above it can be replaced without
+C++20, one CMake target per directory (`simant_core`, `simant_resources`, `simant_oracle`,
+`simant_app`). Dependencies point downward only. `simant_core` has no dependencies beyond
+the standard library, performs no I/O, reads no clock and holds no global state. Everything above it can be replaced without
 changing a game result.
 
-## simant-core
+## core
 
 One `Game` value owns the complete state needed to continue a game deterministically:
 
@@ -55,8 +56,8 @@ The original draws, plays sound and simulates in the same routines: some drawing
 consumes simulation random numbers, changes saved state or gates a rule on what is on
 screen (`simant_recon/docs/presentation-effects.md`, 27 effect families). Here each such
 routine is split. Its logical part (RNG draws in the original order, state changes,
-admission condition) is an explicit operation in `simant-core`, run by the schedule. Its
-pixels belong to `simant-app`, which only reads state. A headless run and a rendered run
+admission condition) is an explicit operation in `core/`, run by the schedule. Its
+pixels belong to `app/`, which only reads state. A headless run and a rendered run
 produce the same game.
 
 View-dependent rules stay rules: the condition is expressed over logical view state held
@@ -72,20 +73,28 @@ game data, not on the audio device or on the length of a replacement asset.
 ### Clocks
 
 Physical time, frame rate and device timing never enter the core. The core knows
-simulation steps and logical ticks supplied by the schedule. `simant-app` converts real
-time into schedule inputs; `simant-oracle` supplies them from a script.
+simulation steps and logical ticks supplied by the schedule. `app/` converts real time into
+schedule inputs; `oracle/` supplies them from a script.
 
 ## Integer and ordering discipline
 
 The original is 16-bit C. Results depend on integer width, signedness, wrap-around,
 truncating division, evaluation order, list order and sentinel values.
 
-* Every stored quantity has the width and signedness the original has, as a Rust integer
-  type (`i16`, `u16`, `u8`, `i8`, `i32`). No `usize` or `i32` arithmetic stands in for a
-  16-bit computation whose intermediate value can leave 16 bits.
-* Wrap-around the original relies on is written explicitly (`wrapping_add`). An overflow
-  panic in a debug build is a finding: either the original wraps there (make it explicit
-  and cite the source) or the implementation is wrong.
+* The simulation computes with the integer types of `simant/num.hpp` (`i8`, `u8`, `i16`,
+  `u16`, `i32`, `u32`), which reproduce the arithmetic of the original 16-bit compiler:
+  promotion of `char` operands to a 16-bit `int`, the usual arithmetic conversions,
+  wrap-around, truncating division, arithmetic right shift. An expression taken from the
+  reconstructed source therefore keeps its meaning; with built-in C++ integers it would
+  be computed in 32 bits and differ wherever the original overflowed. Every stored
+  quantity has the width and signedness the original has, including the differing views
+  some call sites use (`simant_recon/evidence/semantic/declarations/`).
+* Built-in integers (`int`, `std::size_t`) are for things the original has no opinion
+  about: loop bookkeeping of our own, container sizes, I/O. They enter simulation
+  arithmetic only through `wrap`.
+* What the original does not survive or does not define is never guessed: a divide
+  error, a shift count outside the operand width and an index outside a table raise
+  `simant::Fault`. A `Fault` in a test is a finding to investigate.
 * Iteration order, tombstones, exclusive bounds and RNG draw order are preserved. A
   modern data structure is allowed only when its observable behaviour is identical.
 * An original algorithm is not replaced because another one looks cleaner.
@@ -95,7 +104,7 @@ truncating division, evaluation order, list order and sentinel values.
 * Each simulation function names the reconstructed function it implements in a comment:
   `// recon: GetWinner (src/simulation/surface_ants.c)`.
 * State fields are bound to the canonical global names of `simant_recon` in one table
-  (`simant-core::binding`). Vectors, snapshots and checkpoints all go through that table,
+  (`simant/binding.hpp`). Vectors, snapshots and checkpoints all go through that table,
   so there is one mapping, not three.
 * `reference/recon.lock.json` pins the `simant_recon` revision and the handoff package the
   current code was verified against.

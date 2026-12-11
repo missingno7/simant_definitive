@@ -3,26 +3,28 @@
 Engineering decisions with their reasons, newest last. Product decisions that change
 original gameplay are the owner's and are listed separately at the end.
 
-## D1. Rust for the whole project (2026-12-11)
+## D1. Modern C++ (C++20), CMake (owner, 2026-12-11)
 
-The original is 16-bit C whose results depend on 16-bit intermediate values. In modern C
-or C++ every `int16_t` operand is promoted to a 32-bit `int`, so a hand translation
-silently computes different intermediates wherever the original overflowed; the SDL3
-reference port needed a mechanical projection and dedicated tests to avoid exactly that.
-Rust has no implicit promotion: `i16` arithmetic stays 16-bit, wrap-around must be written
-down, and a debug build stops on an overflow nobody declared. That turns the most likely
-class of fidelity bug into a compile-time choice or an immediate test failure.
+The first scaffold was Rust, chosen for one reason: the original is 16-bit C whose
+results depend on 16-bit intermediate values, and Rust has no implicit integer promotion.
+The owner asked for modern C++ instead, and on examination it is the better fit:
 
-Also: one build and test tool on every platform (`cargo`), no undefined behaviour in the
-simulation, and SDL3 is available through its C API on desktop and mobile.
+* The 16-bit arithmetic problem is solved more completely by a small set of integer types
+  (`simant/num.hpp`) that reproduce the original compiler's promotion, conversion and
+  wrap-around rules. Expressions carry over from the reconstructed C source with their
+  meaning intact, instead of being re-derived one by one. A literal that does not fit and
+  a runtime built-in integer entering the arithmetic are compile errors.
+* The reconstructed source is C. Re-expressing it in C++ keeps functions recognisable
+  next to their originals, which makes review against the source cheap.
+* SDL3 is a C library with first-class C++ use on every target platform, including the
+  mobile ones, and the toolchains are already installed.
 
-Cost accepted: the reconstructed source is C, so code is re-expressed, not pasted. Global
-state becomes one owned `Game` value and pointer walks become index loops.
+Built with GCC and MSVC; warnings are errors.
 
-## D2. Four crates, dependencies pointing down (2026-12-11)
+## D2. Four libraries, dependencies pointing down (2026-12-11)
 
-`simant-core` (no dependencies), `simant-resources`, `simant-oracle`, `simant-app`. See
-[architecture.md](architecture.md). No engine framework: the game needs a simulation, a
+`core/` (standard library only), `resources/`, `oracle/`, `app/`, one CMake target each.
+See [architecture.md](architecture.md). No engine framework: the game needs a simulation, a
 resource loader and a presentation layer, nothing more general.
 
 ## D3. Both original random generators are reproduced exactly (2026-12-11)

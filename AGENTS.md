@@ -25,8 +25,13 @@ repository is read-only from here.
 4. **Trace every function.** A simulation function starts with
    `// recon: NAME (path in simant_recon)`. State is bound to canonical names only in the
    binding table.
-5. **Core stays pure.** `simant-core` takes no dependency, does no I/O, reads no clock and
-   has no global or thread-local state. Rendering and audio never change game state.
+5. **Core stays pure.** `core/` uses only the C++ standard library, does no I/O, reads no
+   clock and has no global, static or thread-local state. Rendering and audio never
+   change game state.
+5a. **Original arithmetic.** Simulation code computes with the types of
+   `core/include/simant/num.hpp` and indexes tables through `simant/array.hpp`. Do not
+   replace them with built-in integers to make something compile; a `Fault` or a compile
+   error there is information about the original.
 6. **Tests come with the code.** A subsystem is not done until the strongest available
    comparison with the original passes. Never feed the original's outputs or random
    outcomes into the code under test. Never weaken a comparator, skip a failing case or
@@ -43,12 +48,12 @@ repository is read-only from here.
 ## Commands
 
 ```
-cargo fmt --all
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+python tools/check.py
 ```
 
-All three must pass before work is reported as done.
+It configures, builds with warnings as errors and runs every test. It must pass before
+work is reported as done. C++20; no third-party library is added without the
+supervisor's agreement.
 
 ## Reports
 

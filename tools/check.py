@@ -1,0 +1,55 @@
+"""Configure, build and test in one command: python tools/check.py [--build-dir DIR].
+
+Finds CMake and Ninja on PATH or in a Visual Studio installation, uses the C++ compiler
+CMake selects (set CXX to choose one), and fails on the first failing step.
+"""
+import argparse
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def visual_studio_tool(relative):
+    vswhere = pathlib.Path(os.environ.get("ProgramFiles(x86)", "")) / "Microsoft Visual Studio/Installer/vswhere.exe"
+    if not vswhere.is_file():
+        return None
+    install = subprocess.run([str(vswhere), "-latest", "-property", "installationPath"],
+                             capture_output=True, text=True).stdout.strip()
+    tool = pathlib.Path(install) / "Common7/IDE/CommonExtensions/Microsoft/CMake" / relative
+    return str(tool) if install and tool.is_file() else None
+
+
+def find(name, relative):
+    tool = shutil.which(name) or visual_studio_tool(relative)
+    if not tool:
+        sys.exit(f"check: cannot find {name} (not on PATH and not in a Visual Studio installation)")
+    return tool
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--build-dir", default=str(ROOT / "build" / "check"))
+    args = parser.parse_args()
+
+    cmake = find("cmake", "CMake/bin/cmake.exe")
+    ninja = find("ninja", "Ninja/ninja.exe")
+    ctest = str(pathlib.Path(cmake).with_name("ctest" + pathlib.Path(cmake).suffix))
+
+    steps = [
+        [cmake, "-S", str(ROOT), "-B", args.build_dir, "-G", "Ninja", f"-DCMAKE_MAKE_PROGRAM={ninja}",
+         "-DCMAKE_BUILD_TYPE=Debug"],
+        [cmake, "--build", args.build_dir],
+        [ctest, "--test-dir", args.build_dir, "--output-on-failure"],
+    ]
+    for step in steps:
+        result = subprocess.run(step)
+        if result.returncode != 0:
+            sys.exit(result.returncode)
+
+
+if __name__ == "__main__":
+    main()

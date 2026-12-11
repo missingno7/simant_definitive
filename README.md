@@ -13,10 +13,10 @@ original executable, which is a development oracle only.
 
 ## Build and test
 
-Rust 1.85 or newer.
+C++20 (GCC 12 or newer, or MSVC 2022 or newer), CMake 3.24 or newer and Ninja.
 
 ```
-cargo test --workspace
+python tools/check.py
 ```
 
 The original game files are required to play and are not part of this repository.

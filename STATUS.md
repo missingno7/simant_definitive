@@ -13,12 +13,13 @@ Last update: 2026-12-11.
 |---|---|
 | `simant_recon` gate (`python tools/validate.py`) at `d886f4d2` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (7 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 10 topics, 1,734 functions, 978 globals; 129 missing facts (110 function purposes: 90 runtime library members and 20 empty entries; 12 global meanings; 7 global types) |
-| `simant_definitive` `cargo test --workspace` | 4 tests pass |
+| `simant_definitive` `python tools/check.py` | integer model and RNG tests pass under GCC 12.2 and MSVC |
 
 ## Implementation (simant_definitive)
 
 | Subsystem | Implemented | Verified against the original |
 |---|---|---|
+| 16-bit integer model (`simant/num.hpp`) | yes | against the C rules of the 16-bit target; not yet against the original compiler |
 | S and R random generators | yes | cycle structure and published MSC sequence only; original vectors pending |
 | everything else | no | - |
 
