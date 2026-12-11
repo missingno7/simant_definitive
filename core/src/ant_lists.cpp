@@ -109,4 +109,156 @@ void count_ants(Game& g) {
     g.just_transferred = 0;
 }
 
+// recon: CompactListA (src/simulation/ant_lists.c)
+// recon: CompactListB (src/simulation/ant_lists.c)
+// recon: CompactListR (src/simulation/ant_lists.c)
+template <std::size_t N>
+static void compact(AntList<N>& ants) {
+    i16 shift = 0;
+    for (i16 i = 0; i < ants.end; i++) {
+        if (ants.type[i]) {
+            if (shift) {
+                i16 j = shift + i;
+                ants.type[j] = ants.type[i];
+                ants.x[j] = ants.x[i];
+                ants.y[j] = ants.y[i];
+                ants.mode[j] = ants.mode[i];
+                ants.status[j] = ants.status[i];
+            }
+        } else
+            shift--;
+    }
+    ants.end += shift;
+}
+
+// recon: CompactListA (src/simulation/ant_lists.c)
+void compact_surface_list(Game& g) { compact(g.surface.ants); }
+
+// recon: CompactListB (src/simulation/ant_lists.c)
+// recon: CompactListR (src/simulation/ant_lists.c)
+void compact_nest_list(Nest& nest) { compact(nest.ants); }
+
+// recon: RemoveFromAList (src/simulation/ant_lists.c)
+void remove_surface_ant(Game& g, i16 index) {
+    auto& ants = g.surface.ants;
+    if (index < 0 || index >= ants.end) throw Fault("RemoveFromAList: inactive index");
+    g.surface.life[ants.x[index]][ants.y[index]] = 0;
+    if (ants.end > 0) ants.end--;
+    i32 count = ants.end - index;
+    i16 next = index + 1;
+    // BlockMove reads the low unsigned word of the long argument.
+    auto move = [&](auto& slots) {
+        for (u16 i = 0; i < u16(count); ++i) slots[index + i] = slots[next + i];
+    };
+    move(ants.x);
+    move(ants.y);
+    move(ants.mode);
+    move(ants.type);
+    move(ants.status);
+}
+
+// recon: FindInAList (src/simulation/ant_lists.c)
+i16 find_surface_ant(const Game& g, i16 x, i16 y) {
+    const auto& ants = g.surface.ants;
+    i16 i = ants.end;
+    while (i > 0) {
+        i--;
+        if (ants.x[i] == x && ants.y[i] == y && ants.type[i] != 0) return i;
+    }
+    return -1;
+}
+
+// recon: FindInBList (src/simulation/ant_lists.c)
+// recon: FindInRList (src/simulation/ant_lists.c)
+i16 find_nest_ant(const Nest& nest, i16 x, i16 y, i16 type) {
+    const auto& ants = nest.ants;
+    i16 i = ants.end;
+    while (i > 0) {
+        i--;
+        if (ants.x[i] == x && ants.y[i] == y && ants.type[i] == type) return i;
+    }
+    return -1;
+}
+
+// recon: DrownBList (src/simulation/ant_lists.c)
+// recon: DrownRList (src/simulation/ant_lists.c)
+void drown_nest_list(Nest& nest, i16 y) {
+    auto& ants = nest.ants;
+    i16 i = ants.end;
+    while (i > 0) {
+        i--;
+        if (ants.y[i] != y) continue;
+        if (ants.type[i] == 0) continue;
+        i16 caste = (ants.type[i] & 0x78) >> 3;
+        if (caste <= 0 || caste >= 12) continue;
+        ants.mode[i] = 17;
+    }
+}
+
+// recon: ExitHole (src/simulation/ant_lists.c)
+i16 exit_hole(Game& g, i16 x, i16 y, i16 type, i16 mode, i16 status) {
+    auto& ants = g.surface.ants;
+    i16 i, nx, ny;
+    for (i = 0; i < 8; i++) {
+        nx = x + g.tables.dx[i];
+        ny = y + g.tables.dy[i];
+        if (valid_surface(nx, ny) == 1 && g.surface.terrain[nx][ny] < 0x50) break;
+    }
+    if (i == 8) return 0;
+    // Write even slot 1000 before compaction. No Life stamp here.
+    ants.x[ants.end] = nx;
+    ants.y[ants.end] = ny;
+    ants.type[ants.end] = type;
+    ants.mode[ants.end] = mode;
+    if (mode == 6)
+        ants.status[ants.end] = status;
+    else {
+        ants.status[ants.end] = 0;
+        if (mode != 3 && mode != 7) {
+            if (type & 0x80) {
+                if (x > 0x40) ants.status[ants.end] = 0x78;
+            } else {
+                if (x < 0x40) ants.status[ants.end] = 0x78;
+            }
+        }
+    }
+    if (ants.end >= ant_ids::surface_limit) {
+        compact_surface_list(g);
+        if (ants.end >= ant_ids::surface_limit) return 1;
+    }
+    ants.end++;
+    return 1;
+}
+
+// recon: AddAntToAList (src/simulation/ant_lists.c)
+void add_surface_ant(Game& g, i16 x, i16 y, i16 type, i16 mode, i16 status) {
+    auto& ants = g.surface.ants;
+    if (ants.end >= ant_ids::surface_limit) return;
+    i16 n = ants.end;
+    ants.x[n] = x;
+    ants.y[n] = y;
+    ants.mode[n] = mode;
+    ants.type[n] = type;
+    ants.status[n] = status;
+    g.surface.life[x][y] = type;
+    ants.end++;
+}
+
+// recon: GetFromAlist (src/simulation/ant_lists.c)
+i16 get_from_surface_list(Game& g, i16 colony) {
+    const auto& ants = g.surface.ants;
+    i16 i = ants.end;
+    while (i > 0) {
+        i--;
+        i16 t = ants.type[i];
+        if (t == 0) continue;
+        if ((t >> 7) == colony) break;
+    }
+    if (i) {
+        remove_surface_ant(g, i);
+        return 1;
+    }
+    return 0;
+}
+
 }  // namespace simant

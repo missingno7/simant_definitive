@@ -17,11 +17,17 @@ void init_sim_vars(Game& game) {
 }
 
 // recon: initStuff (src/resources/game_strings.c)
-// Load-time data from src/simulation/tables.c and src/simulation/digging.c.
+// Load-time data from src/simulation/{tables,digging,food_water_counts}.c and src/ui/edit_view.c.
 // The caller supplies decoded sine words and seeds, never a clock.
 Game::Game() {
+    view.balloons.spider.index = -1;
     tables.dx = table<i8>({0, 1, 1, 1, 0, -1, -1, -1});
     tables.dy = table<i8>({-1, -1, 0, 1, 1, 1, 0, -1});
+    tables.search_dirs = table<i8>({0, 1, -1, 2, -2, 3, -3, 4});
+    tables.uncarry = table<i8>({0, 2, 2, 2, 4, 2, 6, 6, 8, 6, 10, 11, 12, 13, 14, 15});
+    // food_water_counts.c uses unsigned offsets, including 255.
+    tables.food_dx = table<u8>({0, 1, 0, 255});
+    tables.food_dy = table<u8>({255, 0, 1, 0});
     tables.hole_border = table<u8>({0x19, 0x1a, 0x1c, 0x1f, 0x1e, 0x1d, 0x1b, 0x18});
     tables.sow = table<u8>({0x72, 0x73, 0x71, 0x70, 0x72, 0x73, 0x71, 0x70});
     tables.rocks5 = table<u8>(

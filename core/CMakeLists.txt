@@ -4,10 +4,17 @@ add_library(simant_core STATIC
     src/binding.cpp
     src/creatures.cpp
     src/digging.cpp
+    src/food_water_counts.cpp
     src/game.cpp
     src/life_tiles.cpp
     src/map_patches.cpp
     src/new_game.cpp
+    # Separate archive members until Feedback, IsItFood, IsItHole and EnterNest land.
+    src/pending/food_water_counts.cpp
+    src/pending/life_tiles.cpp
+    src/pheromones.cpp
+    src/presentation.cpp
+    src/random.cpp
     src/world_generation.cpp
     src/yard.cpp
 )

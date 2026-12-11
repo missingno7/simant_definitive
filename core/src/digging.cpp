@@ -249,4 +249,50 @@ void dig_out_nest(Game& g, Side side, i16 count) {
     }
 }
 
+// recon: DigMyNewHole (src/simulation/digging.c)
+i16 dig_my_new_hole(Game& g, i16 x, i16 y) {
+    i16 result = 0;
+    if (x >= 1 && x <= 127 && y >= 1 && y <= 63) {
+        if (g.surface.terrain_set) {
+            if (g.surface.terrain[x][y] < 0xc8) result = 1;
+        } else
+            result = is_clear_3x3(g, 1, x, y);
+        if (result == 1) create_new_hole(g, x, y);
+    }
+    return result;
+}
+
+// recon: CreateNewHole (src/simulation/digging.c)
+void create_new_hole(Game& g, i16 x, i16 y) {
+    if (x < 1 || x >= 0x7f || y < 1 || y >= 0x3f) return;
+    if (g.surface.terrain_set)
+        g.surface.terrain[x][y] = 0x59;
+    else {
+        g.surface.terrain[x][y] = tile_ids::yard_hole;
+        hole_border(g, x, y);
+    }
+    const Side side = x < 0x40 ? Side::black : Side::red;
+    Nest& nest = side == Side::black ? g.black.nest : g.red.nest;
+    nest.holes[y] = x;
+    dig_tile(g, side, y, 1);
+    nest.last_hole[0] = x;
+    nest.last_hole[1] = y;
+    nest.last_exit[0] = y;
+    nest.last_exit[1] = 0;
+}
+
+// recon: FloodNestB (src/simulation/digging.c)
+void flood_black_nest(Game& g) {
+    auto& map = g.black.nest.terrain;
+    for (i16 x = 0; x < 64; x++) {
+        for (i16 y = 3; y < 64; y++) {
+            i16 v = map[x][y];
+            if (v >= 0x20 && v <= 0x2d)
+                map[x][y] += 0x31;
+            else if (map[x][y] <= 0x13)
+                map[x][y] = 0x50;
+        }
+    }
+}
+
 }  // namespace simant

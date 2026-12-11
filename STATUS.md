@@ -13,7 +13,7 @@ Last update: 2026-12-11.
 |---|---|
 | `simant_recon` gate (`python tools/validate.py`) at `d886f4d2` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (7 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 10 topics, 1,734 functions, 978 globals; 129 missing facts (110 function purposes: 90 runtime library members and 20 empty entries; 12 global meanings; 7 global types) |
-| `simant_definitive` `python tools/check.py` | 7 of 7 tests pass under GCC 12.2 and MSVC 19.50, with the original game files |
+| `simant_definitive` `python tools/check.py` | 8 of 8 tests pass under GCC 12.2 and MSVC 19.50, with the original game files |
 
 ## Implementation (simant_definitive)
 
@@ -24,6 +24,7 @@ Last update: 2026-12-11.
 | Resource reader (`resources/`) | yes | all 840 records of the three databases, the four fonts and the configuration file equal the reconstruction's independent decoder (decoded form, digest per record); three records without a known schema are kept opaque |
 | State model and binding table (`simant/game.hpp`, `simant/binding.hpp`) | 270 canonical names bound | every element readable and writable through its binding (`test_binding`) |
 | World generation: `NewGame` for the four game types, `RandYard`, `RandWorld` and their call trees | yes | 61 calls executed side by side with the original machine code from the same state: all 270 bindings and both generator states equal afterwards (`tests/oracle/worldgen_compare.py`; a one-constant mutation is detected) |
+| Simulation base layer: life tiles, ant lists, digging, food and water counts, pheromones, random helpers, and the logical side of the presentation calls they make (224 original functions implemented in total) | yes, except four calls into files not written yet (`IsItFood`, `IsItHole`, `EnterNest`, `Feedback`) | 739 calls of 94 functions side by side with the original machine code, 347 bindings equal, 97.4% of those functions' original basic blocks executed (`tests/oracle/sim_compare.py`; a one-constant mutation is detected). `CountUpdate` and `FullCount` are unverified until `Feedback` exists |
 | everything else | no | - |
 
 ## Reconstruction (simant_recon), as audited
@@ -76,6 +77,12 @@ Ordered within each group. Owner names are worker streams.
 5c. Logical audio model: requests, arbitration, effects of audio on state, RNG and timing
    (`recon-audio`).
 
+5e. Three conditions the base layer stops at with `Fault` because the source does not
+   settle them: `IsItYellow` with the player on a plane outside 0..3 reads an
+   uninitialized local; `YellowDialog` for eating with picture dialogs enabled (which
+   events and redraws are admitted during its waits, and in which RNG order);
+   `DrawBalloons` with a hidden queue prefix (the stale-queue condition recorded as an
+   original bug in the reconstruction).
 5d. A canonical name for the C runtime generator state (`DGROUP:7BBE`), which the
    semantic export's globals do not carry; the snapshot schema calls it `runtime_lcg`.
 

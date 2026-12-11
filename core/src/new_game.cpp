@@ -1,4 +1,5 @@
 #include "simant/world_generation.hpp"
+#include "simant/presentation.hpp"
 
 namespace simant {
 namespace {
@@ -78,6 +79,33 @@ void set_start_plane(Game& g) {
 }
 
 }  // namespace
+
+// recon: GotoMyAnt (src/ui/view_commands.c)
+// recon: GotoMapPoint (src/ui/view_commands.c)
+// Only the non-yard player planes. Reuse CenterEdit's exact fractional scroll.
+void goto_my_ant(Game& g, EditInput input) {
+    g.lesson_temp = 1;
+    if (g.type == game_type::experimental) return; // myBeginSound(SND_REJECT)
+    const auto& p = g.player;
+    auto& v = g.view;
+    if (p.plane < 1 || p.plane > 3) throw Fault("GotoMyAnt: unsupported player plane");
+    const bool same = v.plane == p.plane;
+    if (!same) {
+        // InvalEuMap for the old view.
+        v.plane = p.plane;
+        v.scroll_max_x = (p.plane == 1 ? i16{128} : i16{64}) - v.edit_columns;
+    }
+    const bool scrolls = p.x - v.columns / 2 != v.origin[0] || p.y - v.rows / 2 != v.origin[1];
+    center_edit(v, p.x, p.y);
+    if (scrolls) edit_update_draw(g, input);
+    if (same)
+        v.map_phase = 0;
+    else {
+        edit_update_draw(g, input);
+        v.mode = v.plane; // SetMapModeAnt for planes 1..3
+        // SetMapTitle, clip_SetWin, win_MakeObjSelected, win_MakeGroupUnselected, clip_Off.
+    }
+}
 
 // recon: NewGame (src/startup/game_session.c)
 // Fresh scenario choice only. Windows, prompt strings and drawing are external.
