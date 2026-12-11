@@ -11,7 +11,7 @@ Last update: 2026-12-11.
 
 | Check | Result |
 |---|---|
-| `simant_recon` gate (`python tools/validate.py`) at `d886f4d2` | see "Reconstruction" below |
+| `simant_recon` gate (`python tools/validate.py`) at `d886f4d2` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (7 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 10 topics, 1,734 functions, 978 globals; 129 missing facts (110 function purposes: 90 runtime library members and 20 empty entries; 12 global meanings; 7 global types) |
 | `simant_definitive` `cargo test --workspace` | 4 tests pass |
 
