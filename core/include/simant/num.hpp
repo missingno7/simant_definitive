@@ -17,10 +17,11 @@
 //   u32 if either is u32, else i32 if either is i32, else u16 if either is u16, else i16.
 // * `+ - *` and unary `-` wrap. Conversions between the types truncate, sign-extend or
 //   zero-extend as the C conversions do, and are implicit as in C.
-// * `/` and `%` truncate toward zero. Division by zero and the signed overflow case are a
-//   divide error in the original and raise Fault here.
-// * `>>` is arithmetic for signed operands. A shift count outside the operand width is
-//   not established for the original code and raises Fault.
+// * `/` and `%` truncate toward zero. MSC uses byte IDIV for two signed chars and
+//   unsigned byte DIV for mixed char /= and %=. Zero divisors and signed quotient
+//   overflow raise Fault here, even though the long helpers wrap on overflow.
+// * `>>` is arithmetic for signed operands. Counts outside the promoted width raise
+//   Fault regardless of the instruction sequence (see tests/core/num_excluded.txt).
 // * A plain literal must fit the type it meets (`x + 1`, `u16 mask = 0xFFFF`); anything
 //   else is a compile error. Runtime values of ordinary C++ integer types enter only
 //   through `wrap`, which truncates explicitly.
@@ -35,8 +36,8 @@
 
 namespace simant {
 
-/// A condition the original program does not survive (divide error) or whose original
-/// result is not established (shift count, index outside a table). Never ignored.
+/// A divide error or an input outside the model's defined range (signed division
+/// overflow, invalid shift count or table index). Never ignored.
 struct Fault : std::logic_error {
     using std::logic_error::logic_error;
 };
@@ -147,26 +148,26 @@ class Num {
     SIMANT_NUM_BINARY(>=, compare(a, b) >= 0)
 #undef SIMANT_NUM_BINARY
 
-#define SIMANT_NUM_ASSIGN(op)                                \
+#define SIMANT_NUM_ASSIGN(op, expression)                    \
     constexpr Num& operator op##=(Num other) {               \
-        return *this = from(*this op other);                 \
+        return *this = from(expression);                     \
     }                                                        \
     template <detail::Rep B>                                 \
         requires(!std::same_as<B, R>)                        \
     constexpr Num& operator op##=(Num<B> other) {            \
-        return *this = from(*this op other);                 \
+        return *this = from(expression);                     \
     }
 
-    SIMANT_NUM_ASSIGN(+)
-    SIMANT_NUM_ASSIGN(-)
-    SIMANT_NUM_ASSIGN(*)
-    SIMANT_NUM_ASSIGN(/)
-    SIMANT_NUM_ASSIGN(%)
-    SIMANT_NUM_ASSIGN(&)
-    SIMANT_NUM_ASSIGN(|)
-    SIMANT_NUM_ASSIGN(^)
-    SIMANT_NUM_ASSIGN(<<)
-    SIMANT_NUM_ASSIGN(>>)
+    SIMANT_NUM_ASSIGN(+, *this + other)
+    SIMANT_NUM_ASSIGN(-, *this - other)
+    SIMANT_NUM_ASSIGN(*, *this * other)
+    SIMANT_NUM_ASSIGN(/, divide<true>(*this, other, false))
+    SIMANT_NUM_ASSIGN(%, divide<true>(*this, other, true))
+    SIMANT_NUM_ASSIGN(&, *this & other)
+    SIMANT_NUM_ASSIGN(|, *this | other)
+    SIMANT_NUM_ASSIGN(^, *this ^ other)
+    SIMANT_NUM_ASSIGN(<<, *this << other)
+    SIMANT_NUM_ASSIGN(>>, *this >> other)
 #undef SIMANT_NUM_ASSIGN
 
   private:
@@ -216,15 +217,20 @@ class Num {
         return Num<C>::wrap(static_cast<std::int64_t>(operation(x, y)));
     }
 
-    template <detail::Rep B>
+    template <bool Compound = false, detail::Rep B>
     static constexpr auto divide(Num a, Num<B> b, bool remainder) {
         using C = detail::Common<R, B>;
-        const std::int64_t x = a.as(std::type_identity<C>{});
-        const std::int64_t y = b.as(std::type_identity<C>{});
+        // The quotient register can be narrower than the promoted result.
+        // MSC emits byte DIV for mixed chars only in compound assignments.
+        constexpr bool bytes = sizeof(R) == 1 && sizeof(B) == 1;
+        using Q = std::conditional_t<bytes && std::same_as<R, B>, R,
+                                     std::conditional_t<bytes && Compound, std::uint8_t, C>>;
+        const std::int64_t x = a.as(std::type_identity<Q>{});
+        const std::int64_t y = b.as(std::type_identity<Q>{});
         if (y == 0) {
             detail::fault("division by zero");
         }
-        if (std::is_signed_v<C> && y == -1 && x == std::numeric_limits<C>::min()) {
+        if (std::is_signed_v<Q> && y == -1 && x == std::numeric_limits<Q>::min()) {
             detail::fault("signed division overflow");
         }
         return Num<C>::wrap(remainder ? x % y : x / y);

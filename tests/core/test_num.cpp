@@ -58,6 +58,27 @@ static void division() {
     CHECK_FAULT(i16{1} % i16{0});
     CHECK_FAULT(i16{-32768} / i16{-1});
     CHECK((u16{32768} / u16{65535}).raw() == 0);
+
+    // MSC uses byte IDIV for two signed chars. Even % needs a fitting quotient.
+    CHECK_FAULT(i8{-128} / i8{-1});
+    CHECK_FAULT(i8{-128} % i8{-1});
+    CHECK((i8{-128} / i16{-1}).raw() == 128);
+
+    // Mixed char /= and %= use unsigned byte DIV. Plain / and % promote to int.
+    i8 s{-7};
+    u8 u{3};
+    CHECK((s / u).raw() == -2);
+    CHECK((s % u).raw() == -1);
+    CHECK((s /= u).raw() == 83);
+    s = -7;
+    CHECK((s %= u).raw() == 0);
+    CHECK((u /= i8{-1}).raw() == 0);
+    u = 3;
+    CHECK((u %= i8{-1}).raw() == 3);
+
+    // The long helpers wrap this quotient and return remainder zero. Keep Fault.
+    CHECK_FAULT(i32{-2147483648LL} / i32{-1});
+    CHECK_FAULT(i32{-2147483648LL} % i32{-1});
 }
 
 static void shifts_and_bits() {
