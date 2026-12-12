@@ -635,4 +635,15 @@ bool finish_pass(Game& g) {
     return redraw;
 }
 
+void connect_session(Game& g, SessionInput& input, const AudioData* sound) {
+    g.input = &input;
+    g.audio.playback.data = sound;
+}
+
+std::vector<AudioRequest> take_audio_requests(Game& g) {
+    std::vector<AudioRequest> requests;
+    requests.swap(g.audio.requests);
+    return requests;
+}
+
 }  // namespace simant

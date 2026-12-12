@@ -1,0 +1,47 @@
+set(SIMANT_FONT_DIR "C:/tools/fonts/google-fonts-ofl" CACHE PATH "OFL fonts for native play")
+# Prefer the toolchain's package. On the offline Windows workstation both x64
+# linkers accept the C import archives in MSYS2 and the SDL MinGW SDK.
+find_package(Freetype QUIET)
+if(NOT TARGET Freetype::Freetype AND WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+    find_path(FT_HEADERS ft2build.h HINTS C:/msys64/mingw64/include/freetype2)
+    find_file(FT_IMPORT libfreetype.dll.a HINTS C:/msys64/mingw64/lib)
+    if(FT_HEADERS AND FT_IMPORT)
+        add_library(Freetype::Freetype UNKNOWN IMPORTED)
+        set_target_properties(Freetype::Freetype PROPERTIES IMPORTED_LOCATION "${FT_IMPORT}"
+            INTERFACE_INCLUDE_DIRECTORIES "${FT_HEADERS}")
+    endif()
+endif()
+if(NOT TARGET Freetype::Freetype)
+    message(WARNING "Native play screen requires FreeType. See docs/design/frontend-technology.md")
+    return()
+endif()
+
+add_library(play_screen text.cpp draw.cpp play.cpp layout.cpp world.cpp)
+target_include_directories(play_screen PUBLIC .)
+target_compile_definitions(play_screen PRIVATE SIMANT_FONT_DIR="${SIMANT_FONT_DIR}")
+target_link_libraries(play_screen PUBLIC simant_render PRIVATE Freetype::Freetype)
+add_executable(game_shots shots.cpp)
+target_link_libraries(game_shots PRIVATE play_screen)
+
+if(NOT TARGET SDL3::SDL3 AND NOT CMAKE_DISABLE_FIND_PACKAGE_SDL3)
+    find_package(SDL3 CONFIG QUIET)
+    set(sdk "${SIMANT_SDL3_SDK}/x86_64-w64-mingw32")
+    if(NOT TARGET SDL3::SDL3 AND MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND EXISTS "${sdk}/lib/libSDL3.dll.a")
+        add_library(SDL3::SDL3 SHARED IMPORTED)
+        set_target_properties(SDL3::SDL3 PROPERTIES IMPORTED_IMPLIB "${sdk}/lib/libSDL3.dll.a"
+            IMPORTED_LOCATION "${sdk}/bin/SDL3.dll" INTERFACE_INCLUDE_DIRECTORIES "${sdk}/include")
+    endif()
+endif()
+if(TARGET SDL3::SDL3)
+    add_executable(simant_game main.cpp)
+    target_link_libraries(simant_game PRIVATE play_screen simant_audio SDL3::SDL3)
+    if(WIN32 AND TARGET SDL3::SDL3-shared)
+        add_custom_command(TARGET simant_game POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:SDL3::SDL3-shared> $<TARGET_FILE_DIR:simant_game>)
+    elseif(WIN32 AND EXISTS "${sdk}/bin/SDL3.dll")
+        add_custom_command(TARGET simant_game POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${sdk}/bin/SDL3.dll" $<TARGET_FILE_DIR:simant_game>)
+    endif()
+else()
+    message(STATUS "Native play available headlessly only (SDL3 missing or disabled)")
+endif()

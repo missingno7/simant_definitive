@@ -22,6 +22,7 @@ add_subdirectory(resources)
 add_subdirectory(audio)
 add_subdirectory(render)
 add_subdirectory(app)
+add_subdirectory(game)
 
 include(CTest)
 if(BUILD_TESTING)

@@ -17,7 +17,7 @@ bool patch(i16 x, i16 y) {
 // recon: processEdit, processSpider (src/ui/yellow_commands.c)
 // recon: processExp (src/ui/experiment_tools.c)
 // logical_observer.inc::boundary admits Edit targets in the logical viewport.
-Availability cell(const Game& g, const Command& c) {
+Availability cell(const Game& g, const Command& c, TargetView visibility) {
     const auto& v = g.view;
     const auto& p = g.player;
     const i16 plane = v.plane;
@@ -27,8 +27,8 @@ Availability cell(const Game& g, const Command& c) {
     const bool forwarded = c.kind == Kind::walk && !g.schedule.windows.empty() &&
                            g.schedule.windows.front() == Window::map;
     if (!forwarded && !g.schedule.open(Window::edit)) return {"Open the local view"};
-    if (!forwarded && (c.value < v.origin[0] || c.value >= v.origin[0] + v.columns ||
-        c.y < v.origin[1] || c.y >= v.origin[1] + v.rows))
+    if (!forwarded && visibility == TargetView::current && (c.value < v.origin[0] ||
+        c.value >= v.origin[0] + v.columns || c.y < v.origin[1] || c.y >= v.origin[1] + v.rows))
         return {"Reveal the cell in the logical view"};
     const auto& a = g.controls;
     i16 tool = game_tool::normal;
@@ -136,7 +136,7 @@ void queue_relocation(Game& g, const Command& c) {
 // recon: YellowCommand, AntMenu (src/ui/yellow_commands.c)
 // recon: NewGame (src/startup/game_session.c)
 // Includes the logical-v2 command admission contract from oracle/logical_observer.inc.
-Availability availability(const Game& g, const Command& c) {
+Availability availability(const Game& g, const Command& c, TargetView visibility) {
     const auto& s = g.schedule;
     const auto& p = g.player;
     const auto k = c.kind;
@@ -203,7 +203,7 @@ Availability availability(const Game& g, const Command& c) {
     case Kind::request_food: case Kind::exchange: case Kind::spider_walk: case Kind::spider_target:
     case Kind::experiment_inspect: case Kind::experiment_wall: case Kind::experiment_dig:
     case Kind::experiment_add_ant: case Kind::experiment_add_food: case Kind::experiment_scent:
-    case Kind::experiment_kill: return cell(g, c);
+    case Kind::experiment_kill: return cell(g, c, visibility);
     case Kind::cheat:
         if (c.cheat >= Cheat::add_ants && front != Window::map) return {"Focus the map"};
         if (c.cheat == Cheat::add_ants || c.cheat == Cheat::remove_ants) return range(0, 1);

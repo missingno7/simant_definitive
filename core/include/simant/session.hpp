@@ -101,7 +101,10 @@ struct Availability {
 
 // At the current logical boundary, before any effects, draws or time charges.
 // An admitted attempt may still fail (e.g. body exchange or a deferred goal).
-Availability availability(const Game&, const Command&);
+// A larger physical camera may preview an action outside the logical view.
+// Only skip the visibility check. submit still requires an actual reveal.
+enum class TargetView { current, after_scroll };
+Availability availability(const Game&, const Command&, TargetView = TargetView::current);
 // Scripted answer consumed only if SpecialXfer runs during the next step.
 void queue_relocation(Game&, const Command&);
 
@@ -153,6 +156,10 @@ struct SessionInput {
     virtual u16 end_dialog(const Request&, u16 elapsed, const Progress&) { return elapsed; }
     virtual Command relocate(const Game&, const Request&) = 0;
 };
+
+// Host endpoints, borrowed for the session. Connect before choosing a game.
+void connect_session(Game&, SessionInput&, const AudioData* sound = nullptr);
+std::vector<AudioRequest> take_audio_requests(Game&);
 
 enum class AllocationKind { behavior, caste };
 Array<i32, 3> control_labels(const Game&, AllocationKind);
