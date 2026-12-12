@@ -35,10 +35,10 @@ struct EffectSink {
     virtual EffectReply call(std::string_view callee, std::span<const EffectArg> args) = 0;
 };
 
-void effect(const Game& g, std::string_view callee, std::initializer_list<EffectArg> args = {});
+void effect(Game& g, std::string_view callee, std::initializer_list<EffectArg> args = {});
 std::int64_t reply(const Game& g, std::string_view callee);
 std::int64_t reply(const Game& g, std::string_view callee, std::initializer_list<EffectArg> args);
-void wait_for_sound(const Game& g);
+void wait_for_sound(Game& g);
 
 // Logical command inputs. No host keyboard, audio device or clock in core.
 struct EditInput {
@@ -170,7 +170,7 @@ void timed_message(Game& g, u32 token, i32 duration, i16 mode, EditInput& input)
 
 // recon: mySongIsDone (src/sound/game_interface.c)
 // Consume the schedule's completion observation. No draws.
-bool song_done(ActionInput& input);
+bool song_done(Game& g, ActionInput& input);
 
 // recon: EggBalloons (src/ui/edit_view.c)
 // recon: FightBalloons (src/ui/edit_view.c)

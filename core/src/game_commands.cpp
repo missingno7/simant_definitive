@@ -29,11 +29,23 @@ void intro(Game& g, const SessionSeeds& seeds) {
     do {
         s.clock.advance();
     } while (!s.clock.waited_enough(logo, 72));
-    s.clock.wait_dialog(40);
-    s.clock.wait_dialog(15);
+    show_intro(g);
 }
 
 }  // namespace
+
+// recon: main (src/startup/main.c)
+// recon: ShowIntro (src/ui/intro_credits.c)
+void show_intro(Game& g) {
+    auto& clock = g.schedule.clock;
+    effect(g, "snd_init_driver_once");
+    effect(g, "myBeginSong", {10001, 0x7e});
+    clock.wait_dialog(40, &g);
+    // ShowIntro polls win_Events even on dismissal. The registration
+    // PictureDialog checks DialogAbortOrCont before polling instead.
+    effect(g, "snd_service_pending");
+    clock.wait_dialog(15, &g);
+}
 
 // recon: PictureDialog (src/ui/scenario_dialogs.c)
 // recon: DialogWaitInit (src/ui/view_dialog_helpers.c)
@@ -48,6 +60,7 @@ void run_picture_window(Game& g, u16 elapsed) {
     for (u16 i = 0; i < elapsed; ++i) {
         clock.advance();
         if (clock.waited_enough(clock.dialog_stamp, clock.dialog_delay)) break;
+        effect(g, "snd_service_pending");
     }
     close_window(g, Window::other);
 }
@@ -62,22 +75,33 @@ void open_end_dialog(Game& g) {
 }
 
 // recon: EndGameDialog (src/ui/scenario_dialogs.c)
-// The sound-off driver reports completion on the very first poll, even
-// when the window was closed on that same iteration.
+// logical-v2 spends S(2) at the first (mode-zero) poll, even on dismissal.
+// Hold that choice for presentation until the driver reports completion.
 void continue_end_dialog(Game& g, u16 elapsed) {
     auto& s = g.schedule;
     auto& clock = s.clock;
+    i16 theme = 0;
     bool played = false;
-    for (u16 i = 0; i < elapsed; ++i) {
-        clock.advance();
-        if (clock.waited_enough(clock.dialog_stamp, clock.dialog_delay)) break;
-        if (!played) {
-            effect(g, "myBeginSong", {g.sim.rand2() + 0x2713, 0x7e});
+    auto poll = [&] {
+        effect(g, "mySongIsDone");
+        if (!theme) theme = g.sim.rand2() + 0x2713;
+        if (!played && (!g.controls.music || g.audio.playback.done())) {
+            effect(g, "myBeginSong", {theme, 0x7e});
             played = true;
         }
+    };
+    bool timed_out = false;
+    for (u16 i = 0; i < elapsed; ++i) {
+        clock.advance();
+        effect(g, "snd_service_pending");
+        timed_out = clock.waited_enough(clock.dialog_stamp, clock.dialog_delay);
+        if (timed_out) break;
+        poll();
     }
+    // An immediate dismissal or timeout exposes windows before the final
+    // poll. Those draws can consume S before the first theme selection.
     close_window(g, Window::end_game);
-    if (!played) effect(g, "myBeginSong", {g.sim.rand2() + 0x2713, 0x7e});
+    if (!elapsed || timed_out) poll();
     s.end_chooser = true;
 }
 

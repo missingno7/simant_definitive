@@ -67,7 +67,7 @@ void place_queen_in_yard(Game& g, i16 x, i16 y, YardViewInput& view,
             effect(g, "myBeginSound", {1, 0, 0x7e});
             if (!repeated.empty()) {
                 effect(g, "myDelay", {30});
-                if (view.action.edit.clock) view.action.edit.clock->delay(30);
+                if (view.action.edit.clock) view.action.edit.clock->delay(30, &g);
             }
         }
         if (repeated.empty()) return;

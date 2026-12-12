@@ -7,7 +7,7 @@ if(NOT TARGET SDL3::SDL3)
 endif()
 
 add_executable(simant main.cpp view.cpp)
-target_link_libraries(simant PRIVATE simant_render simant_oracle SDL3::SDL3)
+target_link_libraries(simant PRIVATE simant_render simant_audio simant_oracle SDL3::SDL3)
 if(WIN32 AND TARGET SDL3::SDL3-shared)
     add_custom_command(TARGET simant POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different

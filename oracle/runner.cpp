@@ -280,6 +280,23 @@ struct Effects : EffectSink {
         if (next < calls.size())
             return "effect[" + to_string(next) + "] effect not reported: expected " +
                    calls[next].at("callee").str() + ", actual <none>";
+        // Independently project the recorded dispatches onto the host queue.
+        std::size_t audio = 0;
+        const auto& requests = game.audio.requests;
+        for (const auto& entry : calls) {
+            const auto& api = entry.at("callee").str();
+            if (api != "myBeginSound" && api != "myBeginSoundReverse" && api != "myBeginSong" &&
+                api != "StopSong" && api != "mySoundIsDone" && api != "mySongIsDone" &&
+                api != "TryAntTheme" && api != "MakeBark" && !api.starts_with("snd_")) continue;
+            const auto& args = entry.at("arguments").array();
+            if (audio == requests.size() || requests[audio].api != api ||
+                requests[audio].count != args.size()) return "audio dispatch mismatch for " + api;
+            const auto& request = requests[audio++];
+            for (std::size_t j = 0; j < args.size(); ++j)
+                if (request.args[j].raw() != args[j].integer())
+                    return difference("audio " + api, args[j].integer(), request.args[j].raw());
+        }
+        if (audio != requests.size()) return "unexpected audio dispatch " + string(requests[audio].api);
         return {};
     }
 };

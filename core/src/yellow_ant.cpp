@@ -528,13 +528,13 @@ void anim_yellow_fight(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, i16 
             if (input.edit.clock) input.edit.clock->advance();
         } // myDelay(1)
         t = mac_tick(input.edit) + 6;
-        // snd_yellow_ant_hook_noop
-        if (!kind) g.sim.rand2(); // myBeginSound(SND_FIGHT) on nonzero
+        effect(g, "snd_yellow_ant_hook_noop");
+        if (!kind && g.sim.rand2()) effect(g, "myBeginSound", {37, 0x32c8, 0x7e});
         if (kind == 10) {
-            // myBeginSound(SND_BIRTH_OR_FIGHT)
+            effect(g, "myBeginSound", {49, 0x55f0, 0x7f});
             g.surface.terrain[x][y] = g.sim.rand2() ? tile - 3 : tile;
         }
-        if (kind != 0 && kind < 10 && g.controls.music && song_done(input)) break;
+        if (kind != 0 && kind < 10 && g.controls.music && song_done(g, input)) break;
         if (kind == 2) {
             set_map(g, plane, x, y, n + 0x38);
             if (n < 5)
@@ -569,7 +569,7 @@ void anim_yellow_insane(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, Act
             if (input.edit.clock) input.edit.clock->advance();
         } // myDelay(1)
         t = mac_tick(input.edit) + 3;
-        // snd_yellow_ant_hook_noop
+        effect(g, "snd_yellow_ant_hook_noop");
         i16 d;
         if (i16(get_dis(x, y, sx, sy)) == 0 && count - i - 1 != 0) {
             const i16 gy = g.runtime.below(7) + y - 3; // DOS evaluates y first.

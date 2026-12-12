@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "simant/array.hpp"
+#include "simant/audio.hpp"
 #include "simant/rng.hpp"
 
 namespace simant {
@@ -244,6 +245,8 @@ enum class Window { other, edit, map, behavior, caste, history, yard, info, mini
 
 enum class Prompt { yes_no, yes_no_cancel, retry_cancel, save_decision };
 
+struct Game;
+
 // logical-v2. The software counter is the only time source.
 struct LogicalClock {
     u32 tick, bios{0xc0058};
@@ -253,8 +256,9 @@ struct LogicalClock {
     bool midnight{};
     void advance();
     bool waited_enough(i32& stamp, i16 delay) const;
-    void wait_dialog(i16 seconds);
-    void delay(u16 ticks);
+    // A scheduled wait also services audio at the translated event polls.
+    void wait_dialog(i16 seconds, Game* g = nullptr);
+    void delay(u16 ticks, Game* g = nullptr);
     // recon: MacTickCount (src/ui/view_dialog_helpers.c)
     i32 mac() const { return i32(tick) * 3; }
 };
@@ -381,6 +385,7 @@ struct Game {
     History history;
     Controls controls;
     View view;
+    Audio audio;
     Clocks clocks;
     Schedule schedule;
     i16 type, just_transferred, dirty, over, black_won, forced_attacks;

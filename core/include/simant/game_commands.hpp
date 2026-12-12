@@ -5,6 +5,7 @@
 
 namespace simant {
 
+void show_intro(Game& g);
 void choose_game(Game& g, const Command& command);
 void zoom_edit(Game& g);
 void return_patch(Game& g, EditInput& edit);

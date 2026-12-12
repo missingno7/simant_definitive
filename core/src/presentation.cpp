@@ -12,7 +12,49 @@
 
 namespace simant {
 
-void effect(const Game& g, std::string_view callee, std::initializer_list<EffectArg> args) {
+namespace {
+
+// The vector boundary and the host see the same calls, even when muted.
+// Keep the canonical literal (the caller's string_view may be transient).
+void audio_request(Game& g, std::string_view callee, std::initializer_list<EffectArg> args = {}) {
+    constexpr std::string_view names[] = {
+        "myBeginSound", "myBeginSoundReverse", "myBeginSong", "StopSong",
+        "mySongIsDone", "mySoundIsDone", "snd_service_pending", "snd_init_driver_once",
+        "snd_shutdown_device_channels", "snd_start_effect_one_if_music",
+        "snd_yellow_ant_hook_noop", "snd_antlion_effect_noop", "snd_cheat_request_noop",
+        "TryAntTheme", "MakeBark"
+    };
+    for (auto name : names) {
+        if (callee != name) continue;
+        auto& audio = g.audio;
+        if (name == "snd_init_driver_once") audio.tick = g.schedule.clock.tick;
+        audio.advance_to(g.schedule.clock.tick);
+        AudioRequest r;
+        r.api = name;
+        r.music = g.controls.music != 0;
+        r.effects = g.controls.effects != 0;
+        r.tick = audio.tick;
+        for (auto arg : args) {
+            if (arg.kind != EffectArg::Kind::number) throw Fault("non-numeric audio argument");
+            r.args[r.count++] = i32::wrap(arg.value);
+        }
+        audio.requests.push_back(r);
+        audio.playback.dispatch(r);
+        return;
+    }
+}
+
+}  // namespace
+
+void effect(Game& g, std::string_view callee, std::initializer_list<EffectArg> args) {
+    // DoAntLions pushes six unused arguments. The vector records the stub's
+    // declared parameter list (void), while the session retains the call site.
+    if (g.effects && callee == "snd_antlion_effect_noop") {
+        audio_request(g, callee);
+        g.effects->call(callee, {});
+        return;
+    }
+    audio_request(g, callee, args);
     if (g.effects) g.effects->call(callee, args);
 }
 
@@ -29,10 +71,13 @@ std::int64_t reply(const Game& g, std::string_view callee, std::initializer_list
 }
 
 // recon: ExchangeLives, EatMyFood (src/simulation/life_tiles.c)
-void wait_for_sound(const Game& g) {
-    // The local DOS mySoundIsDone always returns 1. An external call can block.
-    if (g.effects)
-        while (!i16::wrap(reply(g, "mySoundIsDone"))) effect(g, "myDelay", {5});
+void wait_for_sound(Game& g) {
+    // recon: mySoundIsDone (src/sound/game_interface.c)
+    for (;;) {
+        audio_request(g, "mySoundIsDone");
+        if (!g.effects || i16::wrap(reply(g, "mySoundIsDone"))) return;
+        effect(g, "myDelay", {5});
+    }
 }
 
 // recon: EditMessage (src/ui/ribbon_messages.c)
@@ -100,9 +145,10 @@ void yellow_dialog(Game& g, ActionInput& input, i16 bitmap, i16 prompt) {
     raise_window(g, Window::other);
     auto& clock = *input.edit.clock;
     if (bitmap == 9110) {
-        clock.delay(45);
-        clock.delay(45);
-    } else clock.delay(300);
+        clock.delay(45, &g);
+        clock.delay(45, &g);
+    } else clock.delay(300, &g);
+    effect(g, "snd_service_pending");
     // No pending BIOS key, so the optional three-second wait is not entered.
     close_window(g, Window::other);
 }
@@ -137,6 +183,7 @@ void eating_dialog(Game& g, ActionInput& input) {
     // win_Events does not dequeue a translated event. A close can redraw
     // synchronously even when the translation reports no pending input.
     auto events = [&] {
+        effect(g, "snd_service_pending");
         if (pending || ui.events.empty()) return pending;
         const auto event = ui.events.front();
         ui.events = ui.events.subspan(1);
@@ -245,7 +292,7 @@ void set_alarm_drop_state(Game& g, i16 state, i16 quiet) {
 
 // recon: DoLaserFire (src/ui/yellow_commands.c)
 void laser_fire(Game& g, const ActionInput& input) {
-    // myBeginSound, clip and line/rectangle drawing.
+    effect(g, "myBeginSound", {55, 0x8265, 0x3f});
     if (g.view.plane != 1) return;
     if (input.edit.open && input.edit_clip) edit_changed(g);
     if (input.map_open) g.view.map_pending = 1;
@@ -275,7 +322,8 @@ namespace {
 
 // recon: win_Events (src/window/events.c)
 // The logical waits only observe whether an event occurred.
-bool next_event(ActionInput& input) {
+bool next_event(Game& g, ActionInput& input) {
+    effect(g, "snd_service_pending");
     if (input.edit.clock) return false; // no input inside a pass
     if (input.events.empty()) throw Fault("win_Events: missing event observation");
     const bool pending = input.events.front();
@@ -297,10 +345,12 @@ bool dialog_abort(ActionInput& input) {
 void lion_dialog(Game& g, ActionInput& input) {
     if (g.effects) return effect(g, "LionDialog");
     if (input.edit.clock) raise_window(g, Window::other);
+    effect(g, "myBeginSound", {38, 0, 0x7e});
     wait_for_sound(g);
+    i16 frame = 1;
     const i32 end = mac_tick(input.edit) + 300;
     i32 next_frame = mac_tick(input.edit) + 30;
-    while (!next_event(input)) {
+    while (!next_event(g, input)) {
         if (input.edit.clock) input.edit.clock->advance();
         if (mac_tick(input.edit) >= end) break;
         if (!input.edit.clock) {
@@ -309,8 +359,11 @@ void lion_dialog(Game& g, ActionInput& input) {
             input.animation_open = input.animation_open.subspan(1);
             if (!open) break;
         }
-        if (mac_tick(input.edit) >= next_frame)
+        if (mac_tick(input.edit) >= next_frame) {
             next_frame = mac_tick(input.edit) + 30;
+            if (frame & 1) effect(g, "myBeginSound", {37, 0, 0x7e});
+            if (++frame > 3) frame = 2;
+        }
     }
     if (input.edit.clock) close_window(g, Window::other);
     else modal_draws(g, input);
@@ -325,7 +378,24 @@ void spider_dialog(Game& g, ActionInput& input) {
         // With no input, frame changes affect pixels and sound only. The
         // text picture closes first, then the animation exposes Edit again.
         raise_window(g, Window::animation);
-        input.edit.clock->wait_dialog(8);
+        auto& clock = *input.edit.clock;
+        i16 frame = 0;
+        effect(g, "myBeginSound", {45, frame, 0x7e});
+        i32 deadline = clock.mac() + 8;
+        clock.dialog_stamp = clock.tick;
+        clock.dialog_delay = 8 * 18;
+        for (;;) {
+            clock.advance();
+            if (clock.waited_enough(clock.dialog_stamp, clock.dialog_delay)) break;
+            effect(g, "snd_service_pending");
+            if (clock.mac() >= deadline) {
+                deadline = clock.mac() + 8;
+                if (++frame > 3) {
+                    frame = 0;
+                    effect(g, "myBeginSound", {45, frame, 0x7e});
+                }
+            }
+        }
         g.sim.below(2);
         run_picture_window(g, 15 * 18);
         close_window(g, Window::animation);
@@ -334,13 +404,17 @@ void spider_dialog(Game& g, ActionInput& input) {
     // win_Open, myBeginSound. The logical schedule supplies dismissal
     // observations after DialogWaitInit, with redraws before the text roll.
     i16 frame = 0;
+    effect(g, "myBeginSound", {45, frame, 0x7e});
     mac_tick(input.edit);
     i32 deadline = mac_tick(input.edit) + 8;
     for (;;) {
-        if (dialog_abort(input) || next_event(input)) break;
+        if (dialog_abort(input) || next_event(g, input)) break;
         if (mac_tick(input.edit) >= deadline) {
             deadline = mac_tick(input.edit) + 8;
-            if (++frame > 3) frame = 0; // myBeginSound on wrap
+            if (++frame > 3) {
+                frame = 0;
+                effect(g, "myBeginSound", {45, frame, 0x7e});
+            }
             // win_DrawBitMap
         }
         // myDelay(1)
@@ -577,8 +651,9 @@ void end_game_dialog(Game& g, std::optional<EndGameInput> input) {
     if (g.effects) return effect(g, "EndGameDialog");
     if (!input && g.schedule.started) return open_end_dialog(g);
     if (!input) throw Fault("EndGameDialog: missing song completion and scenario choice");
-    // myBeginSong, CalcScore and rating text have no persistent effects.
-    if (input->song_completed) g.sim.rand2();
+    if (g.controls.music) effect(g, "myBeginSong", {g.black_won ? 0x2718 : 0x271a, 0x7e});
+    audio_request(g, "mySongIsDone");
+    if (input->song_completed) effect(g, "myBeginSong", {g.sim.rand2() + 0x2713, 0x7e});
     new_game(g, input->scenario);
 }
 
@@ -647,7 +722,9 @@ void redraw_yard(Game& g, YardViewInput& input, i16 flags) {
         if ((v.yard_mode || yard.boy_here) && yard.boy_frame >= 0 && !g.clocks.paused &&
             next_tick(input.action.edit) * 3 > yard.boy_message_count)
             yard.boy_message = 0;
-        // DrawDog, DrawMower (myBeginSound), DrawSimBird, DrawSimCat, DrawForSale.
+        // recon: DrawMower (src/ui/yard_window.c)
+        if ((yard.boy_here == 3 || yard.boy_here == 4) && !g.clocks.paused)
+            effect(g, "myBeginSound", {36, 0, 0x40});
         if (yard.rain) {
             auto& drops = v.raindrops.emplace();
             for (auto& drop : drops) {
@@ -746,16 +823,18 @@ void draw_sim_payoff(Game& g, const YardViewInput* input) {
     auto& action = samples.action;
     i32 next_frame = mac_tick(action.edit) + 0x1e;
     const i32 deadline = mac_tick(action.edit) + 0x258;
+    i16 song = 0x4e23;
     while (!dialog_abort(action)) {
         if (mac_tick(action.edit) >= deadline) break;
-        song_done(action); // myBeginSong and picture selection are local to the panel.
+        if (song_done(g, action) && song < 0x4e25) effect(g, "myBeginSong", {song++, 0x7e});
         if (mac_tick(action.edit) >= next_frame)
             next_frame = mac_tick(action.edit) + 8;
     }
 }
 
 // recon: mySongIsDone (src/sound/game_interface.c)
-bool song_done(ActionInput& input) {
+bool song_done(Game& g, ActionInput& input) {
+    audio_request(g, "mySongIsDone");
     if (input.edit.clock) return true; // logical-v2 uses sound mode zero
     if (input.song_done.empty()) throw Fault("mySongIsDone: missing completion input");
     const bool done = input.song_done.front();
@@ -765,8 +844,12 @@ bool song_done(ActionInput& input) {
 
 // recon: YellowBirth (src/ui/yellow_commands.c)
 void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionInput& input) {
-    auto event = [&] { return g.effects ? reply(g, "win_Events") != 0 : next_event(input); };
-    auto done = [&] { return g.effects ? reply(g, "mySongIsDone") != 0 : song_done(input); };
+    auto event = [&] { return g.effects ? reply(g, "win_Events") != 0 : next_event(g, input); };
+    auto done = [&] {
+        if (!g.effects) return song_done(g, input);
+        audio_request(g, "mySongIsDone");
+        return reply(g, "mySongIsDone") != 0;
+    };
     auto tick = [&] { return g.effects ? i32::wrap(reply(g, "TickCount")) : next_tick(input.edit); };
     auto& p = g.player;
     const i16 save = g.controls.effects;
@@ -796,7 +879,7 @@ void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionIn
     g.controls.effects = save;
     effect(g, "myBeginSound", {28, 0, 0x7e});
     effect(g, "myDelay", {45});
-    if (input.edit.clock) input.edit.clock->delay(45);
+    if (input.edit.clock) input.edit.clock->delay(45, &g);
     reset_yellow_vars(g, p.plane, p.x, p.y);
     p.nest_started = 1;
     set_player_health(g, 100);

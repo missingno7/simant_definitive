@@ -35,6 +35,11 @@ def main(app, replay):
         w, h = map(int, dimensions.split())
         if kind != b"P6" or depth != b"255" or len(pixels) != w*h*3 or len(set(pixels)) < 4:
             raise ValueError("invalid or empty frame")
+        muted = path / "muted.jsonl"
+        subprocess.run([app, "--no-audio", "--script", script, "--frames", "4",
+                        "--snapshot", muted], check=True)
+        if not filecmp.cmp(stream_path, muted, shallow=False):
+            raise ValueError("--no-audio changed the scripted game")
         if not captures.is_dir():
             return 77
         for name in ("quick-normal", "quick-changes"):

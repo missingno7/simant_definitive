@@ -414,6 +414,8 @@ void process(Game& g, i16 x, i16 y, std::span<const Point> held, bool reverse, A
     last[1] = y;
     if (valid_location(g.view.plane, x, y)) do_tool(g, x, y, reverse, input);
     redraw(g, count, input);
+    // recon: myButton (src/ui/view_dialog_helpers.c)
+    effect(g, "snd_service_pending");
     for (const Point& next : held) {
         ++g.schedule.phase;
         if (next[0] != x || next[1] != y) {
@@ -429,6 +431,7 @@ void process(Game& g, i16 x, i16 y, std::span<const Point> held, bool reverse, A
         }
         count = (count + 1) & 0x3f;
         redraw(g, count, input);
+        effect(g, "snd_service_pending");
     }
 }
 

@@ -354,12 +354,13 @@ void count_update(Game& g, ActionInput& input) {
 
 // recon: TryAntTheme (src/simulation/food_water_counts.c)
 void try_ant_theme(Game& g, EditInput& input) {
-    if (g.effects) return effect(g, "TryAntTheme");
+    effect(g, "TryAntTheme");
+    if (g.effects) return;
     const i32 now = next_tick(input);
     if (now >= g.view.last_theme_time + 0x1c20) {
         g.view.last_theme_time = next_tick(input);
         if (++g.view.last_theme > 2) g.view.last_theme = 0;
-        // myBeginSong(g.view.last_theme + SONG_ANT_THEME_BASE, 0x7e)
+        effect(g, "myBeginSong", {g.view.last_theme + 10003, 0x7e});
     }
 }
 

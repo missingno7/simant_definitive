@@ -1,6 +1,7 @@
 # simant_core: the deterministic game. No dependencies, no I/O, no clocks, no globals.
 add_library(simant_core STATIC
     src/ant_lists.cpp
+    src/audio.cpp
     src/binding.cpp
     src/black_nest.cpp
     src/cheat_commands.cpp

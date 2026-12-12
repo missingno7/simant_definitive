@@ -160,7 +160,7 @@ void do_ant_lions(Game& g, ActionInput& input) {
                             break;
                         }
                     }
-                    effect(g, "snd_antlion_effect_noop");
+                    effect(g, "snd_antlion_effect_noop", {0x26, 0, 0, 0, 6000, 10});
                     lions.hold[i] = 0x19;
                     lions.mode[i] = 1;
                     lions.frame[i] = 1;
@@ -182,7 +182,7 @@ void do_ant_lions(Game& g, ActionInput& input) {
                                      g.player.direction);
                     yellow_death(g, 2, input);
                 } else {
-                    if (g.sim.rand8() == 0) effect(g, "snd_antlion_effect_noop");
+                    if (g.sim.rand8() == 0) effect(g, "snd_antlion_effect_noop", {0x26, 0, 0, 0, 6000, 10});
                     j = find_surface_ant(g, nx, ny);
                     if (j >= 0) remove_surface_ant(g, j);
                     if ((tile & 0x80) == 0)

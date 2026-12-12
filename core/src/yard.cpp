@@ -677,6 +677,7 @@ i16 follow_cat_dir(const Game& g) {
 
 // recon: MakeBark (src/simulation/yard.c)
 void make_bark(Game& g, YardInput& input, i16 kind, i16 level) {
+    if (!g.effects) effect(g, "MakeBark", {kind, level});
     auto& yard = g.yard;
     if (g.view.mode == 0 && g.view.yard_mode < 2 &&
         sample_mac_tick(g, input.action.edit) > yard.dog_bark_delay) {

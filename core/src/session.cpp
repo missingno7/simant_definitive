@@ -39,22 +39,26 @@ bool LogicalClock::waited_enough(i32& stamp, i16 interval) const {
 
 // recon: DialogWaitInit (src/ui/view_dialog_helpers.c)
 // recon: DialogAbortOrCont (src/ui/view_dialog_helpers.c)
-void LogicalClock::wait_dialog(i16 seconds) {
+void LogicalClock::wait_dialog(i16 seconds, Game* g) {
     dialog_stamp = tick;
     dialog_delay = seconds * 18;
-    do {
+    for (;;) {
         advance(); // includes the terminal poll
-    } while (!waited_enough(dialog_stamp, dialog_delay));
+        if (waited_enough(dialog_stamp, dialog_delay)) break;
+        if (g) effect(*g, "snd_service_pending");
+    }
 }
 
 // recon: myDelay (src/ui/view_dialog_helpers.c)
-void LogicalClock::delay(u16 ticks) {
+void LogicalClock::delay(u16 ticks, Game* g) {
     i32 stamp = tick;
     const i16 interval = ticks / 3;
     if (!interval) return;
     do {
         advance();
-    } while (!waited_enough(stamp, interval) && !waited_enough(dialog_stamp, dialog_delay));
+        if (waited_enough(stamp, interval)) break;
+        if (g) effect(*g, "snd_service_pending");
+    } while (!waited_enough(dialog_stamp, dialog_delay));
 }
 
 // recon: win_IsWinOpen (src/window/object_attributes.c)
@@ -198,6 +202,8 @@ void select_tile(Game& g, i16 x, i16 y, bool dig, ActionInput& action) {
         auto& clock = g.schedule.clock;
         const i32 deadline = i32(clock.tick) + 6;
         while (i32(clock.tick) < deadline) clock.advance();
+        // recon: myButton (src/ui/view_dialog_helpers.c)
+        effect(g, "snd_service_pending");
     }
     p.died = 0;
     if (!dig) {
@@ -309,8 +315,7 @@ void start_quick(Game& g, const SessionSeeds& seeds) {
     do {
         s.clock.advance();
     } while (!s.clock.waited_enough(logo, 72));
-    s.clock.wait_dialog(40); // ShowIntro
-    s.clock.wait_dialog(15); // registration PictureDialog
+    show_intro(g);
     window_changed(g); // DoScenario opens and closes the chooser
     prepare_new_game(g, game_type::quick);
     s.started = true;
@@ -489,7 +494,7 @@ bool begin_pass(Game& g) {
     if (modal_window(g)) throw Fault("main: waiting for modal input");
     if (s.cancelled || s.end_chooser || s.open(Window::end_game))
         throw Fault("main: waiting for scenario choice");
-    // snd_service_pending is inert with the driver off.
+    effect(g, "snd_service_pending");
     ++g.clocks.iteration;
     s.deadline = s.clock.mac();
     if (g.clocks.paused && !(g.player.move && g.controls.tool < 10)) return false;
@@ -538,9 +543,12 @@ void finish_pass(Game& g) {
         // No physical input or edge scrolling. Charge only recurring pumps.
         do {
             s.clock.advance();
+            // recon: win_translate_pending_event (src/window/events.c)
+            effect(g, "snd_service_pending");
         } while (s.clock.mac() < *s.deadline);
     }
     // The final pump is free even on Ultra's skipped frames.
+    effect(g, "snd_service_pending");
     s.phase = (s.phase + 1) & 0x3f;
     s.deadline.reset();
     s.clock.charged = 0;

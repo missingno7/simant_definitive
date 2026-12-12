@@ -13,7 +13,7 @@ Last update: 2026-12-12.
 |---|---|
 | `simant_recon` gate (`python tools/validate.py`) at `a491816c` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (13 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 14 topics, 1,734 functions, 978 globals |
-| `simant_definitive` `python tools/check.py` | 28 of 28 tests pass under GCC 12.2 (with SDL3), 26 of 26 under MSVC 19.50 (application skipped: the SDL3 SDK on this machine is a MinGW package), with the original game files and the vector package |
+| `simant_definitive` `python tools/check.py` | 32 of 32 tests pass under GCC 12.2 (with SDL3), 30 of 30 under MSVC 19.50 (application skipped: the SDL3 SDK on this machine is a MinGW package), with the original game files and the vector package |
 | Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 4,943 calls of 400 functions, all bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
 | Whole games (`oracle/compare.py`, `test_scenarios`) | all eight `logical-v2` Quick Game scenarios: 3,700 snapshots of the whole semantic state identical to the original after every simulation step (speeds Slow to Ultra, pause, view and tile commands, yard view); a mutated random draw is reported at step 10 with the element |
 | Whole games against the original's captures (`oracle/compare.py` in `tools/check.py`, the 31 scenarios of the pinned package) | all 20,115 steps identical: Tutorial, Quick, Full and Experimental games, rain, mower, spider, ant lions, caterpillar, raids, mating flight, founding, the house, colony loss, death and rebirth, victory and the end-of-game chooser, six cases that save and reload; a changed swarm limit is reported at step 2,154 of the Full House game |
@@ -43,7 +43,8 @@ verified in `simant_recon` with `python tools/handoff.py`.
 | The four game types and the rest of the command surface (82 further catalogue entries): new game and cancel from the chooser, at the end of a game and during one; speed, pause and options; behaviour and caste controls with presets; opening, closing, ordering and zooming the logical windows; planes, scents, yard modes, centring, scrolling and the focus commands; score, population, help, history and information cards; 23 cheat sequences and the Map's add and remove icons; the end-of-game, choice and save-decision dialogs | yes; the four `debug.*` commands (DOS memory statistics) are machine artifacts and are not implemented; About and help page contents are presentation | each handler side by side with the original machine code; startup of every game type from the chooser through its first passes with the original running its own chooser, generation, draw hooks and outer loop (Tutorial through pass 10 with its first timed picture); a wrong Map width is detected |
 | Renderer (`render/`, no SDL): draws a scene list with the decoded original artwork, palette and font into an RGBA buffer, integer-scaled | Edit, Map and Yard lists, ribbons, balloons | headless tests against pixels decoded at test time; two renders identical |
 | Application (`app/`, SDL3): a playable Quick Game. Resizable Edit view with an inset Map, scrolling, surface and both nests, Yard, click to walk, right or double click for the ant's action, pause and speeds, behaviour and caste controls, a player menu. Runs unattended with `--script`, `--frames`, `--cadence`, `--dump-frame`, `--snapshot` | first version; no menus for the other game types, no end-of-game continuation, no sound; yard mode 3 unavailable (open question below) | frame independence: with one pass per frame and with unrelated cadences the snapshots equal the replay's byte for byte, and all eight scenarios (3,700 steps) played through the application equal the original's captures; every run uses the dummy video driver |
-| Audio, menus and dialogs of the application | no | - |
+| Sound: the core emits the original's sound and song requests in order (176 of the audio model's 181 request sites; the other five are in the text field editor, which has no native input path) and keeps the logical playback state; `audio/` (no SDL) mixes the recorded samples into PCM deterministically; the application plays it through SDL3 (`--no-audio` to disable) | the parallel-port DAC mode only, which plays recorded samples for every instrument; PC speaker, Tandy, AdLib and MT-32 modes are not rendered (they need synthesis or chip emulation) | request order against the recorded function vectors; first sound hits of all 31 scenarios (193) against the original's hit logs; mixer determinism across buffer sizes; all 31 scenarios unchanged with sound on. Nobody has listened to it yet |
+| Menus and dialogs of the application | no | - |
 
 Conditions where the code stops with `Fault` because the source does not settle the
 original's behaviour are listed under "Questions with the reconstruction".
@@ -69,8 +70,6 @@ Published since the reimplementation started, each with a verifier in the gate:
 ## Work queue
 
 **Running**
-1. `audio`: logical audio events in the core from the reconstruction's audio model, a
-   mixer without a device (`audio/`), then the SDL3 device in the application.
 2. `app-2`: the application as a whole game: chooser and all four game types, end-of-game
    and picture dialogs, save and load, every catalogue command reachable.
 
@@ -134,3 +133,17 @@ uncommitted; the supervising session reviews, verifies and publishes.
    with no hole in its column), which a non-zero seed avoids as well. Recommendation: (b), with seed
    1: it changes nothing the original could play, costs no extra random draw, and so keeps
    every other patch identical to the original. Not blocking; nothing depends on it yet.
+
+2. **Game timing with sound on.** In the original a few waits depend on the sound driver:
+   with sound enabled the end-of-game dialog and the payoff animation wait for a song to
+   finish before the next step, and fights and births can wait for an effect, so the same
+   game takes different random draws at different moments with sound on and off (the
+   reconstruction keeps separate reference captures for both). The reimplementation has
+   one timeline, the sound-off one that every comparison uses, and sound never changes
+   game state: the song still plays, but the game does not wait for it. Options: (a) keep
+   one timeline, sound-off (current); (b) one timeline, sound-on, which needs the logical
+   audio model to drive waits and a second set of captures to verify against; (c) both,
+   selected by the sound option as in the original, which makes turning sound off change
+   the course of a game. Recommendation: (a). It is deterministic, verified on 31 whole
+   games, and the differences in (b) are the lengths of a few pauses, not rules. Not
+   blocking.

@@ -72,6 +72,7 @@ void picture(Game& g, i16 id, u16 elapsed, ActionInput& a) {
 void riddles(Game& g, const Command& c, ActionInput& a) {
     picture(g, 0x2726, c.elapsed, a);
     if (c.cheat == Cheat::riddle_messages) redraw_windows(g);
+    effect(g, "snd_cheat_request_noop", {c.cheat == Cheat::riddle_messages ? 0 : 1});
     picture(g, 0x2728, c.second_elapsed, a);
 }
 
@@ -90,7 +91,7 @@ void payoff_animation(Game& g, const Command& c, ActionInput& a, const YardViewI
     // clock advances only at charged polls, including the two delays.
     prepare_sim_payoff(g, view);
     auto& clock = s.clock;
-    clock.delay(150);
+    clock.delay(150, &g);
     raise_window(g, Window::other);
     const i32 deadline = clock.mac() + 0x258;
     i16 song = 0x4e23;
@@ -103,9 +104,11 @@ void payoff_animation(Game& g, const Command& c, ActionInput& a, const YardViewI
         if (clock.waited_enough(clock.dialog_stamp, clock.dialog_delay)) break;
         if (i + 1 == elapsed) break; // terminal DialogAbortOrCont poll
         if (clock.mac() >= deadline) break;
-        if (song < 0x4e25) effect(g, "myBeginSong", {song++, 0x7e});
+        effect(g, "mySongIsDone");
+        if ((!g.controls.music || g.audio.playback.done()) && song < 0x4e25)
+            effect(g, "myBeginSong", {song++, 0x7e});
     }
-    clock.delay(300);
+    clock.delay(300, &g);
     close_window(g, Window::other);
 }
 
@@ -131,7 +134,7 @@ void mystery(Game& g, const Command& c, ActionInput& a) {
         effect(g, "myBeginSoundReverse", {32, 0, 0x7e});
         subtract_food(g);
         break;
-    case 7: break; // snd_cheat_request_noop
+    case 7: effect(g, "snd_cheat_request_noop", {0}); break;
     case 8: case 9:
         for (i16 i = 0; i < 32; ++i) make_new_hole(g, r == 8 ? Side::red : Side::black, i * 2);
         break;

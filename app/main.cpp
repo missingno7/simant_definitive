@@ -1,4 +1,5 @@
 #include "view.hpp"
+#include "sound.hpp"
 #include "simant/oracle/json.hpp"
 #include "simant/oracle/scenario.hpp"
 
@@ -18,6 +19,7 @@ namespace {
 struct Options {
     std::string assets, script, dump, snapshots;
     std::optional<std::pair<u16, u32>> seeds;
+    bool audio = true;
     std::uint32_t frames{};
     std::vector<std::uint32_t> cadence{1};
 };
@@ -35,6 +37,7 @@ Options parse(int argc, char** argv) {
     if (const char* path = std::getenv("SIMANT_ASSETS")) o.assets = path;
     for (int i = 1; i < argc; ++i) {
         const std::string key = argv[i];
+        if (key == "--no-audio") { o.audio = false; continue; }
         if (++i == argc) throw Fault("missing value for " + key);
         std::string_view v = argv[i];
         if (key == "--assets") o.assets = v;
@@ -82,7 +85,7 @@ void key(std::vector<Command>& queue, const SDL_KeyboardEvent& e, bool yard) {
     if (e.key >= SDLK_F1 && e.key <= SDLK_F4)
         queue.push_back({Kind::speed, i16::wrap(e.key-SDLK_F1)});
     if (e.key == SDLK_SPACE) queue.push_back({Kind::pause});
-    if (e.key == SDLK_HOME) queue.push_back({Kind::focus_player});
+    if (e.key == SDLK_HOME) queue.push_back({Kind::focus_player, 1});
     if (e.key == SDLK_Y) queue.push_back({yard ? Kind::return_patch : Kind::yard_mode});
     if (!yard && e.key == SDLK_B) queue.push_back({Kind::open_view, 0, 0, Window::behavior});
     if (!yard && e.key == SDLK_C) queue.push_back({Kind::open_view, 0, 0, Window::caste});
@@ -134,6 +137,8 @@ void play(const Options& o) {
     }
     Game g;
     data.prepare(g);
+    std::optional<Sound> sound;
+    if (o.audio) sound.emplace(o.assets, g);
     oracle::start(g, script);
     oracle::Run run{script};
     std::ofstream snapshots;
@@ -141,7 +146,8 @@ void play(const Options& o) {
         snapshots.open(o.snapshots);
         if (!snapshots) throw Fault("cannot open snapshot " + o.snapshots);
     }
-    check(SDL_Init(SDL_INIT_VIDEO));
+    check(SDL_Init(SDL_INIT_VIDEO | (sound ? SDL_INIT_AUDIO : 0u)));
+    if (sound) sound->open(g);
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
         SDL_CreateWindow("SimAnt Definitive  |  Quick Game", 1152, 768, SDL_WINDOW_RESIZABLE),
         SDL_DestroyWindow);
@@ -211,6 +217,8 @@ void play(const Options& o) {
             dispatch(g, queue);
             queue.clear();
             done = run.pass(g, snapshots.is_open() ? &snapshots : nullptr);
+            if (sound) sound->submit(g);
+            g.audio.requests.clear();
             ++pass;
             if (!commands.empty() && next == commands.size() && !o.frames) done = true;
             if (done) break;
@@ -224,6 +232,7 @@ void play(const Options& o) {
         snapshots.close();
         if (!snapshots) throw Fault("cannot write snapshot " + o.snapshots);
     }
+    if (sound) sound->shutdown(g);
     if (!o.dump.empty()) dump(screen, o.dump);
 }
 

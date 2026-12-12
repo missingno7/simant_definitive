@@ -136,7 +136,7 @@ void set_view_plane(Game& g, i16 plane, EditInput& input) {
 void goto_my_ant(Game& g, EditInput& input) {
     if (g.effects) return effect(g, "GotoMyAnt");
     g.lesson_temp = 1;
-    if (g.type == game_type::experimental) return; // myBeginSound(SND_REJECT)
+    if (g.type == game_type::experimental) return effect(g, "myBeginSound", {1, 0, 0x7e});
     const auto& p = g.player;
     if (p.plane < 1 || p.plane > 3) throw Fault("GotoMyAnt: unsupported player plane");
     goto_point(g, p.plane, p.x, p.y, input);

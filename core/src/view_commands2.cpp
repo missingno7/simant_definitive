@@ -310,10 +310,8 @@ void view_command(Game& g, const Command& c, ActionInput& a) {
     case Kind::center_tile: return center_tile(g, c, a);
     case Kind::scroll: scroll_view(g, c.value, c.y, edit); return;
     case Kind::focus_player:
-        if (g.type == game_type::experimental) {
-            g.lesson_temp = 1;
-            return effect(g, "myBeginSound", {1, 0, 0x7e});
-        }
+        // recon: YellowCommandKey (src/ui/yellow_commands.c)
+        if (c.value) effect(g, "myBeginSound", {15, 0, 0x7e}); // Home key only
         return goto_my_ant(g, edit);
     case Kind::focus_spider: {
         const auto& spider = g.creatures.spider;

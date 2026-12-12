@@ -11,6 +11,19 @@ simant_test(test_num_compiler core/test_num_compiler.cpp)
 target_link_libraries(test_num_compiler PRIVATE simant_core)
 set_tests_properties(test_num_compiler PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/core")
 
+simant_test(test_audio_logic core/test_audio.cpp)
+target_link_libraries(test_audio_logic PRIVATE simant_core)
+
+simant_test(test_audio audio.cpp)
+target_link_libraries(test_audio PRIVATE simant_audio simant_oracle)
+target_compile_definitions(test_audio PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
+set_tests_properties(test_audio PROPERTIES SKIP_RETURN_CODE 77)
+
+simant_test(test_audio_hits oracle/audio_hits.cpp)
+target_link_libraries(test_audio_hits PRIVATE simant_oracle)
+target_compile_definitions(test_audio_hits PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
+set_tests_properties(test_audio_hits PROPERTIES SKIP_RETURN_CODE 77)
+
 simant_test(test_rng core/test_rng.cpp)
 target_link_libraries(test_rng PRIVATE simant_core)
 
@@ -69,6 +82,10 @@ target_compile_definitions(test_vectors PRIVATE SIMANT_ROOT="${PROJECT_SOURCE_DI
 set_tests_properties(test_vectors PROPERTIES SKIP_RETURN_CODE 77)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME test_audio_sites
+    COMMAND "${Python3_EXECUTABLE}" -B "${PROJECT_SOURCE_DIR}/tools/audio_sites.py")
+set_tests_properties(test_audio_sites PROPERTIES SKIP_RETURN_CODE 77)
+
 add_test(NAME test_compare
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/oracle/test_compare.py")
 add_test(NAME test_scenarios

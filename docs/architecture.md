@@ -13,6 +13,7 @@ This page fixes the boundaries. Decisions and their reasons are in
 ```
 app/         SDL3: window, presentation, input, UI layout
    |  reads state and logical events, sends commands
+audio/       logical requests and decoded SOUND data -> caller-owned mono PCM
 render/      scene lists and decoded resources -> caller-owned RGBA pixels
 resources/   original data files -> logical resources (tiles, sprites, sounds, text)
 oracle/      headless runner: vectors, replays, snapshots, checkpoints, first divergence
@@ -21,7 +22,7 @@ core/        deterministic game: state, RNG, simulation, schedule, commands,
              logical presentation and audio operations
 ```
 
-C++20 libraries `simant_core`, `simant_resources`, `simant_render` and `simant_oracle`,
+C++20 libraries `simant_core`, `simant_resources`, `simant_audio`, `simant_render` and `simant_oracle`,
 with executables `simant` and `replay`. Dependencies point downward only. `simant_core` has no dependencies beyond
 the standard library, performs no I/O, reads no clock and holds no global state. Everything above it can be replaced without
 changing a game result.
@@ -73,9 +74,31 @@ actually painted.
 
 ### Audio
 
-A sound or music request is a logical event. Where the original waits on a sound or song
-(animation loops, end dialog), the core waits on a logical duration that is part of the
-game data, not on the audio device or on the length of a replacement asset.
+Each pass appends calls to `Game::audio.requests`, including muted calls and polls.
+Drain after the pass, then clear the list. Requests carry the logical tick and the
+music and effects switches as observed at the call. A host that enables playback
+binds the immutable `audio::Bank::data` before startup. The default has no driver.
+
+The presentation state and mixer each advance a copy of the same four-voice
+mode 7 driver. The core uses sample lengths and scheduled notes only. The mixer
+fetches the decoded unsigned PCM bytes at those positions. Mode 7 uses the LPT
+DAC for every assigned instrument, including music. The PIT divisor is 214, or
+5576 frames per second rounded for SDL. A missed port write at sample exhaustion
+holds the previous output for one frame. The first visible frame starts at the
+position reached after the unattended startup dialogs.
+
+Gameplay follows the pinned sound-off logical-v2 schedule. Fight and birth waits
+retain that profile's completion inputs. Results consume their single theme draw
+at the original profile's poll and present it on song completion if still open.
+Device time and IRQ feedback never affect these inputs. Exact DOS interrupt
+alignment during resource loads, redraws and device stalls is unknown.
+
+`python tools/audio_sites.py PATH/TO/export/audio.json` joins the 181 model
+entries to their native calls for condition review. The DOS text field and its
+five warning calls have no native input path. Vector tests compare dispatch
+arguments and order. The pinned scenarios record first entries in
+`logical-hits.log`. Their `logical.log` records schedule and input observations
+without an audio request stream.
 
 ### Clocks
 

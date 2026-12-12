@@ -32,7 +32,9 @@ python tools/check.py --generator "MinGW Makefiles"
 build/check/app/simant.exe --assets D:/Prog/simant_recon/assets
 ```
 
-You can set `SIMANT_ASSETS` instead. The game starts in the black nest.
+You can set `SIMANT_ASSETS` instead. Music and effects use the original SOUND
+files and the four-voice LPT sample bank. Pass `--no-audio` to skip loading
+SOUND and opening a playback device. The game starts in the black nest.
 Click to walk, or right-click or double-click for the tile's action. Scroll with
 the arrow keys, window edges or a middle-button drag. Click the corner Map to recenter.
 Press Home to find your ant, 1/2/3 for surface/black/red, Space to pause or
