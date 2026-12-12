@@ -35,6 +35,9 @@ target_link_libraries(test_surface_ants PRIVATE simant_core)
 simant_test(test_yard core/test_yard.cpp)
 target_link_libraries(test_yard PRIVATE simant_core)
 
+simant_test(test_scene core/test_scene.cpp)
+target_link_libraries(test_scene PRIVATE simant_core)
+
 simant_test(test_session core/test_session.cpp)
 target_link_libraries(test_session PRIVATE simant_core)
 

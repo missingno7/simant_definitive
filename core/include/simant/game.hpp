@@ -221,6 +221,10 @@ struct View {
     Balloons balloons;
     i32 last_theme_time, time_temp;
     i16 last_theme;
+    // Presentation-only results of the last admitted draw. No saved DOS globals.
+    std::optional<i16> palp_variant;
+    std::optional<Array<Point, 14>> raindrops;
+    bool balloon_shown{}; // DrawBalloons leaves the displayed message in slot zero.
 };
 
 enum class Window { other, edit, map, behavior, caste, history, yard };

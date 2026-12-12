@@ -345,7 +345,7 @@ void spider_speech(Game& g, EditInput& input) {
     auto& b = g.view.balloons;
     auto& c = b.spider;
     if (spider.mode != 5 && !(spider.mode <= 1 && spider.command < 6))
-        g.sim.below(4); // palp variant, pixels only
+        g.view.palp_variant = g.sim.below(4);
     if (!g.controls.silly) return;
     if (!g.clocks.paused && c.deadline < next_tick(input)) {
         const i32 now = next_tick(input);
@@ -383,11 +383,13 @@ void edit_update_draw(Game& g, EditInput& input) {
         view.edit_message = 0;
     }
     const bool spider = spider_visible(g);
+    view.palp_variant.reset();
     ant_speech(g, input);
     if (spider) spider_speech(g, input);
     // DrawBalloons consumes the producer-valid queue, leaving its slot contents.
     // A hidden prefix can make the original index its one-element handle array
     // past the end. See game-model/fields.json, render_review/DrawBalloons.
+    view.balloon_shown = false;
     for (i16 i = 0; i < view.balloons.count; ++i) {
         const auto& q = view.balloons;
         if (!q.tokens[i]) break;
@@ -395,6 +397,7 @@ void edit_update_draw(Game& g, EditInput& input) {
                      q.points[i][1] / view.tile_height))
             continue;
         if (i != 0) throw Fault("DrawBalloons: stale queue reaches out-of-range handle slot");
+        view.balloon_shown = true;
         break;
     }
     view.balloons.count = 0;
@@ -522,15 +525,17 @@ void redraw_yard(Game& g, YardViewInput& input, i16 flags) {
     if (!(flags & 2)) return;
     v.map_force = 0;
     yard_message(v, input.action.edit);
+    v.raindrops.reset();
     if (v.yard_mode <= 1) {
         if ((v.yard_mode || yard.boy_here) && yard.boy_frame >= 0 && !g.clocks.paused &&
             next_tick(input.action.edit) * 3 > yard.boy_message_count)
             yard.boy_message = 0;
         // DrawDog, DrawMower (myBeginSound), DrawSimBird, DrawSimCat, DrawForSale.
         if (yard.rain) {
-            for (i16 i = 14; i > 0; --i) {
-                g.sim.below(400);
-                g.sim.below(150);
+            auto& drops = v.raindrops.emplace();
+            for (auto& drop : drops) {
+                drop[0] = g.sim.below(400) + 50;
+                drop[1] = g.sim.below(150);
             }
         }
         draw_swarm(g);

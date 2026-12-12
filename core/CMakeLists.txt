@@ -18,6 +18,10 @@ add_library(simant_core STATIC
     src/random.cpp
     src/red_initiator.cpp
     src/red_nest.cpp
+    src/scene.cpp
+    src/scene_map.cpp
+    src/scene_spider.cpp
+    src/scene_yard.cpp
     src/session.cpp
     src/spider.cpp
     src/strategy.cpp
