@@ -11,8 +11,9 @@ This page fixes the boundaries. Decisions and their reasons are in
 ## Layers
 
 ```
-app/         SDL3: window, renderer, audio device, input, UI layout
+app/         SDL3: window, presentation, input, UI layout
    |  reads state and logical events, sends commands
+render/      scene lists and decoded resources -> caller-owned RGBA pixels
 resources/   original data files -> logical resources (tiles, sprites, sounds, text)
 oracle/      headless runner: vectors, replays, snapshots, checkpoints, first divergence
    |
@@ -20,8 +21,8 @@ core/        deterministic game: state, RNG, simulation, schedule, commands,
              logical presentation and audio operations
 ```
 
-C++20, one CMake target per directory (`simant_core`, `simant_resources`, `simant_oracle`,
-`simant_app`). Dependencies point downward only. `simant_core` has no dependencies beyond
+C++20 libraries `simant_core`, `simant_resources`, `simant_render` and `simant_oracle`,
+with executables `simant` and `replay`. Dependencies point downward only. `simant_core` has no dependencies beyond
 the standard library, performs no I/O, reads no clock and holds no global state. Everything above it can be replaced without
 changing a game result.
 
@@ -57,7 +58,7 @@ consumes simulation random numbers, changes saved state or gates a rule on what 
 screen (`simant_recon/docs/presentation-effects.md`, 27 effect families). Here each such
 routine is split. Its logical part (RNG draws in the original order, state changes,
 admission condition) is an explicit operation in `core/`, run by the schedule. Its
-pixels belong to `app/`, which only reads state. A headless run and a rendered run
+pixels belong to `render/`, which only reads scene lists. A headless run and a rendered run
 produce the same game.
 
 View-dependent rules stay rules: the condition is expressed over logical view state held
@@ -75,6 +76,14 @@ game data, not on the audio device or on the length of a replacement asset.
 Physical time, frame rate and device timing never enter the core. The core knows
 simulation steps and logical ticks supplied by the schedule. `app/` converts real time into
 schedule inputs; `oracle/` supplies them from a script.
+
+The application and replay share the Quick Game startup data, scenario parser,
+pass driver and snapshot writer. In live play, elapsed time earns BIOS ticks at
+the IBM PIT rate. The app subtracts the actual tick delta across commands and a
+whole pass, carrying the balance into the next frame. This includes zero-cost
+Ultra passes and waits inside commands. The resizable camera expands around the
+logical Edit origin without changing the session's viewport. User selections
+outside that viewport issue scroll commands at the same pass head.
 
 ## Integer and ordering discipline
 

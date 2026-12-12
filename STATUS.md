@@ -13,7 +13,7 @@ Last update: 2026-12-12.
 |---|---|
 | `simant_recon` gate (`python tools/validate.py`) at `042a144e` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (7 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 14 topics, 1,734 functions, 978 globals |
-| `simant_definitive` `python tools/check.py` | 23 of 23 tests pass under GCC 12.2 and MSVC 19.50, with the original game files and the vector package |
+| `simant_definitive` `python tools/check.py` | 27 of 27 tests pass under GCC 12.2 (with SDL3), 25 of 25 under MSVC 19.50 (application skipped: the SDL3 SDK on this machine is a MinGW package), with the original game files and the vector package |
 | Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 4,744 calls of 395 functions, all 544 bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
 | Whole games (`oracle/compare.py`, `test_scenarios`) | all eight `logical-v2` Quick Game scenarios: 3,700 snapshots of the whole semantic state identical to the original after every simulation step (speeds Slow to Ultra, pause, view and tile commands, yard view); a mutated random draw is reported at step 10 with the element |
 | Recorded original calls (`test_vectors`, package 1.1) | all 2,593 calls of all 361 functions pass; three one-constant mutations detected |
@@ -40,7 +40,9 @@ verified in `simant_recon` with `python tools/handoff.py`.
 | Player commands as semantic inputs to the session (38 of the catalogue's 132): the player ant (walk, dig, pick up, drop, attack, request food, stop, centre, recruit, release, alarm, exchange, queen actions, health warnings), the spider, the yard (select and transfer patch, relocation after death, mating flight, queen placement) and the Experimental tools | yes; logical parameters only (tiles, patches, counts), pixel hit tests are left to the presentation layer | each handler side by side with the original machine code in available and unavailable states (723 further calls of 41 handler functions; per-command block coverage in the worker report); the relocation after death takes the selected patch as an input and has no cancel, as in the original |
 | Scenes (`simant/scene.hpp`): what the Edit, Map and Yard views show for a game state, as ordered draw lists of resource identities, colours and logical positions; ribbon texts and speech balloons. The application draws from these; it does not replay the DOS program's blits or windows | Edit (terrain, scents, every life value, player, spider), Map modes 1..8, Yard modes 0..3, for the colour VGA profile | side by side with the original's drawing routines, their pixel services intercepted: 676 cases, 315,077 ordered draw entries equal; `DoCalcTile` 50 of 52 blocks (the other two need an invalid plane); a wrong colour table entry is detected at the first draw |
 | The four game types and the rest of the command surface (82 further catalogue entries): new game and cancel from the chooser, at the end of a game and during one; speed, pause and options; behaviour and caste controls with presets; opening, closing, ordering and zooming the logical windows; planes, scents, yard modes, centring, scrolling and the focus commands; score, population, help, history and information cards; 23 cheat sequences and the Map's add and remove icons; the end-of-game, choice and save-decision dialogs | yes; the four `debug.*` commands (DOS memory statistics) are machine artifacts and are not implemented; About and help page contents are presentation | each handler side by side with the original machine code; startup of every game type from the chooser through its first passes with the original running its own chooser, generation, draw hooks and outer loop (Tutorial through pass 10 with its first timed picture); a wrong Map width is detected |
-| Renderer, audio, UI, the application | no | - |
+| Renderer (`render/`, no SDL): draws a scene list with the decoded original artwork, palette and font into an RGBA buffer, integer-scaled | Edit, Map and Yard lists, ribbons, balloons | headless tests against pixels decoded at test time; two renders identical |
+| Application (`app/`, SDL3): a playable Quick Game. Resizable Edit view with an inset Map, scrolling, surface and both nests, Yard, click to walk, right or double click for the ant's action, pause and speeds, behaviour and caste controls, a player menu. Runs unattended with `--script`, `--frames`, `--cadence`, `--dump-frame`, `--snapshot` | first version; no menus for the other game types, no end-of-game continuation, no sound; yard mode 3 unavailable (open question below) | frame independence: with one pass per frame and with unrelated cadences the snapshots equal the replay's byte for byte, and all eight scenarios (3,700 steps) played through the application equal the original's captures; every run uses the dummy video driver |
+| Audio, menus and dialogs of the application | no | - |
 
 Conditions where the code stops with `Fault` because the source does not settle the
 original's behaviour are listed under "Questions with the reconstruction".
@@ -67,8 +69,8 @@ Published since the reimplementation started, each with a verifier in the gate:
 1. `recon-scenarios` (reconstruction): directed logical-v2 scenarios for the behaviour rows
    no scenario executes (rain, mower, spider, mating flight, colony loss, house, full game,
    Experimental tools, tutorial, player death and rebirth, save and load).
-2. `app`: the renderer (`render/`, no SDL) and the first SDL3 application that plays a
-   Quick Game from the scene lists, with a frame-independence test against the replay.
+2. `directed`: the replay extended to the full command vocabulary and compared on all 31
+   captured scenarios (every game type, modal dialogs, save and load).
 
 **Next in this repository**
 3. Whole-game comparison on the directed scenarios as they arrive (Full Game, Tutorial,

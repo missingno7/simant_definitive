@@ -39,11 +39,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--build-dir", default=str(ROOT / "build" / "check"))
     parser.add_argument("--generator", default="Ninja", help="CMake generator (default: Ninja)")
+    parser.add_argument("--no-sdl", action="store_true", help="test the build without SDL3")
     args = parser.parse_args()
 
     cmake = find("cmake", "CMake/bin/cmake.exe")
     ctest = str(pathlib.Path(cmake).with_name("ctest" + pathlib.Path(cmake).suffix))
     configure = [cmake, "-S", str(ROOT), "-B", args.build_dir, "-G", args.generator, "-DCMAKE_BUILD_TYPE=Debug"]
+    sdk = pathlib.Path("D:/Prog/simant_recon/build/deps/sdl3-sdk/SDL3-3.4.16")
+    configure.append("-DCMAKE_DISABLE_FIND_PACKAGE_SDL3=" + ("ON" if args.no_sdl else "OFF"))
+    if sdk.is_dir():
+        configure.append("-DSIMANT_SDL3_SDK=" + sdk.as_posix())
+    os.environ.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy",
+                      SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
     if args.generator == "Ninja":
         configure.append("-DCMAKE_MAKE_PROGRAM=" + find("ninja", "Ninja/ninja.exe"))
 

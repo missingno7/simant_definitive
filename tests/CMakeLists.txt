@@ -71,3 +71,20 @@ add_test(NAME test_scenarios
 set_tests_properties(test_scenarios PROPERTIES SKIP_RETURN_CODE 77)
 
 add_subdirectory(resources)
+
+simant_test(test_render render.cpp)
+target_link_libraries(test_render PRIVATE simant_render simant_oracle)
+target_compile_definitions(test_render PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
+add_test(NAME test_render_original COMMAND test_render original)
+set_tests_properties(test_render_original PROPERTIES SKIP_RETURN_CODE 77)
+
+if(TARGET simant)
+    simant_test(test_app_input app_input.cpp ../app/view.cpp)
+    target_include_directories(test_app_input PRIVATE ../app)
+    target_link_libraries(test_app_input PRIVATE simant_render simant_oracle)
+    set_tests_properties(test_app_input PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME test_app COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/app.py"
+        $<TARGET_FILE:simant> $<TARGET_FILE:replay>)
+    set_tests_properties(test_app PROPERTIES SKIP_RETURN_CODE 77
+        ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+endif()

@@ -1,0 +1,29 @@
+#pragma once
+
+#include "simant/render.hpp"
+#include "simant/session.hpp"
+
+namespace simant::app {
+
+using Kind = Command::Kind;
+
+struct Screen {
+    std::vector<render::Pixel> frame, logical, panel;
+    int width{}, height{}, zoom{}, left{}, top{}, map_x{}, map_y{}, map_cell{}, bar_y{};
+    scene::Rect cells{};
+    i16 plane{};
+    bool yard{};
+    Window controls{Window::other};
+    struct Menu { int x, y; Command tile; };
+    std::optional<Menu> menu;
+    struct Button { int left, right, y, bottom; Command cmd; };
+    std::vector<Button> buttons;
+
+    void draw(const Game&, const render::Renderer&, int w, int h);
+    void click(std::vector<Command>&, int x, int y, bool action, bool context = false);
+    void draw_menu(render::Canvas, const render::Renderer&);
+};
+
+void dispatch(Game&, std::span<const Command>);
+
+}  // namespace simant::app
