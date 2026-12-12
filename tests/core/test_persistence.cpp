@@ -91,6 +91,29 @@ void records() {
     finish_pass(g);
 }
 
+void selected_file() {
+    auto g = world();
+    auto& clock = g.schedule.clock;
+    const auto now = clock.tick;
+    const auto stamp = clock.dialog_stamp;
+    const auto windows = g.schedule.windows;
+    SaveBytes data;
+    Command file{Kind::save};
+    file.file_select = true;
+    file.buffer = &data;
+    apply_command(g, file);
+    CHECK(clock.tick == now + 0x21c && clock.dialog_stamp == stamp);
+    CHECK(!g.dirty && g.schedule.windows == windows);
+    g.dirty = 1;
+    file.kind = Kind::load;
+    apply_command(g, file);
+    CHECK(clock.tick == now + 0x21c && clock.dialog_stamp == stamp);
+    // SetDefaultWindows raises Caste and Behavior, leaves an already open
+    // Map where it is, then raises Edit.
+    const std::vector<Window> restored{Window::edit, Window::behavior, Window::caste, Window::map};
+    CHECK(g.clocks.paused && !g.dirty && g.schedule.windows == restored);
+}
+
 void lists() {
     auto from = world();
     auto& a = from.surface.ants;
@@ -200,6 +223,7 @@ void errors() {
 
 int main() {
     records();
+    selected_file();
     lists();
     errors();
     return simant_test::result();

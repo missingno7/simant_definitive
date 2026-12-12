@@ -150,14 +150,19 @@ draws, effects, returns, outputs, all listed writes and both final seeds. A snap
 of every binding catches extra changes. Write-only destinations may be absent from
 `pre`, so their recorded final values are checked even in `unchanged_writes`.
 
-### Quick Game replays
+### Scenario replays
 
-`simant/session.hpp` implements the sound-off `logical-v2` profile for a fresh Quick
-Game. The caller supplies decoded VGA Edit geometry, knob size, string-list lengths
-and sine words before `start_quick`. At each pass head, call `apply_command` in file
+`simant/session.hpp` implements the sound-off `logical-v2` profile for Tutorial,
+Quick, Full and Experimental games. The caller supplies decoded VGA Edit geometry
+(including the Tutorial zoom), knob size, string-list lengths and sine words before
+applying `new_game` with startup seeds. At each pass head, call `apply_command` in file
 order. A true return from `begin_pass` means a step completed and the game can be
 observed before redraw. Call `finish_pass` even for idle passes, except at the terminal
 observation. The first step installs the scenario seeds after generation and setup.
+An end-game choice is armed at the final pass head and consumed after the timed
+dialog, before that step's snapshot. It does not reseed the session. The replay's
+single save slot lives in memory. Selecting a file redraws exposed windows, and
+the save confirmation advances the logical clock.
 
 The `replay` executable reads the scenario and original resources and writes one
 `simant-snapshot-v1` JSON line per step to standard output. The Python comparator
@@ -170,13 +175,14 @@ $env:SIMANT_SCENARIOS = "D:/Prog/simant_recon/build/current/handoff/scenarios-v2
 python oracle/compare.py build/check/oracle/replay.exe quick-normal
 ```
 
-Omit the name to check all eight Quick Games. To emit observations directly, run
+Omit the name to check every case in the capture directory's `results.json`.
+To emit observations directly, run
 `build/check/oracle/replay.exe "$env:SIMANT_SCENARIOS/quick-normal/scenario.json"`.
 CTest's `test_scenarios` uses the sibling reconstruction's `scenarios-v2` directory by
-default and skips with code 77 if no captures are present. A present scenario with
-missing inputs or snapshots fails. The supported commands are Quick startup, speed,
-pause, plane, Map scent, Map/Yard/History open and close, silly speech, walk and dig.
-Other Yard modes and modal encounters requiring more input are outside these replays.
+default and skips with code 77 if that default directory is absent. An explicitly
+configured directory, the case list and all listed inputs and snapshots must exist.
+The comparator checks each step count against both the scenario and the case list.
+Yard mode 3 still needs the initial refresh stamp from the original outer loop.
 
 ## What is not here
 

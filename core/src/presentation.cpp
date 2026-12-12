@@ -90,7 +90,26 @@ void pause_game(Game& g, i16 value) {
     // clip_SetWin, win_SetObjSelectedState, clip_Off, SetMenuEntries.
 }
 
+namespace {
+
 // recon: YellowDialog (src/ui/yellow_commands.c)
+void yellow_dialog(Game& g, ActionInput& input, i16 bitmap, i16 prompt) {
+    if (g.effects) return effect(g, "YellowDialog", {bitmap, prompt});
+    if (!g.controls.picture_dialogs) return;
+    if (!input.edit.clock) return modal_draws(g, input);
+    raise_window(g, Window::other);
+    auto& clock = *input.edit.clock;
+    if (bitmap == 9110) {
+        clock.delay(45);
+        clock.delay(45);
+    } else clock.delay(300);
+    // No pending BIOS key, so the optional three-second wait is not entered.
+    close_window(g, Window::other);
+}
+
+}  // namespace
+
+// recon: EatMyFood (src/simulation/life_tiles.c)
 void eating_dialog(Game& g, ActionInput& input) {
     if (g.effects) return effect(g, "YellowDialog", {9110, -1});
     if (!g.controls.picture_dialogs) return;
@@ -235,7 +254,9 @@ void laser_fire(Game& g, const ActionInput& input) {
 // recon: PictStrnDialog (src/ui/scenario_dialogs.c)
 void picture_dialog(Game& g, ActionInput& input, i16 picture, i16 text, i16 force) {
     if (g.effects) return effect(g, "PictStrnDialog", {picture, text, force});
-    if (force || g.controls.picture_dialogs) modal_draws(g, input);
+    if (!force && !g.controls.picture_dialogs) return;
+    if (input.edit.clock) run_picture_window(g, 15 * 18);
+    else modal_draws(g, input);
 }
 
 // recon: PictStrnDialog (src/ui/scenario_dialogs.c)
@@ -275,20 +296,24 @@ bool dialog_abort(ActionInput& input) {
 // are external, but every frame deadline advances the shared clock stream.
 void lion_dialog(Game& g, ActionInput& input) {
     if (g.effects) return effect(g, "LionDialog");
+    if (input.edit.clock) raise_window(g, Window::other);
     wait_for_sound(g);
     const i32 end = mac_tick(input.edit) + 300;
     i32 next_frame = mac_tick(input.edit) + 30;
     while (!next_event(input)) {
         if (input.edit.clock) input.edit.clock->advance();
         if (mac_tick(input.edit) >= end) break;
-        if (input.animation_open.empty()) throw Fault("LionDialog: missing window observation");
-        const bool open = input.animation_open.front();
-        input.animation_open = input.animation_open.subspan(1);
-        if (!open) break;
+        if (!input.edit.clock) {
+            if (input.animation_open.empty()) throw Fault("LionDialog: missing window observation");
+            const bool open = input.animation_open.front();
+            input.animation_open = input.animation_open.subspan(1);
+            if (!open) break;
+        }
         if (mac_tick(input.edit) >= next_frame)
             next_frame = mac_tick(input.edit) + 30;
     }
-    modal_draws(g, input);
+    if (input.edit.clock) close_window(g, Window::other);
+    else modal_draws(g, input);
 }
 
 }  // namespace
@@ -296,6 +321,16 @@ void lion_dialog(Game& g, ActionInput& input) {
 // recon: SpiderDialog (src/ui/scenario_dialogs.c)
 void spider_dialog(Game& g, ActionInput& input) {
     if (g.effects) return effect(g, "SpiderDialog");
+    if (input.edit.clock) {
+        // With no input, frame changes affect pixels and sound only. The
+        // text picture closes first, then the animation exposes Edit again.
+        raise_window(g, Window::animation);
+        input.edit.clock->wait_dialog(8);
+        g.sim.below(2);
+        run_picture_window(g, 15 * 18);
+        close_window(g, Window::animation);
+        return;
+    }
     // win_Open, myBeginSound. The logical schedule supplies dismissal
     // observations after DialogWaitInit, with redraws before the text roll.
     i16 frame = 0;
@@ -802,8 +837,7 @@ void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionIn
     wait_for_sound(g);
     effect(g, "myBeginSong", {mode ? 0x4e21 : 0x2afd, 0x7e});
     effect(g, "SetSimCursor");
-    if (g.effects) effect(g, "YellowDialog", {9101, mode + 1});
-    else if (g.controls.picture_dialogs) modal_draws(g, input);
+    yellow_dialog(g, input, 9101, mode + 1);
 }
 
 // recon: YellowDeath (src/ui/yellow_commands.c)
@@ -881,11 +915,9 @@ void yellow_death(Game& g, i16 cause, ActionInput& input) {
         dialog(9156, 10045);
         break;
     }
-    if (cause >= 1 && cause <= 2) {
-        if (g.effects) effect(g, "YellowDialog", {9100, 0});
-        else if (g.controls.picture_dialogs) modal_draws(g, input);
-    }
+    if (cause >= 1 && cause <= 2) yellow_dialog(g, input, 9100, 0);
     if (g.effects) effect(g, "UpdateEverything");
+    else if (input.edit.clock) redraw_windows(g);
     else modal_draws(g, input);
     if (!p.mode) clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
     effect(g, "SetSimCursor");

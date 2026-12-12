@@ -1608,6 +1608,9 @@ def spider(run):
             step(5, DeathCnt=count, Scycle2=3, simulation_lfsr_state=seed)
     step(1, SpidX=2047)
     step(1, TERRAINset=1, MapA=bytes([145])*8192)
+    # MoveSpider clears SpidOn at the edge before its last house terrain test.
+    step(1, SpidX=2047, SpidDir=2, TERRAINset=1)
+    step(1, SpidX=0, SpidDir=6, TERRAINset=1)
     step(2, MeMode=1, SpidX=2047, RevSpider=1, **prey(100, 10))
     # Both routines truncate the squared distance to a signed word.
     # Check the zero and negative wrapped distances on each entry.

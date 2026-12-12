@@ -5,6 +5,7 @@
 #include "simant/spider.hpp"
 #include "simant/surface_ants.hpp"
 #include "simant/yellow_ant.hpp"
+#include "session_view.hpp"
 
 namespace simant {
 
@@ -861,8 +862,8 @@ void sim_colonies(Game& g, const YardViewInput* payoff) {
     if (g.type != game_type::full) return;
     if (yard.red_colonies == 0 && g.red.previous_colonies != 0) {
         effect(g, "myBeginSong", {0x4e22, 0x7e});
-        effect(g, "PictStrnDialog", {0, 10052, 1});
-        if (!yard.for_sale) effect(g, "PictStrnDialog", {0, 10055, 1});
+        forced_picture(g, 10052);
+        if (!yard.for_sale) forced_picture(g, 10055);
     }
     g.black.previous_colonies = yard.black_colonies;
     g.red.previous_colonies = yard.red_colonies;
@@ -872,12 +873,12 @@ void sim_colonies(Game& g, const YardViewInput* payoff) {
         yard.boy_here = 0;
         yard.boy_frame = -1;
         effect(g, "myBeginSong", {0x4e23, 0x7e});
-        effect(g, "PictStrnDialog", {0, 10054, 1});
-        if (yard.red_colonies) effect(g, "PictStrnDialog", {0, 10053, 1});
+        forced_picture(g, 10054);
+        if (yard.red_colonies) forced_picture(g, 10053);
     }
     if (yard.for_sale != 0 && yard.red_colonies == 0) {
         effect(g, "myBeginSong", {0x4e25, 0x7e});
-        effect(g, "PictStrnDialog", {0, 10057, 1});
+        forced_picture(g, 10057);
         g.over = 1;
         g.black_won = 1;
         draw_sim_payoff(g, payoff);
@@ -887,7 +888,7 @@ void sim_colonies(Game& g, const YardViewInput* payoff) {
         g.black.castes[3] == 0 && g.black.castes[4] == 0) {
         g.over = 1;
         g.black_won = 0;
-        effect(g, "PictStrnDialog", {0, 10056, 1});
+        forced_picture(g, 10056);
     }
 }
 

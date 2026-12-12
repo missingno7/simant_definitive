@@ -112,7 +112,6 @@ void special_transfer(Game& g) {
     if (s.windows.empty()) throw Fault("SpecialXfer: missing window state");
     ActionInput action{u8{0}, {s.open(Window::edit), {}, &s.clock}, s.windows.front()};
     action.map_open = s.open(Window::map);
-    action.modal_edit_draws = s.modal_edit_draws;
     special_transfer(g, action);
 }
 
@@ -154,7 +153,6 @@ void yard_command(Game& g, const Command& c, ActionInput& input) {
     using Kind = Command::Kind;
     if (input.front != Window::yard) return;
     YardViewInput view{true, input.map_open, false, input};
-    if (input.edit.clock) input.modal_edit_draws = {&c.modal_edit_draws, 1};
     const i16 x = c.value, y = c.y;
     switch (c.kind) {
     case Kind::yard_select_patch:

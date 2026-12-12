@@ -188,7 +188,6 @@ void yellow_command(Game& g, const Command& c, ActionInput& input) {
     case Kind::queen_become_worker:
         if (p.plane == 2 && p.y >= 3) {
             effect(g, "SetSimCursor", {6});
-            if (input.edit.clock) input.modal_edit_draws = {&c.modal_edit_draws, 1};
             yellow_birth(g, p.plane, p.x + g.tables.dx[p.direction ^ 4] * 2,
                          p.y + g.tables.dy[p.direction ^ 4] * 2, 0x10, 1, input);
         } else effect(g, "myBeginSound", {1, 0, 0x7e});

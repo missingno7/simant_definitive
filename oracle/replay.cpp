@@ -14,7 +14,7 @@ int main(int argc, char** argv) {
         if (!assets || !*assets) throw simant::Fault("set SIMANT_ASSETS to the original game directory");
         simant::oracle::Data(assets).prepare(g);
         scenario = simant::oracle::read_scenario(simant::oracle::read_json(argv[1]));
-        simant::start_quick(g, scenario.seeds);
+        simant::oracle::start(g, scenario);
         while (!run.pass(g, &std::cout)) {}
         std::cout.flush();
         if (!std::cout) throw simant::Fault("snapshot write failed");

@@ -8,8 +8,6 @@ import subprocess
 import sys
 
 
-SCENARIOS = ("quick-normal", "quick-slow", "quick-fast", "quick-ultra", "quick-changes",
-             "quick-views", "quick-tiles", "quick-yard")
 MISSING = object()
 
 
@@ -90,22 +88,30 @@ def main():
     sibling = Path(__file__).resolve().parents[2] / "simant_recon"
     default = sibling / "build/current/handoff/scenarios-v2"
     parser.add_argument("--captures", type=Path, default=os.environ.get("SIMANT_SCENARIOS", default))
-    parser.add_argument("names", nargs="*", help="scenario directories, defaults to the eight Quick Games")
+    parser.add_argument("names", nargs="*", help="scenario directories, defaults to every case in results.json")
     args = parser.parse_args()
-    failed = ran = False
-    for name in args.names or SCENARIOS:
-        directory = args.captures / name
-        if not directory.exists() and not args.names:
-            print(f"{name}: no capture at {directory}")
-            continue
-        ran = True
+    names = args.names
+    if not names:
+        if not args.captures.exists() and args.captures == default and "SIMANT_SCENARIOS" not in os.environ:
+            print(f"no captures at {default}")
+            return 77
         try:
-            count = run(args.replay.resolve(), directory)
+            names = json.loads((args.captures / "results.json").read_bytes())["cases"]
+            if not isinstance(names, dict) or not names:
+                raise ValueError("expected nonempty cases in results.json")
+        except (OSError, ValueError, KeyError) as error:
+            parser.error(str(error))
+    failed = False
+    for name in names:
+        try:
+            count = run(args.replay.resolve(), args.captures / name)
+            if not args.names and count != names[name]["steps"]:
+                raise ValueError(f"results.json lists {names[name]['steps']} steps, compared {count}")
             print(f"{name}: {count} identical steps", flush=True)
         except (OSError, ValueError, KeyError) as error:
             failed = True
             print(f"{name}: {error}", file=sys.stderr, flush=True)
-    return int(failed) if ran else 77
+    return int(failed)
 
 
 if __name__ == "__main__":

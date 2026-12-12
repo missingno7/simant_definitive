@@ -56,7 +56,6 @@ struct Command {
     // center_tile on Map or minimap names its plane here.
     std::optional<i16> plane{};
     bool retain_load{}, allow_special_exchange{};
-    i16 modal_edit_draws{}; // redraws admitted during a birth or transfer dialog
     // select_tool uses value=0..6 and an optional submenu choice. A tile command
     // starts at (value,y), then receives one tile per held-button observation.
     // For yard_place_queen the same span supplies subsequent held placements.
@@ -64,6 +63,7 @@ struct Command {
     bool reverse{}; // remove wall/food, reverse dig/fill or decrease scent
     std::span<const Point> held_tiles{};
     SaveBytes* buffer{}; // save output or load input, borrowed during apply_command
+    bool file_select{}; // fresh filename on save, discard changes before selecting on load
     std::optional<SessionSeeds> startup{}; // fresh chooser only, never reseed a running game
     Array<u16, 3> weights{}; // apex, left, right after GetTriLatDist
     bool double_click{};

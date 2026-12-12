@@ -240,7 +240,7 @@ struct View {
 };
 
 enum class Window { other, edit, map, behavior, caste, history, yard, info, minimap, score, population,
-                    player_help, end_game, save_prompt };
+                    player_help, end_game, save_prompt, animation };
 
 enum class Prompt { yes_no, yes_no_cancel, retry_cancel, save_decision };
 
@@ -269,9 +269,7 @@ struct Schedule {
     bool first_step{};
     bool retain_load{}; // requested modifier at the deferred drop
     bool relocating{}; // SpecialXfer owns the next Yard event
-    // Explicit inputs for modal calls nested inside the next synchronous step.
     // No continuation of that step is possible until SpecialXfer accepts a patch.
-    std::vector<i16> modal_edit_draws;
     std::vector<Point> relocation_choices;
     bool cancelled{};
     std::optional<i32> yard_stamp; // caller can supply main's uninitialized local

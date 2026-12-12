@@ -1,6 +1,7 @@
 #pragma once
 
 #include <iosfwd>
+#include <memory>
 #include <utility>
 #include "simant/resources.hpp"
 #include "simant/session.hpp"
@@ -19,11 +20,17 @@ struct Scenario {
     using Boundary = std::pair<std::uint32_t, std::uint32_t>; // completed steps, idle passes
     SessionSeeds seeds{};
     std::uint32_t steps{}; // zero for live play
+    i16 game{game_type::quick};
     std::vector<std::pair<Boundary, Command>> commands;
+    // The one file a scenario saves and loads (A.ANT in the profile), kept in
+    // memory. Save and load commands borrow it.
+    std::shared_ptr<SaveBytes> slot;
 };
 
 struct Json;
 Scenario read_scenario(const Json&);
+// Start the scenario's game from its seeds through the chooser.
+void start(Game&, const Scenario&);
 // Unattended application scripts may instead use absolute outer pass numbers.
 using PassCommands = std::vector<std::pair<std::uint32_t, Command>>;
 PassCommands read_pass_commands(const Json&);

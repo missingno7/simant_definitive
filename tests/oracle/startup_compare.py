@@ -14,7 +14,7 @@ session_handlers = set("""
     SeedSRand SeedRRand NewGame main DoScenario SetDefaultWindows RandYard RandWorld
     OpenEditWindow OpenMapYard OpenModeWindow OpenCasteWindow OpenHistoryWindow OpenInfoWindow
     OpenMiniMapWin DoTab YardToMap SetYardMode SetMapPlane SetMapPlaneLocation SetMapModeAnt
-    ScoreDialog DrawCastePopUp PictureDialog
+    ScoreDialog DrawCastePopUp PictureDialog CountAnts YellowDialog YellowBirth SpiderDialog
     win_Close win_lower_or_dismiss win_track_move win_track_resize win_toggle_zoom
     win_step_object_focus win_dispatch_desktop_click DoWinHelp
     DrawSimPayoff DialogWaitInit DialogAbortOrCont YellowHelp myDelay MapToYard
@@ -30,6 +30,7 @@ def startup(c, original, messages, leaders):
         step = address("DoAntSim")
         poll = address("DialogAbortOrCont")
         wait = address("WaitedEnough")
+        delay = address("myDelay")
         timer = b.match.DGROUP_SEG * 16 + 0x8ba8
 
         def _on_block(self, cpu, pc, size, userdata):
@@ -46,10 +47,14 @@ def startup(c, original, messages, leaders):
             if pc == self.step and self.steps == 1:
                 self.set_word(address("simulation_lfsr_state"), 12345)
                 self.write(address("runtime_lcg"), struct.pack("<I", 424242))
-            if pc in (self.poll, self.wait):
-                # myDelay charges its primary wait and not its secondary poll.
-                caller = self.word(self.reg("ss") * 16 + self.reg("sp"))
-                if (pc == self.poll and caller != 0x2a4) or (pc == self.wait and caller == 0x290):
+            if pc in (self.poll, self.wait, self.delay):
+                # profile-v2: myDelay charges the primary wait for positive
+                # intervals only. Birth also charges its outer myDelay(1).
+                sp = self.reg("ss") * 16 + self.reg("sp")
+                caller = self.word(sp)
+                if ((pc == self.poll and caller != 0x2a4) or
+                        (pc == self.wait and caller == 0x290 and self.word(sp + 8)) or
+                        (pc == self.delay and self.birth and self.word(sp + 4) == 1)):
                     self.tick += 1
             if pc in self.callback_addresses:
                 name, spec = self.callback_addresses[pc]
@@ -210,6 +215,7 @@ def startup(c, original, messages, leaders):
             self.observations = [(list(map(int, c.line().split())), c.state())
                                  for _ in range(1 + passes + len(operations) + (restart != -2))]
             self.steps, self.passes, self.choice = 0, passes, choice
+            self.birth = False
             self.tick, self.zoomed, self.order, self.frames = 1062, False, [], []
             self.first = self.last = 0
             self.executed = collections.defaultdict(set)
@@ -276,6 +282,19 @@ def startup(c, original, messages, leaders):
                 argv, registers, pop = [], {}, 0
                 services = callbacks.copy()
                 services.pop(name, None)
+                self.birth = name == "YellowBirth"
+                if name in ("YellowDialog", "YellowBirth", "SpiderDialog"):
+                    services["win_DrawBitMap"] = b.Callback(0, lambda *_: 0)
+                    if name == "YellowDialog":
+                        argv = [9110, -1]
+                    elif name == "YellowBirth":
+                        argv = [2, 18, 20, 16, 0]
+                if name == "CountAnts":
+                    # Previously counted red queen, now no live entries.
+                    for letter in "ABR":
+                        self.set_word(address("ListIndex" + letter), 0)
+                    self.set_word(address("CastePopR") + 10, 1)
+                    self.set_word(address("JustXfered"), 0)
                 if name == "ui_prompt_save_discard_cancel":
                     def decision(vm, args):
                         vm.write(args[0] + args[1]*16 + 12, b.words(0x2103 + int(params[0])))
@@ -371,7 +390,11 @@ def startup(c, original, messages, leaders):
              "CheatKeys 3 0", "CheatKeys 4 270", "ui_prompt_save_discard_cancel 0",
              "ui_prompt_save_discard_cancel 1", "ui_prompt_save_discard_cancel 2",
              "CheatKeys 20 270", "CheatKeys 20 0", "win_Close", "OpenMapYard", "YardToMap", "EndGameDialog"]
-    for choice, passes, restart in [(-1, 0, -2), (0, 10, 1), (1, 3, 0), (2, 3, -1), (3, 3, 2)]:
+    # Keep DOS dialog bodies, clocks and exposed-window redraws live.
+    dialogs = ["YellowDialog", "YellowBirth", "SpiderDialog", "CountAnts"]
+    for choice, passes, restart, operations in [
+            (-1, 0, -2, []), (0, 10, 1, []), (1, 3, 0, views), (2, 3, -1, views),
+            (3, 3, 2, views), (1, 1, -2, dialogs)]:
         vm = Desktop(types.SimpleNamespace(function=b.functions.get("main"),
                      vectors={b.exe.MANAGER_SEG * 16 + v.offset: v for v in b.exe.load().vectors}))
-        vm.scenario(choice, passes, restart, views if choice in (1, 2, 3) else [])
+        vm.scenario(choice, passes, restart, operations)

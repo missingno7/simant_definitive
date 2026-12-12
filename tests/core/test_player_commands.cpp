@@ -12,6 +12,9 @@ static Game world() {
     g.view.advice = {100, 6};
     g.view.columns = 32;
     g.view.rows = 24;
+    // Closing a dialog recomputes these dimensions from the Edit object.
+    g.view.edit_rect[2] = g.view.columns * g.view.tile_width;
+    g.view.edit_rect[3] = (g.view.rows - 1) * g.view.tile_height;
     g.view.plane = 1;
     g.type = game_type::quick;
     g.controls.tool = game_tool::normal;
@@ -210,9 +213,7 @@ static void relocation() {
     g.yard.black[2][4] = 8;
     g.yard.seeds[4][2] = 1234;
     for (i16 i = 0; i < 64; ++i) g.sine[i] = i * 512;
-    const i16 draws[] = {0, 0, 0};
     ActionInput action{u8{0}, {true, {}, &g.schedule.clock}, Window::yard};
-    action.modal_edit_draws = draws;
     yellow_death(g, 3, action);
     CHECK(g.schedule.relocating && g.view.yard_mode == 2 && !g.yard.black[0][0]);
     apply_command(g, {Kind::yard_relocate_after_death, -1, -1});
@@ -236,7 +237,6 @@ static void nested_relocation() {
     g.player.health = 0;
     g.player.health_countdown = 99;
     g.water_table = 64;
-    g.schedule.modal_edit_draws.assign(4, i16{0});
     g.schedule.relocation_choices.resize(2);
     g.schedule.relocation_choices[1][0] = 2;
     g.schedule.relocation_choices[1][1] = 4;

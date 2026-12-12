@@ -134,7 +134,7 @@ void play(const Options& o) {
     }
     Game g;
     data.prepare(g);
-    start_quick(g, script.seeds);
+    oracle::start(g, script);
     oracle::Run run{script};
     std::ofstream snapshots;
     if (!o.snapshots.empty()) {

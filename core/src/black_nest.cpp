@@ -7,6 +7,7 @@
 #include "simant/strategy.hpp"
 #include "simant/surface_ants.hpp"
 #include "simant/yellow_ant.hpp"
+#include "session_view.hpp"
 
 namespace simant {
 
@@ -362,7 +363,7 @@ void sim_queen_b(Game& g, i16 x, i16 y, i16 caste, i16 attr, ActionInput& action
             if (g.black.health == 0) {
                 ants.type[g.ant_index] = 0;
                 nest.life[x][y] = ants.type[g.ant_index];
-                effect(g, "PictStrnDialog", {0, 10015, 1});
+                forced_picture(g, 10015);
                 return;
             }
             if (queen_move_b(g, x, y, attr, action) != 0) return;

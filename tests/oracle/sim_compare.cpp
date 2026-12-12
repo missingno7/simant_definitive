@@ -717,7 +717,19 @@ int main() try {
             }
             std::string op;
             while (in >> op) {
-                if (op == "OpenEditWindow") apply_command(g, {Kind::open_view, 0, 0, Window::edit});
+                if (op == "YellowDialog" || op == "YellowBirth" || op == "SpiderDialog") {
+                    ActionInput action{u8{0}, {true, {}, &g.schedule.clock}, Window::edit};
+                    action.map_open = true;
+                    if (op == "YellowDialog") eating_dialog(g, action);
+                    else if (op == "YellowBirth") yellow_birth(g, 2, 18, 20, 16, 0, action);
+                    else spider_dialog(g, action);
+                } else if (op == "CountAnts") {
+                    g.surface.ants.end = g.black.nest.ants.end = g.red.nest.ants.end = 0;
+                    g.red.castes[5] = 1;
+                    g.just_transferred = 0;
+                    count_ants(g);
+                }
+                else if (op == "OpenEditWindow") apply_command(g, {Kind::open_view, 0, 0, Window::edit});
                 else if (op == "OpenMapYard") apply_command(g, {Kind::open_view, 0, 0, Window::map});
                 else if (op == "OpenModeWindow") apply_command(g, {Kind::open_view, 0, 0, Window::behavior});
                 else if (op == "OpenCasteWindow") apply_command(g, {Kind::open_view, 0, 0, Window::caste});

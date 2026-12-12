@@ -14,8 +14,9 @@ Last update: 2026-12-12.
 | `simant_recon` gate (`python tools/validate.py`) at `042a144e` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (7 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 14 topics, 1,734 functions, 978 globals |
 | `simant_definitive` `python tools/check.py` | 27 of 27 tests pass under GCC 12.2 (with SDL3), 25 of 25 under MSVC 19.50 (application skipped: the SDL3 SDK on this machine is a MinGW package), with the original game files and the vector package |
-| Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 4,811 calls of 398 functions, all bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
+| Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 4,840 calls of 400 functions, all bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
 | Whole games (`oracle/compare.py`, `test_scenarios`) | all eight `logical-v2` Quick Game scenarios: 3,700 snapshots of the whole semantic state identical to the original after every simulation step (speeds Slow to Ultra, pause, view and tile commands, yard view); a mutated random draw is reported at step 10 with the element |
+| Whole games against the original's captures (`oracle/compare.py`, 31 scenarios of the next package) | all 20,115 steps identical: Tutorial, Quick, Full and Experimental games, rain, mower, spider, ant lions, caterpillar, raids, mating flight, founding, the house, colony loss, death and rebirth, victory and the end-of-game chooser, six cases that save and reload; a changed swarm limit is reported at step 2,154 of the Full House game |
 | Recorded original calls (`test_vectors`, package 1.1) | all 2,593 calls of all 361 functions pass; three one-constant mutations detected |
 
 The verification package is pinned in `recon.lock.json` (reconstruction revision `f3740333`):
@@ -69,17 +70,10 @@ Published since the reimplementation started, each with a verifier in the gate:
 1. `recon-scenarios` (reconstruction): directed logical-v2 scenarios for the behaviour rows
    no scenario executes (rain, mower, spider, mating flight, colony loss, house, full game,
    Experimental tools, tutorial, player death and rebirth, save and load).
-2. `directed`: the replay extended to the full command vocabulary and compared on all 31
-   captured scenarios (every game type, modal dialogs, save and load).
 
 **Next in this repository**
-3. Whole-game comparison on the directed scenarios as they arrive (Full Game, Tutorial,
-   Experimental, modal transitions, the new commands); the replay program learns the new
-   command vocabulary.
 5. A test that accounts for every entry of the command catalogue: a session command or a
    named exclusion.
-6. Clock advance in the picture dialogs of `CountAnts` and in the rebirth delays, which
-   only the Tutorial path models so far.
 7. A resumable save of our own (the original format does not carry the random generators
    or clocks).
 8. Audio from the logical audio model; the Yard, panels and menus in the application.

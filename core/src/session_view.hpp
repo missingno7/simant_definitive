@@ -5,7 +5,7 @@
 namespace simant {
 
 void finish_load(Game& g);
-void redraw_after_picture(Game& g);
+void forced_picture(Game& g, i16 text);
 ActionInput inputs(Game& g);
 void window_changed(Game& g);
 void window_draw(Game& g, Window window);

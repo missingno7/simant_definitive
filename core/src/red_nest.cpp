@@ -8,6 +8,7 @@
 #include "simant/strategy.hpp"
 #include "simant/surface_ants.hpp"
 #include "simant/yellow_ant.hpp"
+#include "session_view.hpp"
 
 namespace simant {
 
@@ -366,7 +367,7 @@ void sim_queen_r(Game& g, i16 x, i16 y, i16 caste, i16 attr) {
         if (g.sim.rand64() == 0) {
             if (g.red.health == 0) {
                 nest.life[x][y] = ants.type[g.ant_index] = 0;
-                effect(g, "PictStrnDialog", {0, 10016, 1});
+                forced_picture(g, 10016);
                 return;
             }
             if (queen_move_r(g, x, y, attr)) return;

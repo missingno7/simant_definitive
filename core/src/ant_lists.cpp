@@ -56,10 +56,6 @@ void add_nest_ant(Nest& nest, i16 x, i16 y, i16 type, i16 mode, i16 status) {
 
 // recon: CountAnts (src/simulation/food_water_counts.c)
 void count_ants(Game& g) {
-    auto picture = [&](i16 id) {
-        effect(g, "PictStrnDialog", {0, id, 1});
-        redraw_after_picture(g);
-    };
     i16 i;
     i16 n;
     i16 v;
@@ -94,9 +90,9 @@ void count_ants(Game& g) {
     g.black.castes[4] = g.census[8];
     if (g.black.castes[5] && g.census[12] == 0 && g.just_transferred == 0) {
         effect(g, "myBeginSong", {11020, 0x7e});
-        picture(10010);
+        forced_picture(g, 10010);
         if (g.type <= game_type::quick) {
-            picture(10011);
+            forced_picture(g, 10011);
             g.over = 1;
             g.black_won = 0;
         }
@@ -109,9 +105,9 @@ void count_ants(Game& g) {
     g.red.castes[4] = g.census[24];
     if (g.red.castes[5] && g.census[28] == 0 && g.just_transferred == 0) {
         effect(g, "myBeginSong", {11021, 0x7e});
-        picture(10012);
+        forced_picture(g, 10012);
         if (g.type <= game_type::quick) {
-            picture(10013);
+            forced_picture(g, 10013);
             g.over = 1;
             g.black_won = 1;
         }

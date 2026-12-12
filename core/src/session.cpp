@@ -234,15 +234,11 @@ void select_tile(Game& g, i16 x, i16 y, bool dig, ActionInput& action) {
 
 }  // namespace
 
-// recon: PictureDialog (src/ui/scenario_dialogs.c)
-// recon: win_redraw_exposed_windows (src/window/drawing.c)
-// Closing the temporary picture exposes the persistent windows. Even a
-// clipped Edit gets the content hook, which can draw spider palps.
-void redraw_after_picture(Game& g) {
-    auto& order = g.schedule.windows;
-    if (order.empty() || g.effects) return;
-    window_changed(g);
-    for (auto it = order.rbegin(); it != order.rend(); ++it) window_draw(g, *it);
+// recon: PictStrnDialog (src/ui/scenario_dialogs.c)
+// Forced census, queen and yard notices have no ActionInput of their own.
+void forced_picture(Game& g, i16 text) {
+    if (g.effects) return effect(g, "PictStrnDialog", {0, text, 1});
+    if (!g.schedule.windows.empty()) run_picture_window(g, 15 * 18);
 }
 
 // recon: DoLoadInitializations (src/ui/save_load.c)
@@ -334,6 +330,19 @@ void start_quick(Game& g, const SessionSeeds& seeds) {
     s.clock.charged = 0;
 }
 
+// recon: FileSelect, LoadGame (src/ui/save_load.c)
+// recon: ui_prompt_save_discard_cancel (src/startup/game_session.c)
+// The translated discard and file selections arrive at the first event.
+// Each close exposes the underlying windows before the record transfer.
+static void select_file(Game& g, bool loading) {
+    if (loading && g.dirty) {
+        raise_window(g, Window::save_prompt);
+        close_window(g, Window::save_prompt);
+    }
+    raise_window(g, Window::other);
+    close_window(g, Window::other);
+}
+
 // recon: DoEvent (src/ui/game_events.c)
 // recon: ProcMenu (src/ui/game_menu.c)
 // recon: ProcMapEvent (src/ui/map_window.c)
@@ -351,6 +360,7 @@ void apply_command(Game& g, Command c) {
     // recon: LoadGame (src/ui/save_load.c), also available at startup.
     if (c.kind == Kind::load && !g.schedule.deadline) {
         if (!c.buffer) throw Fault("session.load: missing input buffer");
+        if (c.file_select) select_file(g, true);
         load(g, *c.buffer);
         return;
     }
@@ -363,8 +373,18 @@ void apply_command(Game& g, Command c) {
     // recon: SaveGame (src/ui/save_load.c)
     case Kind::save:
         if (!c.buffer) throw Fault("session.save: missing output buffer");
+        if (c.file_select) select_file(g, false);
         *c.buffer = save(g);
         g.dirty = 0;
+        if (c.file_select) {
+            // recon: ui_show_alert (src/window/alerts.c)
+            // The transient success alert uses its own stamp, not DialogWait.
+            auto& clock = g.schedule.clock;
+            i32 stamp = clock.tick;
+            do {
+                clock.advance();
+            } while (!clock.waited_enough(stamp, 0x21c));
+        }
         break;
     case Kind::cheat: return cheat_command(g, c, a);
     case Kind::dialog_choose: case Kind::dialog_save_decision: return;
@@ -480,7 +500,6 @@ bool begin_pass(Game& g) {
     *s.deadline += i16(bytes[2 * speed] | (bytes[2 * speed + 1] << 8));
     auto action = inputs(g);
     if (s.retain_load && g.player.move && g.player.command == 1) action.modifiers = u8{9};
-    action.modal_edit_draws = s.modal_edit_draws;
     YardInput yard{action};
     if (s.first_step) {
         g.sim.seed(s.first_sim);
@@ -488,7 +507,6 @@ bool begin_pass(Game& g) {
         s.first_step = false;
     }
     do_ant_sim(g, yard);
-    s.modal_edit_draws.clear();
     s.relocation_choices.clear();
     if (!g.player.move || g.player.command != 1) s.retain_load = false;
     return true;
