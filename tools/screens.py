@@ -65,7 +65,7 @@ def main():
             capture(mode, "full", [dict(command="open", window="yard", mode=mode, after_pass=199)])
         for view in ("map", "behavior", "caste"):
             capture(view, "quick", [surface, dict(command="open", window=view, after_pass=199)])
-        for page in ("menu", "options", "views", "scents", "cheats", "context", "about", "credits",
+        for page in ("menu", "windows", "speed", "more", "options", "views", "scents", "cheats", "context", "about", "credits",
                      "decision", "overwrite", "save", "load", "message", "score", "population",
                      "minimap", "history", "info", "popup", "help-player", "help-edit", "help-map",
                      "help-behavior", "help-caste", "help-yard", "help-history", "help-info"):

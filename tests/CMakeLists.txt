@@ -104,7 +104,7 @@ target_compile_definitions(test_render PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SE
 add_test(NAME test_render_original COMMAND test_render original)
 set_tests_properties(test_render_original PROPERTIES SKIP_RETURN_CODE 77)
 
-simant_test(test_app_input app_input.cpp ../app/view.cpp ../app/panels.cpp)
+simant_test(test_app_input app_input.cpp ../app/view.cpp ../app/panels.cpp ../app/menus.cpp)
 target_include_directories(test_app_input PRIVATE ../app)
 target_link_libraries(test_app_input PRIVATE simant_render simant_oracle)
 target_compile_definitions(test_app_input PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)

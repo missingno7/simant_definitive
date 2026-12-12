@@ -22,11 +22,6 @@ std::string str(const Renderer& r, int id, int index) {
     return bytes(strings(r, id).at(static_cast<std::size_t>(index)));
 }
 
-std::string menu(const Renderer& r, std::size_t column, std::size_t row) {
-    const auto& m = std::get<resources::Menu>(r.ui(6, 0));
-    return bytes(m.items.at(column).strings.at(row));
-}
-
 std::string body(const Renderer& r, short id) {
     return bytes(std::get<resources::Text>(r.ui(10, id)).text);
 }
@@ -40,34 +35,16 @@ struct Layout {
     void label(int cx, int top, std::string_view text, int colour = 0) const {
         r.text(c, cx-r.width(text)/2, top, text, r.colour(colour));
     }
-    void paragraph(std::string text, int top) const {
-        std::string line;
-        for (auto& ch : text) if (ch == '\r' || ch == '\0' || ch == '\n') ch = ' ';
-        for (std::size_t pos = 0; pos < text.size();) {
-            const auto end = text.find(' ',pos);
-            const auto word = text.substr(pos,end-pos);
-            if (!line.empty() && r.width(line)+r.width(word)+r.width(" ") > width-64) {
-                label(mid,top,line);
-                line.clear();
-                top += r.height()+5;
-            }
-            if (!line.empty()) line += ' ';
-            line += word;
-            if (end == text.npos) break;
-            pos = end+1;
-        }
-        label(mid,top,line);
-    }
-    void button(int x, int y, int w, std::string_view title, Choice choice, bool active = false) {
+    void button(int x, int y, int w, std::string_view title, Choice choice) {
         const int h = 18;
         const bool focused = static_cast<int>(page.buttons.size()) == page.focus;
         page.buttons.push_back({x, y, w, h, choice});
         c.fill(x, y, w, h, r.colour(focused ? 1 : 13));
-        c.fill(x+1, y+1, w-2, h-2, r.colour(focused ? 1 : active ? 7 : 12));
+        c.fill(x+1, y+1, w-2, h-2, r.colour(focused ? 1 : 12));
         label(x+w/2, y+(h-r.height())/2, title,15);
     }
-    void item(int x, int y, int w, std::string_view title, Command cmd, bool active = false) {
-        button(x, y, w, title, {Page::play, cmd}, active);
+    void item(int x, int y, int w, std::string_view title, Command cmd) {
+        button(x, y, w, title, {Page::play, cmd});
     }
     void picture(short id, int y, int cx = mid) const {
         const auto& img = std::get<resources::Picture>(r.ui(2, id)).image;
@@ -76,11 +53,6 @@ struct Layout {
     void proceed(Kind k = Kind::dialog_continue) {
         item(mid-88, 315, 176, str(r, 1010, 14), {k});
     }
-    void back() {
-        button(mid-55, 315, 110, "Back", page.escape());
-    }
-    void card(const Game&);
-    void commands(const Game&);
     void content(const Game&, const Screen&);
 };
 
@@ -173,133 +145,284 @@ Canvas notice(Panel& page, const Game& g, const Renderer& r, int ticks) {
     return c;
 }
 
-void Layout::commands(const Game& g) {
-    const auto& o = g.controls;
-    int n = 0;
-    auto option = [&](std::string name, Choice choice, bool active = false) {
-        const int rows = page.page == Page::cheats ? 10 : 9;
-        int columns = 2;
-        if (page.page == Page::menu || page.page == Page::cheats) columns = 3;
-        if (page.page == Page::options) columns = 1;
-        const int pitch = 510/columns;
-        button(16+(n/rows)*pitch,53+(n%rows)*24,pitch-6,name,choice,active);
-        ++n;
-    };
-    auto cmd = [&](std::string name, Command action, bool active = false) {
-        option(std::move(name), {Page::play, action}, active);
-    };
-    switch (page.page) {
-    case Page::menu:
-        cmd(menu(r,0,2), {Kind::new_game});
-        option(menu(r,0,3), {Page::load});
-        option(menu(r,0,4)+" / Save as", {Page::save});
-        option("Options", {Page::options});
-        option("Cheats", {Page::cheats});
-        cmd(menu(r,0,0), {Kind::about});
-        option(menu(r,0,7), {Page::quit});
-        n = 9;
-        for (auto w : {Window::edit, Window::map, Window::behavior, Window::caste, Window::history, Window::info})
-            cmd(menu(r,1,static_cast<std::size_t>(n-9)), {Kind::open_view, 0, 0, w}, g.schedule.windows.front()==w);
-        cmd("Score", {Kind::score});
-        cmd("Population", {Kind::population});
-        cmd("Mini map", {Kind::minimap});
-        option("View & focus", {Page::views});
-        option("Scents & traces", {Page::scents});
-        if (g.type == game_type::experimental) option("Experimental tools", {Page::tools});
-        if (g.type == game_type::quick) cmd("Enter Experimental", {Kind::experiment_enter});
-        cmd("Help for this view", {Kind::help, 0, 0, g.schedule.windows.front()});
-        cmd("Player help", {Kind::help, 0, 0, Window::player_help});
-        cmd("Swap Edit / Map", {Kind::switch_primary});
-        cmd("Lower panel", {Kind::window_lower});
-        cmd("Focus Edit", {Kind::window_focus_or_dismiss, 0, 0, Window::edit});
-        cmd("Close panel", {Kind::window_close});
-        break;
-    case Page::views:
-        for (i16 i = 0; i < 4; ++i) cmd(str(r,1000,9+i.raw()), {Kind::yard_mode,i});
-        cmd("Return to patch", {Kind::return_patch});
-        cmd("Mating flight", {Kind::yard_mating_flight});
-        n = 9;
-        for (i16 i = 1; i < 4; ++i) cmd(str(r,1000,i.raw()), {Kind::plane,i});
-        cmd("Find player", {Kind::focus_player});
-        cmd("Find spider", {Kind::focus_spider});
-        cmd("Find black queen", {Kind::focus_black_queen});
-        cmd("Find red queen", {Kind::focus_red_queen});
-        break;
-    case Page::scents:
-        cmd("Edit  /  No scent", {Kind::edit_scent,-1}, g.view.scent_layer == -1);
-        for (i16 i = 0; i < 5; ++i) {
-            const i16 layer = (i+1)%5;
-            cmd("Edit  /  "+str(r,1000,4+i.raw()), {Kind::edit_scent,layer}, g.view.scent_layer==layer);
+// recon: win_PrintTextInRect (src/window/pictures.c), win_PrintStyleTextInRect
+// and win_GetStyleTextHeight (src/ui/info_cards.c). Punctuation breaks after
+// a character, spaces and open brackets break before it.
+struct Paragraph {
+    std::string text;
+    std::vector<resources::Run> runs;
+    int plain, line_height;
+
+    Paragraph(const Renderer& r, short id, bool styled)
+        : text(body(r,id)), plain(styled ? 2 : 4), line_height(r.height(plain)) {
+        if (!styled) return;
+        line_height = std::max(line_height,r.height(5));
+        if (id != 865) runs = std::get<resources::Style>(r.ui(21,id)).runs;
+        // DisplayCard removes embedded control runs and relocates style offsets.
+        for (auto pos = text.find('\0'); pos != text.npos; pos = text.find('\0')) {
+            auto end = pos;
+            while (end < text.size() && static_cast<unsigned char>(text[end]) < ' ') ++end;
+            for (auto& run : runs)
+                if (run.position >= end) run.position -= static_cast<unsigned>(end-pos);
+            text.erase(pos,end-pos);
         }
-        n = 9;
-        for (i16 i = 4; i <= 8; ++i)
-            cmd("Map  /  "+str(r,1000,i.raw()), {Kind::map_mode,i}, g.view.mode==i);
-        cmd("Map  /  Show actors", {Kind::map_traces_toggle}, !g.view.hide_map_actors);
-        break;
-    case Page::options: {
-        const std::array values{o.autotrack, o.music, o.effects, o.picture_dialogs, o.messages, o.silly};
-        for (std::size_t i = 0; i < values.size(); ++i)
-            cmd((values[i] ? "[x]" : "[ ]")+menu(r,3,i), {Kind::option_toggle, i16::wrap(static_cast<int>(i))}, values[i]!=0);
-        break;
     }
-    case Page::tools: {
-        auto tool = [&](i16 id, i16 sub, std::string text) {
-            Command select{Kind::experiment_select_tool,id};
-            if (id) select.subtype = sub;
-            cmd(std::move(text),select,o.experimental_tool == id && (!id || o.experiment_subtypes[id] == sub));
+
+    int layout(const Renderer& r, int extent, int lines, auto emit) const {
+        std::size_t pos = 0, style = 0;
+        int line = 0;
+        auto font = [&] { return !runs.empty() && runs.at(style).face == 256 ? 5 : plain; };
+        while (pos < text.size() && line < lines) {
+            std::size_t start = pos, brk = 0;
+            int x = 0, w = 0;
+            while (w < extent) {
+                if (style+1 < runs.size() && runs[style+1].position <= pos) {
+                    if (pos > start) emit(x,line*line_height,text.substr(start,pos-start),font(),w-x);
+                    x = w;
+                    ++style;
+                    start = pos;
+                }
+                const char ch = text.at(pos);
+                w += r.width(std::string_view(&ch,1),font());
+                if (w < extent) {
+                    if (ch == '\r' || ch == '\n') { brk = pos; break; }
+                    if (std::string_view(" ([{").find(ch) != text.npos) brk = pos;
+                    if (std::string_view("!),-.?]}").find(ch) != text.npos) brk = pos+1;
+                }
+                if (++pos == text.size()) { brk = pos; break; }
+            }
+            if (brk) pos = brk;
+            if (pos > start) emit(x,line*line_height,text.substr(start,pos-start),font(),0);
+            while (pos < text.size() && text[pos] == ' ') ++pos;
+            if (pos < text.size() && (text[pos] == '\r' || text[pos] == '\n')) ++pos;
+            ++line;
+        }
+        return line*line_height;
+    }
+};
+
+std::string filename(int slot) {
+    return std::string(1,static_cast<char>('A'+slot))+".ANT";
+}
+
+// recon: FileSelect, LoadGame, SaveGame (src/ui/save_load.c).
+// Our eight fixed slots replace directory traversal, drive selection and
+// editable names. Keep the name group's original collapse on load.
+Canvas slots(Panel& page, const Renderer& r) {
+    WindowArt art(r,22);
+    const bool saving = page.page == Page::save;
+    const int collapse = saving ? 0 : art.box(2).h;
+    auto c = panel_canvas(page,art.box(0).w,art.box(0).h-collapse);
+    c.fill(0,0,c.width,c.height,art.colour(0,true));
+    Box{0,0,c.width,c.height}.outline(c,art.colour(0),art.win.objects.at(0).payload.at(0));
+    art.title_bar(c,saving ? "Save Game" : "Load Game",0);
+    if (page.focus >= 0 && page.focus < 16) page.slot = page.focus%8;
+    const auto selected = filename(page.slot);
+    if (saving) {
+        art.frame_box(c,3);
+        const auto b = art.box(4);
+        r.text(c,b.x,b.y+(b.h-r.height(0))/2,selected,art.colour(4),0);
+    }
+    art.y -= collapse;
+    art.label(c,6,saving ? str(r,1800,6) : selected,0);
+    art.frame_box(c,7);
+    const auto list = art.box(9);
+    // win_draw_vertical_slider (src/window/lists_sliders.c). All eight
+    // names fit so win_DrawElevator draws no thumb.
+    const auto track = art.box(8);
+    const auto& up = std::get<resources::Picture>(r.ui(2,109)).image;
+    c.fill(track.x,track.y,track.w,track.h,art.colour(8,true));
+    r.picture(c,track.x,track.y,109);
+    r.picture(c,track.x,track.y+track.h-up.height,111);
+    const int pitch = r.height(0);
+    const auto& object = art.win.objects.at(9);
+    const auto& colours = std::get<resources::WindowColors>(r.ui(0,129)).rows;
+    for (int i = 0; i < 8; ++i) {
+        const auto index = static_cast<std::size_t>(i);
+        const Box row{list.x,list.y+i*pitch,list.w,pitch};
+        const auto name = filename(i)+(page.occupied.at(index) ? "" : "    Empty");
+        const auto& inks = colours.at(i == page.slot ? object.selected : object.normal);
+        c.fill(row.x,row.y,row.w,row.h,r.colour(inks[2]));
+        r.text(c,row.x+1,row.y,name,r.colour(inks[0]),0);
+        page.bind(row,{Page::play,{saving ? Kind::save : Kind::load,i16::wrap(i)}});
+    }
+    const auto prompt = art.box(10);
+    r.text(c,prompt.x+4,prompt.y,"Select Slot",art.colour(10),0);
+    for (std::size_t i = 0; i < 8; ++i) {
+        art.button(c,11+i,art.text(11+i).substr(0,1),static_cast<int>(i) == page.slot);
+        page.bind(art.box(11+i),page.buttons.at(i).choice);
+    }
+    art.button(c,19,saving ? "SAVE" : "LOAD",page.focus == 16);
+    page.bind(art.box(19),page.buttons.at(static_cast<std::size_t>(page.slot)).choice);
+    art.button(c,20,art.text(20),page.focus == 17);
+    page.bind(art.box(20),page.escape());
+    return c;
+}
+
+// recon: ui_prompt_save_discard_cancel (src/startup/game_session.c)
+Canvas decision(Panel& page, const Renderer& r) {
+    const WindowArt art(r,33);
+    auto c = panel_canvas(page,art.box(0).w,art.box(0).h);
+    art.frame_box(c,0);
+    const auto box = art.box(1);
+    const Paragraph msg(r,page.quitting ? 128 : 130,false);
+    msg.layout(r,box.w,box.h/msg.line_height,[&](int x,int y,const auto& line,int font,int) {
+        r.text(c,box.x+x,box.y+y,line,art.colour(1),font);
+    });
+    for (std::size_t n : {4u,3u,5u}) {
+        art.button(c,n,art.text(n),page.focus == static_cast<int>(page.buttons.size()));
+        page.bind(art.box(n),{Page::play,{Kind::dialog_save_decision,i16::wrap(static_cast<int>(n)-3)}});
+    }
+    return c;
+}
+
+// recon: ui_show_alert, ui_choice_prompt (src/window/alerts.c),
+// ui_draw_horizontal_button (src/window/menu_tracking.c)
+Canvas alert(Panel& page, const Renderer& r, int available) {
+    const bool overwrite = page.page == Page::overwrite;
+    const auto msg = overwrite ? "OVERWRITE\n"+filename(page.slot) : page.message;
+    const int cell = r.width(" ",0), row = r.height(0);
+    const auto limit = static_cast<std::size_t>(std::max(10,available/cell-2));
+    std::vector<std::string> lines;
+    int cols = 8;
+    for (std::size_t pos = 0; pos < msg.size();) {
+        auto n = std::min({msg.find('\n',pos)-pos,limit,msg.size()-pos});
+        lines.push_back(msg.substr(pos,n));
+        cols = std::max(cols,static_cast<int>(n));
+        pos += n;
+        if (pos < msg.size() && msg[pos] == '\n') ++pos;
+    }
+    auto c = panel_canvas(page,(cols+2)*cell,(static_cast<int>(lines.size())+4)*row);
+    c.fill(0,0,c.width,c.height,r.colour(15));
+    const auto frame = r.colour(page.saved ? 9 : 4);
+    Box{0,0,c.width,c.height}.outline(c,frame,4);
+    if (overwrite) Box{0,0,c.width,c.height}.outline(c,r.colour(0));
+    int y = row;
+    for (const auto& line : lines) {
+        r.text(c,(c.width-r.width(line,0))/2,y,line,r.colour(4),0);
+        y += row;
+    }
+    auto button = [&](int x,std::string_view label,Command action) {
+        const int w = r.width(label,0);
+        const Box b{x-3,c.height-row*2-3,w+5,row+5};
+        c.fill(b.x,b.y,b.w,b.h,r.colour(page.saved ? 11 : 12));
+        b.outline(c,frame);
+        r.text(c,x,b.y+3,label,frame,0);
+        if (page.focus == static_cast<int>(page.buttons.size()) && overwrite)
+            Box{b.x+2,b.y+2,b.w-4,b.h-4}.outline(c,r.colour(4));
+        page.bind(b,{Page::play,action});
+    };
+    if (overwrite) {
+        const int x = (cols-7)/2*cell+cell;
+        // Keep No first for the application's conservative keyboard default.
+        button(x+5*cell,"No",{Kind::dialog_choose,1});
+        button(x,"Yes",{Kind::dialog_choose,0});
+    } else button((c.width/2-4*cell)/cell*cell,"Continue",{Kind::dialog_continue});
+    return c;
+}
+
+// recon: DrawCastePopUp (src/ui/scenario_dialogs.c)
+Canvas population(Panel& page, const Renderer& r, const Game& g) {
+    const WindowArt art(r,23);
+    auto c = panel_canvas(page,art.box(0).w,art.box(0).h);
+    art.frame_box(c,0);
+    art.picture(c,1);
+    const auto b = art.box(2);
+    int digit = 0;
+    for (char ch = '0'; ch <= '9'; ++ch) digit = std::max(digit,r.width(std::string_view(&ch,1)));
+    const int left = digit*4+2, h = r.height(), gap = b.h-12*h+3;
+    i16 peak = 1;
+    for (i16 i = 1; i < 6; ++i)
+        peak = std::max({peak,g.black.castes[i],g.red.castes[i]});
+    int acc = 0, y = b.y;
+    for (i16 i = 0; i < 6; ++i, y += 2*h+gap/5) {
+        acc += gap%5;
+        if (acc > 5) { ++y; acc -= 5; }
+        if (i == 5) --y;
+        auto bar = [&](std::size_t n,int top,i16 value) {
+            const auto digits = std::to_string(value.raw());
+            c.fill(b.x,top,r.width(digits),h,art.colour(n,true));
+            r.text(c,b.x,top,digits,art.colour(n));
+            const int length = (i32(value)*i16::wrap(b.w-left)/peak).raw();
+            if (i) c.fill(b.x+left,top+1,length,h-3,art.colour(n));
         };
-        tool(0,0,"Inspect");
-        tool(1,0,"Wall"); tool(1,1,"Rock");
-        tool(2,0,"Dig"); tool(2,1,"Fill");
-        tool(3,0,"Black ant"); tool(3,1,"Red ant");
-        tool(4,0,"Food"); tool(4,1,"Scatter food");
-        for (i16 i = 0; i < 5; ++i) tool(5,i,str(r,1000,4+i.raw()));
-        tool(6,0,"Kill in area"); tool(6,1,"Kill here");
-        cmd("Return to ant", {Kind::experiment_leave});
-        label(mid, 285, "Apply with left click. Right click reverses supported tools.");
-        break;
+        bar(3,y,g.black.castes[i]);
+        bar(4,y+h,g.red.castes[i]);
     }
-    case Page::cheats: {
-        auto cheat = [&](std::string title, Cheat which, i16 colour = 0) {
-            Command a{Kind::cheat,colour};
-            a.cheat = which;
-            cmd(std::move(title),a);
-        };
-        cheat("Add black ants",Cheat::add_ants,1);
-        cheat("Remove black ants",Cheat::remove_ants,1);
-        cheat("Add red ants",Cheat::add_ants);
-        cheat("Remove red ants",Cheat::remove_ants);
-        cheat("Add food",Cheat::add_food);
-        cheat("Remove food",Cheat::remove_food);
-        cheat("Mystery",Cheat::mystery);
-        cheat("Money",Cheat::money_message);
-        cheat("Riddles",Cheat::riddle_messages);
-        cheat("Payoff",Cheat::payoff_animation);
-        cheat("Black queen stock",Cheat::black_queen_stock);
-        cheat("Red queen stock",Cheat::red_queen_stock);
-        cheat("Open black nest",Cheat::open_black_nest);
-        cheat("Open red nest",Cheat::open_red_nest);
-        cheat("Create black queen",Cheat::create_black_queen);
-        cheat("Create red queen",Cheat::create_red_queen);
-        cheat("Black eggs",Cheat::black_eggs);
-        cheat("Red eggs",Cheat::red_eggs);
-        cheat("Black yard population",Cheat::black_yard_population);
-        cheat("Mixed yard population",Cheat::mixed_yard_population);
-        cheat("Restore player health",Cheat::restore_player_health);
-        cheat("Reduce player health",Cheat::reduce_player_health);
-        cheat("Restore black health",Cheat::restore_black_health);
-        cheat("Restore red health",Cheat::restore_red_health);
-        cheat("Kill black colony",Cheat::kill_black_colony);
-        cheat("Kill red colony",Cheat::kill_red_colony);
-        cheat("Invincibility",Cheat::invincible_toggle);
-        cheat("Reverse spider",Cheat::reverse_spider_toggle);
-        cheat("Hunger",Cheat::hunger_toggle);
-        cheat("Colony health",Cheat::colony_health_toggle);
-        break;
+    page.bind(art.box(0),page.escape());
+    return c;
+}
+
+// recon: ScoreDialog (src/ui/scenario_dialogs.c), MagnifyMenu (src/ui/editor_menus.c)
+Canvas details(Panel& page, const Renderer& r, const Game& g) {
+    const bool inspect = page.page == Page::inspect;
+    const WindowArt art(r,inspect ? 29 : 24);
+    auto c = panel_canvas(page,art.box(0).w,art.box(0).h);
+    art.frame_box(c,0);
+    art.picture(c,1);
+    auto field = [&](std::size_t n, const std::string& s, int font) {
+        const auto b = art.box(n);
+        const int h = r.height(font);
+        const int top = b.y+(b.h-h)/2;
+        c.fill(b.x,top,b.w,h,art.colour(n,true));
+        r.text(c,b.x+std::max(0,(b.w-r.width(s,font))/2),top,s,art.colour(n),font);
+    };
+    if (inspect) {
+        const auto& info = g.schedule.inspection;
+        if (!info) throw Fault("WIN_MAGNIFY requires an occupied tile");
+        field(2,str(r,info->list.raw(),info->index.raw()),2);
+        if (info->mode) field(3,str(r,1102,info->mode->raw()),2);
+        field(4,str(r,1103,info->load.raw()),2);
+    } else {
+        const auto data = score_dialog(g);
+        for (std::size_t i = 0; i < 8; ++i) {
+            auto s = std::to_string(data.components[i].raw())+"%";
+            if (i < 4) {
+                const auto b = art.box(2+i);
+                const int font = art.win.objects.at(2+i).payload.at(0);
+                r.text(c,b.x+b.w-4-r.width(s,font),b.y+(b.h-r.height(font))/2,s,art.colour(2+i),font);
+            } else {
+                if (g.type != game_type::full) s = str(r,1800,16);
+                field(2+i,s,4);
+            }
+        }
+        const bool exp = g.type == game_type::experimental;
+        field(10,exp ? str(r,1800,17) : str(r,1800,13)+str(r,1001,g.type.raw())+str(r,1800,14),4);
+        field(11,exp ? str(r,1800,18) : std::to_string(g.history.score.raw()),4);
+        art.label(c,12,str(r,1010,14),art.win.objects.at(12).payload.at(0));
     }
-    default: throw Fault("missing command panel");
+    page.bind(art.box(0),page.escape());
+    return c;
+}
+
+// recon: AboutDialog (src/ui/intro_credits.c). Scroll inside object 2
+// using presentation ticks only. A click skips the initial logo wait.
+Canvas credits(Panel& page, const Renderer& r, int ticks) {
+    const WindowArt art(r,31);
+    auto c = panel_canvas(page,art.box(0).w,art.box(0).h);
+    art.frame_box(c,0);
+    art.picture(c,1);
+    const auto& list = strings(r,1700);
+    const auto b = art.box(2);
+    const int h = r.height(4), end = static_cast<int>(list.size())*h;
+    int pos = ticks%(90+54+end)-90;
+    if (page.offset) pos = ticks%(90+54+end);
+    Choice click = page.escape();
+    if (pos < 0 || pos >= end+54) {
+        art.picture(c,2);
+        if (!page.offset) click = {Page::play,{Kind::window_focus_step,1}};
+    } else {
+        pos = std::max(0,pos-54);
+        std::vector<Pixel> pixels(static_cast<std::size_t>(b.w*b.h),art.colour(2,true));
+        Canvas rect(b.w,b.h,pixels);
+        for (int i = pos/h; i*h-pos < b.h && i*h < end; ++i) {
+            const auto s = bytes(list.at(static_cast<std::size_t>(i)));
+            r.text(rect,std::max(0,(b.w-r.width(s,4))/2),i*h-pos,s,art.colour(2),4);
+        }
+        scale(c,rect,1,b.x,b.y);
     }
-    back();
+    page.bind(art.box(0),click);
+    return c;
 }
 
 // recon: win_PrintStyleTextInRect, ProcInfoEvent (src/ui/info_cards.c)
@@ -313,100 +436,90 @@ short glossary(std::string word) {
         {"HONEYDEW",926},{"APHIDS",927},{"BREEDERS",928},{"RECRUIT",929},
         {"FORAGE",963},{"FORAGING",964},{"QUEENCHAMBER",965},{"NURSERIES",966},{"EGGS",967}
     };
-    std::erase(word, ' ');
+    word.erase(0,word.find_first_not_of(' '));
     for (auto& ch : word) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
     for (const auto& [term,id] : terms) if (word == term) return id;
     return 0;
 }
 
-// Keep picture hotspots at their card coordinates. Text flows in a separate
-// column so the original glyphs fit without covering the links.
-void Layout::card(const Game& g) {
+// recon: DisplayCard, ProcInfoEvent and PopUpInfoWindow (src/ui/info_cards.c)
+Canvas card(Panel& page, const Renderer& r, const Game& g) {
+    const WindowArt art(r,5);
+    auto c = panel_canvas(page,art.box(0).w,art.box(0).h);
     const short id = page.page == Page::help ? 128 : g.view.info_card.raw();
     const auto& data = std::get<resources::Card>(r.ui(17,id));
     auto title = bytes(std::get<resources::CardTitle>(r.ui(19,id)).text);
-    std::replace(title.begin(), title.end(), '_', ' ');
-    label(mid, 13, title, 15);
-    int line = 0;
-    const int row = r.height()+1;
-    auto flow = [&](short text_id, bool popup) {
-        const auto text = body(r,text_id);
-        std::vector<short> targets(text.size());
-        // The keyboard reference is shipped as plain text, without a style record.
-        if (!popup && text_id != 865) {
-            const auto& runs = std::get<resources::Style>(r.ui(21,text_id)).runs;
-            for (std::size_t i = 1; i < runs.size(); ++i) {
-                if (runs[i-1].face != 256) continue;
-                auto start = runs[i-1].position, end = runs[i].position;
-                if (start >= text.size()) continue;
-                const auto link = glossary(text.substr(start,end-start));
-                for (auto j = start; j < end && j < text.size(); ++j) targets[j] = link;
+    std::replace(title.begin(),title.end(),'_',' ');
+    const auto close = art.frame(c,title,0);
+    const auto area = art.box(2);
+    // Clip even pictures with negative origins to OBJ_INFO_CONTENT.
+    std::vector<Pixel> pixels(static_cast<std::size_t>(area.w*area.h),art.colour(2,true));
+    Canvas view(area.w,area.h,pixels);
+    auto draw_text = [&](const Paragraph& para,Box b,bool links) {
+        para.layout(r,b.w,b.h/para.line_height,[&](int dx,int dy,const std::string& s,int font,int w) {
+            const int x = b.x+1+dx, y = b.y+4+dy;
+            view.fill(x,y,r.width(s,font),r.height(font),art.colour(2,true));
+            r.text(view,x,y,s,art.colour(2),font);
+            if (links && font == 5 && w > 1) {
+                if (auto term = glossary(s))
+                    page.bind({area.x+x,area.y+y,w-1,para.line_height},
+                              {Page::play,{Kind::info_popup,i16::wrap(term)}});
             }
-        }
-        const int left = popup ? 40 : 344;
-        int x = left;
-        for (std::size_t pos = 0; pos < text.size();) {
-            if (text[pos] <= ' ' && text[pos] >= 0) {
-                if (text[pos] == '\r' || text[pos] == '\n') { ++line; x = left; }
-                else x += r.width(" ");
-                ++pos;
-                continue;
-            }
-            const auto begin = pos;
-            const auto link = targets[pos];
-            while (pos < text.size() && (text[pos] > ' ' || text[pos] < 0) && targets[pos] == link) ++pos;
-            const auto word = text.substr(begin,pos-begin);
-            const int w = r.width(word);
-            if (x+w > width-12) { ++line; x = left; }
-            const int y = 55+(line-page.offset)*row;
-            if (y >= 55 && y+row <= 294) {
-                r.text(c,x,y,word,r.colour(link ? 1 : 0));
-                if (link) {
-                    c.fill(x,y+row-1,w,1,r.colour(1));
-                    page.buttons.push_back({x,y,w,row,{Page::play,{Kind::info_popup,i16::wrap(link)}}});
-                }
-            }
-            x += w;
-        }
-        ++line;
+        });
     };
-    if (page.page == Page::popup) {
-        flow(page.popup.raw(),true);
-        return proceed();
-    }
-    constexpr int ox = 12, oy = 55;
-    c.fill(ox-1,oy-1,322,202,r.colour(13));
-    c.fill(ox,oy,320,200,r.colour(0));
     for (const auto& chunk : data.chunks) {
         if (const auto* pic = std::get_if<resources::CardPicture>(&chunk.body)) {
             try {
-                r.picture(c,ox+pic->rect[1],oy+pic->rect[0],pic->bitmap);
+                r.picture(view,pic->rect[1],pic->rect[0],pic->bitmap);
             } catch (const resources::Error&) {
-                // recon: win_DrawBitMap (src/window/pictures.c) draws nothing for a
-                // picture the databases lack; several cards name one.
+                // win_DrawBitMap returns 0 for absent art. Only these references
+                // are missing from the shipped HCEGANT and SHARED databases.
+                const int n = pic->bitmap;
+                if (n != 151 && (n < 161 || n > 169) && n != 171 && n != 211 && n != 212 &&
+                    n != 430 && n != 570 && n != 860 && n != 875 && n != 877) throw;
             }
             for (const auto& link : pic->links) {
                 const auto& a = link.rect;
                 Command cmd{Kind::info_follow_link,i16::wrap(link.target)};
                 if (link.target == 1) cmd.kind = Kind::info_back;
                 if (link.target < 0) cmd = {Kind::info_popup,-i16::wrap(link.target)};
-                page.buttons.push_back({ox+a[1],oy+a[0],a[3]-a[1]+1,a[2]-a[0]+1,{Page::play,cmd}});
+                page.bind({area.x+a[1],area.y+a[0],a[3]-a[1],a[2]-a[0]},{Page::play,cmd});
             }
         } else {
-            for (auto frame : std::get<resources::CardText>(chunk.body).frames)
-                flow(static_cast<short>(frame),false);
+            const auto& t = std::get<resources::CardText>(chunk.body);
+            const auto& a = t.rect;
+            for (auto frame : t.frames)
+                draw_text(Paragraph(r,static_cast<short>(frame),true),
+                          {a[1],a[0],a[3]-a[1],a[2]-a[0]},true);
         }
     }
-    if (page.focus >= 0 && static_cast<std::size_t>(page.focus) < page.buttons.size()) {
-        const auto& b = page.buttons.at(static_cast<std::size_t>(page.focus));
-        c.fill(b.x,b.y+b.h-1,b.w,1,r.colour(3));
+    page.bind(close,{Page::play,{Kind::window_close}});
+    if (page.page == Page::popup) {
+        auto source = page.anchor;
+        if (!source) {
+            for (const auto& b : page.buttons)
+                if (b.choice.command.kind == Kind::info_popup && b.choice.command.value == page.popup) {
+                    source = Box{b.x,b.y,b.w,b.h};
+                    break;
+                }
+        }
+        if (!source) throw Fault("missing info link for definition "+std::to_string(page.popup.raw()));
+        const auto& a = *source;
+        const Paragraph para(r,page.popup.raw(),true);
+        const int w = area.w/2;
+        const int h = para.layout(r,w,static_cast<int>(para.text.size()),[](auto&&...){})+5;
+        const int x = std::clamp(a.x-area.x+a.w/2-w/2,4,area.w-w-4);
+        const int below = a.y-area.y+a.h+4;
+        const int top = h+below > area.h-10 ? a.y-area.y-4-h : below;
+        const Box frame{x-4,std::max(0,std::min(top-4,area.h-h-8)),w+8,h+8};
+        view.fill(frame.x,frame.y,frame.w,frame.h,art.colour(2,true));
+        frame.outline(view,art.colour(2));
+        draw_text(para,{x,top,w,h},false);
+        page.buttons.clear();
+        page.bind(art.box(0),page.escape());
     }
-    if ((line-page.offset)*row > 239)
-        item(432,294,85,"More", {Kind::window_focus_step, 8});
-    if (page.offset) item(344,294,85,"Previous", {Kind::window_focus_step, -8});
-    item(12,310,95,"Back",{Kind::info_back});
-    item(110,310,95,"Contents",{Kind::info_follow_link,128});
-    item(208,310,95,"Close",{Kind::window_close});
+    scale(c,view,1,area.x,area.y);
+    return c;
 }
 
 // recon: win_DrawHistoryWindow, ProcHistoryEvent, drawHistGraph (src/ui/history_window.c)
@@ -486,80 +599,16 @@ void Layout::content(const Game& g, const Screen& screen) {
         label(mid,316,"Click a picture or use the arrow keys and Enter.");
         break;
     }
-    case Page::menu:
-        label(98,13,"Game",15);
-        label(mid,13,"Windows",15);
-        label(438,13,"Controls",15);
-        commands(g);
-        break;
-    case Page::views: title("Views"); commands(g); break;
-    case Page::scents: title("Scents and traces"); commands(g); break;
-    case Page::tools: title("Experimental tools"); commands(g); break;
-    case Page::options: title("Options"); commands(g); break;
-    case Page::cheats: title("Cheats"); commands(g); break;
-    case Page::end: case Page::score: {
+    case Page::end: {
         const auto score = score_dialog(g);
-        auto name = str(r,1001,g.type.raw());
-        if (page.page == Page::end) {
-            title(g.black_won ? "Victory" : "Defeat");
-            picture(16100,66);
-            label(mid,158,name,15);
-            label(mid,170,std::to_string(score.total.raw()),15);
-            label(mid,220,str(r,1900,score.rating.raw()),15);
-            proceed(Kind::end_game_continue);
-        } else {
-            title("Score");
-            picture(13000,72);
-            for (std::size_t i = 0; i < 8; ++i) {
-                auto s = std::to_string(score.components[i].raw())+"%";
-                if (i >= 4 && g.type != game_type::full) s = str(r,1800,16);
-                label(i<4 ? 247 : 403,122+17*static_cast<int>(i%4),s,15);
-            }
-            const bool exp = g.type == game_type::experimental;
-            label(mid,198,exp ? str(r,1800,17) : str(r,1800,13)+name+str(r,1800,14),15);
-            label(mid,220,exp ? str(r,1800,18) : std::to_string(g.history.score.raw()),15);
-            proceed();
-        }
+        title(g.black_won ? "Victory" : "Defeat");
+        picture(16100,66);
+        label(mid,158,str(r,1001,g.type.raw()),15);
+        label(mid,170,std::to_string(score.total.raw()),15);
+        label(mid,220,str(r,1900,score.rating.raw()),15);
+        proceed(Kind::end_game_continue);
         break;
     }
-    case Page::population:
-        title("Caste population    /    Black and red");
-        picture(14002,88);
-        for (std::size_t i = 0; i < 6; ++i) {
-            label(290,95+static_cast<int>(i)*23,std::to_string(g.black.castes[i].raw()),15);
-            label(332,95+static_cast<int>(i)*23,std::to_string(g.red.castes[i].raw()),3);
-        }
-        proceed();
-        break;
-    case Page::decision:
-        title("Save game");
-        paragraph(body(r,page.quitting ? 128 : 130),105);
-        item(66,193,130,"Save",{Kind::dialog_save_decision,1});
-        item(203,193,130,"Don't save",{Kind::dialog_save_decision,0});
-        item(340,193,130,"Cancel",{Kind::dialog_save_decision,2});
-        break;
-    case Page::overwrite:
-        title("Save game");
-        label(mid,136,"Replace the existing save in this slot?");
-        item(mid-125,191,120,"Cancel",{Kind::dialog_choose,1});
-        item(mid+5,191,120,"Replace",{Kind::dialog_choose,0});
-        break;
-    case Page::save: case Page::load:
-        title(page.page == Page::save ? "Save game" : "Load game");
-        label(mid,40,"Choose a slot with A to H, then press Enter. Click to select and accept.");
-        for (std::size_t i = 0; i < page.occupied.size(); ++i) {
-            const auto slot = std::string(1,static_cast<char>('A'+i))+".ANT";
-            item(mid-123,62+29*static_cast<int>(i),246,slot+(page.occupied[i] ? "     Saved game" : "     Empty"),
-                 {page.page == Page::save ? Kind::save : Kind::load,i16::wrap(static_cast<int>(i))});
-        }
-        back();
-        break;
-    case Page::message:
-        title("SimAnt");
-        for (std::size_t pos = 0; pos < page.message.size(); pos += 78)
-            label(mid,125+static_cast<int>(pos/78)*16,page.message.substr(pos,78));
-        proceed();
-        break;
     case Page::minimap: {
         title("Select a location");
         const int w = g.view.plane == 1 ? 512 : 256;
@@ -568,47 +617,6 @@ void Layout::content(const Game& g, const Screen& screen) {
         item(mid+10,315,120,"Close",{Kind::dialog_continue});
         break;
     }
-    case Page::info: case Page::popup: card(g); break;
-    case Page::inspect: {
-        title("Inspection");
-        if (auto info = g.schedule.inspection) {
-            label(mid,135,str(r,info->list.raw(),info->index.raw()));
-            if (info->mode) label(mid,157,"Activity   /   "+str(r,1102,info->mode->raw()));
-            label(mid,179,"Carrying   /   "+str(r,1103,info->load.raw()));
-        } else label(mid,145,"No ant at this location.");
-        proceed();
-        break;
-    }
-    case Page::about: {
-        // recon: AboutDialog (src/ui/intro_credits.c)
-        title("About SimAnt");
-        const auto& credits = strings(r,1700);
-        constexpr int rows = 18;
-        if (!page.offset) {
-            picture(3000,70);
-            picture(3001,131);
-        } else {
-            for (int i = 0; i < rows; ++i) {
-                const auto n = static_cast<std::size_t>(page.offset-1+i);
-                if (n >= credits.size()) break;
-                label(mid,49+14*i,bytes(credits.at(n)));
-            }
-            item(69,315,128,"Previous",{Kind::window_focus_step,-rows});
-        }
-        item(204,315,128,"Close",{Kind::dialog_continue});
-        if (!page.offset || static_cast<std::size_t>(page.offset-1+rows) < credits.size()) {
-            i16 step = 1;
-            if (page.offset) step = rows;
-            item(339,315,128,page.offset ? "More" : "Credits",{Kind::window_focus_step,step});
-        }
-        break;
-    }
-    case Page::help:
-        // WIN_INFO has no DoWinHelp object. Its introductory card explains browsing.
-        card(g);
-        page.buttons.clear();
-        page.buttons.push_back({0,0,width,height,page.escape()});
-        break;
     default: throw Fault("missing panel layout");
     }
 }
@@ -633,7 +641,11 @@ std::string caption(const Game& g, const Renderer& r) {
 
 void Panel::draw(Screen& screen, const Game& g, const Renderer& r, int ticks) {
     buttons.clear();
+    titles.clear();
     const int w = screen.width, h = screen.height;
+    // The Population shortcut raises Map before requesting the popup.
+    if (page == Page::population && g.schedule.windows.front() == Window::map)
+        screen.draw(g,r,w,h);
     Canvas dest(w,h,screen.frame);
     const bool hint = page == Page::help;
     const bool history = page == Page::history || (hint && help == Window::history);
@@ -650,18 +662,47 @@ void Panel::draw(Screen& screen, const Game& g, const Renderer& r, int ticks) {
         return;
     }
     dest.fill(0,0,w,h,r.colour(14));
-    if (picture || history) {
+    if (page == Page::menu || page == Page::tools || page == Page::scents || page == Page::cheats)
+        return draw_menu(screen,g,r);
+    if (page != Page::chooser && page != Page::end && page != Page::minimap) {
         // A timed dialog may interrupt a pass before its next admitted redraw.
         // Reuse the last game image without asking for another set of actors.
         if (!screen.logical.empty()) {
             Canvas under(screen.logical_width,screen.logical_height,screen.logical);
             render::scale(dest,under,screen.zoom,(w-under.width*screen.zoom)/2,(h-under.height*screen.zoom)/2);
         }
-        auto canvas = history ? graph(*this,g,r) : notice(*this,g,r,ticks);
+        auto compose = [&]() -> Canvas {
+            if (history) return graph(*this,g,r);
+            if (picture) return notice(*this,g,r,ticks);
+            switch (page) {
+            case Page::info: case Page::popup: case Page::help: return card(*this,r,g);
+            case Page::about: return credits(*this,r,ticks);
+            case Page::score: case Page::inspect: return details(*this,r,g);
+            case Page::population: return population(*this,r,g);
+            case Page::decision: return decision(*this,r);
+            case Page::save: case Page::load: return slots(*this,r);
+            case Page::overwrite: case Page::message: return alert(*this,r,w/std::max(1,screen.zoom));
+            default: throw Fault("missing dialog layout");
+            }
+        };
+        auto canvas = compose();
         scale = view_zoom(w,h,g.view.plane <= 1 ? 128 : 64,g.schedule.open(Window::yard) || screen.large_map);
         scale = std::max(1,std::min({scale,w/canvas.width,h/canvas.height}));
         x = (w-canvas.width*scale)/2;
         y = (h-canvas.height*scale)/2;
+        if (page == Page::population && screen.large_map) {
+            // win_Recalc: WIN 23 object 0 is relative to WIN 1 object 4.
+            const auto& d = WindowArt(r,23).win.objects.at(0).layout;
+            const auto b = screen.map_strip;
+            x = (b.x+b.w+d[2]+d[0])*scale;
+            y = (b.y+d[3]+d[1])*scale;
+        }
+        if (page == Page::inspect && anchor) {
+            x = (anchor->x+anchor->w)*scale;
+            if (x+canvas.width*scale > w) x = (anchor->x-canvas.width)*scale;
+            x = std::max(0,x);
+            y = std::clamp((anchor->y-anchor->h)*scale,0,std::max(0,h-canvas.height*scale));
+        }
         render::scale(dest,canvas,scale,x,y);
         if (hint) {
             buttons.clear();
@@ -692,7 +733,8 @@ void draw_panel_sample(std::string_view name, Screen& screen, Game& sample, cons
     }
     Panel panel;
     constexpr std::pair<std::string_view, Page> pages[] = {
-        {"menu",Page::menu}, {"options",Page::options}, {"views",Page::views},
+        {"menu",Page::menu}, {"options",Page::menu}, {"views",Page::menu},
+        {"speed",Page::menu}, {"windows",Page::menu}, {"more",Page::menu},
         {"scents",Page::scents}, {"tools",Page::tools}, {"cheats",Page::cheats},
         {"about",Page::about}, {"credits",Page::about}, {"decision",Page::decision},
         {"overwrite",Page::overwrite}, {"save",Page::save}, {"load",Page::load},
@@ -711,13 +753,21 @@ void draw_panel_sample(std::string_view name, Screen& screen, Game& sample, cons
         panel.help = window;
     }
     if (panel.page == Page::play) throw Fault("panel not found in run: " + std::string(name));
+    if (name == "windows") panel.column = 1;
+    if (name == "views") panel.column = 2;
+    if (name == "options") panel.column = 3;
+    if (name == "speed") panel.column = 4;
+    if (name == "more") panel.column = 5;
     if (name == "credits") panel.offset = 1;
+    if (name == "scents") panel.focus = sample.view.scent_layer.raw()+1;
+    if (name == "tools") panel.focus = sample.controls.experimental_tool.raw();
     if (name == "message") panel.message = "Edit is the main view. Use Quit to leave the game.";
     if (name == "history-late") {
         apply_command(sample,{Kind::open_view,0,0,Window::history});
         for (int series : {0,1,2,4})
             apply_command(sample,{Kind::history_toggle_series,i16::wrap(series)});
     }
+    if (name == "population") apply_command(sample,{Kind::open_view,0,0,Window::map});
     if (name == "score") apply_command(sample, {Kind::score});
     if (name == "info" || name == "popup") {
         apply_command(sample, {Kind::open_view, 0, 0, Window::info});
@@ -731,7 +781,16 @@ void draw_panel_sample(std::string_view name, Screen& screen, Game& sample, cons
         for (i16 i = 0; i < ants.end; ++i) {
             if (!ants.type[i]) continue;
             apply_command(sample, {Kind::experiment_inspect, ants.x[i], ants.y[i]});
-            if (sample.schedule.inspection) break;
+            if (sample.schedule.inspection) {
+                // Centre the display copy on the inspected ant. The first
+                // occupied tile can be outside the opening camera.
+                apply_command(sample,{Kind::scroll,ants.x[i]-sample.view.origin[0]-sample.view.columns/2,
+                                                   ants.y[i]-sample.view.origin[1]-sample.view.rows/2});
+                screen.draw(sample,r,screen.width,screen.height);
+                panel.anchor = Box{screen.left+(ants.x[i]-screen.cells.x).raw()*16,
+                                   screen.top+(ants.y[i]-screen.cells.y).raw()*16,16,16};
+                break;
+            }
         }
     }
     panel.draw(screen, sample, r);
@@ -749,6 +808,14 @@ std::optional<int> Panel::hit(int px, int py) const {
 Command Panel::move(int direction) {
     int count = static_cast<int>(buttons.size());
     if (page == Page::chooser) count = 6;
+    if (page == Page::save || page == Page::load) {
+        // The letter buttons duplicate the list. Tab through each slot once.
+        if (focus >= 8 && focus < 16) focus -= 8;
+        if (focus >= 16) focus -= 8;
+        focus = (focus+10+direction)%10;
+        if (focus >= 8) focus += 8;
+        return {Kind::window_focus_step,i16::wrap(direction)};
+    }
     if (count) focus = (focus+count+direction)%count;
     return {Kind::window_focus_step,i16::wrap(direction)};
 }
@@ -756,7 +823,7 @@ Command Panel::move(int direction) {
 bool Panel::select_slot(int index) {
     if ((page != Page::save && page != Page::load) || index < 0 ||
         static_cast<std::size_t>(index) >= occupied.size()) return false;
-    focus = index;
+    focus = slot = index;
     return true;
 }
 
@@ -770,7 +837,7 @@ Choice Panel::escape() const {
     case Page::decision: return {Page::play,{Kind::dialog_save_decision,2}};
     case Page::overwrite: return {Page::play,{Kind::dialog_choose,1}};
     case Page::info: case Page::history: return {Page::play,{Kind::window_close}};
-    case Page::options: case Page::tools: case Page::views:
+    case Page::tools:
     case Page::scents: case Page::cheats: return {Page::menu};
     case Page::menu: case Page::save: case Page::load: return {};
     case Page::end: return {Page::play,{Kind::end_game_continue}};

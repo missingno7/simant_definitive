@@ -164,6 +164,29 @@ Value decode(const Key& key, View data) {
 Font decode_font(View data) { return detail::font({data, "FONT"}); }
 Config decode_config(View data) { return detail::config({data, "SIMANT.CFG"}); }
 
+// gfx_planar_select_big_font (src/platform/video/planar_raster.asm).
+// INT 10h, AX=1130h BH=2. The reference launch has a US 8x14 bank.
+Font read_bios_font(const fs::path& directory) {
+    auto path = directory / "font-8x14.bin";
+    const auto reference = directory / "../portable/runtime/bios-reference/font-8x14.bin";
+    if (!fs::exists(path) && fs::exists(reference)) path = reference;
+    const auto bank = load(path);
+    if (bank.size() != 256*14) throw Error(path, {}, "256 VGA glyphs of 14 bytes each");
+    Font f{};
+    f.last = 255;
+    f.rect_height = 15; // Renderer uses fRectHeight - 1
+    f.max_width = f.rect_width = 8;
+    f.offset_widths.assign(256,8);
+    for (std::size_t base = 0; base < bank.size(); base += 14) {
+        Glyph glyph{8,14,{}};
+        for (std::size_t y = 0; y < 14; ++y)
+            for (int mask = 128; mask; mask >>= 1)
+                glyph.pixels.push_back((bank[base+y] & mask) != 0);
+        f.glyphs.push_back(std::move(glyph));
+    }
+    return f;
+}
+
 Font read_font(const fs::path& directory, unsigned number) {
     const auto file = directory / ("FONT" + std::to_string(number));
     return detail::font({load(file), file});

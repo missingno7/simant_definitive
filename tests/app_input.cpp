@@ -39,6 +39,49 @@ static void controls(Game& g, const render::Renderer& renderer, bool report) {
     click(410,410,true,true);
     draw();
     CHECK(screen.menu.has_value());
+    // AntMenu chooses a different WIN and command table for each player mode.
+    auto context = [&](short id,std::size_t count) {
+        const auto& pic = std::get<resources::Picture>(renderer.ui(2,id)).image;
+        const auto& first = screen.buttons.at(0);
+        const int x = first.left-3, y = first.y-3;
+        CHECK(screen.buttons.size() == count);
+        for (int j = 0; j < pic.height; ++j)
+            for (int i = 0; i < pic.width; ++i) {
+                const auto ink = pic.pixels.at(static_cast<std::size_t>(j*pic.width+i));
+                if (ink != 255)
+                    CHECK(screen.logical.at(static_cast<std::size_t>((y+j)*screen.logical_width+x+i)) ==
+                          renderer.colour(ink));
+            }
+        CHECK(screen.buttons.back().cmd.window == Window::player_help);
+    };
+    context(4500,6);
+    CHECK(screen.buttons.at(0).cmd.value == 5 && screen.buttons.at(1).cmd.value == 10);
+    auto modified = [&](Modifiers mods) {
+        const auto b = screen.buttons.at(1);
+        queue.clear();
+        screen.click(queue,b.left*screen.zoom,b.y*screen.zoom,false,false,mods);
+        CHECK(queue.size() == 2);
+        bind(queue.back());
+        return queue.back();
+    };
+    auto recruit = modified({true,false,false});
+    CHECK(recruit.kind == Kind::recruit && recruit.value == 1000);
+    const auto player = g.player;
+    g.player.type = 0x40;
+    g.player.nest_started = 0;
+    draw();
+    click(410,410,true,true);
+    draw();
+    context(4502,3);
+    CHECK(button(screen,Kind::queen_drop_or_lift).y < button(screen,Kind::queen_become_worker).y);
+    g.player.mode = 1;
+    draw();
+    context(4504,4);
+    CHECK(modified({false,true,false}).kind == Kind::spider_laser_toggle);
+    g.player = player;
+    draw();
+    screen.click(queue,410,410,true,true,{false,false,true});
+    draw();
     screen.menu.reset();
     draw();
     click(screen.map_x,screen.map_y);
@@ -46,7 +89,7 @@ static void controls(Game& g, const render::Renderer& renderer, bool report) {
     Panel panel;
     auto show = [&](Page page) {
         panel.page = page;
-        panel.focus = 0;
+        if (page != Page::tools || !panel.submenu) panel.focus = 0;
         const auto rng = g.sim.state();
         panel.draw(screen,g,renderer);
         CHECK(g.sim.state() == rng);
@@ -72,9 +115,17 @@ static void controls(Game& g, const render::Renderer& renderer, bool report) {
         panel.move(1);
     }
     CHECK(!panel.hit(0,0));
-    for (auto page : {Page::menu,Page::options,Page::views,Page::scents,Page::cheats,Page::decision,
+    for (int i = 0; i < 6; ++i) {
+        panel.column = i;
+        show(Page::menu);
+    }
+    for (auto page : {Page::scents,Page::cheats,Page::decision,
                       Page::overwrite,Page::save,Page::load,Page::end,Page::score,Page::population,
-                      Page::minimap,Page::history,Page::about,Page::inspect}) show(page);
+                      Page::minimap,Page::history,Page::about}) show(page);
+    CHECK_FAULT(show(Page::inspect)); // MagnifyMenu returns before win_Open on empty Life.
+    g.schedule.inspection = Schedule::Inspection{1101,1,i16{3},1};
+    show(Page::inspect);
+    g.schedule.inspection.reset();
     panel.offset = 1;
     show(Page::about);
     panel.offset = 0;
@@ -125,7 +176,8 @@ static void controls(Game& g, const render::Renderer& renderer, bool report) {
     apply_command(g,{Kind::window_close});
     apply_command(g,{Kind::open_view,0,0,Window::info});
     show(Page::info);
-    auto link = panel.hit(panel.x+52*panel.scale,panel.y+106*panel.scale);
+    const auto content = WindowArt(renderer,5).box(2);
+    auto link = panel.hit(panel.x+(content.x+40)*panel.scale,panel.y+(content.y+51)*panel.scale);
     CHECK(link && panel.buttons.at(static_cast<std::size_t>(*link)).choice.command.kind == Kind::info_follow_link);
     if (!link) throw Fault("missing card link");
     apply_command(g,panel.buttons.at(static_cast<std::size_t>(*link)).choice.command);
@@ -154,7 +206,14 @@ static void controls(Game& g, const render::Renderer& renderer, bool report) {
     show(Page::menu);
     show(Page::tools);
     auto tools = panel.buttons;
-    CHECK(tools.size() == 18);
+    CHECK(tools.size() == 8);
+    for (int i = 1; i <= 6; ++i) {
+        panel.focus = i;
+        CHECK(panel.expand_tool());
+        show(Page::tools);
+        tools.insert(tools.end(),panel.buttons.begin()+8,panel.buttons.end());
+    }
+    CHECK(tools.size() == 23); // eight top-level choices and fifteen subtypes
     for (const auto& b : tools) {
         const auto& c = b.choice.command;
         if (c.kind != Kind::experiment_select_tool) continue;
@@ -220,6 +279,159 @@ static int occurrences(const std::vector<render::Pixel>& pixels, int width, cons
         }
     }
     return count;
+}
+
+// Compare complete menu glyphs and unobscured bitmap regions at WIN origins.
+// Use the original bytes as expectations only, never as application inputs.
+static void panels(Game& g,const render::Renderer& r) {
+    Screen screen;
+    screen.draw(g,r,1152,768);
+    Panel p;
+    const auto rng = g.sim.state();
+    const auto tick = g.schedule.clock.tick;
+    auto draw = [&](Page page,int ticks = 0) {
+        p.page = page;
+        p.draw(screen,g,r,ticks);
+        CHECK(g.sim.state() == rng && g.schedule.clock.tick == tick);
+    };
+    auto match = [&](int x,int y,int w,int h,auto paint) {
+        std::vector<render::Pixel> expected(static_cast<std::size_t>(w*h));
+        paint(render::Canvas(w,h,expected));
+        for (int j = 0; j < h; ++j) {
+            for (int i = 0; i < w; ++i) {
+                const int pos = (p.y+(y+j)*p.scale)*screen.width+p.x+(x+i)*p.scale;
+                if (screen.frame.at(static_cast<std::size_t>(pos)) != expected.at(static_cast<std::size_t>(j*w+i))) {
+                    std::fprintf(stderr,"page %d mismatch at %d,%d\n",static_cast<int>(p.page),x+i,y+j);
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    auto text = [&](int x,int y,const std::string& s,int ink,int paper,int font = 0) {
+        CHECK(match(x,y,r.width(s,font),r.height(font),[&](render::Canvas c) {
+            c.fill(0,0,c.width,c.height,r.colour(paper));
+            r.text(c,0,0,s,r.colour(ink),font);
+        }));
+    };
+    auto image = [&](short id,int x,int y,int w,int h) {
+        CHECK(match(x,y,w,h,[&](render::Canvas c) { r.picture(c,0,0,id); }));
+    };
+    const auto& m = std::get<resources::Menu>(r.ui(6,0));
+    CHECK(m.titles.strings.size() == 5 && r.width("M",0) == 8 && r.height(0) == 14);
+    auto string = [](const resources::Bytes& b) { return std::string(b.begin(),b.end()); };
+    const auto& o = g.controls;
+    const std::array flags{o.autotrack,o.music,o.effects,o.picture_dialogs,o.messages,o.silly};
+    int left = 0;
+    for (std::size_t col = 0; col < 5; ++col) {
+        draw(Page::menu);
+        CHECK(p.column == static_cast<int>(col));
+        text(left,1,string(m.titles.strings.at(col)),14,7);
+        CHECK(p.menu_title(left*p.scale,p.scale));
+        left += r.width(string(m.titles.strings.at(col)),0)+24;
+        const auto& rows = m.items.at(col).strings;
+        const int x = p.buttons.front().x;
+        int n = 0;
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            auto s = string(rows.at(i));
+            const int y = 22+14*static_cast<int>(i);
+            if (s == "---") {
+                CHECK(!p.hit(x*p.scale,y*p.scale));
+                text(x,y," "+std::string(static_cast<std::size_t>(p.buttons.front().w/8-2),'-')+" ",7,14);
+                continue;
+            }
+            if (col == 3 && flags.at(i)) s[0] = 16;
+            if (col == 4 && !i) s = g.clocks.paused ? " Unpause" : " Pause";
+            if (col == 4 && i >= 2 && g.clocks.speed.raw() == static_cast<int>(i)-2) s[0] = 16;
+            text(x,y,s,n == 0 ? 14 : 7,n == 0 ? 7 : 14);
+            CHECK(p.hit(x*p.scale,y*p.scale) == n);
+            ++n;
+        }
+        CHECK(static_cast<int>(p.buttons.size()) == n);
+        p.next_title(1);
+    }
+    draw(Page::menu);
+    CHECK(p.selected().page == Page::cheats);
+    draw(Page::cheats);
+    CHECK(p.buttons.size() == 30);
+    text(0,1,string(m.titles.strings.front()),7,14);
+    text(p.buttons.front().x,22," Add black ants",14,7);
+    CHECK(p.buttons.back().choice.command.cheat == Cheat::colony_health_toggle);
+    draw(Page::scents);
+    image(6000,48,148,85,3);
+    CHECK(p.buttons.size() == 6 && p.buttons.front().choice.command.value == -1);
+    draw(Page::tools);
+    image(5000,46,23,97,3);
+    CHECK(p.buttons.at(1).choice.page == Page::tools);
+    p.focus = 1;
+    CHECK(p.expand_tool());
+    draw(Page::tools);
+    CHECK(match(139,43,49,29,[&](render::Canvas c) {
+        r.picture(c,0,0,5001);
+        for (int j = 0; j < 14; ++j)
+            for (int i = 0; i < 48; ++i) r.invert(c,i,j);
+    }));
+    CHECK(p.selected().command.subtype == i16{0});
+    p = Panel{};
+    for (auto page : {Page::save,Page::load}) {
+        p.occupied[3] = true;
+        draw(page);
+        CHECK(p.select_slot(3));
+        draw(page);
+        const int delta = page == Page::save ? 0 : 35;
+        image(109,206,80-delta,15,13);
+        image(111,206,197-delta,15,13);
+        const auto& cancel = p.buttons.back();
+        CHECK(cancel.x == 133 && cancel.y == 267-delta);
+        text(133+(91-48)/2,267-delta+7,WindowArt(r,22).text(20),3,15);
+        text(17,82-delta+3*14,"D.ANT",15,1);
+        CHECK(p.buttons.at(16).choice.command.value == 3);
+    }
+    p.focus = 0;
+    draw(Page::overwrite);
+    text(8,14,"OVERWRITE",4,15);
+    text(24,28,"D.ANT",4,15);
+    CHECK(p.selected().command.value == 1);
+    draw(Page::decision);
+    text(7+(91-80)/2,139,WindowArt(r,33).text(3),7,14);
+    const auto prompt = string(std::get<resources::Text>(r.ui(10,130)).text);
+    text(39,9,prompt.substr(0,prompt.find(" game")),15,12,4);
+    p.message = "SimAnt";
+    draw(Page::message);
+    text(16,14,p.message,4,15);
+    text(8,42,"Continue",4,12);
+    draw(Page::about);
+    image(3000,1,1,320,61);
+    image(3001,34,62,254,109);
+    draw(Page::about,90);
+    image(3000,1,1,320,61);
+    CHECK(occurrences(p.pixels,322,r,ui_string(r,1700,0),15,12,4) == 1);
+    screen.draw(g,r,1152,768,Window::map);
+    draw(Page::population);
+    CHECK(p.x == (30+515-2-185)*2);
+    CHECK(p.y == ((screen.bar_y-324)/2+276-1-144)*2);
+    image(14002,2,1,88,142);
+    screen.draw(g,r,1152,768);
+    draw(Page::score);
+    image(13000,3,3,312,44);
+    CHECK(occurrences(p.pixels,318,r,ui_string(r,1010,14),15,12,3) == 1);
+    g.schedule.inspection = Schedule::Inspection{1101,1,i16{3},1};
+    p.anchor = Box{200,100,16,16};
+    draw(Page::inspect);
+    CHECK(p.x == 216*p.scale && p.y == 84*p.scale);
+    image(4510,1,1,3,85);
+    CHECK(occurrences(p.pixels,83,r,ui_string(r,1102,3),6,12,2) == 1);
+    p.anchor.reset();
+    g.view.info_card = 128;
+    draw(Page::info);
+    image(150,6,48,102,116);
+    image(21005,2,199,320,20);
+    g.view.info_card = 130;
+    p.popup = 910;
+    draw(Page::popup);
+    image(200,68,109,184,89);
+    const auto definition = string(std::get<resources::Text>(r.ui(10,910)).text);
+    CHECK(occurrences(p.pixels,324,r,definition.substr(0,definition.find(' ')),15,0,5) == 1);
 }
 
 static void presentation(Game& g, const render::Renderer& r) {
@@ -479,7 +691,9 @@ int main(int argc, char**) try {
     const auto font = resources::read_font(assets, 1);
     const auto font2 = resources::read_font(assets, 2);
     const auto font3 = resources::read_font(assets, 3);
-    const render::Renderer renderer(data.graphics, data.shared, font, font2, font3);
+    const auto font4 = resources::read_font(assets, 4);
+    const auto bios = resources::read_bios_font(assets);
+    const render::Renderer renderer(data.graphics, data.shared, font, font2, font3, font4, bios);
     Game g;
     data.prepare(g);
     SessionSeeds seeds{12345, 305419896, {}};
@@ -489,6 +703,30 @@ int main(int argc, char**) try {
     start_quick(g, seeds);
     auto sample = std::make_unique<Game>(g);
     controls(*sample,renderer,argc > 1);
+    // Shipped MENU has no disabled entries. Exercise both high-bit paths
+    // on a private copy without changing the table used for catalogue coverage.
+    {
+        auto shared = data.shared;
+        for (auto& record : shared.records) {
+            if (record.key.kind != 6 || record.key.id != 0) continue;
+            auto& m = std::get<resources::Menu>(record.value);
+            m.titles.strings.at(1).front() |= 0x80;
+            m.items.at(0).strings.at(2).front() |= 0x80;
+        }
+        const render::Renderer disabled(data.graphics,shared,font,font2,font3,font4,bios);
+        Screen under;
+        under.draw(g,disabled,1152,768);
+        Panel menu;
+        menu.page = Page::menu;
+        menu.draw(under,g,disabled);
+        CHECK(menu.buttons.size() == 5 && !menu.hit(16,100));
+        CHECK(occurrences(menu.pixels,576,disabled," New",12,14,0) == 1);
+        CHECK(!menu.menu_title(130,4));
+        menu.next_title(1);
+        CHECK(menu.column == 2);
+    }
+    *sample = g;
+    panels(*sample,renderer);
     *sample = g;
     presentation(*sample,renderer);
     *sample = g;
@@ -562,7 +800,7 @@ int main(int argc, char**) try {
         CHECK(a.levels[0] && a.levels[1] && a.levels[2]);
     }
     queue.clear();
-    screen.click(queue, 610, 415, true, true);
+    screen.click(queue, 610, 415, true, true, {false,false,true});
     CHECK(queue.empty() && screen.menu.has_value());
     screen.draw(g, renderer, 1152, 768);
     const auto target = screen.menu->tile;

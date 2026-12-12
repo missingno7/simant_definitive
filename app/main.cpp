@@ -177,7 +177,7 @@ struct Dialogs final : SessionInput {
                 } else if (sound) sound->wait(game, u32::wrap(ticks-played), limit != 0);
                 played = ticks;
             }
-            if (redraw || (limit && ticks != elapsed.raw())) {
+            if (redraw || ((limit || panel.page == Page::about) && ticks != elapsed.raw())) {
                 present(window,screen,game,renderer,&panel,static_cast<int>(ticks));
                 if (!captured && ((options.panel == "picture" && panel.page == Page::picture && panel.wait.bitmap) ||
                                   (options.panel == "end" && panel.page == Page::end))) {
@@ -211,6 +211,11 @@ struct Dialogs final : SessionInput {
                 const auto k = e.key.key;
                 if (k == SDLK_ESCAPE) return panel.escape();
                 if (k == SDLK_DOWN || k == SDLK_RIGHT || k == SDLK_TAB || k == SDLK_UP || k == SDLK_LEFT) {
+                    if ((k == SDLK_LEFT || k == SDLK_RIGHT) && !panel.titles.empty()) {
+                        panel.next_title(k == SDLK_LEFT ? -1 : 1);
+                        redraw = true;
+                        continue;
+                    }
                     const auto step = panel.move(k == SDLK_LEFT || k == SDLK_UP ? -1 : 1);
                     if (panel.page != Page::picture && game.schedule.started && !game.schedule.deadline && !modal_window(game))
                         apply_command(game,step);
@@ -226,10 +231,17 @@ struct Dialogs final : SessionInput {
                     panel.focus = static_cast<int>(k-SDLK_1);
                     return panel.selected();
                 }
-                if (k == SDLK_RETURN || k == SDLK_SPACE) return panel.selected();
+                if (k == SDLK_RETURN || k == SDLK_SPACE) {
+                    if (panel.expand_tool()) { redraw = true; continue; }
+                    return panel.selected();
+                }
                 if (limit) return panel.escape();
             }
             if (e.type == SDL_EVENT_MOUSE_MOTION) {
+                if (panel.menu_title(static_cast<int>(e.motion.x),static_cast<int>(e.motion.y))) {
+                    redraw = true;
+                    continue;
+                }
                 const auto hit = panel.hit(static_cast<int>(e.motion.x),static_cast<int>(e.motion.y));
                 if (hit && *hit != panel.focus) {
                     panel.focus = *hit;
@@ -238,8 +250,10 @@ struct Dialogs final : SessionInput {
             }
             if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
                 const int px = static_cast<int>(e.button.x), py = static_cast<int>(e.button.y);
+                if (panel.menu_title(px,py)) { redraw = true; continue; }
                 if (auto hit = panel.hit(px,py)) {
                     panel.focus = *hit;
+                    if (panel.expand_tool()) { redraw = true; continue; }
                     return panel.selected();
                 }
                 if (panel.page == Page::minimap) {
@@ -252,7 +266,8 @@ struct Dialogs final : SessionInput {
                         return {Page::play,c};
                     }
                 }
-                if (limit || e.button.button == SDL_BUTTON_RIGHT) return panel.escape();
+                if (panel.page == Page::menu || panel.page == Page::tools || panel.page == Page::scents ||
+                    panel.page == Page::cheats || limit || e.button.button == SDL_BUTTON_RIGHT) return panel.escape();
             }
         }
     }
@@ -287,10 +302,11 @@ struct Dialogs final : SessionInput {
         }
     }
 
-    void message(std::string text) {
+    void message(std::string text,bool saved = false) {
         Panel panel;
         panel.page = Page::message;
         panel.message = std::move(text);
+        panel.saved = saved;
         ask(panel);
     }
 
@@ -329,7 +345,7 @@ struct Dialogs final : SessionInput {
         }
         game = std::move(*candidate);
         interrupted = true;
-        if (live && c.kind == Kind::save) message("Saved "+path.string());
+        if (live && c.kind == Kind::save) message(path.filename().string()+"\nSaved correctly",true);
     }
 
     bool files(Page which, bool answered = false) {
@@ -344,6 +360,7 @@ struct Dialogs final : SessionInput {
                 if (c.kind == Kind::save && p.occupied.at(static_cast<std::size_t>(c.value.raw()))) {
                     open_prompt(game,Prompt::yes_no);
                     p.page = Page::overwrite;
+                    p.slot = c.value.raw();
                     p.focus = 0;
                     apply_command(game,ask(p).command);
                     if (*game.schedule.dialog_result != 0) continue;
@@ -401,10 +418,11 @@ struct Dialogs final : SessionInput {
         chooser(next);
     }
 
-    void show(Page page, Window help = Window::other) {
+    void show(Page page, Window help = Window::other, std::optional<Box> anchor = {}) {
         Panel panel;
         panel.page = page;
         panel.help = help;
+        panel.anchor = anchor;
         while (true) {
             u16 timeout = 0;
             if (help == Window::player_help) timeout = game.schedule.clock.dialog_delay;
@@ -422,6 +440,8 @@ struct Dialogs final : SessionInput {
                 Panel popup;
                 popup.page = Page::popup;
                 popup.popup = c.value;
+                const auto& b = panel.buttons.at(static_cast<std::size_t>(panel.focus));
+                popup.anchor = Box{b.x,b.y,b.w,b.h};
                 ask(popup);
             }
             if (c.kind == Kind::info_follow_link || c.kind == Kind::info_back) {
@@ -460,7 +480,9 @@ struct Dialogs final : SessionInput {
         if (c.kind == Kind::help && (c.window != Window::player_help || modal_window(game)))
             show(Page::help,c.window);
         if (c.kind == Kind::minimap && modal_window(game)) show(Page::minimap);
-        if (c.kind == Kind::experiment_inspect) show(Page::inspect);
+        if (c.kind == Kind::experiment_inspect && game.schedule.inspection)
+            show(Page::inspect, Window::other, Box{screen.left+(c.value-screen.cells.x).raw()*16,
+                                                 screen.top+(c.y-screen.cells.y).raw()*16,16,16});
         if (c.kind == Kind::open_view || c.kind == Kind::window_lower || c.kind == Kind::window_close) {
             const auto front = game.schedule.windows.front();
             if (front == Window::history) show(Page::history);
@@ -480,6 +502,8 @@ struct Dialogs final : SessionInput {
             if (action.page == Page::save) { files(Page::save); return; }
             Panel panel;
             panel.page = action.page;
+            if (panel.page == Page::scents) panel.focus = game.view.scent_layer.raw()+1;
+            if (panel.page == Page::tools) panel.focus = game.controls.experimental_tool.raw();
             action = ask(panel);
         }
         execute(action.command);
@@ -492,7 +516,9 @@ void play(const Options& o) {
     const auto font = resources::read_font(o.assets, 1);
     const auto font2 = resources::read_font(o.assets, 2);
     const auto font3 = resources::read_font(o.assets, 3);
-    const render::Renderer renderer(data.graphics, data.shared, font, font2, font3);
+    const auto font4 = resources::read_font(o.assets, 4);
+    const auto bios = resources::read_bios_font(o.assets);
+    const render::Renderer renderer(data.graphics, data.shared, font, font2, font3, font4, bios);
     oracle::Scenario script;
     oracle::PassCommands commands;
     if (!o.script.empty()) {
@@ -597,9 +623,12 @@ void play(const Options& o) {
                     drag_x = static_cast<int>(e.button.x);
                     drag_y = static_cast<int>(e.button.y);
                 } else if (e.button.button == SDL_BUTTON_LEFT || e.button.button == SDL_BUTTON_RIGHT) {
+                    const auto mods = SDL_GetModState();
+                    const Modifiers keys{(mods & SDL_KMOD_SHIFT) != 0,(mods & SDL_KMOD_ALT) != 0,
+                                         (mods & SDL_KMOD_CTRL) != 0};
                     screen.click(queue, static_cast<int>(e.button.x), static_cast<int>(e.button.y),
                                  e.button.button == SDL_BUTTON_RIGHT || e.button.clicks >= 2,
-                                 e.button.button == SDL_BUTTON_RIGHT && (SDL_GetModState() & SDL_KMOD_SHIFT));
+                                 e.button.button == SDL_BUTTON_RIGHT && (keys.shift || keys.control),keys);
                 }
             }
             if (!screen.yard && e.type == SDL_EVENT_MOUSE_MOTION && (e.motion.state & SDL_BUTTON_MMASK)) {

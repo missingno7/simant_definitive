@@ -58,8 +58,8 @@ void scale(Canvas dest, Canvas source, int factor, int left, int top) {
 
 // recon: IBMInitStuff / win_SetPalette, mode 8 (content/colour.hardware)
 Renderer::Renderer(const res::Database& art, const res::Database& strings, const res::Font& font1,
-                   const res::Font& font2, const res::Font& font3)
-    : graphics(art), shared(strings), fonts{&font1, &font2, &font3} {
+                   const res::Font& font2, const res::Font& font3, const res::Font& font4, const res::Font& bios)
+    : graphics(art), shared(strings), fonts{&bios, &font1, &font2, &font3, &font4} {
     const auto& dac = std::get<res::Palette>(graphics.at(15, 0).value);
     if (dac.type || dac.count != 16) throw Fault("HCEGANT 15/0: expected 16 VGA RGB triples");
     for (std::size_t i = 0; i < palette.size(); ++i)

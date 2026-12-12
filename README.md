@@ -32,6 +32,12 @@ python tools/check.py --generator "MinGW Makefiles"
 build/check/app/simant.exe --assets D:/Prog/simant_recon/assets
 ```
 
+The VGA menus and dialogs use the US BIOS font from the reference launch.
+When using the reconstruction's assets, the loader reads its adjacent
+`portable/runtime/bios-reference/font-8x14.bin`. For standalone use put
+the 3584-byte `font-8x14.bin` beside FONT1 through FONT4. This separate
+DOSBox-X resource is described in the reference directory's manifest.
+
 You can set `SIMANT_ASSETS` instead. Click the chooser artwork or press 1 through 4
 for Tutorial, Quick, Full or Experimental. The chooser also offers Load. The end
 dialog shows your score and rating and leads back to the chooser. Music and effects
@@ -40,7 +46,9 @@ to skip loading SOUND and opening a playback device.
 
 * Click **Menu** or press **M** to start a new game, save, load or quit, and to
   reach options, help, scores, population, history, information cards and tools.
-  Navigate with the mouse or arrows, Enter and Esc. In History, select up to four
+  Move across titles with the mouse or Left and Right. Use Up, Down,
+  Enter and Esc to choose or dismiss. **More** holds the application's
+  shortcuts, including Cheats, Edit scents, tools and focus commands. In History, select up to four
   series and click the graph to read a sample. In Info, click a picture link or
   highlighted word. Click to dismiss timed lessons and notices.
 * Saves use the original format in slots `A.ANT` through `H.ANT` under `saves`.
@@ -48,9 +56,10 @@ to skip loading SOUND and opening a playback device.
   press Enter. Replacing a save requires confirmation. You can save, discard
   changes or cancel before leaving a changed game.
 * Click to walk. Right-click or double-click for the tile's action. Shift-right-click
-  for player commands, including recruitment, exchange, queen actions, spider
-  controls and warnings. Esc dismisses the menu. The session determines which
-  commands apply. In Experimental choose a tool from Menu and click a tile.
+  for the ant, queen or spider menu. Hold Shift when selecting Recruit 10
+  to recruit all, or Alt when selecting Hunt for the laser command.
+  Ctrl-right-click for separate tile and player shortcuts. Set warning levels
+  on the Edit health bars. Esc dismisses the menu. In Experimental choose a tool from Menu and click a tile.
   Right-click reverses tools that support it. The window title shows the
   active tool or player health, along with both colonies' health.
 * Scroll with arrows, the window edges or a middle-button drag. Use Home to find

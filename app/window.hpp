@@ -50,6 +50,35 @@ struct WindowArt {
         const auto b = box(n);
         r.picture(c,b.x,b.y,bitmap(n));
     }
+    // win_RectFillOutline and win_DrawButtonBorder (src/window/drawing.c)
+    void frame_box(render::Canvas c, std::size_t n) const {
+        const auto b = box(n);
+        c.fill(b.x,b.y,b.w,b.h,colour(n,true));
+        b.outline(c,colour(n),win.objects.at(n).payload.at(0));
+    }
+    void button(render::Canvas c, std::size_t n, std::string_view s, bool pressed) const {
+        const auto b = box(n);
+        const auto& o = win.objects.at(n);
+        const auto& rows = std::get<resources::WindowColors>(r.ui(0,129)).rows;
+        const auto& row = rows.at(o.normal);
+        const auto& face = rows.at(pressed ? o.selected : o.normal);
+        c.fill(b.x,b.y,b.w,b.h,r.colour(face[2]));
+        if (pressed) {
+            b.outline(c,colour(n),3);
+            b.outline(c,r.colour(row[3]),2);
+        } else {
+            // GRectPartialOutline on the sides, GCheckerBox on top and bottom.
+            c.fill(b.x,b.y,3,b.h,r.colour(row[3]));
+            c.fill(b.x+b.w-3,b.y,3,b.h,r.colour(row[3]));
+            for (int j = 0; j < 3; ++j) {
+                for (int py : {b.y+j,b.y+b.h-j-1})
+                    for (int px = b.x+j+1; px < b.x+b.w-j-1; ++px)
+                        c.fill(px,py,1,1,r.colour(row[((px+py)&1) ? 2 : 3]));
+            }
+        }
+        const int font = o.payload.at(0);
+        r.text(c,b.x+(b.w-r.width(s,font))/2,b.y+(b.h-r.height(font))/2,s,r.colour(face[0]),font);
+    }
     void invert(render::Canvas c, std::size_t n) const {
         const auto b = box(n);
         for (int j = 0; j < b.h; ++j)
@@ -61,10 +90,8 @@ struct WindowArt {
     }
     // win_draw_frame_controls, win_DrawObjectI type 18, win_RectFill
     // (src/window/drawing.c). VGA pattern 0 alternates 55h and AAh.
-    Box frame(render::Canvas c, std::string_view title) const {
-        const int edge = win.objects.at(0).payload.at(0);
+    void title_bar(render::Canvas c, std::string_view title, int slot) const {
         const auto b = box(1);
-        c.fill(x,y,box(0).w,box(0).h,colour(0));
         const auto paper = colour(1,true);
         const auto row = win.objects.at(1).normal;
         const auto pattern = r.colour(std::get<resources::WindowColors>(r.ui(0,129)).rows.at(row)[3]);
@@ -73,11 +100,14 @@ struct WindowArt {
             for (int i = b.x+((b.x+j+1)&1); i < b.x+b.w; i += 2)
                 c.fill(i,j,1,1,pattern);
         c.fill(b.x,b.y+b.h-1,b.w,1,colour(1));
-        // The fixed driver font is not in the databases. Use the same
-        // height from the shipped FONT3 with an opaque text background.
-        const int tw = r.width(title,4), th = r.height(4);
+        const int tw = r.width(title,slot), th = r.height(slot);
         c.fill(b.x+(b.w-tw)/2,b.y+(b.h-th)/2,tw,th,paper);
-        label(c,1,title,4);
+        label(c,1,title,slot);
+    }
+    Box frame(render::Canvas c, std::string_view title, int slot = 4) const {
+        const int edge = win.objects.at(0).payload.at(0);
+        c.fill(x,y,box(0).w,box(0).h,colour(0));
+        title_bar(c,title,slot);
         const auto& close = std::get<resources::Picture>(r.ui(2,100)).image;
         r.picture(c,x+edge,y+edge,100);
         return {x+edge,y+edge,close.width,close.height};

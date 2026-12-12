@@ -153,6 +153,7 @@ struct Database {
 };
 
 Database read_database(const std::filesystem::path& directory, const std::string& name);
+Font read_bios_font(const std::filesystem::path& directory);
 Font read_font(const std::filesystem::path& directory, unsigned number);
 Config read_config(const std::filesystem::path& directory);
 

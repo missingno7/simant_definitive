@@ -150,6 +150,7 @@ void ribbon(Screen& s, Canvas c, const WindowArt& art, const Game& g, bool help)
 // recon: ProcMapEvent, DrawMapData (src/ui/map_window.c)
 void map_controls(Screen& s, Canvas c, const WindowArt& art, const Game& g) {
     art.picture(c,4);
+    s.map_strip = art.box(4);
     s.bind(art.box(5),{Kind::yard_mode});
     for (int i = 1; i <= 3; ++i) {
         const auto n = static_cast<std::size_t>(5+i);
@@ -348,8 +349,9 @@ void Screen::draw(const Game& g, const Renderer& r, int w, int h, Window help) {
         bind({lw-size,bar_y,size,bh},{Kind::cancel_popup});
     }
     if (yard || large_map || (menu && menu->tile.plane != plane)) menu.reset();
-    if (menu) draw_menu(c,r);
-    if (popup) draw_popup(c,r);
+    if (menu && !menu->shortcuts && g.player.mode != 0 && !spider) menu.reset();
+    if (menu) draw_menu(c,r,g);
+    if (popup) draw_popup(c,r,g);
     scale(dest,c,zoom);
 
     if (!yard && !large_map && !menu && !popup && g.schedule.open(Window::map) && v.mode) {
@@ -367,7 +369,7 @@ void Screen::draw(const Game& g, const Renderer& r, int w, int h, Window help) {
 
 // recon: EditScentMenu, EditToolsMenu (src/ui/editor_menus.c)
 // recon: MapToolsMenu (src/ui/minimap.c), DoExpMenu (src/ui/experiment_menu.c)
-void Screen::draw_popup(Canvas c, const Renderer& r) {
+void Screen::draw_popup(Canvas c,const Renderer& r,const Game& g,int focus) {
     constexpr std::array submenus = {12,15,16,17,13,14};
     const auto sub = std::find(submenus.begin(),submenus.end(),popup);
     const int root = sub == submenus.end() ? popup : 9;
@@ -383,7 +385,7 @@ void Screen::draw_popup(Canvas c, const Renderer& r) {
         art.x = (trigger->right-art.box(0).w+trigger->left)/2;
         art.y = trigger->y-art.box(0).h-4;
     } else {
-        art.x = trigger->right+2;
+        art.x = trigger->right+(root == 6 ? art.win.objects.at(0).layout[0] : 2);
         art.y = trigger->y;
     }
     buttons.clear();
@@ -399,7 +401,12 @@ void Screen::draw_popup(Canvas c, const Renderer& r) {
             else bind(b,{Kind::cancel_popup},submenus.at(n-3));
         }
     }
-    if (sub == submenus.end()) return;
+    if (sub == submenus.end()) {
+        if (focus < 0 && root == 6) focus = g.view.scent_layer.raw()+1;
+        if (focus < 0 && root == 9) focus = g.controls.experimental_tool.raw();
+        if (focus >= 0) art.invert(c,static_cast<std::size_t>(focus+2));
+        return;
+    }
     const auto index = static_cast<std::size_t>(sub-submenus.begin());
     const auto item = art.box(index+3);
     art.invert(c,index+3);
@@ -410,68 +417,71 @@ void Screen::draw_popup(Canvas c, const Renderer& r) {
         Command cmd{Kind::experiment_select_tool,i16::wrap(sub-submenus.begin()+1)};
         cmd.subtype = i16::wrap(static_cast<int>(n-2));
         bind(choices.box(n),cmd);
+        if (focus == static_cast<int>(n)+6 ||
+            (focus < 0 && g.controls.experiment_subtypes[cmd.value] == *cmd.subtype))
+            choices.invert(c,n);
     }
 }
 
-void Screen::draw_menu(Canvas c, const Renderer& r) {
+// recon: AntMenu (src/ui/editor_menus.c). The opening coordinates are
+// win_Open arguments, not the top left of the menu (win_Recalc, modes 5).
+void Screen::draw_menu(Canvas c,const Renderer& r,const Game& g) {
     buttons.clear();
-    const int row = r.height()+5;
-    const int x = std::clamp(menu->x, 0, std::max(0, c.width-266));
-    const int y = std::clamp(menu->y, 0, std::max(0, c.height-row*14-6));
-    c.fill(x, y, 266, row*14+6, r.colour(12));
-    c.fill(x+1, y+1, 264, row*14+4, r.colour(15));
-    int bx = x+4, by = y+3;
-    auto item = [&](std::string_view label, Command cmd) {
-        r.text(c, bx+3, by+2, label, r.colour(0));
-        buttons.push_back({bx, bx+128, by, by+row, cmd});
-        by += row;
-    };
-    auto tile = [&](std::string_view label, Kind kind, bool retain = false) {
-        Command cmd = menu->tile;
-        cmd.kind = kind;
-        cmd.retain_load = retain;
-        item(label, cmd);
-    };
-    r.text(c, bx+3, by+2, "Tile " + std::to_string(menu->tile.value.raw()) + ", " +
-           std::to_string(menu->tile.y.raw()), r.colour(1));
-    by += row;
-    tile("Walk", Kind::walk);
-    tile("Dig", Kind::dig);
-    tile("Pick up", Kind::pick_up);
-    tile("Drop", Kind::drop);
-    tile("Retain load", Kind::drop, true);
-    tile("Attack", Kind::attack);
-    tile("Ask for food", Kind::request_food);
-    item("Exchange / cancel", {Kind::exchange_begin_or_cancel});
-    item("Queen lift / drop", {Kind::queen_drop_or_lift});
-    item("Become worker", {Kind::queen_become_worker});
-    item("Spider target / cancel", {Kind::spider_target_begin_or_cancel});
-    item("Spider hunt", {Kind::spider_hunt_toggle});
-    item("Spider laser", {Kind::spider_laser_toggle});
-    bx += 130;
-    by = y+3;
-    r.text(c, bx+3, by+2, "Player", r.colour(1));
-    by += row;
-    item("Stop", {Kind::stop});
-    item("Centre", {Kind::center});
-    item("Recruit 5", {Kind::recruit, 5});
-    item("Recruit 10", {Kind::recruit, 10});
-    item("Recruit all", {Kind::recruit, 1000});
-    item("Release half", {Kind::release});
-    item("Release all", {Kind::release, 1});
-    item("Toggle alarm", {Kind::alarm_toggle});
-    item("Toggle speech", {Kind::silly});
-    for (bool colony : {false, true}) {
-        r.text(c, bx+3, by+2, colony ? "Colony warning %" : "Health warning %", r.colour(1));
-        by += row;
-        for (i16 percent = 0; percent <= 100; percent += 25) {
-            const int pos = bx+percent.raw();
-            r.text(c, pos+3, by+2, std::to_string(percent.raw()), r.colour(0));
-            buttons.push_back({pos, pos+25, by, by+row,
-                               {colony ? Kind::colony_health_warning : Kind::health_warning, percent}});
-        }
-        by += row;
+    if (menu->shortcuts) {
+        // Application-only tile actions, kept separate from AntMenu.
+        const int row = r.height(0), w = r.width(" Ask for food ",0);
+        const int x = std::clamp(menu->x,3,c.width-w-3);
+        int y = std::clamp(menu->y,3,c.height-row*11-3);
+        Box{x-3,y-3,w+6,row*11+6}.outline(c,r.colour(7),2);
+        c.fill(x-1,y-1,w+2,row*11+2,r.colour(14));
+        auto item = [&](std::string_view s,Command cmd) {
+            r.text(c,x+8,y,s,r.colour(7),0);
+            bind({x,y,w,row},cmd);
+            y += row;
+        };
+        auto tile = [&](std::string_view s,Kind kind,bool retain = false) {
+            auto cmd = menu->tile;
+            cmd.kind = kind;
+            cmd.retain_load = retain;
+            item(s,cmd);
+        };
+        tile("Walk",Kind::walk);
+        tile("Dig",Kind::dig);
+        tile("Pick up",Kind::pick_up);
+        tile("Drop",Kind::drop);
+        tile("Retain load",Kind::drop,true);
+        tile("Attack",Kind::attack);
+        tile("Ask for food",Kind::request_food);
+        item("Stop",{Kind::stop});
+        item("Centre",{Kind::center});
+        item("Toggle alarm",{Kind::alarm_toggle});
+        item("Speech",{Kind::silly});
+        return;
     }
+    const bool queen_menu = g.player.type == 0x40 && !g.player.nest_started;
+    WindowArt art(r,spider ? 32 : queen_menu ? 8 : 7);
+    const auto& layout = art.win.objects.at(0).layout;
+    const auto& image = std::get<resources::Picture>(r.ui(2,art.bitmap(1))).image;
+    art.x = std::clamp(menu->x+layout[0],0,c.width-image.width);
+    art.y = std::clamp(menu->y+layout[1],0,c.height-image.height);
+    art.picture(c,1);
+    std::size_t n = 2;
+    auto item = [&](Command cmd) { bind(art.box(n++),cmd); };
+    if (spider) {
+        item({Kind::spider_target_begin_or_cancel});
+        item({Kind::spider_hunt_toggle});
+        item({Kind::exchange_begin_or_cancel});
+    } else if (queen_menu) {
+        item({Kind::queen_drop_or_lift});
+        item({Kind::queen_become_worker});
+    } else {
+        item({Kind::recruit,5});
+        item({Kind::recruit,10});
+        item({Kind::release});
+        item({Kind::release,1});
+        item({Kind::exchange_begin_or_cancel});
+    }
+    item({Kind::help,0,0,Window::player_help});
 }
 
 std::optional<Point> Screen::patch(int x, int y) const {
@@ -485,7 +495,7 @@ std::optional<Point> Screen::patch(int x, int y) const {
     return p;
 }
 
-void Screen::click(std::vector<Command>& queue, int x, int y, bool action, bool context) {
+void Screen::click(std::vector<Command>& queue, int x, int y, bool action, bool context, Modifiers mods) {
     if (x < 0 || y < 0 || x >= width || y >= height) return;
     const int lx = x/zoom, ly = y/zoom;
     if (!popup && map_cell && x >= map_x && x < map_x+map_cell*(plane == 1 ? 128 : 64) &&
@@ -517,6 +527,8 @@ void Screen::click(std::vector<Command>& queue, int x, int y, bool action, bool 
             if (!menu && (cmd.kind == Kind::health_warning || cmd.kind == Kind::colony_health_warning))
                 cmd.value = i16::wrap(b.bottom-ly)*100/i16::wrap(b.bottom-b.y);
             if (menu) {
+                if (mods.shift && cmd.kind == Kind::recruit && cmd.value == 10) cmd.value = 1000;
+                if (mods.alt && cmd.kind == Kind::spider_hunt_toggle) cmd.kind = Kind::spider_laser_toggle;
                 queue.push_back({Kind::open_view, 0, 0, Window::edit});
                 menu.reset();
             }
@@ -558,7 +570,7 @@ void Screen::click(std::vector<Command>& queue, int x, int y, bool action, bool 
                 cells.y + i16::wrap((y/zoom-top)/16)};
     cmd.plane = plane;
     if (context) {
-        menu = Menu{lx, ly, cmd};
+        menu = Menu{lx, ly, cmd, mods.control};
         return;
     }
     if (tool) {

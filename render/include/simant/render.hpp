@@ -34,7 +34,8 @@ struct Placement {
 class Renderer {
 public:
     Renderer(const resources::Database& graphics, const resources::Database& shared,
-             const resources::Font& font1, const resources::Font& font2, const resources::Font& font3);
+             const resources::Font& font1, const resources::Font& font2, const resources::Font& font3,
+             const resources::Font& font4, const resources::Font& bios);
     void draw(Canvas, const scene::DrawList&, Placement) const;
     Pixel colour(int index) const;
     int width(std::string_view, int slot = 2) const;
@@ -49,9 +50,11 @@ private:
     const resources::Database& graphics;
     const resources::Database& shared;
     // font_SetFont (src/graphics/font_output.c), external slots used by the VGA UI.
-    std::array<const resources::Font*, 3> fonts;
+    std::array<const resources::Font*, 5> fonts;
     const resources::Font& font(int slot) const {
-        return *fonts.at(static_cast<std::size_t>(slot-2));
+        if (!slot) return *fonts.front();
+        if (slot < 2) throw Fault("unsupported font slot " + std::to_string(slot));
+        return *fonts.at(static_cast<std::size_t>(slot-1));
     }
     std::array<Pixel, 16> palette;
     void resource(Canvas, int x, int y, const scene::Resource&, scene::Layer, Placement) const;
