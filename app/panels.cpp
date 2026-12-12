@@ -1,7 +1,7 @@
 #include "panels.hpp"
+#include "simant/observe.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cstdlib>
 
 namespace simant::app {
@@ -66,7 +66,7 @@ Canvas panel_canvas(Panel& page, int w, int h) {
 // recon: DrawSimPayoff (src/ui/intro_credits.c)
 Canvas notice(Panel& page, const Game& g, const Renderer& r, int ticks) {
     const auto& p = page.wait;
-    short id = p.bitmap.raw();
+    short id = i16(p.illustration.key).raw();
     if (page.page == Page::help) id = player_help_picture(g).raw();
     const resources::Image* img = nullptr;
     if (id) {
@@ -78,7 +78,7 @@ Canvas notice(Panel& page, const Game& g, const Renderer& r, int ticks) {
             if (id != 17014) throw;
         }
     }
-    const bool animation = page.page == Page::help || p.prompt >= 0 || !p.strings;
+    const bool animation = page.page == Page::help || p.content.ref.topic == Topic::prompt || !p.content.ref.key;
     if (animation) {
         if (!img) throw Fault("WIN_ANIMATION_DIALOG requires a picture");
         const WindowArt art(r,26);
@@ -87,8 +87,8 @@ Canvas notice(Panel& page, const Game& g, const Renderer& r, int ticks) {
         auto c = panel_canvas(page,img->width+2*left,img->height+2*top);
         c.fill(0,0,c.width,c.height,art.colour(0));
         r.picture(c,left,top,id == 9111 ? 9110 : id);
-        if (page.page == Page::picture && p.prompt >= 0) {
-            const auto line = str(r,p.strings.raw(),p.prompt.raw());
+        if (page.page == Page::picture && p.content.ref.topic == Topic::prompt) {
+            const auto& line = p.content.text;
             const auto prompt = art.box(2);
             const int y = prompt.y+(prompt.h-r.height(4))/2;
             c.fill(prompt.x,y,img->width,r.height(4),art.colour(2,true));
@@ -112,11 +112,18 @@ Canvas notice(Panel& page, const Game& g, const Renderer& r, int ticks) {
     }
 
     const WindowArt art(r,30);
-    const auto& lines = strings(r,p.strings.raw());
+    std::vector<std::string_view> lines;
+    std::string_view remaining = p.content.text;
+    for (;;) {
+        auto split = remaining.find('\n');
+        lines.push_back(remaining.substr(0,split));
+        if (split == remaining.npos) break;
+        remaining.remove_prefix(split+1);
+    }
     const int slot = art.win.objects.at(2).payload.at(0);
     const auto proceed = art.text(2);
     int maxw = 50;
-    for (const auto& line : lines) maxw = std::max(maxw,r.width(bytes(line),4));
+    for (const auto& line : lines) maxw = std::max(maxw,r.width(line,4));
     maxw += 8;
     const int picture_h = id ? (img ? img->height : 1)+2 : 0;
     const int text_h = static_cast<int>(lines.size())*r.height(4);
@@ -137,8 +144,7 @@ Canvas notice(Panel& page, const Game& g, const Renderer& r, int ticks) {
     page.buttons.push_back({control.x,control.y,control.w,control.h,page.escape()});
     if (img) r.picture(c,(maxw-img->width)/2-frame[0],-frame[1],id);
     int top = picture_h-frame[1];
-    for (const auto& line : lines) {
-        const auto s = bytes(line);
+    for (const auto s : lines) {
         r.text(c,(maxw-r.width(s,4))/2-frame[0],top,s,art.colour(1),4);
         top += r.height(4);
     }
@@ -152,6 +158,9 @@ struct Paragraph {
     std::string text;
     std::vector<resources::Run> runs;
     int plain, line_height;
+
+    Paragraph(const Renderer& r, const std::string& value)
+        : text(value), plain(4), line_height(r.height(plain)) {}
 
     Paragraph(const Renderer& r, short id, bool styled)
         : text(body(r,id)), plain(styled ? 2 : 4), line_height(r.height(plain)) {
@@ -260,18 +269,20 @@ Canvas slots(Panel& page, const Renderer& r) {
 }
 
 // recon: ui_prompt_save_discard_cancel (src/startup/game_session.c)
-Canvas decision(Panel& page, const Renderer& r) {
+Canvas decision(Panel& page, const Renderer& r, const Game& g) {
     const WindowArt art(r,33);
     auto c = panel_canvas(page,art.box(0).w,art.box(0).h);
     art.frame_box(c,0);
     const auto box = art.box(1);
-    const Paragraph msg(r,page.quitting ? 128 : 130,false);
+    // The sample panel has no pending decision.
+    const auto request = page.wait.kind == RequestKind::save_changes ? page.wait : save_choices(g,false);
+    const Paragraph msg(r,request.content.text);
     msg.layout(r,box.w,box.h/msg.line_height,[&](int x,int y,const auto& line,int font,int) {
         r.text(c,box.x+x,box.y+y,line,art.colour(1),font);
     });
-    for (std::size_t n : {4u,3u,5u}) {
+    for (auto [n,answer] : {std::pair{4u,Answer::save}, {3u,Answer::discard}, {5u,Answer::cancel}}) {
         art.button(c,n,art.text(n),page.focus == static_cast<int>(page.buttons.size()));
-        page.bind(art.box(n),{Page::play,{Kind::dialog_save_decision,i16::wrap(static_cast<int>(n)-3)}});
+        page.bind(art.box(n),{Page::play,request.choice(answer).command});
     }
     return c;
 }
@@ -368,11 +379,11 @@ Canvas details(Panel& page, const Renderer& r, const Game& g) {
         r.text(c,b.x+std::max(0,(b.w-r.width(s,font))/2),top,s,art.colour(n),font);
     };
     if (inspect) {
-        const auto& info = g.schedule.inspection;
+        const auto info = page.sample_inspection ? page.sample_inspection : last_inspection(g);
         if (!info) throw Fault("WIN_MAGNIFY requires an occupied tile");
-        field(2,str(r,info->list.raw(),info->index.raw()),2);
-        if (info->mode) field(3,str(r,1102,info->mode->raw()),2);
-        field(4,str(r,1103,info->load.raw()),2);
+        field(2,info->identity.text,2);
+        if (info->activity) field(3,info->activity->text,2);
+        field(4,info->load.text,2);
     } else {
         const auto data = score_dialog(g);
         for (std::size_t i = 0; i < 8; ++i) {
@@ -387,7 +398,7 @@ Canvas details(Panel& page, const Renderer& r, const Game& g) {
             }
         }
         const bool exp = g.type == game_type::experimental;
-        field(10,exp ? str(r,1800,17) : str(r,1800,13)+str(r,1001,g.type.raw())+str(r,1800,14),4);
+        field(10,exp ? str(r,1800,17) : str(r,1800,13)+progress(g).name.text+str(r,1800,14),4);
         field(11,exp ? str(r,1800,18) : std::to_string(g.history.score.raw()),4);
         art.label(c,12,str(r,1010,14),art.win.objects.at(12).payload.at(0));
     }
@@ -425,32 +436,15 @@ Canvas credits(Panel& page, const Renderer& r, int ticks) {
     return c;
 }
 
-// recon: win_PrintStyleTextInRect, ProcInfoEvent (src/ui/info_cards.c)
-short glossary(std::string word) {
-    struct Term { std::string_view word; short id; };
-    constexpr Term terms[] = {
-        {"HIGHLIGHTED",901},{"CHITIN",910},{"MAXILLAE",911},{"OCELLI",912},
-        {"INFRABUCCAL",913},{"CROP",914},{"MIDGUT",915},{"TROPHALLAXIS",916},
-        {"CASTE",917},{"LARVAE",918},{"PUPATE",919},{"CASTES",920},{"PUPAE",921},
-        {"ECLOSE",922},{"CALLOWS",923},{"PHEROMONES",924},{"BROOD",925},
-        {"HONEYDEW",926},{"APHIDS",927},{"BREEDERS",928},{"RECRUIT",929},
-        {"FORAGE",963},{"FORAGING",964},{"QUEENCHAMBER",965},{"NURSERIES",966},{"EGGS",967}
-    };
-    word.erase(0,word.find_first_not_of(' '));
-    for (auto& ch : word) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-    for (const auto& [term,id] : terms) if (word == term) return id;
-    return 0;
-}
-
 // recon: DisplayCard, ProcInfoEvent and PopUpInfoWindow (src/ui/info_cards.c)
 Canvas card(Panel& page, const Renderer& r, const Game& g) {
     const WindowArt art(r,5);
     auto c = panel_canvas(page,art.box(0).w,art.box(0).h);
     const short id = page.page == Page::help ? 128 : g.view.info_card.raw();
     const auto& data = std::get<resources::Card>(r.ui(17,id));
-    auto title = bytes(std::get<resources::CardTitle>(r.ui(19,id)).text);
-    std::replace(title.begin(),title.end(),'_',' ');
-    const auto close = art.frame(c,title,0);
+    const auto article = information(g, page.page == Page::help);
+    std::size_t next_link = 0;
+    const auto close = art.frame(c,article.title.text,0);
     const auto area = art.box(2);
     // Clip even pictures with negative origins to OBJ_INFO_CONTENT.
     std::vector<Pixel> pixels(static_cast<std::size_t>(area.w*area.h),art.colour(2,true));
@@ -461,9 +455,9 @@ Canvas card(Panel& page, const Renderer& r, const Game& g) {
             view.fill(x,y,r.width(s,font),r.height(font),art.colour(2,true));
             r.text(view,x,y,s,art.colour(2),font);
             if (links && font == 5 && w > 1) {
-                if (auto term = glossary(s))
+                if (auto term = glossary_link(s))
                     page.bind({area.x+x,area.y+y,w-1,para.line_height},
-                              {Page::play,{Kind::info_popup,i16::wrap(term)}});
+                              {Page::play,*term});
             }
         });
     };
@@ -480,9 +474,7 @@ Canvas card(Panel& page, const Renderer& r, const Game& g) {
             }
             for (const auto& link : pic->links) {
                 const auto& a = link.rect;
-                Command cmd{Kind::info_follow_link,i16::wrap(link.target)};
-                if (link.target == 1) cmd.kind = Kind::info_back;
-                if (link.target < 0) cmd = {Kind::info_popup,-i16::wrap(link.target)};
+                const auto cmd = article.links.at(next_link++).command;
                 page.bind({area.x+a[1],area.y+a[0],a[3]-a[1],a[2]-a[0]},{Page::play,cmd});
             }
         } else {
@@ -556,7 +548,7 @@ Canvas graph(Panel& page, const Game& g, const Renderer& r) {
             x = nx;
             y = ny;
         }
-        const auto label = page.inspecting ? std::to_string(data.values[63].raw()) : str(r,1050,data.label.raw());
+        const auto label = page.inspecting ? std::to_string(data.values[63].raw()) : history_series(g,static_cast<Series>(series.raw())).label.text;
         const int top = y-r.height(3)/2;
         // font_PrintStr blits an opaque image with the selected background (0).
         c.fill(x,top,r.width(label,3),r.height(3),r.colour(0));
@@ -576,20 +568,12 @@ void Layout::content(const Game& g, const Screen& screen) {
         const auto& base = objects.at(1).bounds;
         picture(2500,46,182);
         constexpr std::size_t ids[] = {6,2,3,4,7,5};
-        for (int i = 0; i < 6; ++i) {
+        int row = 0;
+        for (const auto& option : game_choices(g).choices) {
             Choice choice;
-            std::string name;
-            if (i < 4) {
-                name = str(r,1001,i);
-                choice.command = {Kind::new_game,i16::wrap(static_cast<int>(i))};
-            } else if (i == 4) {
-                name = "Load game";
-                choice.page = Page::load;
-            } else {
-                name = g.schedule.started && !g.schedule.end_chooser ? "Cancel" : "Quit";
-                choice.command = {Kind::cancel_new_game};
-            }
-            button(362,75+34*i,148,name,choice);
+            if (option.meaning == Answer::load) choice.page = Page::load;
+            else choice.command = option.command;
+            button(362,75+34*row++,148,option.label,choice);
         }
         for (std::size_t i = 0; i < 6; ++i) {
             const auto& a = objects.at(ids[i]).bounds;
@@ -603,9 +587,9 @@ void Layout::content(const Game& g, const Screen& screen) {
         const auto score = score_dialog(g);
         title(g.black_won ? "Victory" : "Defeat");
         picture(16100,66);
-        label(mid,158,str(r,1001,g.type.raw()),15);
+        label(mid,158,progress(g).name.text,15);
         label(mid,170,std::to_string(score.total.raw()),15);
-        label(mid,220,str(r,1900,score.rating.raw()),15);
+        label(mid,220,standing(g).rating.text,15);
         proceed(Kind::end_game_continue);
         break;
     }
@@ -622,10 +606,10 @@ void Layout::content(const Game& g, const Screen& screen) {
 }
 }  // namespace
 
-std::string caption(const Game& g, const Renderer& r) {
+std::string caption(const Game& g, const Renderer&) {
     std::string text = "SimAnt Definitive";
     if (!g.schedule.started || g.schedule.end_chooser) return text;
-    text += "   |   "+str(r,1001,g.type.raw());
+    text += "   |   "+progress(g).name.text;
     if (g.clocks.paused) text += "   |   Paused";
     if (g.type == game_type::experimental) {
         constexpr std::array names = {"Inspect","Wall","Dig","Ant","Food","Scent","Kill","Return to ant"};
@@ -679,7 +663,7 @@ void Panel::draw(Screen& screen, const Game& g, const Renderer& r, int ticks) {
             case Page::about: return credits(*this,r,ticks);
             case Page::score: case Page::inspect: return details(*this,r,g);
             case Page::population: return population(*this,r,g);
-            case Page::decision: return decision(*this,r);
+            case Page::decision: return decision(*this,r,g);
             case Page::save: case Page::load: return slots(*this,r);
             case Page::overwrite: case Page::message: return alert(*this,r,w/std::max(1,screen.zoom));
             default: throw Fault("missing dialog layout");
@@ -763,16 +747,16 @@ void draw_panel_sample(std::string_view name, Screen& screen, Game& sample, cons
     if (name == "tools") panel.focus = sample.controls.experimental_tool.raw();
     if (name == "message") panel.message = "Edit is the main view. Use Quit to leave the game.";
     if (name == "history-late") {
-        apply_command(sample,{Kind::open_view,0,0,Window::history});
+        submit(sample,{Kind::open_view,0,0,Window::history});
         for (int series : {0,1,2,4})
-            apply_command(sample,{Kind::history_toggle_series,i16::wrap(series)});
+            submit(sample,{Kind::history_toggle_series,i16::wrap(series)});
     }
-    if (name == "population") apply_command(sample,{Kind::open_view,0,0,Window::map});
-    if (name == "score") apply_command(sample, {Kind::score});
+    if (name == "population") submit(sample,{Kind::open_view,0,0,Window::map});
+    if (name == "score") submit(sample, {Kind::score});
     if (name == "info" || name == "popup") {
-        apply_command(sample, {Kind::open_view, 0, 0, Window::info});
+        submit(sample, {Kind::open_view, 0, 0, Window::info});
         if (name == "popup") {
-            apply_command(sample, {Kind::info_follow_link, 130});
+            submit(sample, {Kind::info_follow_link, 130});
             panel.popup = 910; // glossary link on card 130
         }
     }
@@ -780,11 +764,11 @@ void draw_panel_sample(std::string_view name, Screen& screen, Game& sample, cons
         const auto& ants = sample.surface.ants;
         for (i16 i = 0; i < ants.end; ++i) {
             if (!ants.type[i]) continue;
-            apply_command(sample, {Kind::experiment_inspect, ants.x[i], ants.y[i]});
-            if (sample.schedule.inspection) {
+            panel.sample_inspection = inspect_cell(sample, 1, ants.x[i], ants.y[i]).description;
+            if (panel.sample_inspection) {
                 // Centre the display copy on the inspected ant. The first
                 // occupied tile can be outside the opening camera.
-                apply_command(sample,{Kind::scroll,ants.x[i]-sample.view.origin[0]-sample.view.columns/2,
+                submit(sample,{Kind::scroll,ants.x[i]-sample.view.origin[0]-sample.view.columns/2,
                                                    ants.y[i]-sample.view.origin[1]-sample.view.rows/2});
                 screen.draw(sample,r,screen.width,screen.height);
                 panel.anchor = Box{screen.left+(ants.x[i]-screen.cells.x).raw()*16,

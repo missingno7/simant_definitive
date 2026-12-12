@@ -1,8 +1,10 @@
+#include "session_internal.hpp"
 #include "simant/session.hpp"
 
 #include <algorithm>
 
 #include "session_view.hpp"
+#include "simant/content.hpp"
 #include "simant/food_water_counts.hpp"
 #include "simant/experiment_commands.hpp"
 #include "simant/game_commands.hpp"
@@ -16,6 +18,50 @@
 #include "simant/yard_commands.hpp"
 
 namespace simant {
+
+LogicalView logical_view(const Game& g) {
+    const auto& v = g.view;
+    const auto& o = g.controls;
+    return {v.plane, v.mode, v.yard_mode, v.scent_layer, v.origin, v.columns, v.rows,
+            v.edit_zoomed, g.schedule.windows, o.autotrack != 0, o.music != 0, o.effects != 0,
+            o.picture_dialogs != 0, o.messages != 0, o.silly != 0, !v.hide_map_actors};
+}
+
+// recon: initStuff (src/resources/game_strings.c)
+// recon: win_toggle_zoom, win_constrain_drag_rect (src/window/move_resize.c)
+// The logical-v2 extents are fixed. Replay checks these against the pinned
+// VGA objects. Keep the extra scanline used by win_EditChanged.
+void prepare_session(Game& g, std::shared_ptr<const Content> content, const Array<i16, 64>& sine) {
+    auto& view = g.view;
+    view.display_mode = 8;
+    view.edit_rect[0] = 64;
+    view.edit_rect[1] = 41;
+    view.edit_rect[2] = 416;
+    view.edit_rect[3] = 362;
+    view.alternate_edit_rect = view.edit_rect;
+    view.alternate_edit_rect[2] += 13 * 16;
+    view.alternate_edit_rect[3] += 6 * 16;
+    view.knob_size[0] = 14;
+    view.knob_size[1] = 14;
+    for (std::size_t i = 0; i < sine.size(); ++i) g.sine[i] = sine[i];
+    g.content = std::move(content);
+    auto messages = [&](i16 id) {
+        const auto count = content_lines(g, id).size();
+        if (!count || count > 255)
+            // stop: invalid
+            throw Fault("Invalid message count for " + std::to_string(id.raw()));
+        return MessageList{u32(id) << 16, i16::wrap(static_cast<int>(count))};
+    };
+    view.prompts = messages(1010);
+    view.advice = messages(1020);
+    auto& b = view.balloons;
+    b.spider.messages = messages(1210);
+    b.black.messages = messages(1220);
+    b.red.messages = messages(1230);
+    b.eggs.messages = messages(1240);
+    b.queens.messages = messages(1250);
+    b.resting.messages = messages(1260);
+}
 
 // recon: timer_input_interrupt (src/platform/input_timer.asm)
 // oracle/logical_observer.inc::advance substitutes an ideal tick at each charged poll.
@@ -107,6 +153,7 @@ void window_draw(Game& g, Window window, ActionInput& action, i16 flags) {
     YardViewInput view{g.schedule.open(Window::yard), action.map_open, action.eating.narrow_display, action};
     if (window == Window::edit) {
         edit_changed(g);
+        // effect: artifact view-commands
         edit_update_draw(g, action.edit);
         edit_changed(g);
     } else if (window == Window::map) {
@@ -151,6 +198,7 @@ void close_window(Game& g, Window window) {
     if (!std::erase(order, window)) throw Fault("win_Close: window is not open");
     window_changed(g);
     // The content hook still runs for a completely clipped window.
+    // effect: artifact view-commands
     for (auto it = order.rbegin(); it != order.rend(); ++it) window_draw(g, *it);
 }
 
@@ -211,6 +259,7 @@ void select_tile(Game& g, i16 x, i16 y, bool dig, ActionInput& action) {
         throw Fault("processEdit: invalid tile or tool context");
     if (!dig && action.front == Window::edit) {
         auto& clock = g.schedule.clock;
+        // effect: artifact input-and-controls
         const i32 deadline = i32(clock.tick) + 6;
         while (i32(clock.tick) < deadline) clock.advance();
         // recon: myButton (src/ui/view_dialog_helpers.c)
@@ -220,6 +269,7 @@ void select_tile(Game& g, i16 x, i16 y, bool dig, ActionInput& action) {
     if (!dig) {
         if (is_player_at(g, p.plane, x, y) == 1) {
             if (get_life(g, p.plane, x, y) != 0xfe) {
+                // effect: rule tutorial-observations
                 g.lesson_temp = 1;
                 if (p.plane != v.plane) set_view_plane(g, p.plane, action.edit);
                 center_view(g, p.x, p.y, action.edit);
@@ -228,22 +278,16 @@ void select_tile(Game& g, i16 x, i16 y, bool dig, ActionInput& action) {
         }
         p.command = 0;
     } else {
-        const i16 life = get_life(g, v.plane, x, y);
-        if (life >= 0 && (life & 0x7f) >= 8 && !is_yellow_ant(life)) {
-            p.target_index = find_ant_index(g, v.plane, x, y, life);
+        const auto goal = tile_action(g, v.plane, x, y);
+        if (goal.life >= 0) {
+            p.target_index = goal.target;
             if (p.target_index < 0) return;
-            p.command = ((p.color ^ life) & 0x80) ? i16{3} : i16{4};
-            p.target_life = life;
+            p.command = goal.command;
+            p.target_life = goal.life;
             p.target_plane = v.plane;
             p.target_x = x;
             p.target_y = y;
-        } else if (is_diggable(g, v.plane, x, y) == 1 ||
-                   (p.plane >= 2 && y <= 0 && is_this_grass(v.plane, get_map(g, v.plane, x, y)) == 1))
-            p.command = 2;
-        else if ((p.type & 8) || is_liftable(g, v.plane, x, y))
-            p.command = 1;
-        else
-            p.command = 2;
+        } else p.command = goal.command;
     }
     set_goals(p, v.plane, x, y);
     p.move = 1;
@@ -389,7 +433,7 @@ void apply_command(Game& g, Command c) {
         throw Fault("command outside pass head");
     auto a = inputs(g);
     if (g.schedule.relocating && c.kind != Kind::yard_relocate_after_death) return;
-    if ((c.kind == Kind::walk || c.kind == Kind::dig) && c.plane && *c.plane != g.view.plane) return;
+    if ((c.kind == Kind::walk || c.kind == Kind::dig || c.kind == Kind::interact) && c.plane && *c.plane != g.view.plane) return;
     switch (c.kind) {
     // recon: SaveGame (src/ui/save_load.c)
     case Kind::save:
@@ -444,6 +488,7 @@ void apply_command(Game& g, Command c) {
         if (!a.map_open || c.value < 4 || c.value > 8)
             // stop: invalid
             throw Fault("ProcMapEvent: scent requires an open Map and mode 4..8");
+        // effect: rule view-commands
         if (g.view.mode == c.value) g.view.mode = 1;
         else {
             if (g.view.plane != 1) set_view_plane(g, 1, a.edit);
@@ -459,7 +504,8 @@ void apply_command(Game& g, Command c) {
         close_window(g, c.window);
         break;
     case Kind::walk:
-    case Kind::dig: select_tile(g, c.value, c.y, c.kind == Kind::dig, a); break;
+    case Kind::dig:
+    case Kind::interact: select_tile(g, c.value, c.y, c.kind != Kind::walk, a); break;
     case Kind::pick_up:
     case Kind::drop:
     case Kind::attack:
@@ -521,7 +567,9 @@ bool begin_pass(Game& g) {
         throw Fault("main: waiting for scenario choice");
     effect(g, "snd_service_pending");
     ++g.clocks.iteration;
+    // effect: artifact redraw-clock
     s.deadline = s.clock.mac();
+    // effect: rule input-and-controls
     if (g.clocks.paused && !(g.player.move && g.controls.tool < 10)) return false;
     const i16 speed = g.clocks.speed;
     // stop: invalid
@@ -552,6 +600,7 @@ bool finish_pass(Game& g) {
     if (s.cancelled || s.end_chooser || s.open(Window::end_game))
         // stop: invalid
         throw Fault("main: incomplete EndGameDialog");
+    // effect: artifact redraw-clock
     const bool redraw = g.clocks.speed != 3 || (s.phase & 3) == 0;
     if (redraw) {
         auto a = inputs(g);
@@ -570,6 +619,7 @@ bool finish_pass(Game& g) {
         if (view.yard_open) update_yard_window(g, view);
         edit_update_draw(g, a.edit);
         // No physical input or edge scrolling. Charge only recurring pumps.
+        // effect: artifact redraw-clock
         do {
             s.clock.advance();
             // recon: win_translate_pending_event (src/window/events.c)
@@ -578,6 +628,7 @@ bool finish_pass(Game& g) {
     }
     // The final pump is free even on Ultra's skipped frames.
     effect(g, "snd_service_pending");
+    // effect: artifact redraw-clock
     s.phase = (s.phase + 1) & 0x3f;
     s.deadline.reset();
     s.clock.charged = 0;

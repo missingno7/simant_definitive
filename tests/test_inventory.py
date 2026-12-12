@@ -167,6 +167,94 @@ class Inventory(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no evidence"):
             self.validate()
 
+    def test_panel_assertions_ignore_spacing_but_require_the_check(self):
+        self.assertTrue({"estimates", "triangle", "guide", "glossary-links",
+                         "lesson-material", "prepare-view"} <= inv.panel_tests())
+        loop = "for (auto window : {Window::behavior, Window::caste})"
+        check = """CHECK (control_labels (
+            g, /* group */ window == Window::caste ?
+            AllocationKind::caste : AllocationKind::behavior ) [0] == 100);"""
+        with patch.object(inv, "test_source", return_value=inv.cpp(loop + check)):
+            self.assertIn("estimates", inv.panel_tests())
+        commented = "/* " + check.replace("/* group */", "") + " */"
+        fake = f'{commented} R"({check})" ' + check.replace("100", "99")
+        with patch.object(inv, "test_source", return_value=inv.cpp(loop + fake)):
+            self.assertNotIn("estimates", inv.panel_tests())
+
+    def test_panel_text_requires_the_assertion_independent_of_geometry(self):
+        source = "draw(Page::score); CHECK(occurrences(p.pixels,999,r,ui_string(r,1010,14),1,2,3) == 1);"
+        with patch.object(inv, "test_source", return_value=inv.cpp(source)):
+            self.assertIn("view.score", inv.panel_tests())
+        for changed in (source.replace("== 1", "== 0"), source.replace("1010,14", "1010,15")):
+            with patch.object(inv, "test_source", return_value=inv.cpp(changed)):
+                self.assertNotIn("view.score", inv.panel_tests())
+
+    def test_assertions_require_registered_suites(self):
+        cmake = inv.test_cmake()
+        for target, read in (("test_app_input", inv.panel_tests), ("test_observe", inv.observation_tests)):
+            with self.subTest(target=target), patch.object(inv, "test_cmake", return_value=cmake.replace(target, "")):
+                with self.assertRaisesRegex(ValueError, "registration"):
+                    read()
+
+    def test_observations_require_the_specific_assertion_and_feature(self):
+        checks = inv.observation_tests()
+        self.assertTrue({"player.recruit", "view.score", "notices", "relocation", "map", "tile-intent"} <= checks)
+        self.checks["observe"] = checks
+        self.row["verified"] = ["observe:player.recruit"]
+        with self.assertRaisesRegex(ValueError, "unrelated"):
+            self.validate()
+        self.row["id"] = "player.recruit"
+        self.validate()
+        read = inv.test_source
+        with patch.object(inv, "test_source", side_effect=lambda path: read(path).replace("followers", "counted_followers")):
+            self.checks["observe"] = inv.observation_tests()
+        with self.assertRaisesRegex(ValueError, "no evidence"):
+            self.validate()
+
+    def test_public_replay_requires_case_hit_and_input(self):
+        self.row["verified"] = ["headless:quick:Walk"]
+        self.checks["headless:quick"] = {"Walk"}
+        self.validate()
+        self.assertIn("first hit", inv.gaps(self.row))
+        self.row["original"].append("command:walk")
+        self.checks["inputs:quick"] = {"stop"}
+        with self.assertRaisesRegex(ValueError, "no matching command"):
+            self.validate()
+        self.checks["inputs:quick"] = {"walk"}
+        self.validate()
+        for claim in ("headless:absent:Walk", "headless:quick:Stop", "inputs:quick:Walk"):
+            self.row["verified"] = [claim]
+            with self.assertRaises(ValueError):
+                self.validate()
+
+    def test_independence_checks_query_and_comparison(self):
+        cases = set(inv.OBSERVED_CASES)
+        self.checks["independence"] = inv.headless_tests(cases)
+        self.assertEqual(self.checks["independence"], inv.QUERIES.keys())
+        self.row.update(id="landscape", verified=["independence:scene::world"])
+        self.validate()
+        self.row["verified"] = ["independence:standing"]
+        with self.assertRaisesRegex(ValueError, "unrelated"):
+            self.validate()
+        self.row["id"] = "view.score"
+        self.validate()
+        with self.assertRaisesRegex(ValueError, "independence"):
+            inv.headless_tests(cases - {"full-loss"})
+        original = Path.read_text
+        with patch.object(Path, "read_text", lambda path, **kw: original(path, **kw).replace("standing", "unrelated")):
+            self.checks["independence"] = inv.headless_tests(cases)
+        with self.assertRaisesRegex(ValueError, "no evidence"):
+            self.validate()
+        for old, message in (("g.runtime", "headless comparison"), ("plain.str()", "independence"),
+                             ("camera(mode)", "independence"),
+                             ("test_headless", "registration"), ("std::shuffle", "independence")):
+            def changed(path, **kw):
+                return original(path, **kw).replace(old, "missing")
+
+            with self.subTest(old=old), patch.object(Path, "read_text", changed):
+                with self.assertRaisesRegex(ValueError, message):
+                    inv.headless_tests(cases)
+
     def test_save_ranges(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(inv, "ROOT", Path(folder)):
             path = Path(folder) / "core/src/persistence.cpp"

@@ -128,16 +128,16 @@ def application_commands(commands):
 
 def application_content(content):
     """Direct assertions and card rendering in the app tests, separate from bindings."""
-    source = (ROOT / "tests/app_input.cpp").read_text(encoding="utf-8")
+    source = test_source("app_input.cpp")
     scripts = (ROOT / "tests/app_scripts.py").read_text(encoding="utf-8")
-    cards = re.search(r"for \(i16 card = (\d+); card <= (\d+); \+\+card\) \{\s*"
-                      r"apply_command\(g,\{Kind::info_follow_link,card\}\);\s*show\(Page::info\);", source)
+    cards = numbers_in(source, "for (i16 card = NUMBER; card <= NUMBER; ++card) {"
+                               "apply_command(g,{Kind::info_follow_link,card}); show(Page::info);")
     if not cards:
         raise ValueError("review app_input.cpp information card coverage")
     checked = {key for key, entry in content.items() if key.startswith("info.")
                and any(r["kind"] == 17 and int(cards[1]) <= r["id"] <= int(cards[2])
                        for r in entry["records"])}
-    if "command.value == 910) glossary = true;" in source and "CHECK(glossary);" in source:
+    if cpp("command.value == 910) glossary = true;") in source and cpp("CHECK(glossary);") in source:
         checked.add("info.popup.910")
     sequence = re.search(r"if cards != \[\*range\((\d+), (\d+), (\d+)\), (\d+)\]", scripts)
     if not sequence or "if sequence != expected:" not in scripts or not (ROOT / "tests/tutorial.json").is_file():
@@ -173,26 +173,239 @@ def audio_tests():
     return tests
 
 
+def cpp(source, *, strings=False):
+    """Space tokens uniformly. Comments and quoted examples cannot supply assertions."""
+    return " " + " ".join('""' if not strings and m[0].startswith(('"', "'", 'R"')) else m[0]
+                          for m in stops.TOKEN.finditer(source) if not m[0].startswith(("//", "/*"))) + " "
+
+
+def numbers_in(source, pattern):
+    """Capture integer literals at NUMBER positions in a token sequence."""
+    return re.search(re.escape(cpp(pattern)).replace("NUMBER", r"(\d+)"), source)
+
+
+def test_cmake():
+    source = (ROOT / "tests/CMakeLists.txt").read_text(encoding="utf-8")
+    return " ".join(re.sub(r"#.*", "", source).split())
+
+
+def test_source(path):
+    """Read an assertion suite only if it is still registered with CTest."""
+    target = "test_" + Path(path).stem.removeprefix("test_")
+    if not re.search(r"\bsimant_test\(\s*" + target + r"\s+" + re.escape(path) + r"(?=[ )])", test_cmake()):
+        raise ValueError(f"review {target} registration")
+    return cpp((ROOT / "tests" / path).read_text(encoding="utf-8"))
+
+
+def assertions(source, checks):
+    return {key for key, fragments in checks.items() if all(cpp(f) in source for f in fragments)}
+
+
 def panel_tests():
     """Specific assertions beyond enumerating the command bindings."""
-    source = (ROOT / "tests/app_input.cpp").read_text(encoding="utf-8")
+    source = test_source("app_input.cpp")
+    missing_card = "if (card == 129) CHECK(!availability(g,{Kind::info_follow_link,2}).allowed())"
     checks = {
-        "triangle": ("screen.triangle", "CHECK(!a.automatic && a.levels[0] == u16{65535})"),
-        "estimates": ("CHECK(control_labels(g,window)[0] == 100)",),
-        "plot": ("CHECK(black.label == 0", "CHECK(red.label == 5", "CHECK(history_plot("),
+        "body-menu": ("CHECK(button(screen,Kind::queen_drop_or_lift).y < button(screen,Kind::queen_become_worker).y)",
+                      "CHECK(modified({false,true,false}).kind == Kind::spider_laser_toggle)"),
+        "player.recruit": ("CHECK(screen.buttons.at(0).cmd.value == 5 && screen.buttons.at(1).cmd.value == 10)",
+                           "CHECK(recruit.kind == Kind::recruit && recruit.value == 1000)"),
+        "player.exchange": ("CHECK(queue.back().kind == Kind::exchange && queue.back().allow_special_exchange)",),
+        "experiment.select_tool": ("CHECK(panel.expand_tool())", "CHECK(tools.size() == 23)",
+                                   "if (c.subtype) CHECK(g.controls.experiment_subtypes[c.value] == *c.subtype)"),
+        "triangle": ("screen.triangle", "CHECK(!a.automatic && a.levels[0] == u16{65535})",
+                     "CHECK(a.levels[1] == u16{65535})"),
+        "estimates": ("for (auto window : {Window::behavior,Window::caste})",
+                      "CHECK(control_labels(g,window == Window::caste ? AllocationKind::caste : AllocationKind::behavior)[0] == 100)"),
+        "plot": ("CHECK(black.label == 0 && black.values[62] == 9 && black.heights[62] == 36)",
+                 "CHECK(red.label == 5 && red.values[63] == 20 && red.heights[63] == 80)",
+                 "CHECK(history_plot(g,1,8).heights[63] == 6)"),
         "history.toggle_series": ("Kind::history_toggle_series", "CHECK(g.history.shown[1])"),
         "info.follow_link": ("CHECK(link &&", "CHECK(g.view.info_card == 130)"),
         "info.back": ("Kind::info_back", "CHECK(g.view.info_card == 128)"),
-        "info.popup": ("draw(Page::popup)", "definition.substr(", "r.ui(10,910)"),
-        "identity": ("draw(Page::inspect)", "ui_string(r,1102,3)"),
-        "view.score": ("draw(Page::score)", "ui_string(r,1010,14)"),
-        "view.about": ("draw(Page::about,90)", "ui_string(r,1700,0)"),
+        "info.popup": ("draw(Page::popup)", "r.ui(10,910)"),
+        "guide": ("article = information(g)", "CHECK(!article.title.text.empty())", missing_card),
+        "info.index": (missing_card,),
+        "glossary-links": ("CHECK(glossary)", "if (!std::ranges::any_of(article.links,",
+                           "option.command.kind == choice.kind && option.command.value == choice.value",
+                           "choice.kind != Kind::info_popup || (option.definition && !option.definition->text.empty())"),
+        "lesson-material": ("CHECK(p.kind == RequestKind::lesson && p.waits && !p.content.text.empty())",
+                            "CHECK(p.choices.size() == 1 && p.choices.front().meaning == Answer::proceed)",
+                            "CHECK(replies.pictures.size()==56 && (replies.pictures.front().content.ref.key >> 16) == 11000)",
+                            "CHECK((replies.pictures.back().content.ref.key >> 16) == 11112)"),
+        "prepare-view": ("CHECK(queue[1].value >= g.view.origin[0] + g.view.columns); dispatch(g,queue);"
+                         "CHECK(queue[1].value < g.view.origin[0] + g.view.columns)",),
+        "identity": ("draw(Page::inspect)",),
+        "view.score": ("draw(Page::score)",),
+        "view.about": ("draw(Page::about,90)",),
         "view.population": ("draw(Page::population)", "image(14002,"),
         "file.select": ("CHECK(p.select_slot(3))", "CHECK(p.buttons.at(16).choice.command.value == 3)"),
         "replace-file": ("draw(Page::overwrite)", "CHECK(p.selected().command.value == 1)"),
         "panels": ("draw(Page::info)", "image(150,6,48,102,116)", "draw(Page::score)"),
     }
-    return {name for name, assertions in checks.items() if all(a in source for a in assertions)}
+    checked = assertions(source, checks)
+    # The text and its occurrence count matter here. Pixel geometry can change.
+    for key, text in (("identity", "ui_string(r,1102,3)"), ("view.score", "ui_string(r,1010,14)"),
+                      ("view.about", "ui_string(r,1700,0)"), ("info.popup", "definition.substr(0,definition.find(' '))")):
+        if not numbers_in(source, f"CHECK(occurrences(p.pixels,NUMBER,r,{text},NUMBER,NUMBER,NUMBER) == 1)"):
+            checked.discard(key)
+    return checked
+
+
+def observation_tests():
+    """Targeted assertions on particular reads and command boundaries."""
+    introduction = "CHECK(!information(g,true).links.empty())"
+    help_goals = "CHECK(lesson_goal(43) == LessonGoal::map_help && lesson_goal(46) == LessonGoal::inspect_population)"
+    target_goals = "CHECK(lesson_goal(52) == LessonGoal::forty_one_followers && lesson_goal(36) == LessonGoal::view_house)"
+    checked = assertions(test_source("core/test_observe.cpp"), {
+        "availability": ("CHECK(!availability(g, cmd).allowed())", "CHECK(availability(g, cmd).allowed())",
+                         "CHECK(!mapping.purpose().empty())", "CHECK(!mapping.arguments().empty())"),
+        "body-menu": ("for (const auto& action : player_status(g).actions) CHECK(availability(g,action).allowed())",
+                      "CHECK(player.body.species == scene::Species::spider &&",
+                      "CHECK(availability(g,{K::exchange_begin_or_cancel}).allowed())"),
+        "session.new_game": ("menu = pending_request(g).value()", "CHECK(menu.kind == RequestKind::choose_game &&",
+                             "CHECK(progress(g).name.text == start->label && !pending_request(g))"),
+        "dialog.save_decision": ("question = confirm_changes(g,true).value()",
+                                 "CHECK(question.kind == RequestKind::save_changes && !question.content.text.empty())",
+                                 "CHECK(question.meaning(cancel) == Answer::cancel && availability(g,cancel).allowed())",
+                                 "submit(g,cancel); CHECK(!pending_request(g) && progress(g).dirty)"),
+        "normal-inspect": ("CHECK_FAULT(submit(g,{K::experiment_inspect,0,0}))",
+                           "CHECK(g.schedule.clock.tick == tick && !g.schedule.inspection)"),
+        "redraw-geometry": ("CHECK(logical_view(g).columns == 22 && logical_view(g).rows == 21)",),
+        "guide": (introduction,),
+        "info.start": (introduction,),
+        "player-cross": ("left = inspect_cell(g,1,64,12).passage.value()", "left.surface_exit_x.value() == 53",
+                         "CHECK(inspect_cell(g,2,12,0).passage->surface_exit_x.value() == 53)",
+                         "CHECK(!inspect_cell(g,1,64,12).passage->surface_exit_x)"),
+        "player.recruit": ("CHECK(player_status(g).followers == 1)",),
+        "census": ("black = colony_status(g,Side::black)",
+                   "CHECK(black.eggs == 1 && black.larvae == 1 && black.pupae == 1)",
+                   "CHECK(colony_status(g,Side::red).larvae == 1)"),
+        "plot": ("health = history_series(g,Series::red_health)",
+                 "CHECK(health.unit == Unit::percent && health.count == 2 && !health.label.text.empty())",
+                 "CHECK(health.samples[62] == 24 && health.samples[63] == 75)"),
+        "view.score": ("score = standing(g)", "CHECK(score.stored_score == -1 && g.history.score == -1)",
+                       "submit(g,{K::score})",
+                       "CHECK(g.history.score == score.score.total && standing(g).rating.ref == score.rating.ref)"),
+        "rating-text": ("CHECK(!tutorial(g) && !tools(g).experimental && !standing(g).rating.text.empty())",
+                        "CHECK(g.history.score == score.score.total && standing(g).rating.ref == score.rating.ref)"),
+        "lesson.13": ("CHECK(inspect_cell(g,1,64,12).tutorial_food_target && !inspect_cell(g,1,64,12).ground.food)",),
+        "lesson-material": (help_goals, target_goals),
+        "lesson.36": (target_goals,),
+        "lesson.43": (help_goals,),
+        "lesson.46": (help_goals,),
+        "lesson.52": (target_goals,),
+        "notices": ("log.events.front().content.ref == notifications(g).local->ref",
+                    "log.events.back().content.ref.topic == Topic::advice",
+                    "CHECK(resolve(g,ref).text == log.events.back().content.text)",
+                    "CHECK(log.events.back().content.ref == notifications(g).speech.value().ref)",
+                    "CHECK(log.events.back().content.ref == notifications(g).human.value().ref)"),
+    })
+    checked.update(assertions(test_source("core/test_game_commands.cpp"), {
+        "tile-intent": ("target.kind = Kind::interact; CHECK(availability(g,target).allowed())",
+                        "target.kind = Kind::attack; const auto attack = availability(g,target)",
+                        "target.kind = Kind::request_food; CHECK(!attack.allowed() || !availability(g,target).allowed())"),
+        "triangle": ("CHECK(top && top->weights[0] == 65535 && availability(g,*top).allowed())",
+                     "CHECK(!allocation_at(AllocationKind::behavior,0,0))"),
+        "dialog.choose": ("open_prompt(g,Prompt::yes_no)", "CHECK(!availability(g,{Kind::dialog_choose,2}).allowed())",
+                          "CHECK(availability(g,{Kind::dialog_choose,0}).allowed())"),
+        "prepare-view": ("CHECK(!dispatch(g,std::span(&focus,1)).allowed())",
+                         "CHECK(g.schedule.windows.front() == front)"),
+    }))
+    checked.update(assertions(test_source("core/test_player_commands.cpp"), {
+        "relocation": ("CHECK(request.kind == RequestKind::relocate && request.choices.size() == 1)",
+                       "CHECK(request.choices.front().command.value == 2 && request.choices.front().command.y == 4)",
+                       "CHECK(input.calls == 2 && !live->schedule.relocating)"),
+    }))
+    checked.update(assertions(test_source("core/test_scene.cpp"), {
+        "landscape": ("CHECK(overlay.front().ground && overlay.front().ground->food)",
+                      "CHECK(overlay.front().ground->overlay == MapSource::black_trail && overlay.front().ground->intensity == 17)",
+                      "CHECK(tail.actor && tail.actor->species == Species::caterpillar && tail.actor->segment == Segment::tail)"),
+        "map": ("CHECK(std::get<Colour>(overview.front().content).source == MapSource::life)",
+                "CHECK(std::get<Colour>(overview.at(0).content).source == MapSource::black_home)",
+                "CHECK(std::get<Colour>(overview.at(0).content).intensity == 33)"),
+        "spider-scene": ("CHECK_FAULT(edit(g,1,rect)); const auto actor = world(g,1,rect).back()",
+                         "CHECK(actor.at.x == 5 && actor.at.y == 6 && !g.view.palp_variant)"),
+        "board": ("CHECK(std::get<Patch>(passive.entries.back().content).marker == Marker::current_patch)",
+                  "CHECK(bar.height == 64 && bar.side == Side::black && bar.strength == 255)"),
+        "effect.yard-rain": ("passive = yard_overview(g,0)", "CHECK(passive.raining && !g.view.raindrops)",
+                             "CHECK(rain == 14 && g.sim.state() == after)"),
+    }))
+    return checked
+
+
+OBSERVED_CASES = ("quick-views", "health-warnings", "colony-weights", "full-loss", "experimental-subtypes")
+
+
+# Only associate an observation with features whose data it reads. The
+# independence comparison says nothing about the correctness of that data.
+QUERIES = {
+    "logical_view": {"redraw-geometry", "effect.view-commands"},
+    "scene::world": {"landscape", "redraw-geometry", "spider-scene"},
+    "scene::map": {"map", "redraw-geometry"},
+    "scene::yard_overview": {"board", "redraw-geometry", "yard-actors"},
+    "inspect_cell": {"normal-inspect", "identity", "landscape", "player-cross"},
+    "last_inspection": {"identity"},
+    "overview": {"board", "yard-counts"},
+    "allocation": {"estimates"},
+    "colony_status": {"bars", "view.population", "yard-counts", "gauges", "census"},
+    "player_status": {"body-menu", "player.recruit", "gauges"},
+    "history_series": {"plot", "history.inspect"},
+    "progress": {"session.new_game", "status"},
+    "standing": {"view.score", "rating-text", "effect.score-dialog", "status"},
+    "tutorial": {"lesson-material", "lesson-loop"},
+    "tools": {"experiment.select_tool"},
+    "information": {"guide", "info.follow_link", "info.popup"},
+    "glossary_link": {"glossary-links"},
+    "notifications": {"notices"},
+    "pending_request": {"dialog.end_game_continue", "dialog.choose", "relocation"},
+    "save_choices": {"dialog.save_decision"},
+    "game_choices": {"session.new_game", "session.cancel_new_game"},
+}
+
+
+def headless_tests(cases):
+    """Check that the public driver is run on the suite and which passes get extra observations."""
+    cmake = test_cmake()
+    if ('add_test(NAME test_headless COMMAND "${Python3_EXECUTABLE}" '
+            '"${PROJECT_SOURCE_DIR}/oracle/compare.py" $<TARGET_FILE:headless_compare>)' not in cmake
+            or "add_executable(headless_compare oracle/headless_compare.cpp)" not in cmake
+            or "add_library(headless_driver STATIC headless.cpp)" not in cmake
+            or "target_link_libraries(headless_compare PRIVATE headless_driver simant_oracle)" not in cmake):
+        raise ValueError("review test_headless registration")
+    driver = cpp((ROOT / "tests/headless.cpp").read_text(encoding="utf-8"))
+    raw = (ROOT / "tests/oracle/headless_compare.cpp").read_text(encoding="utf-8")
+    harness = cpp(raw)
+    for source, fragments in (
+        (driver, ("submit(game,cmd)", "if (begin_pass(game))", "finish_pass(game)",
+                  "after_step(game,++completed)", "after_pass(game,completed)")),
+        (harness, ("headless::play(assets,script.seeds,script.game,script.commands,script.steps,observe,after_step,after_pass)",
+                   "observed = oracle::snapshot(g,step)", "std::cout << observed",
+                   "run.pass(*baseline,observe ? &plain : nullptr)",
+                   "if (completed != run.completed || done != (completed == script.steps)) throw Fault",
+                   "if (g.sim != baseline->sim || g.runtime != baseline->runtime) throw Fault",
+                   "if (!std::ranges::equal(g.audio.requests,baseline->audio.requests,same)) throw Fault",
+                   "return a.api == b.api && a.args == b.args && a.count == b.count && a.music == b.music &&"
+                   "a.effects == b.effects && a.tick == b.tick;")),
+    ):
+        for fragment in fragments:
+            if cpp(fragment) not in source:
+                raise ValueError(f"review headless comparison of {fragment}")
+
+    gate = re.search(r' const bool observe = (.*?) ;', cpp(raw, strings=True))
+    expected = {f'name = = "{case}"' for case in OBSERVED_CASES}
+    if (not gate or set(gate[1].split(" | | ")) != expected or not set(OBSERVED_CASES) <= cases
+            or cpp("if (observe && observed != plain.str()) throw Fault") not in harness
+            or any(cpp(f) not in driver for f in (
+                "if (observe) query(game,random)", "std::shuffle(tasks.begin(),tasks.end(),random)",
+                "for (const auto& task : tasks) task()", "const auto repeats = random() % size",
+                "const auto viewport = camera(plane)", "scene::world(g, i16::wrap(plane), viewport)",
+                "scene::map(g, i16::wrap(mode), camera(mode))",
+                "for (int plane = 1; plane <= 3; ++plane)", "tasks.push_back(tasks[random() % size])",
+                "for (int mode = 1; mode <= 8; ++mode)", "for (int mode = 0; mode <= 3; ++mode)"))):
+        raise ValueError("review presentation independence coverage")
+    query = driver.partition(" void query ( const Game & g ,")[2].partition(" void play (")[0]
+    return {name for name in QUERIES if cpp(name + "(") in query}
 
 
 def read_pinned(package, manifest, component, name):
@@ -293,14 +506,22 @@ def evidence(package, lock):
         "app-content": application_content(content),
         "audio-test": audio_tests(),
         "panel-test": panel_tests(),
+        "observe": observation_tests(),
     }
     cases = json.loads(read_pinned(package, manifest, "scenarios-v2", "results.json"))["cases"]
+    checks["independence"] = headless_tests(set(cases))
     for case in cases:
         hits = read_pinned(package, manifest, "scenarios-v2", case + "/logical-hits.log")
         checks["scenario:" + case] = set(re.findall(r"^\d+ fn:(\S+)", hits.decode(), re.M))
+        checks["headless:" + case] = checks["scenario:" + case]
         script = read_pinned(package, manifest, "scenarios-v2", case + "/scenario.json")
         checks["inputs:" + case] = scenario_operations(json.loads(script))
     return required, known, checks
+
+
+def claim_parts(claim):
+    # Replay methods include the scenario name. Query names can include C++ namespaces.
+    return claim.partition(":") if claim.startswith("independence:") else claim.rpartition(":")
 
 
 def validate(data, definitions, guards, package):
@@ -357,16 +578,18 @@ def validate(data, definitions, guards, package):
         for claim in claims:
             if claim == "none":
                 continue
-            method, _, name = claim.rpartition(":")
+            method, _, name = claim_parts(claim)
             ref = {"application": "command:", "app-content": "content:"}.get(method, "fn:") + name
-            if method in {"audio-test", "panel-test"}:
+            if method in {"audio-test", "panel-test", "observe"}:
                 require(name == key, f"unrelated claim {claim}")
+            elif method == "independence":
+                require(key in QUERIES.get(name, ()), f"unrelated claim {claim}")
             else:
                 require(ref in original, f"unrelated claim {claim}")
             if package:
                 require(not method.startswith("inputs:"), f"unknown comparison {method}")
                 require(name in checks.get(method, ()), f"no evidence for {claim}")
-                if method.startswith("scenario:"):
+                if method.startswith(("scenario:", "headless:")):
                     commands = {v[8:] for v in original if v.startswith("command:")}
                     inputs = checks.get("inputs:" + method.split(":", 1)[1], set())
                     require(not commands or commands & inputs, f"no matching command for {claim}")
@@ -400,15 +623,15 @@ def gaps(row):
            if ref.startswith("content:strings.")):
         return "no specific application check cited for at least one text"
     if any(ref.startswith(("command:", "effect:")) for ref in row["original"]):
-        if not any(c.startswith(("scenario:", "persistence:", "panel-test:")) for c in claims):
-            return "no scenario, persistence or panel check cited"
+        if not any(c.startswith(("scenario:", "headless:", "persistence:", "panel-test:", "observe:")) for c in claims):
+            return "no scenario, persistence, panel or observation check cited"
     return ""
 
 
 def group(values):
     parts = defaultdict(list)
     for value in values:
-        prefix, _, name = value.rpartition(":")
+        prefix, _, name = claim_parts(value)
         parts[prefix].append(name)
     return "<br>".join((k + " " if k else "") + ", ".join(v) for k, v in parts.items())
 
@@ -422,7 +645,7 @@ def render(data, lock):
              f"<!-- Pinned inventory {stamp} -->", "# Feature inventory", "",
              f"{len(rows)} items at reconstruction `{lock['git_revision'][:12]}`. "
              "See [D6](decisions.md#d6-the-presentation-is-designed-anew-the-original-interface-is-reference-owner-2026-12-12) "
-             "and [core stops](stops.md).", "",
+             "and [core stops](stops.md). See [logical view effects](view-effects.md) for D7 classifications and sites.", "",
              f"Assigned references cover {assigned['command']} commands, {assigned['machine']} state machines, "
              f"{assigned['effect']} effect families, {assigned['content']} content entries, "
              f"{assigned['save']} save records, {assigned['fn']} original functions and "
@@ -439,10 +662,18 @@ def render(data, lock):
              "Panel-test identifies specific input, label or drawing assertions in that file. "
              "Audio-test covers samples, songs and mixing in tests/audio.cpp, dialog timing and audio "
              "in tests/app_sound.cpp or recruitment song order in tests/app_scripts.py. "
-             "Scenario names identify original first hits during snapshot comparisons "
-             "in replay and the headless app at two cadences with audio on and off. "
+             "Observe identifies specific assertions in tests/core/test_observe.cpp, test_scene.cpp, "
+             "test_game_commands.cpp or test_player_commands.cpp.", "",
+             "Scenario and headless name original first hits during pinned snapshot comparisons. "
+             "Scenario covers replay and the SDL app at two cadences with audio on and off. "
+             "Headless runs tests/headless.cpp through the public interface and also compares pass boundaries, "
+             "both random streams and audio requests with an independent replay. "
              "Command rows also require a matching scenario input. "
              "A hit does not establish a branch, a lesson, displayed content or user-visible parity. "
+             "Independence names queries interleaved in shuffled order with extra calls and variable cameras in "
+             f"{', '.join(OBSERVED_CASES[:-1])} and {OBSERVED_CASES[-1]}. "
+             "The harness compares snapshot bytes with the plain run. This checks for side effects, "
+             "without asserting the returned values or exercising every state. "
              "The evidence column identifies test scope, not results from a new live run.", ""]
 
     def table(headers):
@@ -481,7 +712,7 @@ def render(data, lock):
                   f"This list includes every missing or partial feature and {limits} implemented items with "
                   "limited evidence. It flags functions without direct comparisons, string entries without a "
                   "specific application check, and commands or effects without a cited scenario, persistence "
-                  "or panel check. The first applicable reason is shown. Shared handlers still need individual "
+                  "or targeted panel or observation check. The first applicable reason is shown. Shared handlers still need individual "
                   "branch review.", ""])
     if data.get("priorities"):
         lines.extend(["### Priority findings", ""])

@@ -80,6 +80,7 @@ i16 scroll_view(Game& g, i16 dx, i16 dy, EditInput& input) {
 // recon: CenterEdit (src/ui/edit_view.c)
 void center_view(Game& g, i16 x, i16 y, EditInput& input) {
     auto& v = g.view;
+    // effect: rule view-commands
     const bool scrolls = x - v.columns / 2 != v.origin[0] || y - v.rows / 2 != v.origin[1];
     center_edit(v, x, y);
     if (scrolls && input.open) edit_update_draw(g, input);
@@ -95,6 +96,7 @@ void center_view(Game& g, i16 x, i16 y, EditInput& input) {
 void set_view_plane(Game& g, i16 plane, EditInput& input) {
     // stop: invalid
     if (plane < 1 || plane > 3) throw Fault("SetMapPlane: expected surface or nest");
+    // effect: rule view-commands
     auto& view = g.view;
     effect(g, "InvalEuMap", {0, 0, view.edit_columns, view.edit_rows});
     view.plane = plane;
@@ -139,6 +141,7 @@ void set_view_plane(Game& g, i16 plane, EditInput& input) {
 void goto_my_ant(Game& g, EditInput& input) {
     // sink: native
     if (g.effects) return effect(g, "GotoMyAnt");
+    // effect: rule tutorial-observations
     g.lesson_temp = 1;
     if (g.type == game_type::experimental) return effect(g, "myBeginSound", {1, 0, 0x7e});
     const auto& p = g.player;

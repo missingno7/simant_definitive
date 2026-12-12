@@ -52,9 +52,70 @@ The core advances only when told to:
   over). Presentation and audio consume them. They never write back except through
   commands and declared logical inputs.
 
-The application can look up catalogue IDs in `simant/oracle/catalogue.hpp`.
-Each mapping supplies the command kind, fixed selectors and catalogue parameter
-domains. The caller still supplies the parameter values and session inputs.
+### Playing through the public interface
+
+Link `simant_resources` (includes `simant_core`). The small driver in
+`tests/headless.cpp` uses these libraries alone. No display, oracle data, mixer or
+application initialization is needed.
+
+1. Construct a fresh `Game` and call `resources::prepare_session(game, directory)`
+   from `simant/session_resources.hpp`. The loader reads SHARED and HCEGANT,
+   including the lessons that only exist in the graphics database. The game
+   shares immutable content across copies. The host owns files and save buffers.
+2. Read `pending_request(game)` from `simant/session.hpp`. Choose a response and
+   supply `SessionSeeds` on the first choice, including the startup tick inputs.
+   Supply a `SaveBytes` buffer for save or load. Use `confirm_changes` for the
+   original dirty-game prompt. Use the meaning and command on each response.
+3. Look up commands in `simant/catalogue.hpp`. Each mapping gives a stable ID,
+   purpose, command template, parameter domains and native argument usage.
+   `availability(game, command)` checks the current boundary and returns a reason
+   on refusal. For explicit scheduling, call `submit` for checked execution.
+   `dispatch` also handles interactive focus, revealing cells by scrolling and
+   original feedback for unsuccessful attempts. These are logical inputs. A
+   physical camera move by itself must never dispatch a command. An admitted
+   attempt can still fail, for example when exchanging lives.
+4. Drive `begin_pass` and `finish_pass` as described below. `SessionInput` receives
+   synchronous notices and decisions, including their logical time limits.
+   `pending_request` describes decisions outstanding between calls. Resolved
+   text is in the original game encoding. Treat content references as opaque.
+   `SessionInput::posted` reports nonblocking speech, advice and prompts with
+   their anchors and logical posting ticks. Copy these values for a log.
+   `notifications` reads the channels currently in use without consuming them.
+5. Read `simant/observe.hpp` and `logical_view` on a const game. The latter borrows
+   the front-first order of logical views until the next mutation. `Window`
+   values identify these views. Ordinary and enlarged local extents are fixed at
+   22 by 21 and 35 by 27 tiles. The scene queries in `simant/scene.hpp` accept
+   independent physical view rectangles. `scene::world` supplies actor identities
+   even before the next logical redraw. `scene::edit` additionally reconstructs
+   the original spider strokes and requires their logical draw history. Use
+   `inspect_cell` and `overview` for cell features and patch strengths. The local
+   scene keeps ground features and terrain-dwelling creatures separate from
+   overlaid scent art. `information` supplies encyclopedia text, illustrations,
+   glossary definitions and ready-to-use link commands. `scene::yard_overview`
+   returns weather even before the first logical rain positions are available.
+   Read `MapSource` and intensity before palette conversion. Use `resolve` on
+   scene message references. See [logical view effects](view-effects.md) for
+   the schedule sites, their classification and the original evidence.
+
+`standing` calculates score and resolves the rating without storing anything.
+The score command still records the result. `player_status` distinguishes live
+followers from the last count used by the tutorial. `tutorial` reports the
+lesson goal. Several actions satisfy the same tutorial latch. The food lesson
+accepts a broader set of surface cells than edible food, exposed separately
+by `inspect_cell`. Its passage data distinguishes where the ant enters a nest
+from where that nest column would return it to the surface. An absent return
+column means ExitNest would first have to make a hole.
+
+The simulation's date is elapsed `GameTime` in calls to `DoAntSim`, including
+the step that ends the game. Logical ticks can advance while that count is
+stationary. Player `health` is the original nutrition reserve (`MeHealth`).
+`hungry` is the feeding latch. The starvation counter counts consecutive active
+passes at zero health. These differ from the colony nutrition series. Population
+by caste comes from the last census. Live brood counts separate eggs, larvae
+and pupae by maturation stage and colony membership across all three planes.
+For history, the valid samples are right-aligned, oldest to newest.
+
+The catalogue includes logical equivalents of the recorded window operations.
 `test_catalogue` checks the mappings and explicit exclusions against
 `SIMANT_HANDOFF/export/commands.json`.
 
@@ -197,9 +258,9 @@ of every binding catches extra changes. Write-only destinations may be absent fr
 ### Scenario replays
 
 `simant/session.hpp` implements the sound-off `logical-v2` profile for Tutorial,
-Quick, Full and Experimental games. The caller supplies decoded VGA Edit geometry
-(including the Tutorial zoom), knob size, string-list lengths and sine words before
-applying `new_game` with startup seeds. At each pass head, call `apply_command` in file
+Quick, Full and Experimental games. The core sets the reference geometry.
+The replay independently validates it against the original resources before
+applying `new_game` with startup seeds. At each pass head, call `submit` in file
 order. A true return from `begin_pass` means a step completed and the game can be
 observed before redraw. Call `finish_pass` even for idle passes, except at the terminal
 observation. The first step installs the scenario seeds after generation and setup.
@@ -207,6 +268,12 @@ An end-game choice is armed at the final pass head and consumed after the timed
 dialog, before that step's snapshot. It does not reseed the session. The replay's
 single save slot lives in memory. Selecting a file redraws exposed windows, and
 the save confirmation advances the logical clock.
+
+The `test_headless` harness translates recorded inputs for the public driver,
+compares both RNG streams and every audio request at each pass against a
+separate replay and checks the output against the pinned snapshots. Five
+scenarios also interleave const observations and scene queries across planes
+and compare snapshot bytes with the plain run.
 
 The `replay` executable reads the scenario and original resources and writes one
 `simant-snapshot-v1` JSON line per step to standard output. The Python comparator

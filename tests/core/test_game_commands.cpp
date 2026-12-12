@@ -1,3 +1,4 @@
+#include "../../core/src/session_internal.hpp"
 #include "check.hpp"
 #include "simant/control_commands.hpp"
 #include "simant/view_commands2.hpp"
@@ -367,7 +368,47 @@ static void cheats() {
     }
 }
 
+static void admission() {
+    Game g;
+    CHECK(!availability(g, {Kind::pause}).allowed());
+    start(g);
+    const auto before = g.sim;
+    CHECK(!availability(g, {Kind::speed, 4}).allowed());
+    CHECK(availability(g, {Kind::speed, 3}).allowed());
+    CHECK(!availability(g, {Kind::experiment_select_tool, 0}).allowed());
+    CHECK(!availability(g, {Kind::yard_mating_flight}).allowed());
+    Command walk{Kind::walk, g.view.origin[0], g.view.origin[1]};
+    CHECK(availability(g, walk).allowed());
+    auto target = walk;
+    target.kind = Kind::interact;
+    CHECK(availability(g, target).allowed());
+    target.kind = Kind::attack;
+    const auto attack = availability(g, target);
+    target.kind = Kind::request_food;
+    CHECK(!attack.allowed() || !availability(g, target).allowed());
+    walk.plane = i16{3};
+    CHECK(!availability(g, walk).allowed());
+    CHECK(!availability(g, {Kind::walk, -1, 0}).allowed());
+    CHECK(g.sim == before);
+    open(g, Window::behavior);
+    auto top = allocation_at(AllocationKind::behavior, 32767, 0);
+    CHECK(top && top->weights[0] == 65535 && availability(g, *top).allowed());
+    CHECK(!allocation_at(AllocationKind::behavior, 0, 0));
+    CHECK(!availability(g, {Kind::behavior_weights}).allowed());
+    CHECK(!availability(g, {Kind::caste_automatic, 1}).allowed());
+    CHECK(warning_percent(65535) == 100 && warning_percent(0) == 1);
+    open_prompt(g, Prompt::yes_no);
+    CHECK(!availability(g, {Kind::speed, 1}).allowed());
+    const auto front = g.schedule.windows.front();
+    const Command focus{Kind::focus_player};
+    CHECK(!dispatch(g, std::span(&focus, 1)).allowed());
+    CHECK(g.schedule.windows.front() == front);
+    CHECK(!availability(g, {Kind::dialog_choose, 2}).allowed());
+    CHECK(availability(g, {Kind::dialog_choose, 0}).allowed());
+}
+
 int main() {
+    admission();
     scenarios();
     yard_stamp_lifetime();
     controls();

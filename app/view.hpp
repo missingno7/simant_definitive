@@ -38,6 +38,4 @@ struct Screen {
 
 int view_zoom(int width, int height, int world, bool fixed);
 
-void dispatch(Game&, std::span<const Command>);
-
 }  // namespace simant::app

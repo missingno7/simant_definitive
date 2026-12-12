@@ -13,7 +13,11 @@ Last update: 2026-12-12.
 |---|---|
 | `simant_recon` gate (`python tools/validate.py`) at `39789da2` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (13 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 14 topics, 1,734 functions, 978 globals |
-| `simant_definitive` `python tools/check.py` | 37 of 37 tests pass under GCC 12.2 (with SDL3), 34 of 34 under MSVC 19.50 (application skipped: the SDL3 SDK on this machine is a MinGW package), with the original game files and the vector package |
+| `simant_definitive` `python tools/check.py` | 42 of 42 tests pass under GCC 12.2 (with SDL3), 39 of 39 under MSVC 19.50 (application skipped: the SDL3 SDK on this machine is a MinGW package), with the original game files and the pinned package; the check also validates the stops page, the inventory and the effect tags |
+| The game without a frontend (`test_headless`, `tests/headless.cpp`) | a driver that uses only the public interface (catalogue, availability, requests, observation) replays all 41 scenarios, 31,008 steps, identically to the original's captures |
+| Passive observation (`tests/core/test_observe.cpp`) | every query, scene and inspection, in any order and number, leaves the snapshot bytes, both generators and the logical audio state unchanged |
+| Random play (`tests/soak.py`) | 150 fresh games, 150,000 passes of random admitted commands with invariants and save/load after every pass: per-game digests identical under GCC and MSVC |
+| Scene and persistence comparisons with the original (`scene_compare.py`, `persistence_compare.py`) | pass; a deliberate palette mutation is detected |
 | Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 4,980 calls of 400 functions, all bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
 | Whole games (`oracle/compare.py`, `test_scenarios`) | all eight `logical-v2` Quick Game scenarios: 3,700 snapshots of the whole semantic state identical to the original after every simulation step (speeds Slow to Ultra, pause, view and tile commands, yard view); a mutated random draw is reported at step 10 with the element |
 | Whole games against the original's captures (`oracle/compare.py` in `tools/check.py`, the 41 scenarios of the pinned package) | all 31,008 steps identical, among them a Full Game won without cheats in 8,385 steps (red eliminated, 25 house colonies, payoff, score 3,712,990, chooser), the player's transfer to another colony when the queen dies, spider control, the Experimental submenus, Yard queen placement, weights, health warnings and all 28 cheats; also Tutorial, Quick, Full and Experimental games, rain, mower, spider, ant lions, caterpillar, raids, mating flight, founding, the house, colony loss, death and rebirth, victory and the end-of-game chooser, six cases that save and reload; a changed swarm limit is reported at step 2,154 of the Full House game, and a house eviction threshold lowered by one at step 8,097 of the Full Game victory |
@@ -74,19 +78,24 @@ the rows above is the working reference frontend, not the product.
 
 | Phase | Content | State |
 |---|---|---|
-| 1 | Audit against the reconstruction: a generated inventory of mechanics, player actions, modes, inspection, statistics, tutorial and educational content, notifications and decisions, persistence, Experimental tools and presentation-dependent simulation behaviour, each classed 1-4 with its implementation and verification state; gaps resolved | `audit` running |
-| 2 | Presentation-independent interface of `core/`; the whole game playable without SDL; tests that frontend, cadence, resolution and layout cannot change results | `semantic-api` running |
+| 1 | Audit against the reconstruction: [docs/inventory.md](docs/inventory.md), generated from `docs/inventory.json` and validated against the pinned export by `tools/check.py`: 583 items in classes 1 to 4 (217/308/18/40) | Done; 497 implemented, 48 partial, 9 missing, 29 not applicable. Open in classes 1 and 2: 26 items that belong to the new frontend (named saves, typed cheat codes, drags, repeated queen placement), 23 in the core (below), 3 zero-seed questions, 1 owner decision |
+| 2 | Presentation-independent interface of `core/`: command catalogue with checked admission (`simant/catalogue.hpp`, `availability.cpp`), requests and answers (`requests.cpp`), read-only observation (`simant/observe.hpp`), content (`simant/content.hpp`), semantic identities in scenes; logical view state kept explicit with every presentation effect tagged rule or artifact ([docs/view-effects.md](docs/view-effects.md), decision D7) | Done and verified as the table above says. Open: admission is stricter than the original in the cases listed under "Next in this repository" |
 | 3 | The player's tasks, information needs and decisions, studied independently of the original's windows | Done: [docs/design/player-experience.md](docs/design/player-experience.md), written by an independent agent: tasks mapped to all 132 commands, ten principles checkable on a screenshot, four directions (Ant Farm, Six Legs, Backyard, Observatory) each for mouse and touch, 31 screens as moments of real play |
-| 4 | Several substantially different design directions as functional prototypes with real data and assets; presentation technology evaluated | prototype kit (`design-kit`) running; directions follow phase 3 |
-| 5 | Screenshots of every state at several resolutions; independent visual review; iteration; selection on results | after the prototypes |
-| 6 | The selected design implemented (high-DPI, resizable, fullscreen, world zoom and UI scale independent), all functionality verified through it | after selection |
-
-**Also running**
-- `soak`: random play with admitted commands, invariants after every pass, GCC against MSVC.
-- `recon-scenarios-3` (reconstruction): the 521 behaviour rows no scenario executes,
-  starting with the 48 that have no known path.
+| 4 | Several substantially different design directions as prototypes with real data and assets (`tools/design_kit.py`, `tools/shots.py`; four directions A to D, rendered at seven sizes) | Done |
+| 5 | Independent visual review on screenshots, iteration, selection | Done: [docs/design/selection.md](docs/design/selection.md). Three rounds with eight independent reviewers; A and C rejected, B and D merged into one design (`design/prototype/`), signed off as "ready after the listed fixes", fixes made. The prototype is a mock-up; the first native screenshots go to independent reviewers again |
+| 6 | The selected design implemented natively on the interface of phase 2 (high-DPI, resizable, fullscreen, world zoom and UI scale independent), all functionality verified through it | Next: text rendering technology, then the frontend |
 
 **Next in this repository**
+- Command admission against the original's handlers (found by the inventory update): mass
+  recruitment refused in a mode `YellowCommand` allows; spider control and ordinary
+  inspection refused on planes or modes the original accepts; an extra Full Game check on
+  mating flight, queen mode and patch selection; pick up and drop not distinguishable by
+  availability; cards 129 and 160 content handling.
+- Move to the 80-scenario package (33 scenarios from `recon-scenarios-3`, 6 from the soak
+  conditions): implement the two table-neighbour rules (queen cheat at columns 64 to 66,
+  walk click across planes), remove the soak generator's avoidance, replay all 80.
+- Richer real states for the design kit from the new scenarios (floods, starvation, a
+  fight), a follower count and the colony warning threshold in observation.
 - A resumable save of our own (the original format does not carry the random generators
   or clocks); whether players need it is part of phase 3.
 

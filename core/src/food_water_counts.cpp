@@ -13,6 +13,7 @@ void do_water(Game& g) {
     i16 v;
 
     if (g.yard.rain && !g.surface.terrain_set) {
+        // effect: artifact in-step-sound-rng
         if (g.sim.below(50) == 0) effect(g, "myBeginSound", {41, 0, 0x40});
         g.surface.clear_rain = 1;
         if (g.sim.below(10) == 0 && g.water_table > 4) {
@@ -358,9 +359,11 @@ void try_ant_theme(Game& g, EditInput& input) {
     // sink: native
     if (g.effects) return;
     const i32 now = next_tick(input);
+    // effect: rule music-service-and-irq
     if (now >= g.view.last_theme_time + 0x1c20) {
         g.view.last_theme_time = next_tick(input);
         if (++g.view.last_theme > 2) g.view.last_theme = 0;
+        // effect: artifact music-service-and-irq
         effect(g, "myBeginSong", {g.view.last_theme + 10003, 0x7e});
     }
 }

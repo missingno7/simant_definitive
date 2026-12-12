@@ -1,6 +1,6 @@
-#include "simant/oracle/catalogue.hpp"
+#include "simant/catalogue.hpp"
 
-namespace simant::oracle {
+namespace simant {
 namespace {
 using Kind = Command::Kind;
 using Param = CommandParameter;
@@ -22,7 +22,7 @@ constexpr Param load_file[] = {path};
 constexpr Param save_file[] = {path, flag("reuse_last")};
 constexpr Param decision[] = {
     {"decision", R"({"type":"string","enum":["discard","save","cancel"]})", "save-prompt-result"}};
-constexpr Param result[] = {
+constexpr Param choice_result[] = {
     {"result", R"({"type":"integer","minimum":0,"maximum":2})", "choice-result", "caller_bounded", "overapproximation"}};
 constexpr Param speed[] = {
     {"speed", R"({"type":"string","enum":["slow","normal","fast","ultra"]})", "speed"}};
@@ -78,18 +78,18 @@ constexpr auto nest_limit = R"([
     {"if":{"properties":{"plane":{"enum":["black_nest","red_nest"]}}},"then":{"properties":{"x":{"maximum":63}}}}
 ])";
 constexpr Param surface_only{"plane", R"({"type":"string","enum":["surface"]})", "map-plane"};
-constexpr Param x{"x", R"({"type":"integer","minimum":0,"maximum":127})", {}, "handler_checked"};
-constexpr Param y{"y", R"({"type":"integer","minimum":0,"maximum":63})", {}, "handler_checked"};
-constexpr Param wall[] = {surface_only, x, y, integer("from_x"), integer("from_y"),
+constexpr Param cell_x{"x", R"({"type":"integer","minimum":0,"maximum":127})", {}, "handler_checked"};
+constexpr Param cell_y{"y", R"({"type":"integer","minimum":0,"maximum":63})", {}, "handler_checked"};
+constexpr Param wall[] = {surface_only, cell_x, cell_y, integer("from_x"), integer("from_y"),
     {"style", R"({"type":"string","enum":["connected","pebbles"]})", "experiment-wall"}, flag("remove")};
-constexpr Param dig[] = {plane, x, y, integer("from_x"), integer("from_y"),
+constexpr Param dig[] = {plane, cell_x, cell_y, integer("from_x"), integer("from_y"),
     {"operation", R"({"type":"string","enum":["open","fill"]})", "experiment-dig"}};
 constexpr auto colors = R"({"type":"string","enum":["black","red"]})";
 constexpr auto distribution = R"({"type":"string","enum":["single","scatter"]})";
-constexpr Param ant[] = {plane, x, y, {"color", colors, "experiment-ant"}};
-constexpr Param food[] = {plane, x, y, {"distribution", distribution, "experiment-food"}};
-constexpr Param scent[] = {surface_only, x, y, {"scent", scents, "experiment-scent"}, flag("decrease")};
-constexpr Param kill[] = {plane, x, y, {"distribution", distribution, "experiment-kill"}};
+constexpr Param ant[] = {plane, cell_x, cell_y, {"color", colors, "experiment-ant"}};
+constexpr Param food[] = {plane, cell_x, cell_y, {"distribution", distribution, "experiment-food"}};
+constexpr Param scent[] = {surface_only, cell_x, cell_y, {"scent", scents, "experiment-scent"}, flag("decrease")};
+constexpr Param kill[] = {plane, cell_x, cell_y, {"distribution", distribution, "experiment-kill"}};
 constexpr Param color[] = {{"color", colors, {}, "semantic_projection"}};
 constexpr Param direction[] = {
     {"direction", R"({"type":"string","enum":["next","previous"]})", {}, "semantic_projection"}};
@@ -100,7 +100,7 @@ constexpr CommandMapping commands[] = {
     {"session.load", {Kind::load}, load_file},
     {"session.save", {Kind::save}, save_file},
     {"dialog.save_decision", {Kind::dialog_save_decision}, decision},
-    {"dialog.choose", {Kind::dialog_choose}, result},
+    {"dialog.choose", {Kind::dialog_choose}, choice_result},
     {"dialog.continue", {Kind::dialog_continue}},
     {"dialog.end_game_continue", {Kind::end_game_continue}},
     {"dialog.cancel_popup", {Kind::cancel_popup}},
@@ -233,7 +233,51 @@ constexpr ExcludedCommand excluded[] = {
 };
 }  // namespace
 
+std::string_view CommandMapping::arguments() const {
+    switch (command.kind) {
+    case Kind::new_game: return "value = game_type, startup seeds only on a fresh game";
+    case Kind::load: case Kind::save: return "buffer = host slot, file_select for a new selection";
+    case Kind::speed: return "value = slow, normal, fast, ultra (0..3)";
+    case Kind::option_toggle: return "value = option (0..5 in listed order)";
+    case Kind::plane: return "value = surface, black nest, red nest (1..3)";
+    case Kind::yard_mode: return "value = yard, house, presence, population (0..3)";
+    case Kind::map_mode: return "value = scent (4..8 in listed order)";
+    case Kind::edit_scent: return "value = scent (-1..4 in listed order)";
+    case Kind::help: return "window = logical view or player_help";
+    case Kind::window_focus_or_dismiss: return "window = open logical view";
+    case Kind::window_focus_step: return "value = next (+1) or previous (-1)";
+    case Kind::window_zoom: return "toggle the reference local extent";
+    case Kind::window_move: case Kind::window_resize: return "logical exposure only, no physical size or position";
+    case Kind::info_follow_link: case Kind::info_popup: return "use the link command returned by information";
+    case Kind::history_toggle_series: return "value = Series (0..9 in history order)";
+    case Kind::behavior_preset: case Kind::caste_preset: return "value = preset (0..2)";
+    case Kind::scroll: return "value, y = horizontal and vertical displacement in cells";
+    case Kind::behavior_weights: return "weights = forage, dig, nest shares (sum 65535)";
+    case Kind::caste_weights: return "weights = reproductive, worker, soldier shares (sum 65535)";
+    case Kind::health_warning: case Kind::colony_health_warning: return "value = percent (1..100)";
+    case Kind::yard_queen_placement_mode: return "value = place (0) or drop (1)";
+    case Kind::yard_place_queen: case Kind::yard_select_patch:
+    case Kind::yard_transfer_patch: case Kind::yard_relocate_after_death:
+        return "value, y = patch column 0..11 and row 0..15";
+    case Kind::experiment_select_tool:
+        return "value = tool 0..6, subtype absent to retain or 0..1 (scent 0..4, magnify none)";
+    case Kind::cheat: return parameters.empty() ? "" : "value = red (0) or black (1)";
+    case Kind::dialog_save_decision: return "value = discard, save, cancel (0..2)";
+    case Kind::dialog_choose: return "value = offered choice (0..1 or 0..2)";
+    case Kind::recruit: return "value = 5, 10 or 1000 (all)";
+    case Kind::release: return "value = some (0) or all (1)";
+    case Kind::center_tile: case Kind::walk: case Kind::dig: case Kind::pick_up: case Kind::drop:
+    case Kind::attack: case Kind::request_food: case Kind::exchange: case Kind::spider_walk:
+    case Kind::spider_target: case Kind::experiment_inspect: case Kind::experiment_wall:
+    case Kind::experiment_dig: case Kind::experiment_add_ant: case Kind::experiment_add_food:
+    case Kind::experiment_scent: case Kind::experiment_kill:
+        return "plane 1..3, value = column 0..127 (nest 0..63), y = row 0..63. "
+               "Tools use the selected subtype, reverse and held_tiles. Drop can retain_load.";
+    default: return parameters.empty() ? "" : "value = first parameter, true = 1";
+    }
+}
+
 std::span<const CommandMapping> command_catalogue() { return commands; }
 std::span<const ExcludedCommand> excluded_commands() { return excluded; }
 
-}  // namespace simant::oracle
+}  // namespace simant

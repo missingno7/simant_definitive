@@ -14,7 +14,8 @@ bool on_board(i16 x, i16 y) {
 
 // recon: EditMessage (src/ui/ribbon_messages.c)
 void prompt(Game& g, i16 index, i32 duration, YardViewInput& view) {
-    timed_message(g, message_token(g.view.prompts, index), duration, 1, view.action.edit);
+    timed_message(g, message_token(g.view.prompts, index), duration, 1, view.action.edit,
+                  Anchor{Anchor::Kind::yard, 0, g.yard.patch[0], g.yard.patch[1]});
 }
 
 // recon: ProcYardEvent (src/ui/yard_window.c)
@@ -49,6 +50,7 @@ void place_queen_in_yard(Game& g, i16 x, i16 y, YardViewInput& view,
     const i16 top = bound(patch[1] - 3, 15), bottom = bound(patch[1] + 3, 15);
     for (;;) {
         prompt(g, 8, -2, view);
+        // effect: rule input-and-controls
         if (view.action.front != Window::yard) return edit_message(g, 0, -2, 1, 0, 0);
         if (left <= x && x <= right && top <= y && y <= bottom) {
             g.view.yard[0] = x;
@@ -66,6 +68,7 @@ void place_queen_in_yard(Game& g, i16 x, i16 y, YardViewInput& view,
             prompt(g, 10, 120, view);
             effect(g, "myBeginSound", {1, 0, 0x7e});
             if (!repeated.empty()) {
+                // effect: artifact input-and-controls
                 effect(g, "myDelay", {30});
                 if (view.action.edit.clock) view.action.edit.clock->delay(30, &g);
             }
@@ -131,7 +134,7 @@ void special_transfer(Game& g, ActionInput& action) {
     }
     s.relocation_choices.clear();
     while (s.relocating && g.input) {
-        const auto choice = g.input->relocate(g);
+        const auto choice = g.input->relocate(g, pending_request(g).value());
         if (choice.kind != Command::Kind::yard_relocate_after_death)
             // stop: invalid
             throw Fault("SpecialXfer: expected a relocation command");
@@ -161,6 +164,7 @@ void select_relocation(Game& g, i16 x, i16 y, YardViewInput& view) {
 // recon: YardArea (src/ui/yard_window.c)
 void yard_command(Game& g, const Command& c, ActionInput& input) {
     using Kind = Command::Kind;
+    // effect: rule input-and-controls
     if (input.front != Window::yard) return;
     YardViewInput view{true, input.map_open, false, input};
     const i16 x = c.value, y = c.y;

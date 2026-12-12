@@ -1,0 +1,148 @@
+{
+ "views": [
+  {
+   "name": "menu",
+   "page": "index.html",
+   "state": "quick-late",
+   "query": {
+    "view": "menu"
+   }
+  },
+  {
+   "name": "forage",
+   "page": "index.html",
+   "state": "quick-late",
+   "query": {
+    "view": "forage"
+   }
+  },
+  {
+   "name": "home",
+   "page": "index.html",
+   "state": "brood",
+   "query": {
+    "view": "home"
+   }
+  },
+  {
+   "name": "danger",
+   "page": "index.html",
+   "state": "rain",
+   "query": {
+    "view": "danger"
+   }
+  },
+  {
+   "name": "raid",
+   "page": "index.html",
+   "state": "quick-late",
+   "query": {
+    "view": "raid"
+   }
+  },
+  {
+   "name": "colony",
+   "page": "index.html",
+   "state": "quick-late",
+   "query": {
+    "view": "colony"
+   }
+  },
+  {
+   "name": "history",
+   "page": "index.html",
+   "state": "quick-late",
+   "query": {
+    "view": "history"
+   }
+  },
+  {
+   "name": "yard",
+   "page": "index.html",
+   "state": "flight",
+   "query": {
+    "view": "yard"
+   }
+  },
+  {
+   "name": "house",
+   "page": "index.html",
+   "state": "house",
+   "query": {
+    "view": "house"
+   }
+  },
+  {
+   "name": "strategic",
+   "page": "index.html",
+   "state": "house",
+   "query": {
+    "view": "strategic"
+   }
+  },
+  {
+   "name": "experiment",
+   "page": "index.html",
+   "state": "fight",
+   "query": {
+    "view": "experiment"
+   }
+  },
+  {
+   "name": "tutorial",
+   "page": "index.html",
+   "state": "tutorial",
+   "query": {
+    "view": "tutorial"
+   }
+  },
+  {
+   "name": "guide",
+   "page": "index.html",
+   "state": "brood",
+   "query": {
+    "view": "guide"
+   }
+  },
+  {
+   "name": "saves",
+   "page": "index.html",
+   "state": "quick-late",
+   "query": {
+    "view": "saves"
+   }
+  },
+  {
+   "name": "victory",
+   "page": "index.html",
+   "state": "full-late",
+   "query": {
+    "view": "victory"
+   }
+  },
+  {
+   "name": "defeat",
+   "page": "index.html",
+   "state": "full-loss",
+   "query": {
+    "view": "defeat"
+   }
+  },
+  {
+   "name": "log",
+   "page": "index.html",
+   "state": "quick-late",
+   "query": {
+    "view": "log"
+   }
+  },
+  {
+   "name": "busy",
+   "page": "index.html",
+   "state": "quick-late",
+   "query": {
+    "view": "busy"
+   }
+  }
+ ]
+}

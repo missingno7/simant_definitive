@@ -1,3 +1,4 @@
+#include "../../core/src/session_internal.hpp"
 // Driver for persistence_compare.py. Inputs are resources, seeds, scenario
 // parameters and (for capture tests) a save file, never DOS comparison results.
 #include <iostream>

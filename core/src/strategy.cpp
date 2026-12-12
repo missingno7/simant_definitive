@@ -156,7 +156,8 @@ void start_attack(Game& g, EditInput& edit) {
     effect(g, "myBeginSong", {0x2b0a, 0x3f});
     // sink: native
     if (g.effects) return effect(g, "EditMessage", {EffectArg("AdviceStrs", 5), 120, 0});
-    timed_message(g, message_token(g.view.advice, 5), 120, 0, edit);
+    timed_message(g, message_token(g.view.advice, 5), 120, 0, edit,
+                  Anchor{Anchor::Kind::black_colony, 0, g.yard.patch[0], g.yard.patch[1]});
 }
 
 // recon: ForceModeA (src/simulation/strategy.c)

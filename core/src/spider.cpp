@@ -258,12 +258,15 @@ void move_spider(Game& g, ActionInput& input) {
             g.surface.terrain[d][r] = g.sim.rand4() + spider.corpse_base + 0x10;
         if (spider.eat_count > 0) {
             spider.eat_count--;
+            // effect: artifact in-step-sound-rng
             if (spider.eat_count % 10 == 0 && g.sim.rand2())
                 effect(g, "myBeginSound", {44, (g.sim.rand256() << 3) + 0x2777, -5});
             break;
         }
         if (--spider.burp_count == 0) {
             spider.burp_count = 10;
+            // effect: rule in-step-sound-rng
+            // effect: artifact in-step-sound-rng
             if (g.controls.silly && !g.sim.rand2()) effect(g, "myBeginSound", {10, 0, 10});
         }
         dead_ant_here(g, d, r, spider.corpse_base);

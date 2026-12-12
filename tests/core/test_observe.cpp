@@ -1,0 +1,147 @@
+#include <algorithm>
+#include <cstdlib>
+
+#include "check.hpp"
+#include "simant/catalogue.hpp"
+#include "simant/observe.hpp"
+#include "simant/session_resources.hpp"
+#include "simant/yard.hpp"
+
+using namespace simant;
+using K = Command::Kind;
+
+struct Log : SessionInput {
+    std::vector<Notification> events;
+    void posted(const Notification& event) override { events.push_back(event); }
+    u16 notice(const Request& r) override { return r.ticks; }
+    Command relocate(const Game&, const Request&) override { throw Fault("unexpected relocation"); }
+};
+
+int main() {
+    const auto* assets = std::getenv("SIMANT_ASSETS");
+    if (!assets) return 77;
+    Game g;
+    resources::prepare_session(g, assets);
+    const auto menu = pending_request(g).value();
+    CHECK(menu.kind == RequestKind::choose_game && menu.waits && !menu.ticks);
+    CHECK_FAULT(menu.choice(Answer::new_game));
+    CHECK_FAULT(menu.meaning({K::save}));
+    auto start = std::ranges::find_if(menu.choices, [](const Response& reply) {
+        return reply.meaning == Answer::new_game && reply.command.value == game_type::quick;
+    });
+    if (start == menu.choices.end()) return 1;
+    auto cmd = start->command;
+    CHECK(!availability(g, cmd).allowed());
+    cmd.startup = SessionSeeds{12345, 424242, {}};
+    cmd.startup->startup_ticks[0] = 2;
+    cmd.startup->startup_ticks[1] = 3;
+    cmd.startup->startup_ticks[2] = 4;
+    CHECK(availability(g, cmd).allowed());
+    submit(g, cmd);
+    CHECK(progress(g).name.text == start->label && !pending_request(g));
+    CHECK(logical_view(g).columns == 22 && logical_view(g).rows == 21);
+    CHECK(!confirm_changes(g, false));
+    CHECK(!tutorial(g) && !tools(g).experimental && !standing(g).rating.text.empty());
+    CHECK(!information(g, true).links.empty());
+    const auto tick = g.schedule.clock.tick;
+    CHECK_FAULT(submit(g, {K::experiment_inspect, 0, 0}));
+    CHECK(g.schedule.clock.tick == tick && !g.schedule.inspection);
+    g.history.score = -1;
+    const auto score = standing(g);
+    CHECK(score.stored_score == -1 && g.history.score == -1);
+    submit(g, {K::score});
+    CHECK(g.history.score == score.score.total && standing(g).rating.ref == score.rating.ref);
+    submit(g, {K::dialog_continue});
+    Log log;
+    g.input = &log;
+    edit_message(g, message_token(g.view.prompts, 2), 120, 1, 0, 0);
+    CHECK(log.events.size() == 1 && log.events.front().content.ref == notifications(g).local->ref);
+    CHECK(log.events.front().anchor.kind == Anchor::Kind::player && log.events.front().anchor.x == g.player.x);
+    edit_message(g, message_token(g.view.advice, 0), 120, 1, 0, 0);
+    CHECK(log.events.size() == 2 && log.events.back().content.ref.topic == Topic::advice);
+    const auto entry = scene::edit_ribbon(g, {0, 0, 10, 10}).value();
+    const auto ref = std::get<scene::Resource>(entry.content).message.value();
+    CHECK(resolve(g, ref).text == log.events.back().content.text);
+    edit_message(g, 0, -2, 1, 0, 0);
+    auto& q = g.view.balloons;
+    q.count = 1;
+    q.tokens[0] = message_token(q.black.messages, 0);
+    q.planes[0] = g.view.plane;
+    q.points[0][0] = (g.view.origin[0] + 1) * g.view.tile_width;
+    q.points[0][1] = (g.view.origin[1] + 4) * g.view.tile_height;
+    g.controls.silly = 0;
+    g.creatures.spider.enabled = 0;
+    ActionInput samples{};
+    samples.edit.open = true;
+    samples.edit.clock = &g.schedule.clock;
+    edit_update_draw(g, samples.edit);
+    CHECK(log.events.size() == 3 && log.events.back().anchor.kind == Anchor::Kind::ant);
+    CHECK(log.events.back().anchor.y == g.view.origin[1] + 4);
+    CHECK(log.events.back().content.ref == notifications(g).speech.value().ref);
+    YardInput yard_input{samples};
+    send_boy_msg(g, yard_input, 3);
+    CHECK(log.events.size() == 4 && log.events.back().anchor.kind == Anchor::Kind::human);
+    CHECK(log.events.back().content.ref == notifications(g).human.value().ref);
+    g.input = nullptr;
+    g.surface.terrain[64][12] = g.surface.terrain[65][12] = 0x50;
+    g.black.nest.holes[12] = 53;
+    g.red.nest.holes[12] = 65;
+    g.black.nest.terrain[12][0] = 0x18;
+    const auto left = inspect_cell(g, 1, 64, 12).passage.value();
+    const auto right = inspect_cell(g, 1, 65, 12).passage.value();
+    CHECK(left.nest == Side::black && left.column == 12 && left.surface_exit_x.value() == 53);
+    CHECK(right.nest == Side::red && right.column == 12 && right.surface_exit_x.value() == 65);
+    CHECK(inspect_cell(g, 2, 12, 0).passage->surface_exit_x.value() == 53);
+    g.black.nest.holes[12] = 0;
+    CHECK(!inspect_cell(g, 1, 64, 12).passage->surface_exit_x);
+    CHECK(inspect_cell(g, 1, 64, 12).tutorial_food_target && !inspect_cell(g, 1, 64, 12).ground.food);
+    CHECK(lesson_goal(43) == LessonGoal::map_help && lesson_goal(46) == LessonGoal::inspect_population);
+    CHECK(lesson_goal(52) == LessonGoal::forty_one_followers && lesson_goal(36) == LessonGoal::view_house);
+    CHECK_FAULT(inspect_cell(g, 2, 64, 0));
+    CHECK_FAULT(inspect_cell(g, 0, 0, 0));
+    for (const auto& action : player_status(g).actions) CHECK(availability(g, action).allowed());
+    for (const auto& mapping : command_catalogue()) {
+        CHECK(!mapping.purpose().empty());
+        if (!mapping.parameters.empty()) CHECK(!mapping.arguments().empty());
+    }
+
+    // Distinguish the population census from live brood across both nests.
+    auto& nest = g.black.nest.ants;
+    g.surface.ants.end = g.red.nest.ants.end = 0;
+    nest.end = 4;
+    nest.type[0] = 1;
+    nest.type[1] = 4;
+    nest.type[2] = 7;
+    nest.type[3] = 0x85;
+    const auto black = colony_status(g, Side::black);
+    CHECK(black.eggs == 1 && black.larvae == 1 && black.pupae == 1);
+    CHECK(colony_status(g, Side::red).larvae == 1);
+    nest.type[0] = 0x10;
+    nest.mode[0] = nest.mode[3] = 6;
+    nest.mode[1] = nest.mode[2] = 0;
+    CHECK(player_status(g).followers == 1);
+    g.history.start = 1;
+    g.history.count = 2;
+    g.history.red_health[63] = 24;
+    g.history.red_health[0] = 75;
+    const auto health = history_series(g, Series::red_health);
+    CHECK(health.unit == Unit::percent && health.count == 2 && !health.label.text.empty());
+    CHECK(health.samples[62] == 24 && health.samples[63] == 75);
+
+    g.player.mode = 1;
+    g.creatures.spider.x = 53;
+    g.creatures.spider.y = 95;
+    const auto player = player_status(g);
+    CHECK(player.body.species == scene::Species::spider && player.x == 3 && player.y == 5);
+    CHECK(availability(g, {K::exchange_begin_or_cancel}).allowed());
+    g.dirty = 1;
+    const auto question = confirm_changes(g, true).value();
+    CHECK(question.kind == RequestKind::save_changes && !question.content.text.empty());
+    CHECK(question.content.ref != save_choices(g, false).content.ref);
+    CHECK(!availability(g, {K::pause}).allowed());
+    const auto cancel = question.choice(Answer::cancel).command;
+    CHECK(question.meaning(cancel) == Answer::cancel && availability(g, cancel).allowed());
+    submit(g, cancel);
+    CHECK(!pending_request(g) && progress(g).dirty);
+    return simant_test::result();
+}

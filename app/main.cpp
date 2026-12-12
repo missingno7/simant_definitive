@@ -179,7 +179,7 @@ struct Dialogs final : SessionInput {
             }
             if (redraw || ((limit || panel.page == Page::about) && ticks != elapsed.raw())) {
                 present(window,screen,game,renderer,&panel,static_cast<int>(ticks));
-                if (!captured && ((options.panel == "picture" && panel.page == Page::picture && panel.wait.bitmap) ||
+                if (!captured && ((options.panel == "picture" && panel.page == Page::picture && panel.wait.illustration.key) ||
                                   (options.panel == "end" && panel.page == Page::end))) {
                     dump(screen, options.dump);
                     captured = true;
@@ -218,7 +218,7 @@ struct Dialogs final : SessionInput {
                     }
                     const auto step = panel.move(k == SDLK_LEFT || k == SDLK_UP ? -1 : 1);
                     if (panel.page != Page::picture && game.schedule.started && !game.schedule.deadline && !modal_window(game))
-                        apply_command(game,step);
+                        submit(game,step);
                     redraw = true;
                     continue;
                 }
@@ -272,21 +272,22 @@ struct Dialogs final : SessionInput {
         }
     }
 
-    u16 picture(PictureWait p) override { return animation(p, {}); }
+    u16 notice(const Request& p) override { return animation(p, {}); }
 
-    u16 animation(PictureWait p, const Progress& advance) override {
+    u16 animation(const Request& p, const Progress& advance) override {
         Panel panel;
         panel.page = Page::picture;
         panel.wait = p;
-        if (!live) std::cout << "picture " << p.bitmap.raw() << " strings " << p.strings.raw()
+        if (!live) std::cout << "picture " << p.illustration.key.raw() << " strings " << (p.content.ref.key >> 16).raw()
                              << " ticks " << p.ticks.raw() << '\n';
         ask(panel,p.ticks,advance);
         if (!live) return p.ticks;
         return std::max(elapsed,u16{1});
     }
 
-    Command relocate(const Game& g) override {
-        if (!live) throw Fault("SpecialXfer requires a scripted patch selection");
+    Command relocate(const Game& g, const Request& request) override {
+        if (request.kind != RequestKind::relocate || !live)
+            throw Fault("SpecialXfer requires a scripted patch selection");
         interrupted = true;
         screen.menu.reset();
         for (;;) {
@@ -331,9 +332,9 @@ struct Dialogs final : SessionInput {
             if (!in) throw Fault("Cannot open "+path.string());
             bytes.assign(std::istreambuf_iterator<char>(in),std::istreambuf_iterator<char>());
             if (in.bad()) throw Fault("Cannot read "+path.string());
-            apply_command(*candidate,c);
+            submit(*candidate,c);
         } else {
-            apply_command(*candidate,c);
+            submit(*candidate,c);
             fs::create_directories(options.saves);
             auto temp = path;
             temp += ".tmp";
@@ -362,8 +363,10 @@ struct Dialogs final : SessionInput {
                     p.page = Page::overwrite;
                     p.slot = c.value.raw();
                     p.focus = 0;
-                    apply_command(game,ask(p).command);
-                    if (*game.schedule.dialog_result != 0) continue;
+                    const auto request = pending_request(game).value();
+                    const auto reply = ask(p).command;
+                    submit(game, reply);
+                    if (request.meaning(reply) != Answer::yes) continue;
                 }
                 transfer(c,answered);
                 return true;
@@ -374,14 +377,16 @@ struct Dialogs final : SessionInput {
     }
 
     bool confirm(bool quitting = false) {
-        if (!game.dirty) return true;
+        const auto request = confirm_changes(game, quitting);
+        if (!request) return true;
         Panel panel;
         panel.page = Page::decision;
-        panel.quitting = quitting;
-        open_prompt(game,Prompt::save_decision);
-        apply_command(game,ask(panel).command);
-        if (*game.schedule.dialog_result == 1) return files(Page::save);
-        return *game.schedule.dialog_result == 0;
+        panel.wait = *request;
+        const auto reply = ask(panel).command;
+        submit(game, reply);
+        const auto answer = request->meaning(reply);
+        if (answer == Answer::save) return files(Page::save);
+        return answer == Answer::discard;
     }
 
     void chooser(const Command* supplied = nullptr) {
@@ -397,24 +402,24 @@ struct Dialogs final : SessionInput {
             if (supplied) c = *supplied;
             if (!live && !supplied) c = {Kind::new_game,game_type::quick};
             if (!game.schedule.started) c.startup = seeds;
-            apply_command(game,c);
+            submit(game,c);
             if (!live) std::cout << "chooser " << game.type.raw() << '\n';
             if (game.schedule.cancelled) throw CloseApplication{};
             return;
         }
     }
 
-    u16 end_dialog(u16, const Progress& advance) override {
+    u16 end_dialog(const Request& request, u16, const Progress& advance) override {
         Panel panel;
         panel.page = Page::end;
-        ask(panel,u16(game.schedule.clock.dialog_delay),advance);
+        ask(panel,request.ticks,advance);
         if (!live) std::cout << "end " << game.black_won.raw() << " score "
                              << score_dialog(game).total.raw() << '\n';
         return elapsed;
     }
 
     void end(const Command* next) {
-        apply_command(game,{Kind::end_game_continue});
+        submit(game,{Kind::end_game_continue});
         chooser(next);
     }
 
@@ -425,7 +430,7 @@ struct Dialogs final : SessionInput {
         panel.anchor = anchor;
         while (true) {
             u16 timeout = 0;
-            if (help == Window::player_help) timeout = game.schedule.clock.dialog_delay;
+            if (help == Window::player_help) timeout = pending_request(game).value().ticks;
             auto c = ask(panel,timeout).command;
             if (c.kind == Kind::window_focus_step) {
                 panel.offset = std::max(0,panel.offset+c.value.raw());
@@ -434,7 +439,7 @@ struct Dialogs final : SessionInput {
             }
             panel.inspecting = c.kind == Kind::history_inspect;
             if (timeout) c.elapsed = elapsed;
-            if (modal_window(game) || page == Page::history || page == Page::info) apply_command(game,c);
+            if (modal_window(game) || page == Page::history || page == Page::info) submit(game,c);
             if (c.kind == Kind::help) show(Page::help,c.window);
             if (c.kind == Kind::info_popup) {
                 Panel popup;
@@ -459,21 +464,24 @@ struct Dialogs final : SessionInput {
             else if (confirm()) chooser();
             return;
         }
-        if (c.kind == Kind::window_close && game.schedule.windows.front() == Window::edit)
-            return message("Edit is the main view. Use Quit to leave the game.");
-        if (c.kind == Kind::window_close && game.schedule.windows.front() == Window::yard)
-            c.kind = Kind::return_patch;
         if (live && c.kind == Kind::cheat) {
             // A cheat can open a synchronous picture. Its requests and
             // elapsed polls must belong to the game observed by ask().
             auto backup = std::make_unique<Game>(game);
             try {
-                dispatch(game,std::span(&c,1));
+                const auto result = dispatch(game,std::span(&c,1));
+                if (!result.allowed()) throw Fault(std::string(result.reason));
             } catch (const Fault& e) {
                 game = std::move(*backup);
                 return message(e.what());
             }
-        } else dispatch(game,std::span(&c,1));
+        } else {
+            const auto result = dispatch(game,std::span(&c,1));
+            if (!result.allowed()) {
+                if (!live) throw Fault(std::string(result.reason));
+                return message(std::string(result.reason));
+            }
+        }
         if (c.kind == Kind::score) show(Page::score);
         if (c.kind == Kind::population) show(Page::population);
         if (c.kind == Kind::about) show(Page::about);
@@ -659,7 +667,7 @@ void play(const Options& o) {
                 if (c.kind == Kind::save || c.kind == Kind::load) ui.transfer(c,false);
                 else if (c.kind == Kind::score || c.kind == Kind::new_game ||
                          c.kind == Kind::help || c.kind == Kind::population) ui.execute(c);
-                else apply_command(g,c);
+                else submit(g,c);
             }
             for (const auto& c : queue) ui.execute(c);
             queue.clear();

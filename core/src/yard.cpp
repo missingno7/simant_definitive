@@ -31,9 +31,11 @@ void send_boy_msg(Game& g, YardInput& input, i16 message) {
     // sink: native
     if (g.effects) return effect(g, "SendBoyMsg", {message});
     if (message <= 22) {
+        // effect: rule yard-human-message
         yard.boy_message_count = sample_mac_tick(g, input.action.edit) + i32{300};
         yard.boy_message = 1;
         yard.boy_message_offset = message;
+        if (g.input) post_human_message(g);
     }
 }
 
@@ -80,6 +82,7 @@ void sim_kid_outside(Game& g, YardInput& input) {
             send_boy_msg(g, input, 2);
             yard.boy_here = 5;
         } else {
+            // effect: artifact human-text-and-audio
             if (g.sim.below(200) == 0) send_boy_msg(g, input, g.sim.below(8) + 7);
             if (yard.rain != 0) yard.boy_here = 5;
         }
@@ -103,6 +106,7 @@ void sim_kid_outside(Game& g, YardInput& input) {
         }
         break;
     case 3:
+        // effect: artifact human-text-and-audio
         if (g.sim.below(100) == 0) send_boy_msg(g, input, g.sim.below(3) + 3);
         if (g.sim.below(200) == 0) {
             send_boy_msg(g, input, 6);
@@ -297,9 +301,11 @@ void sim_kid_inside(Game& g, YardInput& input) {
             send_boy_msg(g, input, 22);
             break;
         case 14:
+            // effect: artifact human-text-and-audio
             send_boy_msg(g, input, g.sim.below(3) + 15);
             break;
         case 16:
+            // effect: artifact human-text-and-audio
             send_boy_msg(g, input, g.sim.below(2) + 18);
             break;
         case 33:
@@ -424,6 +430,7 @@ void sim_kid_inside(Game& g, YardInput& input) {
     yard.boy_x = x;
     yard.boy_y = y;
     yard.boy_frame = frame;
+    // effect: rule human-text-and-audio
     if (g.view.mode == 0 && g.view.yard_mode < 2) {
         if ((yard.node_count == 3 && yard.node_number == 20 && frame == 900) ||
             (yard.node_count == 1 && yard.node_number == 21 && frame == 903) ||
@@ -499,6 +506,7 @@ void sim_bird(Game& g) {
         yard.bird_frame = (yard.bird_frame + 1) & 1;
         if (yard.bird_x < 0 || yard.bird_x > 0x1ff || yard.bird_y < 0 || yard.bird_y > 0xff) {
             yard.bird_on = 0;
+            // effect: artifact bird-clock
             yard.bird_delay = g.clocks.iteration + i32{30};
             return;
         }
@@ -513,12 +521,16 @@ void sim_bird(Game& g) {
         }
         if (g.red.swarm_count > 0) g.red.swarm_count -= (g.red.swarm_count + 7) >> 3;
         if (g.red.stored_queens > 0) g.red.stored_queens -= (g.red.stored_queens + 7) >> 3;
+        // effect: rule bird-and-dog-audio
         if (g.view.mode == 0 && g.view.yard_mode < 2) {
+            // effect: artifact bird-and-dog-audio
             if (g.sim.rand2() == 0) effect(g, "myBeginSound", {7, 0, 6});
         }
         yard.bird_on = 2;
     } else if (g.clocks.iteration > yard.bird_delay) {
+        // effect: artifact bird-clock
         yard.bird_delay = g.clocks.iteration + i32{20};
+        // effect: rule bird-clock
         if (yard.patch[0] >= 5 && g.sim.rand2() == 0 &&
             (g.black.swarm_count > 0 || g.red.swarm_count > 0)) {
             yard.bird_goal_x = yard.patch[0] * 0x1c - yard.patch[1] * 10 + 0xb2;
@@ -558,10 +570,13 @@ void sim_cat(Game& g, YardInput& input) {
                 yard.cat_direction = 2;
                 yard.cat_frame = 1;
             }
+            // effect: artifact cat-view-branch
             if (g.view.mode == 0 && g.view.yard_mode < 2 && g.sim.rand64() == 0) {
                 effect(g, "myBeginSound", {0xd, 0, 5});
+                // effect: rule cat-view-branch
                 return;
             }
+            // effect: rule cat-view-branch
             if (g.sim.rand16() == 0 && yard.cat_cycle > 100 && yard.dog_direction == 2 &&
                 yard.boy_here == 0) {
                 yard.cat_on = 2;
@@ -588,11 +603,13 @@ void sim_cat(Game& g, YardInput& input) {
             if (++yard.cat_frame >= 30) {
                 yard.cat_frame = 0;
                 yard.cat_on = 0;
+                // effect: rule cat-clock
                 yard.cat_delay = sample_mac_tick(g, input.action.edit) + i32{600};
             }
         }
     } else if (sample_mac_tick(g, input.action.edit) > yard.cat_delay) {
         yard.cat_delay = sample_mac_tick(g, input.action.edit) + i32{200};
+        // effect: rule cat-clock
         if (g.sim.rand16() == 0 || g.controls.global_key == 0x8d) {
             yard.cat_on = 1;
             yard.cat_x = 0xfc;
@@ -641,6 +658,7 @@ void sim_dog(Game& g, YardInput& input) {
         yard.dog_direction = 3;
     else if (yard.dog_patch_x < 4)
         yard.dog_direction = 1;
+    // effect: artifact bird-and-dog-audio
     if (yard.dog_frame >= 100 && yard.dog_frame <= 103 && g.sim.below(6) == 0)
         make_bark(g, input, g.sim.rand4(), 5);
 }
@@ -663,6 +681,7 @@ i16 follow_boy_dir(Game& g, YardInput& input) {
         ady = -dy;
     else
         ady = dy;
+    // effect: rule bird-and-dog-audio
     if (adx < 1 && ady < 1 && yard.mowing != 0) make_bark(g, input, 1, 0x7f);
     if (adx < 2 && ady < 2) return g.clocks.yard_cycle & 3;
     if (dy < 0) return 2;
@@ -686,6 +705,7 @@ void make_bark(Game& g, YardInput& input, i16 kind, i16 level) {
     // sink: native
     if (!g.effects) effect(g, "MakeBark", {kind, level});
     auto& yard = g.yard;
+    // effect: rule bird-and-dog-audio
     if (g.view.mode == 0 && g.view.yard_mode < 2 &&
         sample_mac_tick(g, input.action.edit) > yard.dog_bark_delay) {
         switch (kind.raw()) {
@@ -695,6 +715,7 @@ void make_bark(Game& g, YardInput& input, i16 kind, i16 level) {
         case 3: effect(g, "myBeginSound", {0x16, 0, level}); break;
         }
         const i32 now = sample_mac_tick(g, input.action.edit);
+        // effect: artifact bird-and-dog-audio
         yard.dog_bark_delay = now + g.sim.below(30) + 60;
     }
 }
@@ -884,6 +905,7 @@ void sim_colonies(Game& g, const YardViewInput* payoff) {
         forced_picture(g, 10054);
         if (yard.red_colonies) forced_picture(g, 10053);
     }
+    // effect: rule full-game-payoff-view
     if (yard.for_sale != 0 && yard.red_colonies == 0) {
         effect(g, "myBeginSong", {0x4e25, 0x7e});
         forced_picture(g, 10057);

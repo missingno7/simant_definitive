@@ -2,20 +2,39 @@
 
 #include <functional>
 #include <span>
+#include <string_view>
 
-#include "simant/game.hpp"
+#include "simant/content.hpp"
 #include "simant/persistence.hpp"
 
 namespace simant {
 
+// Frontend interface. Prepare with resources::prepare_session, choose a
+// response from pending_request, submit commands and drive begin_pass /
+// finish_pass. For interactive focus and reveal, use dispatch. See also
+// catalogue.hpp for operations, observe.hpp and scene.hpp for passive reads.
+// The simulation routines in the other subsystem headers are implementation
+// entry points for the schedule and isolated comparisons.
 struct SessionSeeds {
     u16 simulation;
     u32 runtime;
     Array<u32, 3> startup_ticks;
 };
 
-// Fresh Game with decoded sine, message lists, knob and Edit object supplied
-// by the caller. Sound mode zero, no physical input (logical-v2).
+// A logical view is a gameplay selection. Order is front first. The ordinary
+// reference extent is 22 by 21 tiles, enlarged 35 by 27 for logical zoom.
+// The borrowed view order is valid until the next mutation of Game.
+struct LogicalView {
+    i16 plane, map_mode, yard_mode, scent;
+    Point origin;
+    i16 columns, rows;
+    bool enlarged;
+    std::span<const Window> open_views;
+    bool autotrack, music, sound_effects, events, messages, silly, map_actors;
+};
+LogicalView logical_view(const Game&);
+
+// Fresh Game after resources::prepare_session. Sound mode zero, no physical input (logical-v2).
 void start_quick(Game& g, const SessionSeeds& seeds);
 
 enum class Cheat {
@@ -49,7 +68,7 @@ struct Command {
                       dialog_continue, cancel_popup, cheat, history_toggle_series, history_inspect,
                       info_follow_link, info_back, info_popup, end_game_continue,
                       dialog_choose, dialog_save_decision,
-                      save, load };
+                      save, load, interact };
     Kind kind;
     i16 value{}, y{}; // speed, plane, scent, or tile x and y
     Window window{Window::other}; // yard_mode uses yard for a button, other for the menu
@@ -63,37 +82,84 @@ struct Command {
     std::optional<i16> subtype{};
     bool reverse{}; // remove wall/food, reverse dig/fill or decrease scent
     std::span<const Point> held_tiles{};
-    SaveBytes* buffer{}; // save output or load input, borrowed during apply_command
+    SaveBytes* buffer{}; // save output or load input, borrowed during submission
     bool prompt_answered{}; // explicit save decision already closed the prompt
     bool file_select{}; // fresh filename on save, discard changes before selecting on load
     std::optional<SessionSeeds> startup{}; // fresh chooser only, never reseed a running game
-    Array<u16, 3> weights{}; // apex, left, right after GetTriLatDist
+    Array<u16, 3> weights{}; // forage/dig/nest or reproductive/worker/soldier, sum 65535
     bool double_click{};
     u16 elapsed{}; // explicit logical wait before dismissal
     u16 second_elapsed{}; // second riddle
     Cheat cheat{Cheat::mystery}; // for add/remove ants, value is 1 black or 0 red
 };
 
+struct Availability {
+    std::string_view reason{};
+    bool feedback{}; // an interactive attempt has original feedback even when refused
+    constexpr bool allowed() const { return reason.empty(); }
+};
+
+// At the current logical boundary, before any effects, draws or time charges.
+// An admitted attempt may still fail (e.g. body exchange or a deferred goal).
+Availability availability(const Game&, const Command&);
+// Scripted answer consumed only if SpecialXfer runs during the next step.
+void queue_relocation(Game&, const Command&);
+
 // The simulation can request input inside a step. Only the returned logical
 // tick count or patch selection enters the session. No provider means the
 // reference profile (timeout and pre-supplied relocation choices).
-struct PictureWait {
-    i16 bitmap{}, strings{}, prompt{-1};
-    u16 ticks{};
+enum class RequestKind {
+    lesson, transfer_denied, transferred, black_queen_lost, red_queen_lost,
+    death, rebirth, became_worker, eating, antlion, spider, spider_killed, antlion_killed,
+    cheat, red_eliminated, eviction, victory, defeat, payoff, relocation_required, relocate,
+    result, choose_game, save_changes, confirmation, retry, score, select_cell, player_help
 };
+enum class Answer { proceed, yes, no, retry, cancel, discard, save, new_game, load, quit, patch, cell };
+struct Response {
+    Answer meaning;
+    Command command; // supply seeds, buffer or cell where applicable
+    std::string label{};
+};
+struct Request {
+    RequestKind kind{};
+    Text content{};
+    ContentRef illustration{Topic::illustration, {}};
+    std::vector<Response> choices{};
+    bool waits{true};
+    u16 ticks{}; // logical poll limit, zero for an untimed decision
+
+    // Resolve a specific reply. Patch choices also carry coordinates.
+    Answer meaning(const Command&) const;
+    const Response& choice(Answer) const; // for unique answers
+};
+
+// Synchronous notices are delivered directly to SessionInput. Outstanding
+// decisions at command boundaries can also be inspected without an input sink.
+std::optional<Request> pending_request(const Game&);
+Request game_choices(const Game&);
+Request save_choices(const Game&, bool quitting);
+std::optional<Request> confirm_changes(Game&, bool quitting);
 struct SessionInput {
     // An animated wait can report cumulative polls before dismissal. The
     // session runs the same loop up to each boundary, then the remaining
     // polls on return. The callback is borrowed only for this call.
     using Progress = std::function<void(u16)>;
     virtual ~SessionInput() = default;
-    virtual u16 picture(PictureWait) = 0;
-    virtual u16 animation(PictureWait p, const Progress&) { return picture(p); }
-    virtual u16 end_dialog(u16 elapsed, const Progress&) { return elapsed; }
-    virtual Command relocate(const Game&) = 0;
+    // Nonblocking events on the logical schedule. The sink may log them
+    // but must not re-enter the session or change the game.
+    virtual void posted(const Notification&) {}
+    virtual u16 notice(const Request&) = 0;
+    virtual u16 animation(const Request& p, const Progress&) { return notice(p); }
+    virtual u16 end_dialog(const Request&, u16 elapsed, const Progress&) { return elapsed; }
+    virtual Command relocate(const Game&, const Request&) = 0;
 };
 
-Array<i32, 3> control_labels(const Game&, Window);
+enum class AllocationKind { behavior, caste };
+Array<i32, 3> control_labels(const Game&, AllocationKind);
+// Optional continuous controls. Each axis is a fraction of its full range,
+// 0..65535. Direct share and percent commands require no control geometry.
+std::optional<Command> allocation_at(AllocationKind, u16 across, u16 down);
+i16 warning_percent(u16 fraction);
 struct HistoryPlot {
     i16 label;
     Array<i16, 64> values, heights;
@@ -101,6 +167,9 @@ struct HistoryPlot {
 HistoryPlot history_plot(const Game&, i16 series, i16 height);
 
 struct Score {
+    // Percentages in CalcScore order. Mean black health, black food share,
+    // brood survival, black share of losses, black share of new colonies,
+    // black starts / (starts + kills), yard occupancy and house occupancy.
     Array<i16, 8> components;
     i32 total;
     i16 rating;
@@ -113,7 +182,12 @@ i16 player_help_picture(const Game&);
 // The profile stops at the last observation without finishing that pass.
 // If EndGameDialog is open after simulation, apply end_game_continue and
 // the chooser result before finish_pass. The original waits inside DoAntSim.
-void apply_command(Game& g, Command command);
+// Frontend command interface. submit checks admission and throws Fault on
+// refusal before applying any effects. Use availability for previews.
+void submit(Game&, const Command&);
+// Interactive input can first bring the logical view forward or scroll to
+// reveal an explicit target. Replay sends those steps separately.
+Availability dispatch(Game&, std::span<const Command>);
 bool begin_pass(Game& g);
 // True when the logical presentation pass ran (Ultra skips three of four).
 bool finish_pass(Game& g);

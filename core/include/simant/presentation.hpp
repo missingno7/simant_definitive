@@ -5,7 +5,7 @@
 #include <string_view>
 #include <vector>
 
-#include "simant/game.hpp"
+#include "simant/content.hpp"
 
 namespace simant {
 
@@ -167,7 +167,8 @@ void special_transfer(Game& g);
 
 // recon: EditMessage (src/ui/ribbon_messages.c)
 // Consume the ordered samples only for admitted timed posts. No RNG.
-void timed_message(Game& g, u32 token, i32 duration, i16 mode, EditInput& input);
+void timed_message(Game& g, u32 token, i32 duration, i16 mode, EditInput& input,
+                   std::optional<Anchor> anchor = {});
 
 // recon: mySongIsDone (src/sound/game_interface.c)
 // Consume the schedule's completion observation. No draws.

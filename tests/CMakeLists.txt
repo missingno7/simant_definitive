@@ -48,6 +48,11 @@ target_link_libraries(test_surface_ants PRIVATE simant_core)
 simant_test(test_yard core/test_yard.cpp)
 target_link_libraries(test_yard PRIVATE simant_core)
 
+simant_test(test_observe core/test_observe.cpp)
+target_link_libraries(test_observe PRIVATE simant_resources)
+target_compile_definitions(test_observe PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
+set_tests_properties(test_observe PROPERTIES SKIP_RETURN_CODE 77)
+
 simant_test(test_scene core/test_scene.cpp)
 target_link_libraries(test_scene PRIVATE simant_core)
 
@@ -84,6 +89,8 @@ set_tests_properties(test_vectors PROPERTIES SKIP_RETURN_CODE 77)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME test_num_arms
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test_num_arms.py")
+add_test(NAME test_effects
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test_effects.py")
 add_test(NAME test_stops
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test_stops.py")
 add_test(NAME test_inventory
@@ -101,6 +108,17 @@ add_test(NAME test_soak
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/soak.py" $<TARGET_FILE:soak>
             --seed 30300 --games 224 --passes 48)
 set_tests_properties(test_soak PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
+# Only the comparison harness has access to the oracle headers.
+add_library(headless_driver STATIC headless.cpp)
+target_link_libraries(headless_driver PUBLIC simant_resources)
+add_executable(headless_compare oracle/headless_compare.cpp)
+target_include_directories(headless_compare PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(headless_compare PRIVATE headless_driver simant_oracle)
+target_compile_definitions(headless_compare PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
+add_test(NAME test_headless
+    COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/oracle/compare.py" $<TARGET_FILE:headless_compare>)
+set_tests_properties(test_headless PROPERTIES SKIP_RETURN_CODE 77)
 
 add_subdirectory(resources)
 

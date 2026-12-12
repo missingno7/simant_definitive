@@ -1,3 +1,4 @@
+#include "../../core/src/session_internal.hpp"
 // Persistent peer of sim_compare.py. Frames contain inputs only. The state line
 // is hex in binding order, low byte first, independent of host integer layout.
 #include <algorithm>
@@ -629,7 +630,7 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
         else experiment::tools_menu(g, a(0), subtype);
         std::cout << ' ' << g.schedule.clock.tick.raw();
     } else if (fn == "SetExpTool") experiment::set_tool(g, a(0));
-    else if (fn == "MagnifyMenu") std::cout << experiment::inspect(g, a(0), a(1), a(2)).life.raw();
+    else if (fn == "MagnifyMenu") std::cout << experiment::magnify(g, a(0), a(1), a(2)).life.raw();
     else if (fn == "processExp") {
         experiment::process(g, a(0), a(1), points(2), reverse, input);
     } else if (fn == "DoTool") experiment::do_tool(g, a(0), a(1), reverse, input);

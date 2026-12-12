@@ -1,3 +1,4 @@
+#include "../core/src/session_internal.hpp"
 #include <algorithm>
 #include <cstdlib>
 
@@ -5,6 +6,7 @@
 #include "simant/oracle/scenario.hpp"
 #include "panels.hpp"
 #include "simant/tutorial.hpp"
+#include "simant/observe.hpp"
 
 using namespace simant;
 using namespace simant::app;
@@ -156,7 +158,7 @@ static void controls(Game& g, const render::Renderer& renderer, bool report) {
         click((t.x+t.w/2)*screen.zoom,t.y*screen.zoom);
         CHECK(queue.size()==1 && (queue[0].kind==Kind::behavior_weights || queue[0].kind==Kind::caste_weights));
         dispatch(g,queue);
-        CHECK(control_labels(g,window)[0] == 100);
+        CHECK(control_labels(g,window == Window::caste ? AllocationKind::caste : AllocationKind::behavior)[0] == 100);
     }
     apply_command(g,{Kind::open_view,0,0,Window::history});
     auto previous = g.history;
@@ -192,9 +194,21 @@ static void controls(Game& g, const render::Renderer& renderer, bool report) {
     for (i16 card = 128; card <= 179; ++card) {
         apply_command(g,{Kind::info_follow_link,card});
         show(Page::info);
+        const auto article = information(g);
+        CHECK(!article.title.text.empty());
+        if (card == 129) CHECK(!availability(g,{Kind::info_follow_link,2}).allowed());
         std::vector<i16> popups;
-        for (const auto& b : panel.buttons)
-            if (b.choice.command.kind == Kind::info_popup) popups.push_back(b.choice.command.value);
+        for (const auto& b : panel.buttons) {
+            const auto& choice = b.choice.command;
+            if (choice.kind == Kind::info_popup) popups.push_back(choice.value);
+            if (choice.kind == Kind::window_close) continue;
+            if (!std::ranges::any_of(article.links, [&](const ArticleLink& option) {
+                    return option.command.kind == choice.kind && option.command.value == choice.value &&
+                           (choice.kind != Kind::info_popup || (option.definition && !option.definition->text.empty()));
+                }))
+                throw Fault("missing semantic link on card " + std::to_string(card.raw()) +
+                            " to " + std::to_string(choice.value.raw()));
+        }
         for (auto id : popups) {
             panel.popup = id;
             show(Page::popup);
@@ -631,12 +645,14 @@ static void history(Game& g, const render::Renderer& r) {
 }
 
 struct Replies final : SessionInput {
-    std::vector<PictureWait> pictures;
-    u16 picture(PictureWait p) override {
+    std::vector<Request> pictures;
+    u16 notice(const Request& p) override {
+        CHECK(p.kind == RequestKind::lesson && p.waits && !p.content.text.empty());
+        CHECK(p.choices.size() == 1 && p.choices.front().meaning == Answer::proceed);
         pictures.push_back(p);
         return 2;
     }
-    Command relocate(const Game&) override { throw Fault("unexpected relocation"); }
+    Command relocate(const Game&, const Request&) override { throw Fault("unexpected relocation"); }
 };
 
 static void lessons(Game& g, const render::Renderer& renderer) {
@@ -657,7 +673,7 @@ static void lessons(Game& g, const render::Renderer& renderer) {
         CHECK(p.ticks == 270 && g.schedule.clock.tick - start == 2);
         panel.wait = p;
         panel.draw(screen,g,renderer);
-        if (p.bitmap == 17000) {
+        if (p.illustration.key == 17000) {
             const auto& picture = std::get<resources::Picture>(renderer.ui(2,17000)).image;
             const auto& control = panel.buttons.at(0);
             const int w = control.w+3;
@@ -675,9 +691,11 @@ static void lessons(Game& g, const render::Renderer& renderer) {
                 }
         }
     }
-    CHECK(replies.pictures.size()==56 && replies.pictures.front().strings == 11000);
-    CHECK(replies.pictures.back().strings == 11112);
-    panel.wait = {9100,1010,23,0};
+    CHECK(replies.pictures.size()==56 && (replies.pictures.front().content.ref.key >> 16) == 11000);
+    CHECK((replies.pictures.back().content.ref.key >> 16) == 11112);
+    panel.wait = Request{RequestKind::death};
+    panel.wait.illustration.key = 9100;
+    panel.wait.content = content_text(g, Topic::prompt, 1010, 23);
     panel.draw(screen,g,renderer);
     CHECK(panel.pixels.size() == 204*165);
     CHECK(occurrences(panel.pixels,204,renderer,ui_string(renderer,1010,23),1,14,4) == 1);
@@ -741,7 +759,7 @@ int main(int argc, char**) try {
     std::vector<Command> queue;
     screen.click(queue, screen.edit_left*screen.zoom, 0, false);
     screen.click(queue, 1336, 0, true);
-    CHECK(queue.size() == 2 && queue[0].kind == Kind::walk && queue[1].kind == Kind::dig);
+    CHECK(queue.size() == 2 && queue[0].kind == Kind::walk && queue[1].kind == Kind::interact);
     CHECK(queue[0].value == screen.cells.x && queue[0].plane == g.view.plane);
     CHECK(queue[1].value == screen.cells.x + screen.cells.columns - 1);
     CHECK(queue[1].value >= g.view.origin[0] + g.view.columns);
