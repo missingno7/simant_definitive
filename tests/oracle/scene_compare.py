@@ -576,6 +576,10 @@ def yard_cases(c):
         for frame in sorted(i - base for i in c.pictures if base <= i < end):
             c.check("yard", YardMode=1, MapMode=0, BoyHere=3, CatOn=1, BirdOn=1,
                     **{name + "Frame": frame})
+    # DrawSimKid uses the unadjusted anchor for frames >= 200, including
+    # KidF20 and KidF21 in the high bank, beyond the dog and mower pictures.
+    for frame in sorted(i - 8000 for i in c.pictures if 8900 <= i < 8906):
+        c.check("yard", YardMode=0, MapMode=0, BoyHere=1, BoyFrame=frame)
     c.check("yard", YardMode=0, MapMode=0, BoyHere=4, BoyFrame=109, RainOn=1, GamePaused=1,
             CatOn=1, ForSaleState=1, BirdOn=1, BoyMessOn=1, BoyMsgOffset=3,
             QueenStorageB=17, SwarmCntB=20, QueenStorageR=5, SwarmCntR=12,

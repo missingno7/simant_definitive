@@ -285,6 +285,9 @@ struct Schedule {
     bool started{};
     bool end_chooser{};
     std::optional<Prompt> prompt;
+    // mode is absent where the original has no activity to name (MagnifyMenu.yard-plane).
+    struct Inspection { i16 list, index; std::optional<i16> mode; i16 load; };
+    std::optional<Inspection> inspection;
     std::optional<i16> dialog_result; // returned to the calling menu or file operation
     bool open(Window window) const;
 };
@@ -366,9 +369,11 @@ struct Tables {
 };
 
 struct EffectSink;
+struct SessionInput;
 
 struct Game {
     EffectSink* effects = nullptr; // borrowed for the duration of a call
+    SessionInput* input = nullptr; // borrowed, optional synchronous modal replies
     Game();
 
     Surface surface;

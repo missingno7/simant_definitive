@@ -128,6 +128,12 @@ void special_transfer(Game& g, ActionInput& action) {
         if (!s.relocating) break;
     }
     s.relocation_choices.clear();
+    while (s.relocating && g.input) {
+        const auto choice = g.input->relocate(g);
+        if (choice.kind != Command::Kind::yard_relocate_after_death)
+            throw Fault("SpecialXfer: expected a relocation command");
+        select_relocation(g, choice.value, choice.y, view);
+    }
     if (s.relocating && s.deadline)
         throw Fault("SpecialXfer: missing populated patch selection during simulation step");
 }

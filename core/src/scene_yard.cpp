@@ -31,6 +31,8 @@ i16 height(i16 id) {
     if (id == 8200 || id == 8201) return 30;
     if (id >= 8500 && id <= 8511) return dog[id - 8500];
     if (id >= 8600 && id <= 8603) return barking[id - 8600];
+    if (id >= 8900 && id <= 8903) return id == 8902 ? i16{43} : i16{42};
+    if (id == 8905) return 35;
     if (id == 8800) return 15;
     if (id == 8801 || id == 8802) return 14;
     throw Fault("gr_BitMapSize: missing HCEGANT picture " + std::to_string(id.raw()));
@@ -100,7 +102,7 @@ void actors(DrawList& out, const Yard& y, i16 mode) {
         } else if (f >= 100 && f <= 111) {
             x += offsets[f - 68];
             top += offsets[12 + f - 68];
-        } else if (f != 200 && f != 201)
+        } else if (f != 200 && f != 201 && (f < 900 || f > 903) && f != 905)
             throw Fault("DrawSimKid: BoyFrame " + std::to_string(f.raw()));
         picture(x, top, 8000 + f);
         if (y.boy_message) {

@@ -21,7 +21,7 @@ python tools/check.py
 
 The original game files are required to play and are not part of this repository.
 
-## Play a Quick Game
+## Play
 
 The application builds with GCC and an SDL3 CMake package. On the development
 machine the check script locates the MinGW SDK. Use `--no-sdl` to test just the
@@ -32,30 +32,47 @@ python tools/check.py --generator "MinGW Makefiles"
 build/check/app/simant.exe --assets D:/Prog/simant_recon/assets
 ```
 
-You can set `SIMANT_ASSETS` instead. Music and effects use the original SOUND
-files and the four-voice LPT sample bank. Pass `--no-audio` to skip loading
-SOUND and opening a playback device. The game starts in the black nest.
-Click to walk, or right-click or double-click for the tile's action. Scroll with
-the arrow keys, window edges or a middle-button drag. Click the corner Map to recenter.
-Press Home to find your ant, 1/2/3 for surface/black/red, Space to pause or
-resume, F1 through F4 for slow through ultra, S for speech and Esc to quit.
-The session can still move a walking ant during pause.
+You can set `SIMANT_ASSETS` instead. Click the chooser artwork or press 1 through 4
+for Tutorial, Quick, Full or Experimental. The chooser also offers Load. The end
+dialog shows your score and rating and leads back to the chooser. Music and effects
+use the original SOUND files and the four-voice LPT sample bank. Pass `--no-audio`
+to skip loading SOUND and opening a playback device.
 
-* Y switches between Edit and Yard. The Yard toolbar also offers House and
-  colony presence. The population view needs an initial timer sample that
-  the session currently leaves unresolved.
+* Click **Menu** or press **M** to start a new game, save, load or quit, and to
+  reach options, help, scores, population, history, information cards and tools.
+  Navigate with the mouse or arrows, Enter and Esc. In History, select up to four
+  series and click the graph to read a sample. In Info, click a picture link or
+  highlighted word. Click to dismiss timed lessons and notices.
+* Saves use the original format in slots `A.ANT` through `H.ANT` under `saves`.
+  Use `--saves DIR` to choose another folder. Click a slot or type its letter and
+  press Enter. Replacing a save requires confirmation. You can save, discard
+  changes or cancel before leaving a changed game.
+* Click to walk. Right-click or double-click for the tile's action. Shift-right-click
+  for player commands, including recruitment, exchange, queen actions, spider
+  controls and warnings. Esc dismisses the menu. The session determines which
+  commands apply. In Experimental choose a tool from Menu and click a tile.
+  Right-click reverses tools that support it. The window title shows the
+  active tool or player health, along with both colonies' health.
+* Scroll with arrows, the window edges or a middle-button drag. Use Home to find
+  your ant, 1/2/3 for surface/black/red, Tab to swap Edit and Map, and click the
+  Map to recenter. Menu offers focus commands, scents and traces.
+* Space pauses or resumes. A walking ant can still move during pause. F1 through
+  F4 select slow through ultra. S toggles speech and Esc requests quit.
+* Y switches between Edit and Yard. Choose Yard, House, Colonies or Graph.
+  Click a patch to select it or right-click to transfer. Use Flight for mating
+  flight and Queen for placement. If your ant needs a new patch after death,
+  click a populated black colony.
 * B and C bring up behaviour and caste. Choose automatic, a preset or a
-  position in the triangle. Click X to return to Edit.
-* Shift-right-click a tile for player commands, including recruitment,
-  release, exchange and warnings. Esc dismisses the menu. The session
-  determines which commands apply in the current situation.
+  position in the triangle. Click the count or percentage to switch units
+  and X to return to Edit.
 * Larger windows expose extra terrain and Life tiles. The surface spider
   overlay and speech follow the original logical viewport, where their
   animation and random choices are available.
 
 ### Unattended runs
 
-Set `SDL_VIDEO_DRIVER` and `SDL_AUDIO_DRIVER` to `dummy` for headless use.
+Use `--help` for all options. For headless runs set `SDL_VIDEODRIVER`,
+`SDL_AUDIODRIVER`, `SDL_VIDEO_DRIVER` and `SDL_AUDIO_DRIVER` to `dummy`.
 With `SIMANT_ASSETS` set, a short run that writes a binary PPM and JSON lines is
 
 ```powershell
@@ -67,10 +84,14 @@ build/check/app/simant.exe --seeds 12345,305419896 --frames 60 --dump-frame buil
   For absolute pass timing use a JSON array such as
   `[{"command":"pause","after_pass":0},{"command":"pause","after_pass":5}]`.
   Pass zero means before the first pass. An array runs through its last command
-  unless you give a frame count.
+  unless you give a frame count. To choose another game or load a slot,
+  start the array with e.g. `{"command":"new_game","game":"full","after_pass":0}`
+  or `{"command":"load","path":"B.ANT","after_pass":0}`. Use `"command":"save"`
+  with a slot path to write it. Pass scripts accept the next Quick Game at
+  the end dialog. Packaged scenarios supply their own chooser answers.
 * `--seeds S,R` overrides the scenario's first-step seeds. The default game uses
   the pinned Quick Game inputs shown above and startup samples 2, 3 and 4.
-* `--frames N` limits the number of frames. A frame limit or script selects
+* `--frames N` alone displays the chooser. With seeds or a script it limits play. A frame limit or script selects
   unpaced execution with one pass per frame. `--cadence 0,0,5,0,2` repeats
   that sequence of pass counts per frame. Each completed step writes one
   observation to `--snapshot FILE`, including steps between frames.

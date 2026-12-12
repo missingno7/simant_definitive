@@ -80,6 +80,8 @@ Inspection inspect(Game& g, i16 x, i16 y, i16 plane) {
         mode = i16{0};
         if (i >= 0) mode = nest.ants.mode[i];
     }
+    g.schedule.inspection = Schedule::Inspection{caste ? i16{1101} : i16{1100},
+                                                  caste ? caste : life & 7, mode, caste};
     effect(g, "win_Open", {0x1d00});
     effect(g, "win_PrintfAtObj", {0x1d02, caste ? EffectArg{"CasteStr", caste}
                                                : EffectArg{"EggStr", life & 7}});
@@ -442,6 +444,9 @@ void process(Game& g, i16 x, i16 y, std::span<const Point> held, bool reverse, A
 // recon: processEdit (src/ui/yellow_commands.c)
 void experiment_command(Game& g, Command c, ActionInput& input) {
     using Kind = Command::Kind;
+    if (c.kind == Kind::experiment_inspect &&
+        (input.front == Window::edit || input.front == Window::map || input.front == Window::yard))
+        g.schedule.inspection.reset();
     if (c.kind == Kind::experiment_inspect && g.type != game_type::experimental) {
         // The Yard menu can leave Edit behind Yard. Only a front Edit
         // waits for a double click. A held click on the player belongs to AntMenu.

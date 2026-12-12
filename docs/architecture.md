@@ -106,11 +106,17 @@ Physical time, frame rate and device timing never enter the core. The core knows
 simulation steps and logical ticks supplied by the schedule. `app/` converts real time into
 schedule inputs; `oracle/` supplies them from a script.
 
-The application and replay share the Quick Game startup data, scenario parser,
+The application and replay share startup data, the scenario parser,
 pass driver and snapshot writer. In live play, elapsed time earns BIOS ticks at
 the IBM PIT rate. The app subtracts the actual tick delta across commands and a
 whole pass, carrying the balance into the next frame. This includes zero-cost
-Ultra passes and waits inside commands. The resizable camera expands around the
+Ultra passes and waits inside commands. A modal interaction resets the wall-clock
+baseline when it returns, so elapsed time spent in a dialog is never charged twice.
+The session requests timed picture input and mandatory relocation choices through
+a borrowed `SessionInput`. Without a provider it uses the logical timeouts and
+scripted choices. The app supplies elapsed ticks or a selected patch. It renders
+the last logical redraw between Ultra passes, including the actor frames admitted
+by that draw. The resizable camera expands around the
 logical Edit origin without changing the session's viewport. User selections
 outside that viewport issue scroll commands at the same pass head.
 
@@ -213,6 +219,9 @@ configured directory, the case list and all listed inputs and snapshots must exi
 The comparator checks each step count against both the scenario and the case list.
 The Yard refresh stamp belongs to the session across new games and loads.
 Its initial value follows the reference launch (decision D5).
+The application test runs the same package at two frame cadences and checks
+both the captured state and the replay output. The catalogue test matches control
+bindings against the exported command list and records the DOS-only exclusions.
 
 ## What is not here
 

@@ -5,6 +5,7 @@
 namespace simant {
 
 void finish_load(Game& g);
+void select_file(Game& g, bool loading);
 void forced_picture(Game& g, i16 text);
 ActionInput inputs(Game& g);
 void window_changed(Game& g);

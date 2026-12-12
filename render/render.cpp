@@ -70,6 +70,29 @@ Pixel Renderer::colour(int index) const {
     return palette[static_cast<unsigned>(index)];
 }
 
+const res::Value& Renderer::ui(res::Byte kind, res::SignedWord id) const {
+    const auto key = std::pair{kind, id};
+    const auto it = std::ranges::lower_bound(graphics.records, key, {}, [](const res::Record& r) {
+        return std::pair{r.key.kind, r.key.id};
+    });
+    if (it != graphics.records.end() && it->key.kind == kind && it->key.id == id)
+        return it->value;
+    return shared.at(kind, id).value;
+}
+
+void Renderer::picture(Canvas c, int x, int y, res::SignedWord id) const {
+    const auto& pic = std::get<res::Picture>(ui(2, id)).image;
+    for (int j = 0; j < pic.height; ++j) {
+        if (y+j < 0 || y+j >= c.height) continue;
+        for (int i = 0; i < pic.width; ++i) {
+            if (x+i < 0 || x+i >= c.width) continue;
+            const auto ink = pic.pixels[offset(j, pic.width, i)];
+            // win_DrawBitMap uses GPutImg for a monochrome bitmap.
+            if (ink != 0xff) c.pixels[offset(y+j, c.width, x+i)] = colour(pic.depth == 1 && ink ? 15 : ink);
+        }
+    }
+}
+
 void Renderer::invert(Canvas c, int x, int y) const {
     if (!inside(c, x, y)) return;
     auto& p = c.pixels[offset(y, c.width, x)];

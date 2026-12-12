@@ -63,7 +63,7 @@ void picture(Game& g, i16 id, u16 elapsed, ActionInput& a) {
     if (!g.controls.picture_dialogs) return;
     effect(g, "PictStrnDialog", {0, id, 0});
     if (!a.edit.clock) return modal_draws(g, a);
-    run_picture_window(g, elapsed);
+    run_picture_window(g, elapsed, 0, id);
 }
 
 // recon: CheatKeys (src/ui/cheats.c)
@@ -98,6 +98,7 @@ void payoff_animation(Game& g, const Command& c, ActionInput& a, const YardViewI
     clock.dialog_stamp = clock.tick;
     clock.dialog_delay = 180;
     u16 elapsed = c.elapsed;
+    if (g.input) elapsed = g.input->picture({16200, 0, -1, u16(clock.dialog_delay)});
     if (!elapsed) elapsed = 1;
     for (u16 i = 0; i < elapsed; ++i) {
         clock.advance();

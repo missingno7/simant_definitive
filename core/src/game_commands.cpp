@@ -50,11 +50,12 @@ void show_intro(Game& g) {
 // recon: PictureDialog (src/ui/scenario_dialogs.c)
 // recon: DialogWaitInit (src/ui/view_dialog_helpers.c)
 // The dismissal sample counts charged polls. With no input the timer expires.
-void run_picture_window(Game& g, u16 elapsed) {
+void run_picture_window(Game& g, u16 elapsed, i16 bitmap, i16 strings) {
     auto& clock = g.schedule.clock;
     raise_window(g, Window::other);
     clock.dialog_stamp = clock.tick;
     clock.dialog_delay = 15 * 18;
+    if (g.input) elapsed = g.input->picture({bitmap, strings, -1, u16(clock.dialog_delay)});
     // PictureDialog checks DialogAbortOrCont before the first event.
     if (!elapsed) elapsed = 1;
     for (u16 i = 0; i < elapsed; ++i) {
@@ -155,7 +156,8 @@ void choose_game(Game& g, const Command& c) {
     if ((s.deadline && !after_end) || s.cancelled) throw Fault("NewGame: outside pass head");
     const bool fresh = !s.started;
     const bool cancel = c.kind == Command::Kind::cancel_new_game;
-    if (!cancel && (c.value < 0 || c.value > 3)) throw Fault("NewGame: unsupported scenario");
+    const bool loading = c.kind == Command::Kind::load;
+    if (!loading && !cancel && (c.value < 0 || c.value > 3)) throw Fault("NewGame: unsupported scenario");
     if (fresh) {
         if (!c.startup) throw Fault("NewGame: missing startup seeds");
         intro(g, *c.startup);
@@ -173,9 +175,13 @@ void choose_game(Game& g, const Command& c) {
         if (fresh) s.first_step = false;
         return;
     }
-    prepare_new_game(g, c.value);
+    if (loading) {
+        if (!c.buffer) throw Fault("LoadGame: missing chooser input");
+        if (c.file_select) select_file(g, true);
+        load(g, *c.buffer);
+    } else prepare_new_game(g, c.value);
     s.started = true;
-    if (!fresh && g.type == game_type::tutorial) raise_window(g, Window::edit);
+    if (!loading && !fresh && g.type == game_type::tutorial) raise_window(g, Window::edit);
     raise_window(g, Window::caste);
     raise_window(g, Window::behavior);
     auto a = inputs(g);
@@ -184,7 +190,7 @@ void choose_game(Game& g, const Command& c) {
     raise_window(g, Window::edit);
     a = inputs(g);
     set_view_plane(g, g.player.plane, a.edit);
-    if (g.type == game_type::tutorial && !g.view.edit_zoomed) zoom_edit(g);
+    if (!loading && g.type == game_type::tutorial && !g.view.edit_zoomed) zoom_edit(g);
     center_view(g, g.player.x, g.player.y, a.edit);
     edit_update_draw(g, a.edit);
     g.dirty = after_end && s.deadline ? i16{1} : i16{0}; // DoAntSim's final write

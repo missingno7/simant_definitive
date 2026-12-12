@@ -244,7 +244,7 @@ void select_tile(Game& g, i16 x, i16 y, bool dig, ActionInput& action) {
 // Forced census, queen and yard notices have no ActionInput of their own.
 void forced_picture(Game& g, i16 text) {
     if (g.effects) return effect(g, "PictStrnDialog", {0, text, 1});
-    if (!g.schedule.windows.empty()) run_picture_window(g, 15 * 18);
+    if (!g.schedule.windows.empty()) run_picture_window(g, 15 * 18, 0, text);
 }
 
 // recon: DoLoadInitializations (src/ui/save_load.c)
@@ -339,7 +339,7 @@ void start_quick(Game& g, const SessionSeeds& seeds) {
 // recon: ui_prompt_save_discard_cancel (src/startup/game_session.c)
 // The translated discard and file selections arrive at the first event.
 // Each close exposes the underlying windows before the record transfer.
-static void select_file(Game& g, bool loading) {
+void select_file(Game& g, bool loading) {
     if (loading && g.dirty) {
         raise_window(g, Window::save_prompt);
         close_window(g, Window::save_prompt);
@@ -359,13 +359,14 @@ void apply_command(Game& g, Command c) {
         if (c.kind == Kind::end_game_continue) continue_end_dialog(g, c.elapsed);
         return;
     }
+    if (c.kind == Kind::load && (g.schedule.end_chooser || c.startup)) return choose_game(g, c);
     if (g.schedule.end_chooser && !scenario_choice(c.kind)) return;
     if (modal_window(g)) return dismiss_or_center(g, c);
     if (scenario_choice(c.kind)) return choose_game(g, c);
     // recon: LoadGame (src/ui/save_load.c), also available at startup.
     if (c.kind == Kind::load && !g.schedule.deadline) {
         if (!c.buffer) throw Fault("session.load: missing input buffer");
-        if (c.file_select) select_file(g, true);
+        if (c.file_select) select_file(g, !c.prompt_answered);
         load(g, *c.buffer);
         return;
     }
@@ -519,12 +520,13 @@ bool begin_pass(Game& g) {
 
 // recon: main (src/startup/main.c)
 // recon: ui_pump_events_edge_scroll (src/ui/view_dialog_helpers.c)
-void finish_pass(Game& g) {
+bool finish_pass(Game& g) {
     auto& s = g.schedule;
     if (!s.deadline) throw Fault("main: no pending pass");
     if (s.cancelled || s.end_chooser || s.open(Window::end_game))
         throw Fault("main: incomplete EndGameDialog");
-    if (g.clocks.speed != 3 || (s.phase & 3) == 0) {
+    const bool redraw = g.clocks.speed != 3 || (s.phase & 3) == 0;
+    if (redraw) {
         auto a = inputs(g);
         YardViewInput view{s.open(Window::yard), a.map_open, false, a};
         if (a.map_open) {
@@ -552,6 +554,7 @@ void finish_pass(Game& g) {
     s.phase = (s.phase + 1) & 0x3f;
     s.deadline.reset();
     s.clock.charged = 0;
+    return redraw;
 }
 
 }  // namespace simant

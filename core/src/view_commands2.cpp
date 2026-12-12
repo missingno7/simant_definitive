@@ -217,6 +217,80 @@ i32 calc_score(const Game& g, Array<i16, 8>& scores) {
     return time + score;
 }
 
+// recon: DrawControlLevels (src/ui/colony_controls.c)
+Array<i32, 3> control_labels(const Game& g, Window window) {
+    const auto& a = window == Window::behavior ? g.controls.activity : g.controls.caste;
+    const auto& counts = g.black.activity_counts;
+    i32 total = g.black.castes[0];
+    if (window == Window::behavior) total = i32(counts[2]) + counts[1] + counts[0];
+    Array<i32, 3> labels;
+    for (i16 i = 0; i < 3; ++i) {
+        if (a.display_percent) labels[i] = (i32{100} * a.levels[i] + 0x3fff) / 65535;
+        else labels[i] = (a.levels[i] * u32(total) + 0x3fff) / 65535;
+    }
+    return labels;
+}
+
+// recon: drawHistGraph (src/ui/history_window.c)
+HistoryPlot history_plot(const Game& g, i16 series, i16 height) {
+    if (height <= 0 || height > 16384) throw Fault("drawHistGraph: invalid plot height");
+    const auto& h = g.history;
+    using Samples = Array<i16, 64>;
+    Array<const Samples*, 10> data;
+    data[0] = &h.black_population;
+    data[1] = &h.black_food;
+    data[2] = &h.black_health;
+    data[3] = &h.surface_food;
+    data[4] = &h.expired;
+    data[5] = &h.red_population;
+    data[6] = &h.red_food;
+    data[7] = &h.red_health;
+    data[8] = &h.eaten;
+    data[9] = &h.killed;
+    // recon: HistGraphs, AltHistGraphs (src/simulation/tables.c)
+    constexpr auto paired = table<i16>({5, 6, 7, 3, 9, 0, 1, 2, 9, 8});
+    HistoryPlot plot;
+    plot.label = (series & 1) * 5 + (series >> 1);
+    const auto& samples = *data[plot.label];
+    const auto& other = *data[paired[plot.label]];
+    i16 peak = 0;
+    for (i16 n = h.count; n > 0; --n) {
+        const i16 j = (h.start - n) & 63;
+        peak = std::max(peak, std::max(samples[j], other[j]));
+    }
+    i16 mul = 1, div = 1;
+    if (peak > 0) {
+        while (peak * mul < height) ++mul;
+        if (mul > 1) --mul;
+        else while (peak / div > height) ++div;
+    }
+    for (i16 n = 0; n < 64; ++n) {
+        const i16 v = samples[(h.start + n) & 63];
+        plot.values[n] = v;
+        if (div == 1) plot.heights[n] = v * mul;
+        else plot.heights[n] = v / div;
+    }
+    return plot;
+}
+
+// recon: EndGameDialog, ScoreDialog (src/ui/scenario_dialogs.c)
+Score score_dialog(const Game& g) {
+    Score result;
+    result.total = calc_score(g, result.components);
+    i32 scaled = result.total;
+    if (g.type == game_type::full) scaled /= 5;
+    result.rating = g.black_won ? i16{0} : i16{5};
+    for (i32 threshold = 214220; threshold <= 856880; threshold += 214220)
+        if (scaled >= threshold) ++result.rating;
+    return result;
+}
+
+// recon: YellowHelp (src/ui/yellow_commands.c)
+i16 player_help_picture(const Game& g) {
+    if (g.player.mode) return 4505;
+    return g.player.type == 0x40 ? i16{4503} : i16{4501};
+}
+
 // recon: ui_choice_prompt (src/window/alerts.c)
 // recon: ui_prompt_save_discard_cancel (src/startup/game_session.c)
 void open_prompt(Game& g, Prompt prompt) {

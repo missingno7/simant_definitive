@@ -13,7 +13,7 @@ Last update: 2026-12-12.
 |---|---|
 | `simant_recon` gate (`python tools/validate.py`) at `a491816c` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (13 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 14 topics, 1,734 functions, 978 globals |
-| `simant_definitive` `python tools/check.py` | 32 of 32 tests pass under GCC 12.2 (with SDL3), 30 of 30 under MSVC 19.50 (application skipped: the SDL3 SDK on this machine is a MinGW package), with the original game files and the vector package |
+| `simant_definitive` `python tools/check.py` | 33 of 33 tests pass under GCC 12.2 (with SDL3), 32 of 32 under MSVC 19.50 (application skipped: the SDL3 SDK on this machine is a MinGW package), with the original game files and the vector package |
 | Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 4,943 calls of 400 functions, all bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
 | Whole games (`oracle/compare.py`, `test_scenarios`) | all eight `logical-v2` Quick Game scenarios: 3,700 snapshots of the whole semantic state identical to the original after every simulation step (speeds Slow to Ultra, pause, view and tile commands, yard view); a mutated random draw is reported at step 10 with the element |
 | Whole games against the original's captures (`oracle/compare.py` in `tools/check.py`, the 31 scenarios of the pinned package) | all 20,115 steps identical: Tutorial, Quick, Full and Experimental games, rain, mower, spider, ant lions, caterpillar, raids, mating flight, founding, the house, colony loss, death and rebirth, victory and the end-of-game chooser, six cases that save and reload; a changed swarm limit is reported at step 2,154 of the Full House game |
@@ -25,7 +25,7 @@ verified in `simant_recon` with `python tools/handoff.py`.
 
 ## Implementation (simant_definitive)
 
-577 original functions are implemented, each marked with its canonical name.
+581 distinct original functions are marked as implemented by their canonical names.
 
 | Subsystem | Implemented | Verified against the original |
 |---|---|---|
@@ -42,9 +42,8 @@ verified in `simant_recon` with `python tools/handoff.py`.
 | Scenes (`simant/scene.hpp`): what the Edit, Map and Yard views show for a game state, as ordered draw lists of resource identities, colours and logical positions; ribbon texts and speech balloons. The application draws from these; it does not replay the DOS program's blits or windows | Edit (terrain, scents, every life value, player, spider), Map modes 1..8, Yard modes 0..3, for the colour VGA profile | side by side with the original's drawing routines, their pixel services intercepted: 676 cases, 315,077 ordered draw entries equal; `DoCalcTile` 50 of 52 blocks (the other two need an invalid plane); a wrong colour table entry is detected at the first draw |
 | The four game types and the rest of the command surface (82 further catalogue entries): new game and cancel from the chooser, at the end of a game and during one; speed, pause and options; behaviour and caste controls with presets; opening, closing, ordering and zooming the logical windows; planes, scents, yard modes, centring, scrolling and the focus commands; score, population, help, history and information cards; 23 cheat sequences and the Map's add and remove icons; the end-of-game, choice and save-decision dialogs | yes; the four `debug.*` commands (DOS memory statistics) are machine artifacts and are not implemented; About and help page contents are presentation | each handler side by side with the original machine code; startup of every game type from the chooser through its first passes with the original running its own chooser, generation, draw hooks and outer loop (Tutorial through pass 10 with its first timed picture); a wrong Map width is detected |
 | Renderer (`render/`, no SDL): draws a scene list with the decoded original artwork, palette and font into an RGBA buffer, integer-scaled | Edit, Map and Yard lists, ribbons, balloons | headless tests against pixels decoded at test time; two renders identical |
-| Application (`app/`, SDL3): a playable Quick Game. Resizable Edit view with an inset Map, scrolling, surface and both nests, Yard, click to walk, right or double click for the ant's action, pause and speeds, behaviour and caste controls, a player menu. Runs unattended with `--script`, `--frames`, `--cadence`, `--dump-frame`, `--snapshot` | first version; no menus for the other game types, no end-of-game continuation, no sound; yard mode 3 unavailable (open question below) | frame independence: with one pass per frame and with unrelated cadences the snapshots equal the replay's byte for byte, and all eight scenarios (3,700 steps) played through the application equal the original's captures; every run uses the dummy video driver |
+| Application (`app/`, SDL3): the whole game. A chooser for Tutorial, Quick, Full and Experimental games and Load; resizable Edit view with an inset Map, the Yard, both nests; menus for player, Yard, Experimental, colony, history, information, help, options and cheat commands; timed picture dialogs and the 56 tutorial lessons; end-of-game score and return to the chooser; eight save slots in the original format; sound. Runs unattended with `--script`, `--frames`, `--cadence`, `--dump-frame`, `--snapshot`, `--saves`, `--no-audio` | own layout, original content; sounds during a dialog the player sits in are not heard yet; no text field (the original's file name entry); a continuous run through the tutorial and an owner playtest have not happened | all 31 scenarios (20,115 steps) played through the application at two frame cadences equal the replay and the original's captures; the four game types start from the chooser; a Quick Game won and lost restarts; save, load and continue from disk; 125 of the 132 catalogue commands are bound to a control, 7 DOS-only ones excluded by a test; every run uses the dummy video and audio drivers |
 | Sound: the core emits the original's sound and song requests in order (176 of the audio model's 181 request sites; the other five are in the text field editor, which has no native input path) and keeps the logical playback state; `audio/` (no SDL) mixes the recorded samples into PCM deterministically; the application plays it through SDL3 (`--no-audio` to disable) | the parallel-port DAC mode only, which plays recorded samples for every instrument; PC speaker, Tandy, AdLib and MT-32 modes are not rendered (they need synthesis or chip emulation) | request order against the recorded function vectors; first sound hits of all 31 scenarios (193) against the original's hit logs; mixer determinism across buffer sizes; all 31 scenarios unchanged with sound on. Nobody has listened to it yet |
-| Menus and dialogs of the application | no | - |
 
 Conditions where the code stops with `Fault` because the source does not settle the
 original's behaviour are listed under "Questions with the reconstruction".
@@ -70,15 +69,20 @@ Published since the reimplementation started, each with a verifier in the gate:
 ## Work queue
 
 **Running**
-2. `app-2`: the application as a whole game: chooser and all four game types, end-of-game
-   and picture dialogs, save and load, every catalogue command reachable.
+1. `app-3`: sound audible while a dialog waits, `--dump-audio` to a WAV file for listening,
+   the original's text entry if the native slots need it, one continuous run through the
+   tutorial, and a contact sheet of every screen.
+2. `stops`: a generated inventory of every stop in the core, each classified (invalid
+   input, excluded by the reconstruction, not implemented, host value); the unimplemented
+   ones implemented or turned into exact questions.
+3. `recon-scenarios-2` (reconstruction): a Full Game won, a colony lost while another
+   exists, the commands the scenario profile cannot express yet.
 
 **Next in this repository**
 7. A resumable save of our own (the original format does not carry the random generators
    or clocks).
 
 **Next in the reconstruction**
-9. The two questions below (`main`'s yard stamp, queen cheats at the nest's right edge).
 10. File-static state missing from the export's globals (history graph slots and colours,
     control display flags, information card history, `combatLevel`, `combatOdds`); the
     core binds them by source-qualified names with addresses kept in a test driver.

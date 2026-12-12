@@ -104,10 +104,16 @@ DrawList edit(const Game& g, i16 plane, Rect cells) {
     }
     // ui_draw_centered_clipped_text excludes the message from every later
     // blit. In a draw list without clipping the ribbon goes on top.
-    if (v.edit_message)
-        out.push_back({Layer::ribbon, {cells.x + cells.columns / 2, cells.y, (cells.columns & 1) * 8, 4},
-                       text(v, v.edit_message)});
+    if (auto ribbon = edit_ribbon(g, cells)) out.push_back(*ribbon);
     return out;
+}
+
+// recon: EditMessage (src/ui/ribbon_messages.c)
+// recon: edit_render_viewport (src/ui/edit_view.c)
+std::optional<Entry> edit_ribbon(const Game& g, Rect cells) {
+    if (!g.view.edit_message) return {};
+    return Entry{Layer::ribbon, {cells.x + cells.columns / 2, cells.y, (cells.columns & 1) * 8, 4},
+                 text(g.view, g.view.edit_message)};
 }
 
 }  // namespace simant::scene

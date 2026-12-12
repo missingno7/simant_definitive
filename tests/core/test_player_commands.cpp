@@ -1,3 +1,5 @@
+#include <memory>
+
 #include "check.hpp"
 #include "simant/experiment_commands.hpp"
 #include "simant/life_tiles.hpp"
@@ -249,6 +251,21 @@ static void nested_relocation() {
     g.player.health = 0;
     g.player.health_countdown = 99;
     g.water_table = 64;
+    struct Input final : SessionInput {
+        int calls{};
+        u16 picture(PictureWait p) override { return p.ticks; }
+        Command relocate(const Game& state) override {
+            CHECK(state.schedule.relocating);
+            if (++calls == 1) return {Kind::yard_relocate_after_death, 0, 0};
+            CHECK(calls == 2 && state.view.edit_message == 20);
+            return {Kind::yard_relocate_after_death, 2, 4};
+        }
+    } input;
+    auto live = std::make_unique<Game>(g);
+    live->input = &input;
+    CHECK(begin_pass(*live));
+    CHECK(input.calls == 2 && !live->schedule.relocating);
+    finish_pass(*live);
     g.schedule.relocation_choices.resize(2);
     g.schedule.relocation_choices[1][0] = 2;
     g.schedule.relocation_choices[1][1] = 4;
@@ -256,6 +273,8 @@ static void nested_relocation() {
     CHECK(!g.schedule.relocating && g.yard.patch[0] == 2 && g.yard.patch[1] == 4);
     CHECK(!g.yard.black[0][0] && g.schedule.relocation_choices.empty());
     finish_pass(g);
+    CHECK(live->yard.patch[0] == g.yard.patch[0] && live->yard.patch[1] == g.yard.patch[1]);
+    CHECK(live->sim.state() == g.sim.state() && live->schedule.clock.tick == g.schedule.clock.tick);
 }
 
 static void spider() {

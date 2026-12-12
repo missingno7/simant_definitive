@@ -37,6 +37,9 @@ public:
     void draw(Canvas, const scene::DrawList&, Placement) const;
     Pixel colour(int index) const;
     int width(std::string_view) const;
+    // UI resources follow the same display-specific, then shared lookup as db_LoadObject.
+    const resources::Value& ui(resources::Byte kind, resources::SignedWord id) const;
+    void picture(Canvas, int x, int y, resources::SignedWord id) const;
     int height() const { return font.rect_height - 1; }
     void text(Canvas, int x, int y, std::string_view, Pixel ink) const;
 

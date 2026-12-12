@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <iosfwd>
 #include <memory>
 #include <utility>
@@ -39,9 +40,11 @@ struct Run {
     const Scenario& scenario;
     std::uint32_t completed{}, idle{};
     std::size_t next{};
+    bool redrawn{};
 
     // True at the terminal after_step observation, before redraw.
-    bool pass(Game&, std::ostream* snapshots);
+    bool pass(Game&, std::ostream* snapshots,
+              const std::function<void(const Command*)>& end_dialog = {});
 };
 
 }  // namespace simant::oracle

@@ -12,7 +12,10 @@ struct Screen {
     int width{}, height{}, zoom{}, left{}, top{}, map_x{}, map_y{}, map_cell{}, bar_y{};
     scene::Rect cells{};
     i16 plane{};
-    bool yard{};
+    bool yard{}, relocate{}, queen{}, show_menu{}, spider{}, exchange{}, target{};
+    std::optional<Kind> tool;
+    std::optional<Point> hover;
+    std::optional<Point> patch(int x, int y) const;
     Window controls{Window::other};
     struct Menu { int x, y; Command tile; };
     std::optional<Menu> menu;

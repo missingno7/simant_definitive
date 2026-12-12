@@ -51,6 +51,8 @@ using DrawList = std::vector<Entry>;
 // at the speaker (Yard uses the bottom left of the speech bitmap).
 // Plane 0 aliases surface tiles, 1 surface, 2 black nest, 3 red nest.
 DrawList edit(const Game&, i16 plane, Rect cells);
+// The Edit message can remain visible when Yard occupies the play area.
+std::optional<Entry> edit_ribbon(const Game&, Rect cells);
 // Modes 1..3 as above, 4..8 black home/trail, red home/trail, alarm.
 // The viewport describes the Edit cursor. MapPlane gates the actor icons.
 DrawList map(const Game&, i16 mode, Rect viewport);

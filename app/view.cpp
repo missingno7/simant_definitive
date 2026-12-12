@@ -66,10 +66,24 @@ void Screen::draw(const Game& g, const Renderer& r, int w, int h) {
     const auto& v = g.view;
     plane = v.plane;
     yard = g.schedule.open(Window::yard);
+    relocate = g.schedule.relocating;
+    queen = g.controls.lay_down_queen != 0;
+    spider = g.player.mode == 1;
+    exchange = g.controls.tool == game_tool::life_transfer;
+    target = g.controls.tool == game_tool::spider_target;
+    tool.reset();
+    if (g.type == game_type::experimental) {
+        constexpr std::array tools = {Kind::experiment_inspect, Kind::experiment_wall,
+            Kind::experiment_dig, Kind::experiment_add_ant, Kind::experiment_add_food,
+            Kind::experiment_scent, Kind::experiment_kill};
+        if (g.controls.experimental_tool >= 0 && g.controls.experimental_tool < 7)
+            tool = tools.at(static_cast<std::size_t>(g.controls.experimental_tool.raw()));
+    }
     const int world = plane <= 1 ? 128 : 64;
     zoom = w >= 800 && h >= 580 ? 2 : 1;
     zoom = std::max({zoom, (w+world*16-1)/(world*16), (h+1023)/1024});
-    if (yard) zoom = std::max(1, std::min(w/514, h/(226+r.height()+8)));
+    if (yard) zoom = std::max(1, std::min(w/550, h/(226+r.height()+8)));
+
     auto dest = buffer(frame, w, h);
     const int lw = (w+zoom-1)/zoom, lh = (h+zoom-1)/zoom;
     auto canvas = buffer(logical, lw, lh);
@@ -79,7 +93,9 @@ void Screen::draw(const Game& g, const Renderer& r, int w, int h) {
         left = (lw-514)/2+2;
         top = (bar_y-226)/2;
         canvas.fill(0, 0, lw, lh, r.colour(15));
-        r.draw(canvas, scene::yard(g, v.yard_mode), {Space::yard, left, top});
+        r.draw(canvas, scene::yard(g, v.yard_mode, queen ? hover : std::nullopt), {Space::yard, left, top});
+        if (auto prompt = scene::edit_ribbon(g,{0,0,32,1}))
+            r.draw(canvas, {*prompt}, {Space::edit, left, std::max(0,top-18)});
     } else {
         const int cols = (lw+15)/16, rows = (bar_y+15)/16;
         const int x = origin(v.origin[0].raw(), v.columns.raw(), cols, world);
@@ -98,6 +114,14 @@ void Screen::draw(const Game& g, const Renderer& r, int w, int h) {
     int bx = 4;
     int by = bar_y;
     auto button = [&](std::string_view label, Command cmd, bool active) {
+        if (by == bar_y && lw < 526) {
+            if (label == "1 Surface") label = "1";
+            if (label == "2 Black") label = "2";
+            if (label == "3 Red") label = "3";
+            if (label == "B Tasks") label = "B";
+            if (label == "C Caste") label = "C";
+            if (label == "Normal") label = "Norm";
+        }
         const int size = r.width(label)+10;
         if (active) canvas.fill(bx, by+2, size, bh-4, r.colour(1));
         r.text(canvas, bx+5, by+4, label, r.colour(active ? 15 : 0));
@@ -122,12 +146,28 @@ void Screen::draw(const Game& g, const Renderer& r, int w, int h) {
     button("Fast", {Kind::speed, 2}, g.clocks.speed == 2);
     button("Ultra", {Kind::speed, 3}, g.clocks.speed == 3);
     controls = Window::other;
+    if (yard) {
+        button("Graph", {Kind::yard_mode, 3, 0, Window::yard}, v.yard_mode == 3);
+        button("Flight", {Kind::yard_mating_flight}, false);
+        button("Queen " + std::to_string(g.black.stored_queens.raw()),
+               {Kind::yard_queen_placement_mode, queen ? i16{0} : i16{1}}, queen);
+    }
     if (!yard) {
-        const auto front = g.schedule.windows.front();
+        Window front = Window::other;
+        if (!g.schedule.windows.empty()) front = g.schedule.windows.front();
         if (front == Window::behavior || front == Window::caste) controls = front;
         button("Home", {Kind::focus_player}, false);
         button("B Tasks", {Kind::open_view, 0, 0, Window::behavior}, controls == Window::behavior);
         button("C Caste", {Kind::open_view, 0, 0, Window::caste}, controls == Window::caste);
+    }
+    if (relocate) {
+        buttons.clear();
+        r.text(canvas, 8, bar_y+4, "Select a black colony to continue", r.colour(1));
+    } else {
+        const int size = r.width("Menu")+14;
+        canvas.fill(lw-size, bar_y, size, bh, r.colour(1));
+        r.text(canvas, lw-size+6, bar_y+4, "Menu", r.colour(15));
+        buttons.push_back({lw-size, lw, bar_y, lh, {Kind::cancel_popup}});
     }
     if (controls != Window::other) {
         const bool caste = controls == Window::caste;
@@ -145,8 +185,13 @@ void Screen::draw(const Game& g, const Renderer& r, int w, int h) {
         for (i16 i = 0; i < 3; ++i)
             button("Set " + std::to_string(i.raw()+1),
                    {caste ? Kind::caste_preset : Kind::behavior_preset, i}, a.preset == i && !a.automatic);
+        bx = 88;
+        by = 10;
+        button(a.display_percent ? "Percent" : "Count",
+               {caste ? Kind::caste_display_toggle : Kind::behavior_display_toggle}, false);
+        const auto values = control_labels(g, controls);
         auto label = [&](std::string name, std::size_t i, int cx, int cy) {
-            name += " " + std::to_string((a.levels[i].raw()*100+32767)/65535) + "%";
+            name += " " + std::to_string(values[i].raw()) + (a.display_percent ? "%" : "");
             r.text(canvas, cx-r.width(name)/2, cy, name, r.colour(0));
         };
         label(caste ? "Reproductive" : "Forage", 0, 93, 49);
@@ -167,10 +212,16 @@ void Screen::draw(const Game& g, const Renderer& r, int w, int h) {
 
     map_cell = 0;
     if (!yard && !menu && g.schedule.open(Window::map) && v.mode) {
+        const bool large = !g.schedule.windows.empty() && g.schedule.windows.front() == Window::map;
         map_cell = w >= 800 ? 2 : 1;
+        if (large) map_cell = 4;
         const int mw = world * map_cell, mh = 64 * map_cell;
         map_x = w-mw-8;
         map_y = bar_y*zoom-mh-8;
+        if (large) {
+            map_x = (w-mw)/2;
+            map_y = (bar_y*zoom-mh)/2;
+        }
         auto map = buffer(panel, mw, mh);
         r.draw(map, scene::map(g, v.mode, cells), {Space::map, 0, 0, map_cell});
         dest.fill(map_x-3, map_y-3, mw+6, mh+6, r.colour(15));
@@ -240,9 +291,36 @@ void Screen::draw_menu(Canvas c, const Renderer& r) {
     }
 }
 
+std::optional<Point> Screen::patch(int x, int y) const {
+    if (!yard || !zoom) return {};
+    const int row = (y/zoom-top-67)/10;
+    const int col = (x/zoom-left-169+10*row)/28;
+    if (col < 0 || col >= 12 || row < 0 || row >= 16) return {};
+    Point p;
+    p[0] = i16::wrap(col);
+    p[1] = i16::wrap(row);
+    return p;
+}
+
 void Screen::click(std::vector<Command>& queue, int x, int y, bool action, bool context) {
     if (x < 0 || y < 0 || x >= width || y >= height) return;
     const int lx = x/zoom, ly = y/zoom;
+    if (map_cell && x >= map_x && x < map_x+map_cell*(plane == 1 ? 128 : 64) &&
+        y >= map_y && y < map_y+64*map_cell) {
+        queue.push_back({Kind::open_view, 0, 0, Window::map});
+        Command cmd{Kind::center_tile, i16::wrap((x-map_x)/map_cell), i16::wrap((y-map_y)/map_cell)};
+        cmd.plane = plane;
+        cmd.double_click = true;
+        queue.push_back(cmd);
+        return;
+    }
+    if (!menu && !relocate && ly >= bar_y) {
+        for (const auto& b : buttons)
+            if (b.cmd.kind == Kind::cancel_popup && lx >= b.left && lx < b.right) {
+                show_menu = true;
+                return;
+            }
+    }
     for (const auto& b : buttons) {
         if (lx >= b.left && lx < b.right && ly >= b.y && ly < b.bottom) {
             if (menu) {
@@ -268,19 +346,12 @@ void Screen::click(std::vector<Command>& queue, int x, int y, bool action, bool 
         return;
     }
     if (yard) {
-        const int row = (y/zoom-top-67)/10;
-        const int col = (x/zoom-left-169+10*row)/28;
-        if (col >= 0 && col < 12 && row >= 0 && row < 16)
-            queue.push_back({action ? Kind::yard_transfer_patch : Kind::yard_select_patch,
-                             i16::wrap(col), i16::wrap(row)});
-        return;
-    }
-    if (map_cell && x >= map_x && x < width-8 && y >= map_y && y < map_y+64*map_cell) {
-        queue.push_back({Kind::open_view, 0, 0, Window::map});
-        Command cmd{Kind::center_tile, i16::wrap((x-map_x)/map_cell), i16::wrap((y-map_y)/map_cell)};
-        cmd.plane = plane;
-        cmd.double_click = true;
-        queue.push_back(cmd);
+        if (auto q = patch(x, y)) {
+            Kind kind = action ? Kind::yard_transfer_patch : Kind::yard_select_patch;
+            if (queen) kind = Kind::yard_place_queen;
+            if (relocate) kind = Kind::yard_relocate_after_death;
+            queue.push_back({kind, (*q)[0], (*q)[1]});
+        }
         return;
     }
     Command cmd{action ? Kind::dig : Kind::walk, cells.x + i16::wrap((x/zoom-left)/16),
@@ -290,15 +361,49 @@ void Screen::click(std::vector<Command>& queue, int x, int y, bool action, bool 
         menu = Menu{lx, ly, cmd};
         return;
     }
-    if (controls != Window::other) queue.push_back({Kind::open_view, 0, 0, Window::edit});
+    if (tool) {
+        cmd.kind = *tool;
+        cmd.reverse = action;
+    } else if (exchange) {
+        cmd.kind = Kind::exchange;
+        cmd.allow_special_exchange = action;
+    } else if (spider) cmd.kind = action || target ? Kind::spider_target : Kind::spider_walk;
+    if (controls != Window::other || map_cell == 4)
+        queue.push_back({Kind::open_view, 0, 0, Window::edit});
     queue.push_back(cmd);
 }
 
 void dispatch(Game& g, std::span<const Command> queue) {
     for (const auto& cmd : queue) {
-        if (g.schedule.open(Window::yard) && (cmd.kind == Kind::plane || cmd.kind == Kind::focus_player))
+        const bool focus = cmd.kind == Kind::plane ||
+            (cmd.kind >= Kind::focus_player && cmd.kind <= Kind::focus_red_queen);
+        if (g.schedule.open(Window::yard) && cmd.kind == Kind::switch_primary) {
+            apply_command(g,{Kind::return_patch});
+            apply_command(g,cmd);
+            continue;
+        }
+        if (cmd.kind == Kind::cheat && cmd.cheat >= Cheat::add_ants) {
+            if (g.schedule.open(Window::yard)) apply_command(g, {Kind::return_patch});
+            apply_command(g, {Kind::open_view, 0, 0, Window::map});
+        }
+        if (cmd.kind == Kind::yard_mating_flight || cmd.kind == Kind::yard_queen_placement_mode ||
+            cmd.kind == Kind::yard_select_patch || cmd.kind == Kind::yard_transfer_patch ||
+            cmd.kind == Kind::yard_place_queen || (cmd.kind == Kind::yard_mode && cmd.window == Window::yard)) {
+            if (!g.schedule.open(Window::yard)) apply_command(g, {Kind::yard_mode});
+            else if (g.schedule.windows.front() != Window::yard)
+                apply_command(g, {Kind::open_view, 0, 0, Window::map});
+        }
+        const bool edit = focus || cmd.kind == Kind::minimap || cmd.kind == Kind::edit_scent ||
+            cmd.kind == Kind::experiment_enter || cmd.kind == Kind::experiment_leave ||
+            cmd.kind == Kind::experiment_select_tool;
+        if (g.schedule.open(Window::yard) &&
+            (edit || (cmd.kind == Kind::open_view && cmd.window != Window::map)))
             apply_command(g, {Kind::return_patch});
-        if (cmd.kind == Kind::plane || cmd.kind == Kind::focus_player)
+        if (cmd.kind == Kind::map_traces_toggle || cmd.kind == Kind::population || cmd.kind == Kind::map_mode) {
+            if (g.schedule.open(Window::yard)) apply_command(g, {Kind::return_patch});
+            apply_command(g, {Kind::open_view, 0, 0, Window::map});
+        }
+        if (edit)
             apply_command(g, {Kind::open_view, 0, 0, Window::edit});
         // processEdit admits only visible targets. Reveal extra tiles using
         // normal scroll commands, accounting for earlier input in this batch.

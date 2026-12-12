@@ -88,6 +88,12 @@ Command Script::parse(const Json& row) {
                 throw Fault("unexpected parameter " + key + " for " + op);
         }
     };
+    if (op == "new_game" && row.find("on_game_over") == nullptr && !saved) {
+        fields({"game"});
+        game = selection(row.at("game"), {"tutorial","quick","full","experimental"});
+        tool = 0;
+        return {Kind::new_game,game};
+    }
     if (op == "new_game") {
         fields({"game", "on_game_over"});
         if (row.at("game").str() != "quick" || !row.at("on_game_over").boolean())
@@ -95,8 +101,16 @@ Command Script::parse(const Json& row) {
         return {Kind::new_game, game_type::quick};
     }
     if (op == "save" || op == "load") {
+        if (!saved) {
+            fields({"path"});
+            const auto& file = row.at("path").str();
+            if (file.size() != 5 || file.substr(1) != ".ANT" || file[0] < 'A' || file[0] > 'H')
+                throw Fault("expected slot A.ANT through H.ANT");
+            Command c{op == "load" ? Kind::load : Kind::save, i16::wrap(file[0]-'A')};
+            c.file_select = true;
+            return c;
+        }
         if (row.at("path").str() != "A.ANT") throw Fault("expected A.ANT");
-        if (!saved) throw Fault(op + " needs a scenario with a file slot");
         Command c{Kind::save};
         if (op == "save") {
             fields({"path"});
@@ -206,6 +220,12 @@ Command Script::parse(const Json& row) {
     if (op == "exchange_begin_or_cancel") return {Kind::exchange_begin_or_cancel};
     if (op == "queen_become_worker") return {Kind::queen_become_worker};
     if (op == "mating_flight") return {Kind::yard_mating_flight};
+    if (!saved && op == "score") return {Kind::score};
+    if (!saved && op == "kill_black_colony") {
+        Command c{Kind::cheat};
+        c.cheat = Cheat::kill_black_colony;
+        return c;
+    }
     if (op == "focus_player") return {Kind::focus_player};
     if (op == "pause") return {Kind::pause};
     if (op == "silly") return {Kind::silly};
@@ -367,7 +387,9 @@ void start(Game& g, const Scenario& scenario) {
     if (g.type != scenario.game) throw Fault("wrong initial game type");
 }
 
-bool Run::pass(Game& g, std::ostream* snapshots) {
+bool Run::pass(Game& g, std::ostream* snapshots,
+               const std::function<void(const Command*)>& end_dialog) {
+    redrawn = false;
     const auto& script = scenario.commands;
     if (scenario.steps && idle > 4096) throw Fault("logical-v2: paused without a step");
     const Scenario::Boundary head{completed, idle};
@@ -382,14 +404,21 @@ bool Run::pass(Game& g, std::ostream* snapshots) {
     }
     if (begin_pass(g)) {
         const bool ended = g.schedule.open(Window::end_game);
-        if (ended && chooser) {
+        if (ended && !chooser && scenario.steps) throw Fault("EndGameDialog needs a chooser answer");
+        if (ended && end_dialog) {
+            end_dialog(chooser);
+            if (g.schedule.cancelled) return true;
+            if (g.schedule.end_chooser || g.schedule.open(Window::end_game))
+                throw Fault("incomplete end-game choice");
+            if (chooser && g.type != chooser->value) throw Fault("wrong end-game choice");
+        } else if (ended && chooser) {
             Command dismiss{Kind::end_game_continue};
             dismiss.elapsed = 100 * 18; // DialogWaitInit(100), no input
             apply_command(g, dismiss);
             apply_command(g, *chooser);
             if (g.type != chooser->value) throw Fault("wrong end-game choice");
-        } else if (ended && scenario.steps) throw Fault("EndGameDialog needs a chooser answer");
-        else if (chooser) throw Fault("expected EndGameDialog");
+        } else if (chooser) throw Fault("expected EndGameDialog");
+        redrawn = ended; // NewGame performs its own Edit redraw.
         ++completed;
         if (snapshots) {
             *snapshots << snapshot(g, completed) << '\n';
@@ -399,14 +428,13 @@ bool Run::pass(Game& g, std::ostream* snapshots) {
             if (next != script.size()) throw Fault("unapplied command " + std::to_string(next + 1));
             return true;
         }
-        // Live play stops at the end-of-game dialog; the application has no chooser yet.
-        if (ended && !chooser) return true;
+        if (ended && !chooser && !end_dialog) return true;
         idle = 0;
     } else {
         if (chooser) throw Fault("end-game chooser on idle pass");
         ++idle;
     }
-    finish_pass(g);
+    redrawn = finish_pass(g) || redrawn;
     return false;
 }
 

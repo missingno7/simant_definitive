@@ -33,7 +33,9 @@ class Sound {
             throw Fault(std::string("SDL3 audio stream: ") + SDL_GetError());
     }
 
-    void submit(const Game& g) {
+    // Not audible: advance the mixer over the same span without queuing it.
+    void submit(const Game& g, bool audible = true) {
+        audible_ = audible;
         for (const auto& request : g.audio.requests) {
             render_to(request.tick);
             mixer_->dispatch(request);
@@ -53,6 +55,7 @@ class Sound {
     std::optional<audio::Mixer> mixer_;
     std::unique_ptr<SDL_AudioStream, decltype(&SDL_DestroyAudioStream)> stream_{nullptr, SDL_DestroyAudioStream};
     u32 tick_;
+    bool audible_{true};
 
     void render_to(u32 now) {
         auto n = mixer_->frames(now - tick_);
@@ -61,7 +64,7 @@ class Sound {
         while (n) {
             const auto count = std::min(buffer.size(), n);
             mixer_->mix(std::span(buffer).first(count));
-            if (!SDL_PutAudioStreamData(stream_.get(), buffer.data(), static_cast<int>(count)))
+            if (audible_ && !SDL_PutAudioStreamData(stream_.get(), buffer.data(), static_cast<int>(count)))
                 throw Fault(std::string("SDL3 audio queue: ") + SDL_GetError());
             n -= count;
         }

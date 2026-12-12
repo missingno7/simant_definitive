@@ -3,6 +3,7 @@
 #include "simant/life_tiles.hpp"
 #include "simant/world_generation.hpp"
 #include "session_view.hpp"
+#include "table.hpp"
 
 namespace simant {
 
@@ -54,8 +55,16 @@ void give_lesson(Game& g, i16 lesson, ActionInput& input) {
     // All 56 cards force PictStrnDialog. On 55 LessonTemp selects only the text.
     if (lesson < 1 || lesson > 56) return;
     if (lesson == 23) add_black_ants(g, 10);
-    if (input.edit.clock) run_picture_window(g, 15 * 18);
-    else modal_draws(g, input);
+    if (input.edit.clock) {
+        constexpr auto pictures = table<i16>({
+            0,17000,0,0,17001,0,0,0,0,0,17014,0,17002,17002,
+            0,0,17013,17003,0,0,17004,0,0,0,0,0,0,0,
+            0,0,0,0,17005,0,0,17006,0,17007,17008,17008,17008,0,
+            17009,17009,17010,17010,17011,17011,0,17012,0,0,0,0,0,0});
+        i16 text = 11000 + 2 * (lesson - 1);
+        if (lesson == 56 || (lesson == 55 && g.lesson_temp)) text += 2;
+        run_picture_window(g, 15 * 18, pictures[lesson - 1], text);
+    } else modal_draws(g, input);
     const auto& levels = g.controls.activity.levels;
     switch (lesson.raw()) {
     case 3:

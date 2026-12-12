@@ -1,5 +1,6 @@
-#include "view.hpp"
+#include "panels.hpp"
 #include "sound.hpp"
+#include "simant/view_commands2.hpp"
 #include "simant/oracle/json.hpp"
 #include "simant/oracle/scenario.hpp"
 
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -18,6 +20,8 @@ namespace {
 
 struct Options {
     std::string assets, script, dump, snapshots;
+    std::filesystem::path saves{"saves"};
+    bool help{};
     std::optional<std::pair<u16, u32>> seeds;
     bool audio = true;
     std::uint32_t frames{};
@@ -38,9 +42,14 @@ Options parse(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string key = argv[i];
         if (key == "--no-audio") { o.audio = false; continue; }
+        if (key == "--help") {
+            o.help = true;
+            return o;
+        }
         if (++i == argc) throw Fault("missing value for " + key);
         std::string_view v = argv[i];
         if (key == "--assets") o.assets = v;
+        else if (key == "--saves") o.saves = v;
         else if (key == "--script") o.script = v;
         else if (key == "--dump-frame") o.dump = v;
         else if (key == "--snapshot") o.snapshots = v;
@@ -84,6 +93,7 @@ void key(std::vector<Command>& queue, const SDL_KeyboardEvent& e, bool yard) {
         queue.push_back({Kind::plane, i16::wrap(e.key-SDLK_1+1)});
     if (e.key >= SDLK_F1 && e.key <= SDLK_F4)
         queue.push_back({Kind::speed, i16::wrap(e.key-SDLK_F1)});
+    if (e.key == SDLK_TAB) queue.push_back({Kind::switch_primary});
     if (e.key == SDLK_SPACE) queue.push_back({Kind::pause});
     if (e.key == SDLK_HOME) queue.push_back({Kind::focus_player, 1});
     if (e.key == SDLK_Y) queue.push_back({yard ? Kind::return_patch : Kind::yard_mode});
@@ -92,10 +102,20 @@ void key(std::vector<Command>& queue, const SDL_KeyboardEvent& e, bool yard) {
     if (e.key == SDLK_S) queue.push_back({Kind::silly});
 }
 
-void present(SDL_Window* window, Screen& screen, const Game& g, const render::Renderer& renderer) {
+void present(SDL_Window* window, Screen& screen, const Game& g, const render::Renderer& renderer,
+             Panel* panel = nullptr, int ticks = 0) {
     auto* surface = SDL_GetWindowSurface(window);
     check(surface != nullptr);
-    screen.draw(g, renderer, surface->w, surface->h);
+    if (panel) {
+        screen.width = surface->w;
+        screen.height = surface->h;
+        screen.frame.resize(static_cast<std::size_t>(surface->w)*static_cast<unsigned>(surface->h));
+        panel->draw(screen,g,renderer,ticks);
+    } else {
+        const auto title = caption(g,renderer);
+        if (title != SDL_GetWindowTitle(window)) check(SDL_SetWindowTitle(window,title.c_str()));
+        screen.draw(g, renderer, surface->w, surface->h);
+    }
     check(SDL_LockSurface(surface));
     const bool ok = SDL_ConvertPixels(surface->w, surface->h, SDL_PIXELFORMAT_RGBA32,
         screen.frame.data(), surface->w*4, surface->format, surface->pixels, surface->pitch);
@@ -112,6 +132,324 @@ void dump(const Screen& screen, const std::string& path) {
     if (!out) throw Fault("cannot write frame " + path);
 }
 
+constexpr double ticks_per_ns = 14318180.0 / (12*65536*1e9);
+
+struct CloseApplication {};
+
+struct Dialogs final : SessionInput {
+    SDL_Window* window;
+    Screen& screen;
+    const render::Renderer& renderer;
+    Game& game;
+    const Options& options;
+    const SessionSeeds& seeds;
+    bool live;
+    bool interrupted{};
+    u16 elapsed{};
+    bool requested_quit{};
+
+    Dialogs(SDL_Window* w, Screen& s, const render::Renderer& r, Game& g,
+            const Options& o, const SessionSeeds& start, bool interactive)
+        : window(w), screen(s), renderer(r), game(g), options(o), seeds(start), live(interactive) {}
+
+    Choice ask(Panel& panel, u16 limit = 0) {
+        const auto start = SDL_GetTicksNS();
+        interrupted = true;
+        elapsed = 0;
+        bool redraw = true;
+        for (;;) {
+            auto ticks = static_cast<std::uint32_t>(static_cast<double>(SDL_GetTicksNS()-start)*ticks_per_ns);
+            if (redraw || (limit && ticks != elapsed.raw())) {
+                present(window,screen,game,renderer,&panel,static_cast<int>(ticks));
+                redraw = false;
+            }
+            if (!live || (limit && ticks >= limit.raw())) {
+                elapsed = limit;
+                return panel.escape();
+            }
+            elapsed = u16::wrap(std::min(ticks,65535u));
+            SDL_Event e;
+            if (!SDL_WaitEventTimeout(&e, 16)) continue;
+            if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+                if (panel.page == Page::chooser && (!game.schedule.started || game.schedule.end_chooser))
+                    return panel.escape();
+                requested_quit = true;
+                return panel.escape();
+            }
+            if (e.type == SDL_EVENT_WINDOW_RESIZED || e.type == SDL_EVENT_WINDOW_EXPOSED) redraw = true;
+            if (e.type == SDL_EVENT_KEY_DOWN) {
+                const auto k = e.key.key;
+                if (k == SDLK_ESCAPE) return panel.escape();
+                if (k == SDLK_DOWN || k == SDLK_RIGHT || k == SDLK_TAB || k == SDLK_UP || k == SDLK_LEFT) {
+                    const auto step = panel.move(k == SDLK_LEFT || k == SDLK_UP ? -1 : 1);
+                    if (panel.page != Page::picture && game.schedule.started && !game.schedule.deadline && !modal_window(game))
+                        apply_command(game,step);
+                    redraw = true;
+                    continue;
+                }
+                if (e.key.repeat) continue;
+                if (k >= SDLK_A && k <= SDLK_H && panel.select_slot(static_cast<int>(k-SDLK_A))) {
+                    redraw = true;
+                    continue;
+                }
+                if (panel.page == Page::chooser && k >= SDLK_1 && k <= SDLK_4) {
+                    panel.focus = static_cast<int>(k-SDLK_1);
+                    return panel.selected();
+                }
+                if (k == SDLK_RETURN || k == SDLK_SPACE) return panel.selected();
+                if (limit) return panel.escape();
+            }
+            if (e.type == SDL_EVENT_MOUSE_MOTION) {
+                const auto hit = panel.hit(static_cast<int>(e.motion.x),static_cast<int>(e.motion.y));
+                if (hit && *hit != panel.focus) {
+                    panel.focus = *hit;
+                    redraw = true;
+                }
+            }
+            if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                const int px = static_cast<int>(e.button.x), py = static_cast<int>(e.button.y);
+                if (auto hit = panel.hit(px,py)) {
+                    panel.focus = *hit;
+                    return panel.selected();
+                }
+                if (panel.page == Page::minimap) {
+                    const int w = game.view.plane == 1 ? 512 : 256;
+                    const int x = (px-panel.x)/panel.scale - (536-w)/2;
+                    const int y = (py-panel.y)/panel.scale - 46;
+                    if (x >= 0 && x < w && y >= 0 && y < 256) {
+                        Command c{Kind::center_tile,i16::wrap(x/4),i16::wrap(y/4)};
+                        c.plane = game.view.plane;
+                        return {Page::play,c};
+                    }
+                }
+                if (limit || e.button.button == SDL_BUTTON_RIGHT) return panel.escape();
+            }
+        }
+    }
+
+    u16 picture(PictureWait p) override {
+        Panel panel;
+        panel.page = Page::picture;
+        panel.wait = p;
+        if (!live) std::cout << "picture " << p.bitmap.raw() << " strings " << p.strings.raw()
+                             << " ticks " << p.ticks.raw() << '\n';
+        ask(panel,p.ticks);
+        if (!live) return p.ticks;
+        return std::max(elapsed,u16{1});
+    }
+
+    Command relocate(const Game& g) override {
+        if (!live) throw Fault("SpecialXfer requires a scripted patch selection");
+        interrupted = true;
+        screen.menu.reset();
+        for (;;) {
+            present(window,screen,g,renderer);
+            SDL_Event e;
+            if (!SDL_WaitEvent(&e)) check(false);
+            if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
+                throw CloseApplication{};
+            if (e.type != SDL_EVENT_MOUSE_BUTTON_DOWN) continue;
+            std::vector<Command> q;
+            screen.click(q,static_cast<int>(e.button.x),static_cast<int>(e.button.y),false);
+            if (!q.empty() && q.back().kind == Kind::yard_relocate_after_death) return q.back();
+        }
+    }
+
+    void message(std::string text) {
+        Panel panel;
+        panel.page = Page::message;
+        panel.message = std::move(text);
+        ask(panel);
+    }
+
+    std::filesystem::path file(int index) const {
+        if (index < 0 || index >= 8) throw Fault("invalid save slot");
+        return options.saves/(std::string(1,static_cast<char>('A'+index))+".ANT");
+    }
+
+    void transfer(Command c, bool answered) {
+        namespace fs = std::filesystem;
+        const auto path = file(c.value.raw());
+        SaveBytes bytes;
+        c.buffer = &bytes;
+        c.file_select = true;
+        c.prompt_answered = answered;
+        // A short read can partially replace the recipient. Publish a candidate
+        // only after the transfer and, for Save, the disk write both succeed.
+        auto candidate = std::make_unique<Game>(game);
+        if (c.kind == Kind::load) {
+            if (!candidate->schedule.started) c.startup = seeds;
+            std::ifstream in(path,std::ios::binary);
+            if (!in) throw Fault("Cannot open "+path.string());
+            bytes.assign(std::istreambuf_iterator<char>(in),std::istreambuf_iterator<char>());
+            if (in.bad()) throw Fault("Cannot read "+path.string());
+            apply_command(*candidate,c);
+        } else {
+            apply_command(*candidate,c);
+            fs::create_directories(options.saves);
+            auto temp = path;
+            temp += ".tmp";
+            std::ofstream out(temp,std::ios::binary);
+            out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
+            out.close();
+            if (!out) throw Fault("Cannot write "+temp.string());
+            fs::rename(temp,path);
+        }
+        game = std::move(*candidate);
+        interrupted = true;
+        if (live && c.kind == Kind::save) message("Saved "+path.string());
+    }
+
+    bool files(Page which, bool answered = false) {
+        for (;;) {
+            try {
+                Panel p;
+                p.page = which;
+                for (int i = 0; i < 8; ++i)
+                    p.occupied[static_cast<std::size_t>(i)] = std::filesystem::exists(file(i));
+                auto c = ask(p).command;
+                if (c.kind == Kind::cancel_popup) return false;
+                if (c.kind == Kind::save && p.occupied.at(static_cast<std::size_t>(c.value.raw()))) {
+                    open_prompt(game,Prompt::yes_no);
+                    p.page = Page::overwrite;
+                    p.focus = 0;
+                    apply_command(game,ask(p).command);
+                    if (*game.schedule.dialog_result != 0) continue;
+                }
+                transfer(c,answered);
+                return true;
+            } catch (const std::exception& e) {
+                message(e.what());
+            }
+        }
+    }
+
+    bool confirm(bool quitting = false) {
+        if (!game.dirty) return true;
+        Panel panel;
+        panel.page = Page::decision;
+        panel.quitting = quitting;
+        open_prompt(game,Prompt::save_decision);
+        apply_command(game,ask(panel).command);
+        if (*game.schedule.dialog_result == 1) return files(Page::save);
+        return *game.schedule.dialog_result == 0;
+    }
+
+    void chooser(const Command* supplied = nullptr) {
+        for (;;) {
+            Panel p;
+            p.page = Page::chooser;
+            auto selection = ask(p);
+            if (selection.page == Page::load) {
+                if (!files(Page::load,true)) continue;
+                return;
+            }
+            Command c = selection.command;
+            if (supplied) c = *supplied;
+            if (!live && !supplied) c = {Kind::new_game,game_type::quick};
+            if (!game.schedule.started) c.startup = seeds;
+            apply_command(game,c);
+            if (!live) std::cout << "chooser " << game.type.raw() << '\n';
+            if (game.schedule.cancelled) throw CloseApplication{};
+            return;
+        }
+    }
+
+    void end(const Command* next) {
+        Panel panel;
+        panel.page = Page::end;
+        auto c = ask(panel,u16(game.schedule.clock.dialog_delay)).command;
+        c.elapsed = elapsed;
+        if (!live) std::cout << "end " << game.black_won.raw() << " score "
+                             << score_dialog(game).total.raw() << '\n';
+        apply_command(game,c);
+        chooser(next);
+    }
+
+    void show(Page page, Window help = Window::other) {
+        Panel panel;
+        panel.page = page;
+        panel.help = help;
+        while (true) {
+            u16 timeout = 0;
+            if (help == Window::player_help) timeout = game.schedule.clock.dialog_delay;
+            auto c = ask(panel,timeout).command;
+            if (c.kind == Kind::window_focus_step) {
+                panel.offset = std::max(0,panel.offset+c.value.raw());
+                panel.focus = 0;
+                continue;
+            }
+            if (c.kind == Kind::history_inspect) panel.sample = c.value.raw();
+            if (timeout) c.elapsed = elapsed;
+            if (modal_window(game) || page == Page::history || page == Page::info) apply_command(game,c);
+            if (c.kind == Kind::help) show(Page::help,c.window);
+            if (c.kind == Kind::info_popup) {
+                Panel popup;
+                popup.page = Page::popup;
+                popup.popup = c.value;
+                ask(popup);
+            }
+            if (c.kind == Kind::info_follow_link || c.kind == Kind::info_back) {
+                panel.focus = 0;
+                panel.offset = 0;
+            }
+            if (c.kind == Kind::window_close || c.kind == Kind::dialog_continue || c.kind == Kind::open_view)
+                break;
+        }
+    }
+
+    void execute(Command c) {
+        if (c.kind == Kind::new_game) {
+            if (!live) chooser(&c);
+            else if (confirm()) chooser();
+            return;
+        }
+        if (c.kind == Kind::window_close && game.schedule.windows.front() == Window::edit)
+            return message("Edit is the main view. Use Quit to leave the game.");
+        if (c.kind == Kind::window_close && game.schedule.windows.front() == Window::yard)
+            c.kind = Kind::return_patch;
+        if (live && c.kind == Kind::cheat) {
+            auto candidate = std::make_unique<Game>(game);
+            try {
+                dispatch(*candidate,std::span(&c,1));
+            } catch (const Fault& e) {
+                return message(e.what());
+            }
+            game = std::move(*candidate);
+        } else dispatch(game,std::span(&c,1));
+        if (c.kind == Kind::score) show(Page::score);
+        if (c.kind == Kind::population) show(Page::population);
+        if (c.kind == Kind::about) show(Page::about);
+        if (c.kind == Kind::help && (c.window != Window::player_help || modal_window(game)))
+            show(Page::help,c.window);
+        if (c.kind == Kind::minimap && modal_window(game)) show(Page::minimap);
+        if (c.kind == Kind::experiment_inspect) show(Page::inspect);
+        if (c.kind == Kind::open_view || c.kind == Kind::window_lower || c.kind == Kind::window_close) {
+            const auto front = game.schedule.windows.front();
+            if (front == Window::history) show(Page::history);
+            if (front == Window::info) show(Page::info);
+        }
+    }
+
+    void menu() {
+        screen.menu.reset();
+        Choice action{Page::menu};
+        while (action.page != Page::play) {
+            if (action.page == Page::quit) { requested_quit = true; return; }
+            if (action.page == Page::load) {
+                if (confirm()) files(Page::load,true);
+                return;
+            }
+            if (action.page == Page::save) { files(Page::save); return; }
+            Panel panel;
+            panel.page = action.page;
+            action = ask(panel);
+        }
+        execute(action.command);
+    }
+};
+
+
 void play(const Options& o) {
     const oracle::Data data(o.assets);
     const auto font = resources::read_font(o.assets, 1);
@@ -123,6 +461,8 @@ void play(const Options& o) {
         if (std::holds_alternative<oracle::Json::Array>(json.value))
             commands = oracle::read_pass_commands(json);
         else script = oracle::read_scenario(json);
+        if (!script.steps && commands.empty() && !o.frames)
+            throw Fault("empty command list requires --frames");
     }
     if (!script.steps) {
         // Default to the logical-v2 Quick Game startup samples.
@@ -139,7 +479,6 @@ void play(const Options& o) {
     data.prepare(g);
     std::optional<Sound> sound;
     if (o.audio) sound.emplace(o.assets, g);
-    oracle::start(g, script);
     oracle::Run run{script};
     std::ofstream snapshots;
     if (!o.snapshots.empty()) {
@@ -147,16 +486,38 @@ void play(const Options& o) {
         if (!snapshots) throw Fault("cannot open snapshot " + o.snapshots);
     }
     check(SDL_Init(SDL_INIT_VIDEO | (sound ? SDL_INIT_AUDIO : 0u)));
-    if (sound) sound->open(g);
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
-        SDL_CreateWindow("SimAnt Definitive  |  Quick Game", 1152, 768, SDL_WINDOW_RESIZABLE),
+        SDL_CreateWindow("SimAnt Definitive", 1152, 768, SDL_WINDOW_RESIZABLE),
         SDL_DestroyWindow);
     check(window != nullptr);
+    check(SDL_SetWindowMinimumSize(window.get(), 600, 400));
     Screen screen;
     std::vector<Command> queue;
     const bool live = o.script.empty() && !o.frames;
     bool done = false;
     std::size_t next = 0, pass = 0;
+    Dialogs ui(window.get(),screen,renderer,g,o,script.seeds,live);
+    g.input = &ui;
+    if (live) ui.chooser();
+    else if (!o.script.empty() || o.seeds) {
+        Command fresh{Kind::new_game,script.game};
+        if (!commands.empty() && !commands.front().first &&
+            (commands.front().second.kind == Kind::new_game || commands.front().second.kind == Kind::load))
+            fresh = commands[next++].second;
+        if (fresh.kind == Kind::load) ui.transfer(fresh,false);
+        else ui.chooser(&fresh);
+    } else {
+        Panel title;
+        title.page = Page::chooser;
+        ui.ask(title);
+        done = true;
+    }
+    if (sound) sound->open(g);
+    if (!done) present(window.get(), screen, g, renderer);
+    // Ultra may simulate several steps between logical redraws. Keep the
+    // presentation inputs together, including the last admitted actor frames.
+    auto displayed = std::make_unique<Game>(g);
+    ui.interrupted = false;
     int drag_x = 0, drag_y = 0, edge_x = 0, edge_y = 0;
     Uint64 next_scroll = 0;
     auto last = SDL_GetTicksNS();
@@ -166,12 +527,18 @@ void play(const Options& o) {
         while (SDL_PollEvent(&e)) {
             if (screen.menu && e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) {
                 screen.menu.reset();
+                queue.push_back({Kind::cancel_popup});
                 continue;
             }
             if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED ||
-                (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE)) done = true;
+                (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE)) ui.requested_quit = true;
             if (!live || !screen.width) continue;
-            if (e.type == SDL_EVENT_KEY_DOWN) key(queue, e.key, screen.yard);
+            if (e.type == SDL_EVENT_KEY_DOWN) {
+                if (e.key.key == SDLK_M) screen.show_menu = true;
+                else if (!screen.menu) key(queue, e.key, screen.yard);
+            }
+            if (e.type == SDL_EVENT_MOUSE_MOTION && screen.yard)
+                screen.hover = screen.patch(static_cast<int>(e.motion.x),static_cast<int>(e.motion.y));
             if (e.type == SDL_EVENT_WINDOW_MOUSE_LEAVE || e.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
                 e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_MOTION)
                 edge_x = edge_y = 0;
@@ -199,7 +566,7 @@ void play(const Options& o) {
                 drag_y -= dy*size;
             }
         }
-        if (done) break;
+        if (ui.requested_quit && !live) break;
         // INT 08h, IBM PIT / 65536. Charge the actual tick delta, including
         // input waits and zero-tick Ultra passes. Never drop time on a slow frame.
         const auto now = SDL_GetTicksNS();
@@ -207,25 +574,47 @@ void play(const Options& o) {
             queue.push_back({Kind::scroll, i16::wrap(edge_x), i16::wrap(edge_y)});
             next_scroll = now + 90000000;
         }
-        credit += static_cast<double>(now-last) * (14318180.0 / (12*65536*1e9));
+        credit += static_cast<double>(now-last) * ticks_per_ns;
         last = now;
         auto passes = o.cadence[frame % o.cadence.size()];
         while (live ? credit >= 0 : passes > 0) {
             const auto before = g.schedule.clock.tick;
-            while (next < commands.size() && commands[next].first == pass)
-                apply_command(g, commands[next++].second);
-            dispatch(g, queue);
+            ui.interrupted = false;
+            while (next < commands.size() && commands[next].first == pass) {
+                const auto c = commands[next++].second;
+                if (c.kind == Kind::save || c.kind == Kind::load) ui.transfer(c,false);
+                else if (c.kind == Kind::score || c.kind == Kind::new_game) ui.execute(c);
+                else apply_command(g,c);
+            }
+            for (const auto& c : queue) ui.execute(c);
             queue.clear();
-            done = run.pass(g, snapshots.is_open() ? &snapshots : nullptr);
-            if (sound) sound->submit(g);
+            if (screen.show_menu) {
+                screen.show_menu = false;
+                ui.menu();
+            }
+            if (ui.requested_quit) {
+                ui.requested_quit = false;
+                if (ui.confirm(true)) throw CloseApplication{};
+            }
+            done = run.pass(g, snapshots.is_open() ? &snapshots : nullptr,
+                            [&](const Command* answer) { ui.end(answer); });
+            // A dialog the player sat in has already taken its real time.
+            if (sound) sound->submit(g, !(live && ui.interrupted));
             g.audio.requests.clear();
+            if (run.redrawn) *displayed = g;
             ++pass;
             if (!commands.empty() && next == commands.size() && !o.frames) done = true;
             if (done) break;
             credit -= (g.schedule.clock.tick-before).raw();
             if (!live) --passes;
+            else if (ui.interrupted) {
+                edge_x = edge_y = 0;
+                credit = 0;
+                last = SDL_GetTicksNS();
+                break;
+            }
         }
-        present(window.get(), screen, g, renderer);
+        present(window.get(), screen, *displayed, renderer);
         if (live) SDL_Delay(8);
     }
     if (snapshots.is_open()) {
@@ -241,7 +630,24 @@ void play(const Options& o) {
 
 int main(int argc, char** argv) {
     try {
-        simant::app::play(simant::app::parse(argc, argv));
+        const auto options = simant::app::parse(argc, argv);
+        if (options.help) {
+            std::cout << "SimAnt Definitive\n"
+                "  --assets DIR       Original data (or SIMANT_ASSETS)\n"
+                "  --saves DIR        A.ANT through H.ANT (default saves)\n"
+                "  --script FILE      logical-v2 scenario or after_pass array\n"
+                "  --seeds S,R        First simulation seeds (decimal)\n"
+                "  --frames N         Limit unpaced frames\n"
+                "  --cadence N,...    Pass counts per unpaced frame\n"
+                "  --snapshot FILE    One JSON observation per step\n"
+                "  --dump-frame FILE  Last frame as binary PPM\n"
+                "  --no-audio         Do not load SOUND or open a playback device\n"
+                "  --help             Show options\n";
+            return 0;
+        }
+        try {
+            simant::app::play(options);
+        } catch (const simant::app::CloseApplication&) {}
         SDL_Quit();
         return 0;
     } catch (const std::exception& e) {

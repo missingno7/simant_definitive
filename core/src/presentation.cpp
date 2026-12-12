@@ -147,7 +147,18 @@ void yellow_dialog(Game& g, ActionInput& input, i16 bitmap, i16 prompt) {
     if (bitmap == 9110) {
         clock.delay(45, &g);
         clock.delay(45, &g);
-    } else clock.delay(300, &g);
+    } else {
+        // myDelay may also stop at the current dialog deadline.
+        auto end = clock;
+        end.delay(300);
+        u16 polls = end.tick - clock.tick;
+        if (g.input) polls = g.input->picture({bitmap, 1010, 23 + prompt, polls});
+        if (polls >= end.tick - clock.tick) clock.delay(300, &g);
+        else for (u16 i = 0; i < polls; ++i) {
+            clock.advance();
+            effect(g, "snd_service_pending");
+        }
+    }
     effect(g, "snd_service_pending");
     // No pending BIOS key, so the optional three-second wait is not entered.
     close_window(g, Window::other);
@@ -215,22 +226,33 @@ void eating_dialog(Game& g, ActionInput& input) {
     auto abort = [&] {
         return waited(timer.dialog_stamp, timer.dialog_delay) || key().value_or(i16{0}) != 0;
     };
-    auto delay = [&] {
+    auto delay = [&](i16 picture) {
+        u16 polls = 15;
+        if (edit.clock && g.input && !pending) {
+            auto end = timer;
+            end.delay(45);
+            polls = g.input->picture({picture, 0, -1, u16(end.tick - timer.tick)});
+            if (polls < end.tick - timer.tick) pending = true;
+        }
         i32 start = next_tick(edit);
+        if (pending && edit.clock && g.input) {
+            for (u16 i = 0; i < polls; ++i) timer.advance();
+            return;
+        }
         do {
             if (edit.clock) edit.clock->advance();
         } while (!waited(start, 15) && !events() && !abort());
     };
 
     effect(g, "myBeginSound", {42, 0, 0x7e});
-    delay();
+    delay(9110);
     if (ui.narrow_display) {
         g.view.eating_offset[0] = 40;
         g.view.eating_offset[1] = 35;
     }
     g.view.eating_overlay = open;
     effect(g, "myBeginSound", {45, 0, 0x7e});
-    delay();
+    if (!pending || !edit.clock || !g.input) delay(9111);
     if (!events() && key()) {
         timer.dialog_stamp = next_tick(edit);
         timer.dialog_delay = 54;
@@ -302,7 +324,7 @@ void laser_fire(Game& g, const ActionInput& input) {
 void picture_dialog(Game& g, ActionInput& input, i16 picture, i16 text, i16 force) {
     if (g.effects) return effect(g, "PictStrnDialog", {picture, text, force});
     if (!force && !g.controls.picture_dialogs) return;
-    if (input.edit.clock) run_picture_window(g, 15 * 18);
+    if (input.edit.clock) run_picture_window(g, 15 * 18, picture, text);
     else modal_draws(g, input);
 }
 
@@ -350,8 +372,14 @@ void lion_dialog(Game& g, ActionInput& input) {
     i16 frame = 1;
     const i32 end = mac_tick(input.edit) + 300;
     i32 next_frame = mac_tick(input.edit) + 30;
+    u16 polls = 100;
+    if (input.edit.clock && g.input) polls = g.input->picture({9200, 0, -1, polls});
     while (!next_event(g, input)) {
-        if (input.edit.clock) input.edit.clock->advance();
+        if (input.edit.clock) {
+            if (!polls) break;
+            --polls;
+            input.edit.clock->advance();
+        }
         if (mac_tick(input.edit) >= end) break;
         if (!input.edit.clock) {
             if (input.animation_open.empty()) throw Fault("LionDialog: missing window observation");
@@ -384,7 +412,9 @@ void spider_dialog(Game& g, ActionInput& input) {
         i32 deadline = clock.mac() + 8;
         clock.dialog_stamp = clock.tick;
         clock.dialog_delay = 8 * 18;
-        for (;;) {
+        u16 polls = clock.dialog_delay;
+        if (g.input) polls = g.input->picture({12000, 0, -1, polls});
+        do {
             clock.advance();
             if (clock.waited_enough(clock.dialog_stamp, clock.dialog_delay)) break;
             effect(g, "snd_service_pending");
@@ -395,9 +425,9 @@ void spider_dialog(Game& g, ActionInput& input) {
                     effect(g, "myBeginSound", {45, frame, 0x7e});
                 }
             }
-        }
-        g.sim.below(2);
-        run_picture_window(g, 15 * 18);
+        } while (polls && --polls);
+        const i16 text = 10047 + g.sim.below(2);
+        run_picture_window(g, 15 * 18, 0, text);
         close_window(g, Window::animation);
         return;
     }

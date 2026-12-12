@@ -63,6 +63,7 @@ struct Command {
     bool reverse{}; // remove wall/food, reverse dig/fill or decrease scent
     std::span<const Point> held_tiles{};
     SaveBytes* buffer{}; // save output or load input, borrowed during apply_command
+    bool prompt_answered{}; // explicit save decision already closed the prompt
     bool file_select{}; // fresh filename on save, discard changes before selecting on load
     std::optional<SessionSeeds> startup{}; // fresh chooser only, never reseed a running game
     Array<u16, 3> weights{}; // apex, left, right after GetTriLatDist
@@ -72,6 +73,34 @@ struct Command {
     Cheat cheat{Cheat::mystery}; // for add/remove ants, value is 1 black or 0 red
 };
 
+// The simulation can request input inside a step. Only the returned logical
+// tick count or patch selection enters the session. No provider means the
+// reference profile (timeout and pre-supplied relocation choices).
+struct PictureWait {
+    i16 bitmap{}, strings{}, prompt{-1};
+    u16 ticks{};
+};
+struct SessionInput {
+    virtual ~SessionInput() = default;
+    virtual u16 picture(PictureWait) = 0;
+    virtual Command relocate(const Game&) = 0;
+};
+
+Array<i32, 3> control_labels(const Game&, Window);
+struct HistoryPlot {
+    i16 label;
+    Array<i16, 64> values, heights;
+};
+HistoryPlot history_plot(const Game&, i16 series, i16 height);
+
+struct Score {
+    Array<i16, 8> components;
+    i32 total;
+    i16 rating;
+};
+Score score_dialog(const Game&);
+i16 player_help_picture(const Game&);
+
 // Apply zero or more commands, then begin one pass. True is the after_step
 // observation boundary. Finish even an idle pass before the next command.
 // The profile stops at the last observation without finishing that pass.
@@ -79,6 +108,7 @@ struct Command {
 // the chooser result before finish_pass. The original waits inside DoAntSim.
 void apply_command(Game& g, Command command);
 bool begin_pass(Game& g);
-void finish_pass(Game& g);
+// True when the logical presentation pass ran (Ultra skips three of four).
+bool finish_pass(Game& g);
 
 }  // namespace simant
