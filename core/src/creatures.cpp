@@ -95,6 +95,7 @@ void init_sow(Game& g) {
             i--;
             start = g.sim.state();
         } else if (start == g.sim.state()) {
+            // stop: missing Can InitSow repeat a nonzero S state with no MapA[x][y] < 16 on a generated patch?
             throw Fault("InitSow: repeated S state with no available placement");
         }
     }
@@ -292,6 +293,7 @@ void do_pillar(Game& g) {
         life = pill_get_life(g, c.pillar_x - 1, c.pillar_y);
         break;
     default:
+        // stop: excluded PillDir.invalid
         throw Fault("PillDir.invalid: DoPillar heading outside 0..3");
     }
     if (life) {

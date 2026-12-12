@@ -39,6 +39,7 @@ i16 stop_player(Game& g, EditInput& edit) {
 // recon: DoWarnSetB (src/ui/editor_menus.c)
 void set_health_warning(Game& g, bool colony, i16 percent, EditInput& edit) {
     (colony ? g.warn_black_health : g.player.warn_health) = percent;
+    // sink: native
     if (g.effects) effect(g, "UpdateEdit");
     else edit_update_draw(g, edit);
 }
@@ -171,6 +172,7 @@ void yellow_command(Game& g, const Command& c, ActionInput& input) {
     switch (c.kind) {
     case Kind::recruit:
         if (c.value != 5 && c.value != 10 && c.value != 1000)
+            // stop: invalid
             throw Fault("YellowCommand: recruit count must be 5, 10 or 1000");
         effect(g, "myBeginSong", {c.value == 5 ? 0x2b05 : c.value == 10 ? 0x2b06 : 0x2b07, 0x7e});
         recruit(g, c.value);
@@ -206,6 +208,7 @@ void yellow_command(Game& g, const Command& c, ActionInput& input) {
         }
         break;
     }
+    // stop: invalid
     default: throw Fault("YellowCommand: unknown operation");
     }
 }

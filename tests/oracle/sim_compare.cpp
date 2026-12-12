@@ -165,7 +165,8 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
         g.schedule.windows = {Window::edit};
         if (a(0) >= 0x21 && a(0) <= 0x24) {
             g.schedule.windows = {Window::yard};
-            view_command(g, {Kind::yard_mode, a(0) - 0x21}, input);
+            if (args.size() == 2) apply_command(g, {Kind::open, 0, 0, Window::yard});
+            else view_command(g, {Kind::yard_mode, a(0) - 0x21}, input);
         } else if (a(0) >= 0x26 && a(0) <= 0x28) apply_command(g, {Kind::plane, a(0) - 0x25});
         else if (a(0) == 0x41) apply_command(g, {Kind::pause});
         else if (a(0) >= 0x43) apply_command(g, {Kind::speed, a(0) - 0x43});

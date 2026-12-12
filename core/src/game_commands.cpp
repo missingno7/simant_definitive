@@ -19,6 +19,7 @@ namespace {
 // recon: initStuff (src/resources/game_strings.c)
 void intro(Game& g, const SessionSeeds& seeds) {
     auto& s = g.schedule;
+    // stop: invalid
     if (!seeds.simulation) throw Fault("logical-v2: zero first-step S seed");
     s.first_sim = seeds.simulation;
     s.first_runtime = seeds.runtime;
@@ -112,6 +113,7 @@ void zoom_edit(Game& g) {
     auto& v = g.view;
     auto& rect = v.alternate_edit_rect;
     if (rect[2] <= rect[0] || rect[3] <= rect[1])
+        // stop: invalid
         throw Fault("win_toggle_zoom: missing alternate Edit extent");
     std::swap(v.edit_rect, rect);
     v.edit_zoomed = !v.edit_zoomed;
@@ -153,15 +155,19 @@ void return_patch(Game& g, EditInput& edit) {
 void choose_game(Game& g, const Command& c) {
     auto& s = g.schedule;
     const bool after_end = s.end_chooser;
+    // stop: invalid
     if ((s.deadline && !after_end) || s.cancelled) throw Fault("NewGame: outside pass head");
     const bool fresh = !s.started;
     const bool cancel = c.kind == Command::Kind::cancel_new_game;
     const bool loading = c.kind == Command::Kind::load;
+    // stop: invalid
     if (!loading && !cancel && (c.value < 0 || c.value > 3)) throw Fault("NewGame: unsupported scenario");
     if (fresh) {
+        // stop: invalid
         if (!c.startup) throw Fault("NewGame: missing startup seeds");
         intro(g, *c.startup);
     } else {
+        // stop: invalid
         if (c.startup) throw Fault("NewGame: cannot reseed a running session");
         if (!after_end) effect(g, "myBeginSong", {0x2711, 0x7e});
     }
@@ -176,6 +182,7 @@ void choose_game(Game& g, const Command& c) {
         return;
     }
     if (loading) {
+        // stop: invalid
         if (!c.buffer) throw Fault("LoadGame: missing chooser input");
         if (c.file_select) select_file(g, true);
         load(g, *c.buffer);

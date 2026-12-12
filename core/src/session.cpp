@@ -20,6 +20,7 @@ namespace simant {
 // recon: timer_input_interrupt (src/platform/input_timer.asm)
 // oracle/logical_observer.inc::advance substitutes an ideal tick at each charged poll.
 void LogicalClock::advance() {
+    // stop: invalid
     if (++charged > 16384) throw Fault("logical-v2: per-pass wait budget exceeded");
     ++tick;
     bios = (u32{0xc0058} + tick) % 0x1800b0;
@@ -100,6 +101,7 @@ void window_draw(Game& g, Window window) {
 // recon: win_DrawWindow (src/window/drawing.c)
 void window_draw(Game& g, Window window, ActionInput& action, i16 flags) {
     if (!flags) return;
+    // stop: invalid
     if (flags != 2 && flags != 3) throw Fault("win_DrawWindow: invalid exposure flags");
     YardViewInput view{g.schedule.open(Window::yard), action.map_open, action.eating.narrow_display, action};
     if (window == Window::edit) {
@@ -130,6 +132,7 @@ void raise_window(Game& g, Window window) {
 // recon: win_redraw_exposed_windows (src/window/drawing.c)
 void close_window(Game& g, Window window) {
     auto& order = g.schedule.windows;
+    // stop: invalid
     if (!std::erase(order, window)) throw Fault("win_Close: window is not open");
     window_changed(g);
     // The content hook still runs for a completely clipped window.
@@ -144,20 +147,9 @@ namespace {
 void open_window(Game& g, Window window, EditInput& edit) {
     auto& s = g.schedule;
     if (window == Window::yard) {
-        if (g.view.yard_mode != 0) throw Fault("logical-v2: only Yard view supported");
-        if (g.view.plane != 0) {
-            auto a = inputs(g);
-            // win_Swap raises the default visible Yard, admitting both hooks.
-            const i16 hooks[] = {3};
-            YardViewInput view{s.open(Window::yard), a.map_open, false, a, hooks};
-            if (a.map_open && !view.yard_open) {
-                std::erase(s.windows, Window::map);
-                window_changed(g);
-                s.windows.insert(s.windows.begin(), Window::yard);
-            }
-            select_yard_plane(g, view);
-        }
-        if (!s.open(Window::yard)) raise_window(g, Window::yard);
+        // Opening Yard without a mode dispatches MENU_CMD_YARD even from House or Graph.
+        auto action = inputs(g);
+        view_command(g, {Command::Kind::yard_mode, 0}, action);
     } else if (window == Window::map) {
         // OBJ_YARD_PATCH dispatches YardToMap. With both windows closed,
         // mode zero needs the profile's preceding Surface command.
@@ -167,6 +159,7 @@ void open_window(Game& g, Window window, EditInput& edit) {
     } else if (window == Window::history) {
         raise_window(g, window);
     } else {
+        // stop: invalid
         throw Fault("logical-v2: unsupported window");
     }
 }
@@ -192,11 +185,13 @@ void select_tile(Game& g, i16 x, i16 y, bool dig, ActionInput& action) {
     // recon: MapAreaEvent (src/ui/minimap.c)
     // A forwarded Map selection is visible there even outside the Edit viewport.
     if (action.front == Window::map) {
+        // stop: invalid
         if (!valid_location(v.plane, x, y)) throw Fault("MapAreaEvent: invalid tile");
     } else if (!action.edit.open || g.controls.tool != game_tool::normal || p.mode ||
         v.plane < (dig ? i16{2} : i16{1}) || !valid_location(v.plane, x, y) ||
         x < v.origin[0] || x >= v.origin[0] + v.columns ||
         y < v.origin[1] || y >= v.origin[1] + v.rows)
+        // stop: invalid
         throw Fault("processEdit: invalid tile or tool context");
     if (!dig && action.front == Window::edit) {
         auto& clock = g.schedule.clock;
@@ -243,6 +238,7 @@ void select_tile(Game& g, i16 x, i16 y, bool dig, ActionInput& action) {
 // recon: PictStrnDialog (src/ui/scenario_dialogs.c)
 // Forced census, queen and yard notices have no ActionInput of their own.
 void forced_picture(Game& g, i16 text) {
+    // sink: native
     if (g.effects) return effect(g, "PictStrnDialog", {0, text, 1});
     if (!g.schedule.windows.empty()) run_picture_window(g, 15 * 18, 0, text);
 }
@@ -256,11 +252,14 @@ void finish_load(Game& g) {
     raise_window(g, Window::caste);
     raise_window(g, Window::behavior);
     // SetEditWinTitle and SetMapTitle index STRS 1001 and 1000.
+    // stop: invalid
     if (g.type < 0 || g.type > 3) throw Fault("SetEditWinTitle: CurGameType");
     auto& v = g.view;
+    // stop: invalid
     if (v.plane < 0 || v.plane > 3) throw Fault("SetMapPlane: MapPlane");
     auto& s = g.schedule;
     if (v.plane == 0) {
+        // stop: invalid
         if (v.yard_mode < 0 || v.yard_mode > 3) throw Fault("SetYardMode: YardMode");
         const i16 draws[] = {3};
         auto a = inputs(g);
@@ -274,6 +273,7 @@ void finish_load(Game& g) {
     } else {
         set_view_plane(g, v.plane, action.edit);
         if (v.yard_mode + 9 < 0 || v.yard_mode + 9 >= 13)
+            // stop: invalid
             throw Fault("SetMapTitle: YardMode");
     }
     if (!s.open(Window::map)) {
@@ -303,7 +303,9 @@ void finish_load(Game& g) {
 void start_quick(Game& g, const SessionSeeds& seeds) {
     auto& s = g.schedule;
     if (!s.windows.empty() || s.clock.tick || g.clocks.iteration)
+        // stop: invalid
         throw Fault("logical-v2: new_game requires a fresh session");
+    // stop: invalid
     if (!seeds.simulation) throw Fault("logical-v2: zero first-step S seed");
     s.first_sim = seeds.simulation;
     s.first_runtime = seeds.runtime;
@@ -354,6 +356,7 @@ void select_file(Game& g, bool loading) {
 // recon: SetMapModeAnt (src/ui/view_commands.c)
 void apply_command(Game& g, Command c) {
     using Kind = Command::Kind;
+    // stop: invalid
     if (g.schedule.cancelled) throw Fault("main: cancelled session");
     if (g.schedule.open(Window::end_game)) {
         if (c.kind == Kind::end_game_continue) continue_end_dialog(g, c.elapsed);
@@ -365,12 +368,14 @@ void apply_command(Game& g, Command c) {
     if (scenario_choice(c.kind)) return choose_game(g, c);
     // recon: LoadGame (src/ui/save_load.c), also available at startup.
     if (c.kind == Kind::load && !g.schedule.deadline) {
+        // stop: invalid
         if (!c.buffer) throw Fault("session.load: missing input buffer");
         if (c.file_select) select_file(g, !c.prompt_answered);
         load(g, *c.buffer);
         return;
     }
     if (g.schedule.deadline || (g.schedule.windows.empty() && !g.schedule.started))
+        // stop: invalid
         throw Fault("command outside pass head");
     auto a = inputs(g);
     if (g.schedule.relocating && c.kind != Kind::yard_relocate_after_death) return;
@@ -378,6 +383,7 @@ void apply_command(Game& g, Command c) {
     switch (c.kind) {
     // recon: SaveGame (src/ui/save_load.c)
     case Kind::save:
+        // stop: invalid
         if (!c.buffer) throw Fault("session.save: missing output buffer");
         if (c.file_select) select_file(g, false);
         *c.buffer = save(g);
@@ -415,6 +421,7 @@ void apply_command(Game& g, Command c) {
     case Kind::caste_weights:
     case Kind::caste_display_toggle: return control_event(g, c, Window::caste);
     case Kind::speed:
+        // stop: invalid
         if (c.value < 0 || c.value > 3) throw Fault("ProcMenu: invalid speed");
         g.clocks.speed = c.value;
         effect(g, "SetMenuEntries");
@@ -425,6 +432,7 @@ void apply_command(Game& g, Command c) {
     case Kind::map_mode:
         if (!a.map_open) return;
         if (!a.map_open || c.value < 4 || c.value > 8)
+            // stop: invalid
             throw Fault("ProcMapEvent: scent requires an open Map and mode 4..8");
         if (g.view.mode == c.value) g.view.mode = 1;
         else {
@@ -436,6 +444,7 @@ void apply_command(Game& g, Command c) {
     case Kind::open: open_window(g, c.window, a.edit); break;
     case Kind::close:
         if (c.window != Window::map && c.window != Window::yard && c.window != Window::history)
+            // stop: invalid
             throw Fault("logical-v2: unsupported window close");
         close_window(g, c.window);
         break;
@@ -483,6 +492,7 @@ void apply_command(Game& g, Command c) {
     case Kind::experiment_add_food:
     case Kind::experiment_scent:
     case Kind::experiment_kill: experiment_command(g, c, a); break;
+    // stop: invalid
     default: throw Fault("logical-v2: unsupported command");
     }
 }
@@ -490,16 +500,21 @@ void apply_command(Game& g, Command c) {
 // recon: main (src/startup/main.c)
 bool begin_pass(Game& g) {
     auto& s = g.schedule;
+    // stop: invalid
     if (s.relocating) throw Fault("SpecialXfer: waiting for selection of a black colony");
+    // stop: invalid
     if (s.deadline || (s.windows.empty() && !s.started)) throw Fault("main: expected pass head");
+    // stop: invalid
     if (modal_window(g)) throw Fault("main: waiting for modal input");
     if (s.cancelled || s.end_chooser || s.open(Window::end_game))
+        // stop: invalid
         throw Fault("main: waiting for scenario choice");
     effect(g, "snd_service_pending");
     ++g.clocks.iteration;
     s.deadline = s.clock.mac();
     if (g.clocks.paused && !(g.player.move && g.controls.tool < 10)) return false;
     const i16 speed = g.clocks.speed;
+    // stop: invalid
     if (speed < 0 || speed > 3) throw Fault("main: invalid GameSpeed");
     // game_speed_delay_table aliases the four little-endian words at GameSpeed+2.
     const auto& bytes = g.tables.speed_tail;
@@ -522,8 +537,10 @@ bool begin_pass(Game& g) {
 // recon: ui_pump_events_edge_scroll (src/ui/view_dialog_helpers.c)
 bool finish_pass(Game& g) {
     auto& s = g.schedule;
+    // stop: invalid
     if (!s.deadline) throw Fault("main: no pending pass");
     if (s.cancelled || s.end_chooser || s.open(Window::end_game))
+        // stop: invalid
         throw Fault("main: incomplete EndGameDialog");
     const bool redraw = g.clocks.speed != 3 || (s.phase & 3) == 0;
     if (redraw) {

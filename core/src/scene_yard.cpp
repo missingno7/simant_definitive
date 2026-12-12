@@ -35,6 +35,7 @@ i16 height(i16 id) {
     if (id == 8905) return 35;
     if (id == 8800) return 15;
     if (id == 8801 || id == 8802) return 14;
+    // stop: invalid
     throw Fault("gr_BitMapSize: missing HCEGANT picture " + std::to_string(id.raw()));
 }
 
@@ -78,6 +79,7 @@ void actors(DrawList& out, const Yard& y, i16 mode) {
             x += offsets[76 + f];
             top += offsets[76 + f + 10];
         } else if (f < 0 || f > 5)
+            // stop: invalid
             throw Fault("DrawSimCat: CatFrame " + std::to_string(f.raw()));
         picture(x, top, 1300 + f);
     }
@@ -88,6 +90,7 @@ void actors(DrawList& out, const Yard& y, i16 mode) {
         else if (f >= 100 && f <= 103)
             picture(y.dog_x + offsets[f - 20], y.dog_y + offsets[f - 16], 8500 + f);
         else
+            // stop: invalid
             throw Fault("DrawDog: DogFrame " + std::to_string(f.raw()));
     }
     const i16 f = y.boy_frame;
@@ -103,10 +106,12 @@ void actors(DrawList& out, const Yard& y, i16 mode) {
             x += offsets[f - 68];
             top += offsets[12 + f - 68];
         } else if (f != 200 && f != 201 && (f < 900 || f > 903) && f != 905)
+            // stop: invalid
             throw Fault("DrawSimKid: BoyFrame " + std::to_string(f.raw()));
         picture(x, top, 8000 + f);
         if (y.boy_message) {
             if (y.boy_message_offset < 0 || y.boy_message_offset >= 23)
+                // stop: invalid
                 throw Fault("DrawSimKid: BoyMsgs index " + std::to_string(y.boy_message_offset.raw()));
             insert(out, {Layer::balloon, {x + 4, y.boy_y},
                          Resource{"SHARED", 4, 1200, y.boy_message_offset}, 999});
@@ -120,6 +125,7 @@ void actors(DrawList& out, const Yard& y, i16 mode) {
     }
     if (y.bird_on) {
         if (y.bird_frame != 0 && y.bird_frame != 1)
+            // stop: invalid
             throw Fault("DrawSimBird: BirdFrame " + std::to_string(y.bird_frame.raw()));
         picture(y.bird_x - 10 + y.bird_frame, y.bird_y - 3 + 2 * y.bird_frame, 1250 + y.bird_frame);
     }
@@ -158,6 +164,7 @@ void patches(DrawList& out, const Yard& yard, i16 mode) {
 // recon: DrawAnimYardMessage (src/ui/yard_window.c)
 // recon: PlaceQueenInYard (src/ui/view_commands.c)
 DrawList yard(const Game& g, i16 mode, std::optional<Point> queen_hover) {
+    // stop: invalid
     if (mode < 0 || mode > 3) throw Fault("SetYardMode: YardMode " + std::to_string(mode.raw()));
     DrawList out;
     const auto& y = g.yard;
@@ -169,6 +176,7 @@ DrawList yard(const Game& g, i16 mode, std::optional<Point> queen_hover) {
         out.push_back({Layer::terrain, {279, 0}, Resource{"HCEGANT", 2, 7003}});
         actors(out, y, mode);
         if (y.rain) {
+            // stop: invalid
             if (!g.view.raindrops) throw Fault("DrawRain: missing Yard redraw");
             for (const auto& drop : *g.view.raindrops)
                 insert(out, {Layer::rain, {drop[0], drop[1]}, Resource{"HCEGANT", 2, 7005}, 1000});

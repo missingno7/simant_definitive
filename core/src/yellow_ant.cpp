@@ -125,6 +125,7 @@ void do_ant_move_y(Game& g, ActionInput& input) {
     effect(g, "myBeginSound", {1, 0, 0x7e});
     goto_my_ant(g, input.edit);
     if (p.plane == 3) {
+        // sink: native
         if (g.effects) effect(g, "EditMessage", {EffectArg("WindPromptStrs", 4), 360, 0});
         else timed_message(g, message_token(g.view.prompts, 4), 360, 0, input.edit);
     }
@@ -504,6 +505,7 @@ i16 get_my_dir(Game& g, i16 p1, i16 x1, i16 y1, i16 p2, i16 x2, i16 y2) {
 // recon: AnimYellowFight (src/simulation/yellow_ant.c)
 void anim_yellow_fight(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, i16 kind,
                        ActionInput& input) {
+    // sink: native
     if (g.effects) return effect(g, "AnimYellowFight", {plane, x, y, dir, type, kind});
     auto& p = g.player;
     set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0xff);
@@ -556,6 +558,7 @@ void anim_yellow_fight(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, i16 
 
 // recon: AnimYellowInsane (src/simulation/yellow_ant.c)
 void anim_yellow_insane(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, ActionInput& input) {
+    // sink: native
     if (g.effects) return effect(g, "AnimYellowInsane", {plane, x, y, dir, type});
     auto& p = g.player;
     // WinPrintf

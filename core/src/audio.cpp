@@ -51,6 +51,7 @@ void Playback::start(i16 priority, i16 instrument, i16 note, i16 velocity) {
         ++v.age;
     }
     if (!chosen || priority < best) return;
+    // stop: invalid
     if (data->lengths[instrument] < 2) throw Fault("missing LPT sample");
 
     // snd_lpt_instruments (src/sound/instruments.c). Each descriptor selects
@@ -84,12 +85,14 @@ void Playback::dispatch(const AudioRequest& r) {
         if (!(warning ? r.music : r.effects)) return;
         i16 id = r.args[0];
         if (warning) id = 1;
+        // stop: invalid
         if (id < 0 || id > 55) throw Fault("unknown configured effect " + std::to_string(id.raw()));
         if (id == 55) start(4, 10, 100, 127);
         else start(id >= 17 && id <= 19 ? i16{2} : i16{3}, id, 60, 127);
     } else if (api == "myBeginSong" && r.music) {
         stop();
         const i16 id = r.args[0];
+        // stop: invalid
         if (!data->songs.contains(id)) throw Fault("missing SONG " + std::to_string(id.raw()));
         song = id;
         elapsed = 0;
@@ -159,6 +162,7 @@ bool Playback::advance(SampleFrame* frame) {
 // their 65536 PIT periods into divisor 0xd6 frames, carrying partial frames.
 u32 Playback::frames(u32 ticks) {
     // A logical pass is bounded to 16384 charged ticks.
+    // stop: invalid
     if (ticks > 65535) throw Fault("audio tick interval exceeds one pass");
     const u32 periods = ticks * 65536 + remainder;
     remainder = periods % 214;

@@ -157,6 +157,7 @@ i16 frac_sin(const Game& g, i16 angle) {
         value = 0x7fff;
     else {
         index &= 0x3f;
+        // stop: invalid
         if (!g.sine[index]) throw Fault("fracSIN: missing sine_quadrant_resource (1000/kind 9)");
         value = *g.sine[index];
     }
@@ -531,14 +532,17 @@ void convert_ideal_caste(Controls& controls) {
 
 // recon: initControls (src/ui/colony_controls.c)
 void init_controls(Game& g) {
+    // sink: only gr_BitMapSize and win_GetObjRect. Startup supplies knob size and the local rectangle is unused.
     if (g.effects) {
         const EffectArg size[] = {EffectArg("knobSize"), 1400};
         const auto dimensions = g.effects->call("gr_BitMapSize", size).out;
+        // stop: invalid
         if (dimensions.size() != 2) throw Fault("gr_BitMapSize: missing knob dimensions");
         g.view.knob_size[0] = i16::wrap(dimensions[0]);
         g.view.knob_size[1] = i16::wrap(dimensions[1]);
         const EffectArg rect[] = {4621, EffectArg("local")};
         if (g.effects->call("win_GetObjRect", rect).out.size() != 4)
+            // stop: invalid
             throw Fault("win_GetObjRect: missing rectangle");
     }
     auto& activity = g.controls.activity;

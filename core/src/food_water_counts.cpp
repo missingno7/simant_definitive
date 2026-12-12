@@ -355,6 +355,7 @@ void count_update(Game& g, ActionInput& input) {
 // recon: TryAntTheme (src/simulation/food_water_counts.c)
 void try_ant_theme(Game& g, EditInput& input) {
     effect(g, "TryAntTheme");
+    // sink: native
     if (g.effects) return;
     const i32 now = next_tick(input);
     if (now >= g.view.last_theme_time + 0x1c20) {

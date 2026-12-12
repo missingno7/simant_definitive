@@ -35,6 +35,7 @@ void audio_request(Game& g, std::string_view callee, std::initializer_list<Effec
         r.effects = g.controls.effects != 0;
         r.tick = audio.tick;
         for (auto arg : args) {
+            // stop: invalid
             if (arg.kind != EffectArg::Kind::number) throw Fault("non-numeric audio argument");
             r.args[r.count++] = i32::wrap(arg.value);
         }
@@ -49,12 +50,14 @@ void audio_request(Game& g, std::string_view callee, std::initializer_list<Effec
 void effect(Game& g, std::string_view callee, std::initializer_list<EffectArg> args) {
     // DoAntLions pushes six unused arguments. The vector records the stub's
     // declared parameter list (void), while the session retains the call site.
+    // sink: dispatch
     if (g.effects && callee == "snd_antlion_effect_noop") {
         audio_request(g, callee);
         g.effects->call(callee, {});
         return;
     }
     audio_request(g, callee, args);
+    // sink: dispatch
     if (g.effects) g.effects->call(callee, args);
 }
 
@@ -63,10 +66,12 @@ std::int64_t reply(const Game& g, std::string_view callee) {
 }
 
 std::int64_t reply(const Game& g, std::string_view callee, std::initializer_list<EffectArg> args) {
+    // sink: dispatch
     if (g.effects) {
         auto result = g.effects->call(callee, args).result;
         if (result) return *result;
     }
+    // stop: invalid
     throw Fault("missing reply for " + std::string(callee));
 }
 
@@ -75,6 +80,7 @@ void wait_for_sound(Game& g) {
     // recon: mySoundIsDone (src/sound/game_interface.c)
     for (;;) {
         audio_request(g, "mySoundIsDone");
+        // sink: only myDelay(5) between sound polls. The sound-off schedule completes on the first poll.
         if (!g.effects || i16::wrap(reply(g, "mySoundIsDone"))) return;
         effect(g, "myDelay", {5});
     }
@@ -109,6 +115,7 @@ void timed_message(Game& g, u32 token, i32 duration, i16 mode, EditInput& input)
 
 // recon: SetDefaultWindPrompt (src/ui/scenario_dialogs.c)
 void set_default_prompt(Game& g, i16 mode) {
+    // sink: native
     if (g.effects) return effect(g, "SetDefaultWindPrompt", {mode});
     if (!g.clocks.paused)
         edit_message(g, 0, -2, mode, 0, 0);
@@ -123,6 +130,7 @@ void set_default_prompt(Game& g, i16 mode) {
 // recon: PauseGame (src/ui/game_menu.c)
 // recon: SetPause (src/ui/game_menu.c)
 void pause_game(Game& g, i16 value) {
+    // sink: native
     if (g.effects) return effect(g, "PauseGame", {value});
     if (!value) {
         if (g.controls.tool == game_tool::life_transfer)
@@ -139,6 +147,7 @@ namespace {
 
 // recon: YellowDialog (src/ui/yellow_commands.c)
 void yellow_dialog(Game& g, ActionInput& input, i16 bitmap, i16 prompt) {
+    // sink: native
     if (g.effects) return effect(g, "YellowDialog", {bitmap, prompt});
     if (!g.controls.picture_dialogs) return;
     if (!input.edit.clock) return modal_draws(g, input);
@@ -168,6 +177,7 @@ void yellow_dialog(Game& g, ActionInput& input, i16 bitmap, i16 prompt) {
 
 // recon: EatMyFood (src/simulation/life_tiles.c)
 void eating_dialog(Game& g, ActionInput& input) {
+    // sink: native
     if (g.effects) return effect(g, "YellowDialog", {9110, -1});
     if (!g.controls.picture_dialogs) return;
     // Isolated function vectors can intercept both waits and win_Close,
@@ -181,6 +191,7 @@ void eating_dialog(Game& g, ActionInput& input) {
     auto expose = [&] {
         const auto& windows = g.schedule.windows;
         if (!ui.window_draws.empty() && ui.window_draws.size() < windows.size())
+            // stop: invalid
             throw Fault("YellowDialog.eating: incomplete exposure admissions");
         for (auto it = windows.rbegin(); it != windows.rend(); ++it) {
             i16 flags = 3;
@@ -266,7 +277,9 @@ void eating_dialog(Game& g, ActionInput& input) {
 // recon: DrawCurBalloons (src/ui/edit_view.c)
 // Access the null-terminated list supplied by LoadStringAnt, including its sentinel.
 u32 message_token(const MessageList& list, i16 index) {
+    // stop: invalid
     if (!list.first) throw Fault("missing message list");
+    // stop: invalid
     if (index < 0 || index > list.length) throw Fault("message index outside list");
     if (index == list.length) return 0;
     return list.first + index;
@@ -279,6 +292,7 @@ i16 absolute(i16 value) { return value < 0 ? -value : value; }
 // A software TickCount input is consumed only when its call is reached.
 i32 next_tick(EditInput& input) {
     if (input.clock) return i32(input.clock->tick);
+    // stop: host
     if (input.ticks.empty()) throw Fault("missing TickCount input");
     const i32 now = input.ticks.front();
     input.ticks = input.ticks.subspan(1);
@@ -291,6 +305,7 @@ i32 mac_tick(EditInput& input) { return next_tick(input) * 3; }
 // recon: MacTickCount (src/ui/view_dialog_helpers.c)
 // At a presentation boundary the reply is already in Mac ticks.
 i32 sample_mac_tick(const Game& g, EditInput& input) {
+    // sink: native
     return g.effects ? i32::wrap(reply(g, "MacTickCount")) : mac_tick(input);
 }
 
@@ -322,6 +337,7 @@ void laser_fire(Game& g, const ActionInput& input) {
 
 // recon: PictStrnDialog (src/ui/scenario_dialogs.c)
 void picture_dialog(Game& g, ActionInput& input, i16 picture, i16 text, i16 force) {
+    // sink: native
     if (g.effects) return effect(g, "PictStrnDialog", {picture, text, force});
     if (!force && !g.controls.picture_dialogs) return;
     if (input.edit.clock) run_picture_window(g, 15 * 18, picture, text);
@@ -332,10 +348,12 @@ void picture_dialog(Game& g, ActionInput& input, i16 picture, i16 text, i16 forc
 // recon: YellowDialog (src/ui/yellow_commands.c)
 // recon: UpdateEverything (src/ui/view_dialog_helpers.c)
 void modal_draws(Game& g, ActionInput& input) {
+    // stop: invalid
     if (input.modal_edit_draws.empty()) throw Fault("missing modal redraw admissions");
     const i16 draws = input.modal_edit_draws.front();
     input.modal_edit_draws = input.modal_edit_draws.subspan(1);
     if (draws < 0 || (draws && !input.edit.open))
+        // stop: invalid
         throw Fault("invalid modal Edit redraw admission");
     for (i16 i = 0; i < draws; ++i) edit_update_draw(g, input.edit);
 }
@@ -347,6 +365,7 @@ namespace {
 bool next_event(Game& g, ActionInput& input) {
     effect(g, "snd_service_pending");
     if (input.edit.clock) return false; // no input inside a pass
+    // stop: host
     if (input.events.empty()) throw Fault("win_Events: missing event observation");
     const bool pending = input.events.front();
     input.events = input.events.subspan(1);
@@ -355,6 +374,7 @@ bool next_event(Game& g, ActionInput& input) {
 
 // recon: DialogAbortOrCont (src/ui/view_dialog_helpers.c)
 bool dialog_abort(ActionInput& input) {
+    // stop: host
     if (input.dialog_abort.empty()) throw Fault("DialogAbortOrCont: missing dismissal input");
     const bool abort = input.dialog_abort.front();
     input.dialog_abort = input.dialog_abort.subspan(1);
@@ -365,6 +385,7 @@ bool dialog_abort(ActionInput& input) {
 // YellowDeath has checked the events option. The picture and sound changes
 // are external, but every frame deadline advances the shared clock stream.
 void lion_dialog(Game& g, ActionInput& input) {
+    // sink: native
     if (g.effects) return effect(g, "LionDialog");
     if (input.edit.clock) raise_window(g, Window::other);
     effect(g, "myBeginSound", {38, 0, 0x7e});
@@ -382,6 +403,7 @@ void lion_dialog(Game& g, ActionInput& input) {
         }
         if (mac_tick(input.edit) >= end) break;
         if (!input.edit.clock) {
+            // stop: invalid
             if (input.animation_open.empty()) throw Fault("LionDialog: missing window observation");
             const bool open = input.animation_open.front();
             input.animation_open = input.animation_open.subspan(1);
@@ -401,6 +423,7 @@ void lion_dialog(Game& g, ActionInput& input) {
 
 // recon: SpiderDialog (src/ui/scenario_dialogs.c)
 void spider_dialog(Game& g, ActionInput& input) {
+    // sink: native
     if (g.effects) return effect(g, "SpiderDialog");
     if (input.edit.clock) {
         // With no input, frame changes affect pixels and sound only. The
@@ -558,8 +581,10 @@ void spider_speech(Game& g, EditInput& input) {
     const auto& spider = g.creatures.spider;
     // DrawSpider looks up the body offsets before drawing palps.
     if (spider.mode == 5) {
+        // stop: invalid
         if (spider.cycle < 0 || spider.cycle >= 4) throw Fault("DrawSpider: Scycle outside DBodX");
     } else if (spider.direction < 0 || spider.direction >= 8) {
+        // stop: invalid
         throw Fault("DrawSpider: SpidDir outside BodX");
     }
     auto& b = g.view.balloons;
@@ -595,6 +620,7 @@ void spider_speech(Game& g, EditInput& input) {
 // recon: edit_render_viewport (src/ui/edit_view.c)
 // recon: DrawBalloons (src/ui/edit_view.c)
 void edit_update_draw(Game& g, EditInput& input) {
+    // sink: native
     if (g.effects) return effect(g, "DoEditUpdateDraw");
     if (!input.open) return;
     auto& view = g.view;
@@ -616,6 +642,7 @@ void edit_update_draw(Game& g, EditInput& input) {
         if (!visible(view, q.planes[i], q.points[i][0] / view.tile_width,
                      q.points[i][1] / view.tile_height))
             continue;
+        // stop: excluded DrawBalloons.hidden-prefix
         if (i != 0) throw Fault("DrawBalloons.hidden-prefix: stale queue reaches out-of-range handle slot");
         view.balloon_shown = true;
         break;
@@ -641,6 +668,7 @@ void report_balloon(const View& view, SpeechTarget& target, i16 x, i16 y, i16 pl
 
 // recon: EggBalloons, FightBalloons, QueenBalloons, RestBalloons (src/ui/edit_view.c)
 void request_balloon(Game& g, std::string_view name, SpeechTarget& target, i16 x, i16 y, i16 plane) {
+    // sink: native
     if (g.effects) return effect(g, name, {x, y, plane});
     report_balloon(g.view, target, x, y, plane);
 }
@@ -660,6 +688,7 @@ void history_update(Game& g) {
     h.killed[h.start] = i16(g.black.killed);
     if (h.count < 0x3f) h.count++;
     h.start = (h.start + 1) & 0x3f;
+    // sink: only History clipping and win_DrawHistoryWindow. The history samples still advance.
     if (g.effects && reply(g, "win_IsWinOpen", {0x1500})) {
         effect(g, "clip_SetWin", {0x1500});
         effect(g, "win_DrawHistoryWindow", {3});
@@ -678,8 +707,10 @@ void do_troph(Game& g, i16 x, i16 y, i16 dir, ActionInput& input) {
 
 // recon: EndGameDialog (src/ui/scenario_dialogs.c)
 void end_game_dialog(Game& g, std::optional<EndGameInput> input) {
+    // sink: native
     if (g.effects) return effect(g, "EndGameDialog");
     if (!input && g.schedule.started) return open_end_dialog(g);
+    // stop: invalid
     if (!input) throw Fault("EndGameDialog: missing song completion and scenario choice");
     if (g.controls.music) effect(g, "myBeginSong", {g.black_won ? 0x2718 : 0x271a, 0x7e});
     audio_request(g, "mySongIsDone");
@@ -773,10 +804,12 @@ void redraw_yard(Game& g, YardViewInput& input, i16 flags) {
 // win_Open and win_Swap synchronously request these hooks. The caller
 // supplies admission, which depends on window flags and clipping.
 static void open_yard(Game& g, YardViewInput& input) {
+    // stop: invalid
     if (input.window_draws.empty()) throw Fault("win_DrawWindow: missing Yard draw admission");
     const i16 flags = input.window_draws.front();
     input.window_draws = input.window_draws.subspan(1);
     if (flags != 0 && flags != 2 && flags != 3)
+        // stop: invalid
         throw Fault("win_DrawWindow: invalid Yard draw admission");
     input.yard_open = true;
     input.map_open = false;
@@ -845,7 +878,9 @@ void prepare_sim_payoff(Game& g, YardViewInput& samples) {
 
 // recon: DrawSimPayoff (src/ui/intro_credits.c)
 void draw_sim_payoff(Game& g, const YardViewInput* input) {
+    // sink: native
     if (g.effects) return effect(g, "DrawSimPayoff");
+    // stop: invalid
     if (!input) throw Fault("DrawSimPayoff: missing window state and redraw ticks");
     auto samples = *input;
     prepare_sim_payoff(g, samples);
@@ -866,6 +901,7 @@ void draw_sim_payoff(Game& g, const YardViewInput* input) {
 bool song_done(Game& g, ActionInput& input) {
     audio_request(g, "mySongIsDone");
     if (input.edit.clock) return true; // logical-v2 uses sound mode zero
+    // stop: invalid
     if (input.song_done.empty()) throw Fault("mySongIsDone: missing completion input");
     const bool done = input.song_done.front();
     input.song_done = input.song_done.subspan(1);
@@ -874,12 +910,15 @@ bool song_done(Game& g, ActionInput& input) {
 
 // recon: YellowBirth (src/ui/yellow_commands.c)
 void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionInput& input) {
+    // sink: native
     auto event = [&] { return g.effects ? reply(g, "win_Events") != 0 : next_event(g, input); };
     auto done = [&] {
+        // sink: native
         if (!g.effects) return song_done(g, input);
         audio_request(g, "mySongIsDone");
         return reply(g, "mySongIsDone") != 0;
     };
+    // sink: native
     auto tick = [&] { return g.effects ? i32::wrap(reply(g, "TickCount")) : next_tick(input.edit); };
     auto& p = g.player;
     const i16 save = g.controls.effects;
@@ -1029,6 +1068,7 @@ void yellow_death(Game& g, i16 cause, ActionInput& input) {
         break;
     }
     if (cause >= 1 && cause <= 2) yellow_dialog(g, input, 9100, 0);
+    // sink: native
     if (g.effects) effect(g, "UpdateEverything");
     else if (input.edit.clock) redraw_windows(g);
     else modal_draws(g, input);
@@ -1075,6 +1115,7 @@ void yellow_death(Game& g, i16 cause, ActionInput& input) {
             }
             return;
         }
+        // stop: invalid
         if (g.type != game_type::experimental) throw Fault("YellowDeath: unknown game type");
         // YellowDeath.experimental-empty. The stack check left its return
         // IP at BP-4. No successful search replaced the low byte.

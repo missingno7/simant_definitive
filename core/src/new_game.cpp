@@ -93,6 +93,7 @@ void center_view(Game& g, i16 x, i16 y, EditInput& input) {
 // With an effect sink the window services are reported at the original's call boundary;
 // otherwise the Edit redraws run through the logical input.
 void set_view_plane(Game& g, i16 plane, EditInput& input) {
+    // stop: invalid
     if (plane < 1 || plane > 3) throw Fault("SetMapPlane: expected surface or nest");
     auto& view = g.view;
     effect(g, "InvalEuMap", {0, 0, view.edit_columns, view.edit_rows});
@@ -101,10 +102,12 @@ void set_view_plane(Game& g, i16 plane, EditInput& input) {
     view.edit_mode = g.tables.edit_modes[view.plane];
     const Point p = plane == 1 ? view.surface : plane == 2 ? view.black : view.red;
     auto center = [&] {
+        // sink: native
         if (g.effects) effect(g, "CenterEdit", {p[0], p[1]});
         else center_view(g, p[0], p[1], input);
     };
     auto update = [&] {
+        // sink: native
         if (g.effects) effect(g, "UpdateEdit");
         else if (input.open) edit_update_draw(g, input);
     };
@@ -134,10 +137,12 @@ void set_view_plane(Game& g, i16 plane, EditInput& input) {
 // recon: GotoMapPoint (src/ui/view_commands.c)
 // Only the non-yard player planes. Reuse CenterEdit's exact fractional scroll.
 void goto_my_ant(Game& g, EditInput& input) {
+    // sink: native
     if (g.effects) return effect(g, "GotoMyAnt");
     g.lesson_temp = 1;
     if (g.type == game_type::experimental) return effect(g, "myBeginSound", {1, 0, 0x7e});
     const auto& p = g.player;
+    // stop: invalid
     if (p.plane < 1 || p.plane > 3) throw Fault("GotoMyAnt: unsupported player plane");
     goto_point(g, p.plane, p.x, p.y, input);
 }
@@ -166,6 +171,7 @@ void edit_changed(Game& g) {
     auto& v = g.view;
     // win_GetObjRect supplies the logical Edit object, in pixels.
     if (v.edit_rect[2] <= v.edit_rect[0] || v.edit_rect[3] <= v.edit_rect[1])
+        // stop: invalid
         throw Fault("win_EditChanged: missing Edit object extent");
     v.columns = (v.edit_rect[2] - v.edit_rect[0]) / v.tile_width;
     v.rows = (v.edit_rect[3] - v.edit_rect[1]) / v.tile_height + 1;
@@ -194,6 +200,7 @@ void generate_tutorial(Game& g, ActionInput& action) {
 // recon: NewGame (src/startup/game_session.c)
 void prepare_new_game(Game& g, i16 type) {
     if (type < game_type::tutorial || type > game_type::experimental)
+        // stop: invalid
         throw Fault("NewGame: unsupported scenario");
 
     g.dirty = 0;

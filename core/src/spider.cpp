@@ -409,6 +409,7 @@ i16 spider_scan(Game& g, const ActionInput& input) {
             y = i16(frac_sin(g, a) * i32(r) / i32{32767}) + sy;
             if (x >= 0 && x <= 127 && y >= 0 && y <= 63 && (life = g.surface.life[x][y]) != 0 &&
                 (found = find_ant_index(g, 1, x, y, life)) >= 0) {
+                // sink: native
                 if (g.effects)
                     effect(g, "DoLaserFire", {spider.x, spider.y, (x << 4) + 7, (y << 4) + 7});
                 else

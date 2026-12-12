@@ -86,8 +86,10 @@ void palps(DrawList& out, const Game& g, Position pos, i16 dir) {
     const auto& s = g.creatures.spider;
     i16 r = 0;
     if (s.mode > 1 || s.command >= 6) {
+        // stop: invalid
         if (!g.view.palp_variant) throw Fault("DrawPalps: missing Edit redraw");
         r = *g.view.palp_variant;
+        // stop: invalid
         if (r < 0 || r >= 4) throw Fault("DrawPalps: variant " + std::to_string(r.raw()));
     }
     const bool diag = (dir & 1) != 0;
@@ -117,6 +119,7 @@ void draw_spider(DrawList& out, const Game& g, Rect cells) {
     const bool dead = s.mode == 5;
     const i16 frame = dead ? s.cycle : s.direction;
     if (frame < 0 || (dead ? frame >= 4 : frame >= 8))
+        // stop: invalid
         throw Fault("DrawSpider: invalid body frame " + std::to_string(frame.raw()));
     const auto delta = dead ? dying[frame] : body[frame];
     out.push_back({Layer::actor, {pos.x, pos.y, pos.dx + delta.x, pos.dy + delta.y},

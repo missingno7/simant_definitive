@@ -49,6 +49,7 @@ struct EditInput {
 
 // Vectors supply a sample only if the original actually read the flags.
 inline u8 keyboard_flags(std::optional<u8> sample) {
+    // stop: host
     if (!sample) throw Fault("missing bios_keyboard_flags");
     return *sample;
 }

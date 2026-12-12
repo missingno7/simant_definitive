@@ -57,6 +57,7 @@ void smooth_edges(Game& g, Nest& nest, i16 x, i16 y) {
         if (y == -1 && column == 0) {
             if (&nest == &g.black.nest) return g.surface.terrain[127][63];
             if (&nest == &g.red.nest) return g.black.nest.terrain[63][63];
+            // stop: invalid
             throw Fault("SmoothEdges.negative-row: unknown nest");
         }
         if (y == -1) return nest.terrain[column - 1][63];
@@ -97,6 +98,7 @@ void smooth_edges(Game& g, Nest& nest, i16 x, i16 y) {
 // Counts, smoothing and exit neighbour tests keep the original coordinates.
 static u8& dig_terrain(Game& g, Nest& nest, i16 x, i16 y) {
     if (x < 64) return nest.terrain[x][y];
+    // stop: invalid
     if (x > 129) throw Fault("CheatKeys.queen-right-edge: terrain beyond last column");
     if (&nest == &g.black.nest) {
         if (x < 128) return g.red.nest.terrain[x - 64][y];
@@ -110,6 +112,7 @@ static u8& dig_terrain(Game& g, Nest& nest, i16 x, i16 y) {
 // recon: FixExitMapR (src/simulation/digging.c)
 static u8& dig_exit(Game& g, Nest& nest, i16 x, i16 y) {
     if (x < 64) return nest.exits[x][y];
+    // stop: invalid
     if (x > 129) throw Fault("CheatKeys.queen-right-edge: exit beyond last column");
     if (&nest == &g.black.nest) {
         if (x < 128) return g.red.nest.exits[x - 64][y];
@@ -225,6 +228,7 @@ i16 dig_tile_them(Game& g, Side side, i16 x, i16 y) {
     // DigTileThem.row-zero is excluded in play but the direct row-zero
     // vectors still require the hole and smoothing calls below.
     if (y == 0 && (x < 0 || x > 63))
+        // stop: excluded DigTileThem.row-zero
         throw Fault("DigTileThem.row-zero: column outside nest");
     if (y < 0x3f && !is_dirt(nest.terrain[x][y + 1])) return 0;
     if (y > 2 && !is_dirt(nest.terrain[x][y - 1])) return 0;

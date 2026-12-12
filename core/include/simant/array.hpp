@@ -41,6 +41,7 @@ class Array {
     template <class Index>
     static constexpr std::size_t checked(Index index) {
         if (index < 0 || static_cast<std::uint64_t>(index) >= N) {
+            // stop: invalid
             detail::fault("index outside the table");
         }
         return static_cast<std::size_t>(index);

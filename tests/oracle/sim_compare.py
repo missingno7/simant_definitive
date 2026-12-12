@@ -2662,6 +2662,11 @@ def views(run):
             run("EditScentMenu", result, front=1, opened=True, ELayerMode=3, **state)
     for hidden in (0, 1):
         run("ProcMapEvent", 0x10e, front=2, map_open=True, **{"src/ui/map_window.c::g_2994": hidden})
+    # The second argument selects the session's open-Yard shorthand on the
+    # native side. DOS receives MENU_CMD_YARD in the same four starting views.
+    for previous in range(4):
+        run("ProcMenu", 0x21, 0, MapPlane=0, MapMode=b.words(0, 0), YardMode=previous,
+            ColonyUpdateFlag=1, RainOn=1, BoyHere=0, directed=True)
     for mode in range(4):
         for previous in (mode, (mode+1) % 4):
             run("ProcMenu", 0x21+mode, MapPlane=0, MapMode=b.words(0, 0), YardMode=previous,

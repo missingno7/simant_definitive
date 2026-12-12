@@ -9,6 +9,7 @@ namespace simant {
 
 // recon: Feedback (src/simulation/tutorial.c)
 void feedback(Game& g, ActionInput& input) {
+    // sink: native
     if (g.effects) return effect(g, "Feedback");
     if (g.type == game_type::tutorial) run_tutor(g, input);
     if (!g.controls.messages) return;
@@ -159,6 +160,7 @@ i16 lesson_done(Game& g, i16 lesson, ActionInput& input) {
         return result(input.front == Window::edit);
     case 13:
         if (p.plane == 1 && !valid_surface(p.x, p.y))
+            // stop: invalid
             throw Fault("LessonDone: MeLocX/MeLocY outside MapA");
         return result(p.plane == 1 && g.surface.terrain[p.x][p.y] > 0x47);
     case 14:

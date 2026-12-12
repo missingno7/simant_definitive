@@ -12,6 +12,7 @@ using Kind = Command::Kind;
 
 // recon: ToggleHistButton (src/ui/history_window.c)
 void toggle_graph(History& h, i16 index) {
+    // stop: invalid
     if (index < 0 || index >= 10) throw Fault("ToggleHistButton: invalid series");
     auto& graphs = h.graphs;
     constexpr i16 empty{-32768};
@@ -52,12 +53,14 @@ void info_event(Game& g, const Command& c) {
         window_draw(g, Window::info);
         --v.info_index;
     } else if (c.kind == Kind::info_follow_link) {
+        // stop: invalid
         if (c.value < 2) throw Fault("ProcInfoEvent: invalid card link");
         v.info_cards[++v.info_index & 15] = c.value;
         v.info_card = c.value;
         v.info_cards[(v.info_index + 1) & 15] = 0;
         window_draw(g, Window::info);
     } else {
+        // sink: command PopUpInfoWindow. The app displays the selected link.
         effect(g, "PopUpInfoWindow", {c.value});
     }
 }
@@ -81,6 +84,7 @@ void open_view(Game& g, Window window, EditInput& edit) {
         }
         break;
     case Window::edit: case Window::history: case Window::caste: case Window::behavior: break;
+    // stop: invalid
     default: throw Fault("ProcMenu: invalid view");
     }
     raise_window(g, window);
@@ -92,6 +96,7 @@ void open_view(Game& g, Window window, EditInput& edit) {
 // recon: ProcYardEvent (src/ui/yard_window.c)
 void yard_mode(Game& g, const Command& c, ActionInput& action) {
     const i16 mode = c.value;
+    // stop: invalid
     if (mode < 0 || mode > 3) throw Fault("SetYardMode: invalid mode");
     auto& s = g.schedule;
     const i16 admission[] = {3};
@@ -233,6 +238,7 @@ Array<i32, 3> control_labels(const Game& g, Window window) {
 
 // recon: drawHistGraph (src/ui/history_window.c)
 HistoryPlot history_plot(const Game& g, i16 series, i16 height) {
+    // stop: invalid
     if (height <= 0 || height > 16384) throw Fault("drawHistGraph: invalid plot height");
     const auto& h = g.history;
     using Samples = Array<i16, 64>;
@@ -295,6 +301,7 @@ i16 player_help_picture(const Game& g) {
 // recon: ui_prompt_save_discard_cancel (src/startup/game_session.c)
 void open_prompt(Game& g, Prompt prompt) {
     auto& s = g.schedule;
+    // stop: invalid
     if (modal_window(g)) throw Fault("ui_choice_prompt: nested prompt");
     s.prompt = prompt;
     s.dialog_result.reset();
@@ -322,6 +329,7 @@ void dismiss_or_center(Game& g, const Command& c) {
         const bool save = *s.prompt == Prompt::save_decision;
         if (c.kind != (save ? Kind::dialog_save_decision : Kind::dialog_choose)) return;
         const i16 count = save || *s.prompt == Prompt::yes_no_cancel ? i16{3} : i16{2};
+        // stop: invalid
         if (c.value < 0 || c.value >= count) throw Fault("dialog: result outside button set");
         for (u16 i = 0; i < c.elapsed; ++i) s.clock.advance();
         if (save) close_window(g, Window::save_prompt);
@@ -366,6 +374,7 @@ void view_command(Game& g, const Command& c, ActionInput& a) {
         if (a.front == Window::history) toggle_graph(g.history, c.value);
         return;
     case Kind::history_inspect:
+        // sink: command win_DrawHistoryWindow. The app selects the sample.
         if (a.front == Window::history) effect(g, "win_DrawHistoryWindow", {3});
         return;
     case Kind::info_follow_link: case Kind::info_back: case Kind::info_popup:
@@ -378,6 +387,7 @@ void view_command(Game& g, const Command& c, ActionInput& a) {
     case Kind::return_patch: return return_patch(g, edit);
     case Kind::edit_scent:
         if (a.front != Window::edit) return;
+        // stop: invalid
         if (c.value < -1 || c.value > 4) throw Fault("EditScentMenu: invalid layer");
         v.scent_layer = c.value;
         return edit_update_draw(g, edit);
@@ -427,6 +437,7 @@ void view_command(Game& g, const Command& c, ActionInput& a) {
         if (a.front == Window::map) g.lesson_temp = 1;
         window_changed(g);
         return window_draw(g, a.front);
+    // sink: command AboutDialog. The app opens the About page.
     case Kind::about: return effect(g, "AboutDialog");
     case Kind::window_close:
         if (!windows.empty()) close_window(g, a.front);
@@ -451,6 +462,7 @@ void view_command(Game& g, const Command& c, ActionInput& a) {
     case Kind::window_focus_step: // win_step_object_focus changes only the pointer.
     case Kind::cancel_popup: // Proximity menu cancellation preserves the current selection.
     case Kind::dialog_continue: return;
+    // stop: invalid
     default: throw Fault("view command: unsupported operation");
     }
 }

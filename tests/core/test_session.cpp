@@ -113,6 +113,21 @@ static void session() {
         CHECK(g.sim == expected);
         apply_command(g, {Kind::open, 0, 0, Window::map});
     }
+    // ProcMenu changes the mode before switching planes. With Yard already
+    // open, only SetYardMode draws rain. Repeating the selection draws none.
+    for (int previous = 1; previous <= 3; ++previous) {
+        apply_command(g, {Kind::yard_mode, i16::wrap(previous)});
+        expected = g.sim;
+        for (int i = 0; i < 14; ++i) {
+            expected.below(400);
+            expected.below(150);
+        }
+        apply_command(g, {Kind::open, 0, 0, Window::yard});
+        CHECK(g.view.yard_mode == 0 && g.view.plane == 0 && s.open(Window::yard));
+        CHECK(g.sim == expected);
+        apply_command(g, {Kind::open, 0, 0, Window::yard});
+        CHECK(g.sim == expected);
+    }
 }
 
 int main() {

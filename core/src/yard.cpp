@@ -28,6 +28,7 @@ void do_sim_yard(Game& g, YardInput& input) {
 // recon: SendBoyMsg (src/simulation/yard.c)
 void send_boy_msg(Game& g, YardInput& input, i16 message) {
     auto& yard = g.yard;
+    // sink: native
     if (g.effects) return effect(g, "SendBoyMsg", {message});
     if (message <= 22) {
         yard.boy_message_count = sample_mac_tick(g, input.action.edit) + i32{300};
@@ -269,6 +270,7 @@ void sim_kid_inside(Game& g, YardInput& input) {
 
     if (yard.for_sale == 1) return;
     if (yard.node_number < 0 || (yard.node_number >= 22 && yard.node_number < 30))
+        // stop: excluded SimKidInside.invalid-node
         throw Fault("SimKidInside.invalid-node: no length for node");
     if (yard.node_number < 30 && g.tables.node_len[yard.node_number] < ++yard.node_count) {
         yard.node_count = 0;
@@ -283,6 +285,7 @@ void sim_kid_inside(Game& g, YardInput& input) {
             frame = g.tables.node_next2[yard.node_number];
             break;
         default:
+            // stop: excluded SimKidInside.invalid-node
             throw Fault("SimKidInside.invalid-node: invalid successor draw");
         }
         yard.node_number = frame;
@@ -397,6 +400,7 @@ void sim_kid_inside(Game& g, YardInput& input) {
             y = g.tables.kid_y21[yard.node_count];
             break;
         default:
+            // stop: excluded SimKidInside.invalid-node
             throw Fault("SimKidInside.invalid-node: no frame table for node");
         }
     } else if (yard.node_number < 39) {
@@ -404,12 +408,14 @@ void sim_kid_inside(Game& g, YardInput& input) {
         frame = g.tables.out_f[i];
         x = g.tables.out_x[i];
         y = g.tables.out_y[i];
+        // stop: excluded SimKidInside.invalid-node
         if (!g.tables.out_chance[i]) throw Fault("SimKidInside.invalid-node: zero exit divisor");
         if (g.sim.below(g.tables.out_chance[i]) == 0) {
             yard.node_number = g.tables.out_next[i];
             yard.node_count = 0;
         }
     } else
+        // stop: excluded SimKidInside.invalid-node
         throw Fault("SimKidInside.invalid-node: node outside indoor route");
     yard.boy_here = 0;
     if (yard.node_number == 38) yard.boy_here = yard.boy_direction = 1;
@@ -677,6 +683,7 @@ i16 follow_cat_dir(const Game& g) {
 
 // recon: MakeBark (src/simulation/yard.c)
 void make_bark(Game& g, YardInput& input, i16 kind, i16 level) {
+    // sink: native
     if (!g.effects) effect(g, "MakeBark", {kind, level});
     auto& yard = g.yard;
     if (g.view.mode == 0 && g.view.yard_mode < 2 &&
@@ -943,6 +950,7 @@ void start_migrate(Game& g, i16 x, i16 y) {
     // DOS still reads column -1. For a valid row this is UnCarryCaste
     // (tables.c, offsets 0x94 and 0xa4 in the same segment).
     if (yard.migrate_y < 0 || yard.migrate_y > 15)
+        // stop: excluded StartMigrate.invalid
         throw Fault("StartMigrate.invalid: source row outside the column preceding YMapPopB");
     const u8 population = yard.migrate_x == -1 ? u8(g.tables.uncarry[yard.migrate_y])
                                               : yard.black[yard.migrate_x][yard.migrate_y];

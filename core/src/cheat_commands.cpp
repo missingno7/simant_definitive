@@ -167,6 +167,7 @@ void cheat_command(Game& g, const Command& c, ActionInput& a, const YardViewInpu
     if (c.cheat >= Cheat::add_ants && a.front != Window::map) return;
     switch (c.cheat) {
     case Cheat::add_ants: case Cheat::remove_ants:
+        // stop: invalid
         if (c.value != 0 && c.value != 1) throw Fault("MapToYellowAnt: invalid color");
         if (c.cheat == Cheat::add_ants) add_some(g, c.value, a);
         else kill_some(g, c.value, a);
@@ -194,6 +195,7 @@ void cheat_command(Game& g, const Command& c, ActionInput& a, const YardViewInpu
     case Cheat::create_black_queen: case Cheat::create_red_queen: {
         // CheatKeys.queen-right-edge also admits surface and retained Experimental coordinates.
         if (!valid_surface(p.x, p.y))
+            // stop: invalid
             throw Fault("CheatKeys.queen-right-edge: player outside surface");
         make_queen(g, c.cheat == Cheat::create_black_queen ? Side::black : Side::red, p.x + 2, p.y, 2);
         break;
@@ -238,6 +240,7 @@ void cheat_command(Game& g, const Command& c, ActionInput& a, const YardViewInpu
     case Cheat::payoff_animation: payoff_animation(g, c, a, payoff); break;
     case Cheat::hunger_toggle: toggle(g, o.never_hungry, &p.health); break;
     case Cheat::colony_health_toggle: toggle(g, o.always_healthy, &g.black.health); break;
+    // stop: invalid
     default: throw Fault("CheatKeys: invalid cheat");
     }
 }

@@ -17,11 +17,14 @@ namespace experiment {
 // recon: DoExpMenu (src/ui/experiment_menu.c)
 // A missing submenu choice retains the previous signed byte.
 i16 choose_tool(Game& g, i16 tool, std::optional<i16> subtype) {
+    // stop: invalid
     if (tool < -1 || tool > 7) throw Fault("DoExpMenu: invalid tool");
     if (subtype) {
         if (tool == 5 && (*subtype < 0 || *subtype > 4))
+            // stop: excluded GetSM.invalid-scent
             throw Fault("GetSM.invalid-scent: expected scent subtype 0..4");
         if (tool < 1 || tool > 6 || (tool != 5 && (*subtype < 0 || *subtype > 1)))
+            // stop: invalid
             throw Fault("DoExpMenu: invalid submenu choice");
         g.controls.experiment_subtypes[tool] = *subtype;
     }
@@ -65,6 +68,7 @@ Inspection inspect(Game& g, i16 x, i16 y, i16 plane) {
     const i16 life = plane <= 1 ? g.surface.life[x][y] :
                      plane == 2 ? g.black.nest.life[x][y] : g.red.nest.life[x][y];
     if (!life) return {-1, std::nullopt};
+    // stop: invalid
     if (plane < 0 || plane > 3) throw Fault("MagnifyMenu: invalid plane");
     const i16 caste = (life & 0x78) >> 3;
     // MagnifyMenu.yard-plane: no list lookup sets the index on plane 0.
@@ -292,6 +296,7 @@ static ScentGrid* scent_map(Game& g) {
 i16 get_sm(Game& g, i16 x, i16 y) {
     if (!scent_location(x, y)) return -1;
     auto* grid = scent_map(g);
+    // stop: excluded GetSM.invalid-scent
     if (!grid) throw Fault("GetSM.invalid-scent: expected scent subtype 0..4");
     return (*grid)[x][y];
 }
@@ -472,6 +477,7 @@ void experiment_command(Game& g, Command c, ActionInput& input) {
     if (g.type != game_type::experimental) return;
     if (c.kind == Kind::experiment_leave) return experiment::tools_menu(g, 7, {});
     if (c.kind == Kind::experiment_select_tool) {
+        // stop: invalid
         if (c.value == 7) throw Fault("DoExpMenu: use experiment_leave for return to ant");
         return experiment::tools_menu(g, c.value, c.subtype);
     }

@@ -45,12 +45,15 @@ u8 surface_colour(const Surface& surface, i16 x, i16 y) {
     const u8 life = surface.life[x][y];
     if (life) return LTab[life >> 3];
     if (surface.terrain_set != 0 && surface.terrain_set != 1)
+        // stop: invalid
         throw Fault("map_generate_surface_colours: invalid TERRAINset");
     const u8 t = surface.terrain[x][y];
     if (surface.terrain_set == 1) {
+        // stop: invalid
         if (t >= 208) throw Fault("map_generate_surface_colours: HTab index " + std::to_string(t.raw()));
         return HTab[t];
     }
+    // stop: invalid
     if (t >= 144) throw Fault("map_generate_surface_colours: CTab index " + std::to_string(t.raw()));
     return CTab[t];
 }
@@ -67,6 +70,7 @@ u8 nest_colour(const Nest& nest, i16 x, i16 y) {
     if (life >= 0xfe) return 1;
     if (life) return life & 0x80 ? u8{3} : u8{15};
     const i16 index = nest.terrain[x][y] >> 2;
+    // stop: invalid
     if (index >= 40) throw Fault("map_generate_nest_colours: CTabR index " + std::to_string(index.raw()));
     return CTabR[index];
 }
@@ -84,6 +88,7 @@ u8 colour(const Game& g, i16 mode, i16 x, i16 y) {
     case 6: grid = &g.red.home_scent; break;
     case 7: grid = &g.red.trail_scent; break;
     case 8: grid = &g.surface.alarm; break;
+    // stop: invalid
     default: throw Fault("map_render_immediate: expected MapMode 1..8");
     }
     const u8 c = (*grid)[x >> 1][y >> 1];
@@ -109,6 +114,7 @@ DrawList map(const Game& g, i16 mode, Rect viewport) {
             out.push_back({Layer::terrain, {x, y}, Colour{colour(g, mode, x, y)}});
         if (pending && ((spider.y >> 4) + 4 <= y || y == 63)) {
             if (spider.direction < 0 || spider.direction > 7)
+                // stop: invalid
                 throw Fault("DrawMapSpider: SpidDir " + std::to_string(spider.direction.raw()));
             out.push_back({Layer::actor, {spider.x >> 4, spider.y >> 4, -12, -12},
                            Resource{"HCEGANT", 2, 1100 + spider.direction}});
@@ -117,6 +123,7 @@ DrawList map(const Game& g, i16 mode, Rect viewport) {
     }
     if (actors && yard.foot_here) {
         if (yard.boy_direction < 0 || yard.boy_direction > 3)
+            // stop: invalid
             throw Fault("DrawMapFoot: BoyDir " + std::to_string(yard.boy_direction.raw()));
         out.push_back({Layer::actor, {yard.foot_x, yard.foot_y},
                        Resource{"HCEGANT", 2, 1200 + yard.boy_direction}});

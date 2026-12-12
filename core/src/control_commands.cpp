@@ -15,6 +15,7 @@ void toggle_option(Game& g, i16 index) {
     case 3: toggle(o.picture_dialogs); break;
     case 4: toggle(o.messages); break;
     case 5: toggle(o.silly); break;
+    // stop: invalid
     default: throw Fault("ProcMenu: invalid option");
     }
     effect(g, "SetMenuEntries");
@@ -32,11 +33,13 @@ void control_event(Game& g, const Command& command, Window window) {
     switch (command.kind) {
     case Kind::behavior_automatic:
     case Kind::caste_automatic:
+        // stop: invalid
         if (value != 0 && value != 1) throw Fault("colony controls: invalid automatic flag");
         if (!value || !a.automatic) a.automatic = value;
         break;
     case Kind::behavior_preset:
     case Kind::caste_preset:
+        // stop: invalid
         if (value < 0 || value > 2) throw Fault("colony controls: invalid preset");
         a.presets[a.preset] = a.levels;
         a.preset = value;
@@ -54,6 +57,7 @@ void control_event(Game& g, const Command& command, Window window) {
     case Kind::caste_display_toggle:
         a.display_percent ^= 1;
         break;
+    // stop: invalid
     default: throw Fault("colony controls: invalid command");
     }
 }

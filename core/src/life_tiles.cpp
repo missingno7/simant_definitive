@@ -386,6 +386,7 @@ void move_player_life(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 dir) {
 
 // recon: DoEditAndMapUpdateDraw (src/simulation/life_tiles.c)
 void edit_and_map_update_draw(Game& g, EditInput& input) {
+    // sink: native
     if (g.effects) return effect(g, "DoEditAndMapUpdateDraw");
     // DoMapUpdateDraw is empty.
     edit_update_draw(g, input);
@@ -741,6 +742,7 @@ i16 find_life_at(const Game& g, i16& index, i16 plane, i16 x, i16 y) {
 // recon: EatMyFood (src/simulation/life_tiles.c)
 void eat_player_food(Game& g, i16 kind, ActionInput& input) {
     auto message = [&](i16 index, i16 duration) {
+        // sink: native
         if (g.effects)
             effect(g, "EditMessage", {EffectArg("WindPromptStrs", index), duration, 0});
         else
@@ -903,6 +905,7 @@ i16 is_player_at(const Game& g, i16 plane, i16 x, i16 y) {
         life = g.red.nest.life[x][y];
         break;
     default:
+        // stop: excluded IsItYellow.invalid-plane
         throw Fault("IsItYellow.invalid-plane: unsupported plane");
     }
     return is_yellow_ant(life);
@@ -1197,6 +1200,7 @@ i16 try_player_drop_or_lift(Game& g, i16 plane, i16 x, i16 y, ActionInput& input
             // Keep the original switch fall-through for direct vectors.
             // No in-game writer can supply an unsupported delayed action.
             if (g.player.food_kind > 3)
+                // stop: excluded EatMyFood.invalid-kind
                 throw Fault("EatMyFood.invalid-kind: unsupported MeFoodInType");
             eat_player_food(g, g.player.food_kind, input);
             g.player.food_kind = -1;

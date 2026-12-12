@@ -1342,6 +1342,7 @@ constexpr Binding entries[] = {
      [](Game& g, Index, Value v) { g.sim.seed(u16::wrap(v)); }},
     {"sine_quadrant_resource", E::I16, 64,
      [](const Game& g, Index i) -> Value {
+         // stop: invalid
          if (!g.sine[i]) throw Fault("missing sine_quadrant_resource sample");
          return g.sine[i]->raw();
      },
@@ -1676,6 +1677,7 @@ constexpr Binding red_init_on{
 
 void check_index(const Binding& entry, std::size_t index) {
     if (index >= entry.count) {
+        // stop: invalid
         throw Fault("binding index outside " + std::string(entry.name));
     }
 }
@@ -1702,6 +1704,7 @@ const Binding& binding(std::string_view name) {
     for (const Binding& entry : entries) {
         if (entry.name == name) return entry;
     }
+    // stop: invalid
     throw Fault("unbound global: " + std::string(name));
 }
 

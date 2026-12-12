@@ -86,6 +86,7 @@ void begin_relocation(Game& g, YardViewInput& view) {
     if (view.action.front != Window::yard) {
         if (!view.yard_open) map_to_yard(g, view);
         else {
+            // stop: invalid
             if (view.window_draws.empty()) throw Fault("SpecialXfer: missing Yard window draw");
             redraw_yard(g, view, view.window_draws.front());
             view.window_draws = view.window_draws.subspan(1);
@@ -109,6 +110,7 @@ void begin_relocation(Game& g, YardViewInput& view) {
 // YellowDeath enters the modal prompt. There is no cancel event in its loop.
 void special_transfer(Game& g) {
     auto& s = g.schedule;
+    // stop: invalid
     if (s.windows.empty()) throw Fault("SpecialXfer: missing window state");
     ActionInput action{u8{0}, {s.open(Window::edit), {}, &s.clock}, s.windows.front()};
     action.map_open = s.open(Window::map);
@@ -131,10 +133,12 @@ void special_transfer(Game& g, ActionInput& action) {
     while (s.relocating && g.input) {
         const auto choice = g.input->relocate(g);
         if (choice.kind != Command::Kind::yard_relocate_after_death)
+            // stop: invalid
             throw Fault("SpecialXfer: expected a relocation command");
         select_relocation(g, choice.value, choice.y, view);
     }
     if (s.relocating && s.deadline)
+        // stop: invalid
         throw Fault("SpecialXfer: missing populated patch selection during simulation step");
 }
 
@@ -173,6 +177,7 @@ void yard_command(Game& g, const Command& c, ActionInput& input) {
     case Kind::yard_relocate_after_death: select_relocation(g, x, y, view); break;
     case Kind::yard_mating_flight: mating_flight(g, view); break;
     case Kind::yard_queen_placement_mode:
+        // stop: invalid
         if (c.value != 0 && c.value != 1) throw Fault("ProcYardEvent: invalid queen mode");
         g.controls.lay_down_queen = c.value;
         break;
@@ -183,6 +188,7 @@ void yard_command(Game& g, const Command& c, ActionInput& input) {
         redraw_yard(g, view);
         effect(g, "win_MakeObjUnselected", {0x1910});
         break;
+    // stop: invalid
     default: throw Fault("ProcYardEvent: unknown command");
     }
 }

@@ -78,6 +78,7 @@ void count_ants(Game& g) {
         if (v) g.census[v >> 3]++;
     }
     if (g.player.mode == 0) {
+        // stop: invalid
         if (g.player.type < 0 || g.player.type > 255) throw Fault("CountAnts: MeType outside census");
         if (g.player.color == 0)
             g.census[g.player.type >> 3]++;
@@ -157,6 +158,7 @@ void compact_nest_list(Nest& nest) { compact(nest.ants); }
 // recon: RemoveFromAList (src/simulation/ant_lists.c)
 void remove_surface_ant(Game& g, i16 index) {
     auto& ants = g.surface.ants;
+    // stop: invalid
     if (index < 0 || index >= ants.end) throw Fault("RemoveFromAList: inactive index");
     g.surface.life[ants.x[index]][ants.y[index]] = 0;
     if (ants.end > 0) ants.end--;
@@ -164,9 +166,11 @@ void remove_surface_ant(Game& g, i16 index) {
     i16 next = index + 1;
     // BlockMove reads the low unsigned word of the long argument.
     auto move = [&](auto& slots, std::string_view name) {
+        // sink: native
         if (g.effects) {
             const EffectArg args[] = {{name, next}, {name, index}, count};
             const auto data = g.effects->call("BlockMove", args).out;
+            // stop: invalid
             if (data.size() != u16(count).raw()) throw Fault("BlockMove: missing source bytes");
             for (u16 i = 0; i < u16(count); ++i) slots[index + i] = u8::wrap(data[i.raw()]);
             return;

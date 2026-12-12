@@ -51,6 +51,7 @@ void cell(DrawList& out, const Game& g, i16 plane, Position pos) {
         const i16 low = life == 0xfe ? p.direction + 8 : p.type < 8 ? p.egg : p.direction;
         const i16 frame = p.sprite_base + p.type + low;
         if (frame < 0 || frame >= 128)
+            // stop: invalid
             throw Fault("DoCalcTile: player frame " + std::to_string(frame.raw()));
         slot = 256 + frame;
     }
@@ -72,6 +73,7 @@ Resource text(const View& v, u32 token) {
         if (list.first && token >= list.first && token - list.first < u32(list.length))
             return {"SHARED", 4, id, i16(token - list.first)};
     }
+    // stop: invalid
     throw Fault("initStuff: unbound message token " + std::to_string(token.raw()));
 }
 
@@ -79,12 +81,15 @@ Resource text(const View& v, u32 token) {
 // recon: edit_redraw_changed_tile (src/ui/edit_view.c)
 // recon: DrawBalloons (src/ui/edit_view.c)
 DrawList edit(const Game& g, i16 plane, Rect cells) {
+    // stop: invalid
     if (plane < 0 || plane > 3) throw Fault("DoCalcTile: invalid plane");
     if (g.surface.terrain_set != 0 && g.surface.terrain_set != 1)
+        // stop: invalid
         throw Fault("edit_load_terrain_tiles: invalid TERRAINset");
     if (cells.columns < 0 || cells.rows < 0 || cells.x < 0 || cells.y < 0 ||
         i32(cells.x) + cells.columns > (plane < 2 ? i32{128} : i32{64}) ||
         i32(cells.y) + cells.rows > 64)
+        // stop: invalid
         throw Fault("edit_redraw_changed_tile: invalid tile rectangle");
     DrawList out;
     if (!cells.columns || !cells.rows) return out;

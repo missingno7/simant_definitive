@@ -108,6 +108,7 @@ std::size_t width(ElementType type) {
     case ElementType::I32:
     case ElementType::U32: return 4;
     }
+    // stop: invalid
     throw Fault("SaveRec: unknown binding type");
 }
 
@@ -152,10 +153,12 @@ void pre_load(Game& g) {
 template <std::size_t N, std::size_t Columns>
 void rebuild(const AntList<N>& ants, Array<Array<u8, 64>, Columns>& life, char list) {
     if (ants.end > i16::wrap(N))
+        // stop: invalid
         throw Fault(std::string("DoLoadInitializations: ListIndex") + list);
     for (i16 i = ants.end; i >= 0; --i) {
         const u8 x = ants.x[i], y = ants.y[i];
         if (x >= i16::wrap(Columns) || y >= 64)
+            // stop: invalid
             throw Fault(std::string("DoLoadInitializations: ") + list +
                         (y >= 64 ? "listY[" : "listX[") + std::to_string(i.raw()) + "]");
         life[x][y] = ants.type[i];
@@ -183,6 +186,7 @@ void post_load(Game& g, i16 cached_terrain) {
     if (!p.mode) {
         if (p.type == 0x60 && valid_location(p.plane, p.x, p.y) &&
             (p.direction < 0 || p.direction >= 8))
+            // stop: invalid
             throw Fault("SetQueenTail: MeDir outside direction table");
         set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 255);
     }
@@ -215,6 +219,7 @@ void load(Game& g, std::span<const std::uint8_t> bytes) {
         transfer(r, [&](const Binding& b, std::size_t i, std::size_t shift) {
             if (pos == bytes.size()) {
                 g.type = -1;
+                // stop: invalid
                 throw Fault("LoadGame: short read at " + std::string(r.name));
             }
             const auto bits = static_cast<std::uint32_t>(b.get(g, i));
