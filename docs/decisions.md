@@ -40,6 +40,11 @@ hash and reads the package; it does not keep its own copy of the knowledge. Smal
 original-derived fixtures may be committed under `tests/` with their provenance. Game
 resources never are.
 
+The pin is `recon.lock.json` (revision, package format, SHA-256 of the package manifest),
+printed by `python tools/handoff.py pin` in `simant_recon`. `tools/check.py` compares the
+package it finds with the pin and stops on a mismatch. The package itself contains state
+recorded from the original and stays out of git.
+
 ## Owner decisions
 
 None yet. Candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,

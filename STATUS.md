@@ -18,6 +18,10 @@ Last update: 2026-12-12.
 | Whole games (`oracle/compare.py`, `test_scenarios`) | all eight `logical-v2` Quick Game scenarios: 3,700 snapshots of the whole semantic state identical to the original after every simulation step (speeds Slow to Ultra, pause, view and tile commands, yard view); a mutated random draw is reported at step 10 with the element |
 | Recorded original calls (`test_vectors`, package 1.1) | all 2,593 calls of all 361 functions pass; three one-constant mutations detected |
 
+The verification package is pinned in `recon.lock.json` (reconstruction revision `f3740333`):
+`python tools/check.py` refuses a package that is not the pinned one. It is built and
+verified in `simant_recon` with `python tools/handoff.py`.
+
 ## Implementation (simant_definitive)
 
 469 original functions are implemented, each marked with its canonical name.
@@ -62,10 +66,6 @@ Published since the reimplementation started, each with a verifier in the gate:
 2. `recon-scenarios`: directed logical-v2 scenarios for the 1,478 behaviour rows no
    scenario executes (rain, mower, spider, mating flight, colony loss, house, full game,
    Experimental tools, tutorial, player death and rebirth, save and load).
-3. `recon-handoff`: `tools/handoff.py` builds and verifies one versioned package (export,
-   vectors, scenario captures, schemas) with stale detection, and defines the
-   `recon.lock.json` pin this repository will keep.
-
 **Next in this repository**
 5. Whole-game comparison on the directed scenarios from `recon-scenarios` as they arrive
    (Full Game, Tutorial, Experimental, rain, mower, spider, death and rebirth), which
