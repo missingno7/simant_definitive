@@ -1,4 +1,6 @@
 #include "simant/presentation.hpp"
+#include "session_view.hpp"
+#include "simant/game_commands.hpp"
 #include "simant/life_tiles.hpp"
 #include "simant/food_water_counts.hpp"
 #include "simant/strategy.hpp"
@@ -459,6 +461,7 @@ void do_troph(Game& g, i16 x, i16 y, i16 dir, ActionInput& input) {
 // recon: EndGameDialog (src/ui/scenario_dialogs.c)
 void end_game_dialog(Game& g, std::optional<EndGameInput> input) {
     if (g.effects) return effect(g, "EndGameDialog");
+    if (!input && g.schedule.started) return open_end_dialog(g);
     if (!input) throw Fault("EndGameDialog: missing song completion and scenario choice");
     // myBeginSong, CalcScore and rating text have no persistent effects.
     if (input->song_completed) g.sim.rand2();
@@ -609,10 +612,7 @@ void draw_transfer_map(Game& g, YardViewInput input) {
 
 // recon: DrawSimPayoff (src/ui/intro_credits.c)
 // recon: SetYardMode (src/ui/view_commands.c)
-void draw_sim_payoff(Game& g, const YardViewInput* input) {
-    if (g.effects) return effect(g, "DrawSimPayoff");
-    if (!input) throw Fault("DrawSimPayoff: missing window state and redraw ticks");
-    auto samples = *input;
+void prepare_sim_payoff(Game& g, YardViewInput& samples) {
     map_to_yard(g, samples);
     if (g.view.yard_mode) {
         g.view.yard_mode = 0;
@@ -620,6 +620,14 @@ void draw_sim_payoff(Game& g, const YardViewInput* input) {
     }
     if (g.view.plane) select_yard_plane(g, samples);
     redraw_yard(g, samples);
+}
+
+// recon: DrawSimPayoff (src/ui/intro_credits.c)
+void draw_sim_payoff(Game& g, const YardViewInput* input) {
+    if (g.effects) return effect(g, "DrawSimPayoff");
+    if (!input) throw Fault("DrawSimPayoff: missing window state and redraw ticks");
+    auto samples = *input;
+    prepare_sim_payoff(g, samples);
     // After myDelay and win_Open, even immediate dismissal reads both timers.
     auto& action = samples.action;
     i32 next_frame = mac_tick(action.edit) + 0x1e;

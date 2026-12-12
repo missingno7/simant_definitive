@@ -145,6 +145,10 @@ struct Yard {
 
 struct History {
     Array<u8, 72> graph_colors; // Only bytes 20..39 travel in SaveRec 99.
+    Array<i16, 4> graphs;
+    i16 free_colors{15};
+    Array<i16, 20> colors;
+    Array<i8, 10> shown;
     Array<i16, 64> black_population, red_population, black_food, red_food;
     Array<i16, 64> black_health, red_health, surface_food, expired, eaten, killed;
     i16 start, count{63};
@@ -152,6 +156,7 @@ struct History {
 };
 
 struct Allocation {
+    i16 preset, display_percent{1}; // live window state, separate from saved ShowPercent
     i16 automatic, show_percent, button;
     Array<i16, 3> defaults;
     Array<u16, 3> levels;
@@ -202,12 +207,16 @@ struct Balloons {
 };
 
 struct View {
+    Array<i16, 16> info_cards;
+    i16 info_index, info_card{0x80};
     i16 plane, mode{1}, yard_mode, scent_layer{-1}, edit_mode;
     Point origin, surface, black, red, yard;
     i16 columns, rows; // logical viewport supplied by the caller
     i16 edit_columns, edit_rows, scroll_max_x;
     Point knob_size;
     Array<i16, 4> edit_rect; // left, top, right, bottom from the logical Edit object
+    Array<i16, 4> alternate_edit_rect; // layout input for win_toggle_zoom
+    bool edit_zoomed{};
     u32 message_delay;
     // Logical text identities, zero means no ribbon.
     u32 edit_message;
@@ -227,7 +236,10 @@ struct View {
     bool balloon_shown{}; // DrawBalloons leaves the displayed message in slot zero.
 };
 
-enum class Window { other, edit, map, behavior, caste, history, yard };
+enum class Window { other, edit, map, behavior, caste, history, yard, info, minimap, score, population,
+                    player_help, end_game, save_prompt };
+
+enum class Prompt { yes_no, yes_no_cancel, retry_cancel, save_decision };
 
 // logical-v2. The software counter is the only time source.
 struct LogicalClock {
@@ -258,6 +270,12 @@ struct Schedule {
     // No continuation of that step is possible until SpecialXfer accepts a patch.
     std::vector<i16> modal_edit_draws;
     std::vector<Point> relocation_choices;
+    bool cancelled{};
+    std::optional<i32> yard_stamp; // caller can supply main's uninitialized local
+    bool started{};
+    bool end_chooser{};
+    std::optional<Prompt> prompt;
+    std::optional<i16> dialog_result; // returned to the calling menu or file operation
     bool open(Window window) const;
 };
 

@@ -9,6 +9,7 @@
 #include "simant/ant_lists.hpp"
 #include "simant/binding.hpp"
 #include "simant/black_nest.hpp"
+#include "simant/cheat_commands.hpp"
 #include "simant/creatures.hpp"
 #include "simant/experiment_commands.hpp"
 #include "simant/food_water_counts.hpp"
@@ -18,11 +19,13 @@
 #include "simant/random.hpp"
 #include "simant/red_initiator.hpp"
 #include "simant/red_nest.hpp"
+#include "simant/session.hpp"
 #include "simant/spider.hpp"
 #include "simant/strategy.hpp"
 #include "simant/surface_ants.hpp"
 #include "simant/tutorial.hpp"
 #include "simant/view_commands.hpp"
+#include "simant/view_commands2.hpp"
 #include "simant/world_generation.hpp"
 #include "simant/yard.hpp"
 #include "simant/yard_commands.hpp"
@@ -91,7 +94,78 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
     const YardViewInput payoff{!input.map_open, input.map_open, false, input, swaps};
     YardInput yard_input{input, &payoff};
     i16 x = -123, y = -124, type = -125, mode = -126, status = -127;
-    if (fn == "GetAntIndex") {
+    using Kind = Command::Kind;
+    if (fn == "ui_choice_prompt") {
+        open_prompt(g, static_cast<Prompt>(a(0).raw()));
+        apply_command(g, {Kind::dialog_choose, a(1)});
+        std::cout << g.schedule.dialog_result.value().raw();
+    } else if (fn == "ToggleHistButton") {
+        g.schedule.windows = {Window::history};
+        apply_command(g, {Kind::history_toggle_series, a(0)});
+    } else if (fn == "ProcInfoEvent") {
+        g.schedule.windows = {Window::info};
+        if (a(0) == 1) apply_command(g, {Kind::info_back});
+        else if (a(0) > 1) apply_command(g, {Kind::info_follow_link, a(0)});
+        else apply_command(g, {Kind::info_popup, -a(0)});
+    } else if (fn == "CheatKeys" || fn == "MysteryButton" || fn == "MapToYellowAnt") {
+        Command c{Kind::cheat};
+        if (fn == "CheatKeys") c.cheat = static_cast<Cheat>(a(0).raw());
+        else if (fn == "MapToYellowAnt") {
+            const bool remove = (*keys & 8) != 0;
+            if (*keys & 3) {
+                c.cheat = remove ? Cheat::remove_ants : Cheat::add_ants;
+                c.value = a(0);
+            } else c.cheat = remove ? Cheat::remove_food : Cheat::add_food;
+        }
+        cheat_command(g, c, input, &payoff);
+    } else if (fn == "CalcScore") {
+        Array<i16, 8> scores;
+        std::cout << calc_score(g, scores).raw();
+        for (auto score : scores) std::cout << ' ' << score.raw();
+    } else if (fn == "edit_scroll_and_redraw") {
+        std::cout << scroll_view(g, a(0), a(1), edit).raw();
+    } else if (fn == "GotoMapPoint") {
+        goto_point(g, a(0), a(1), a(2), edit);
+    } else if (fn == "GotoSpider") view_command(g, {Kind::focus_spider}, input);
+    else if (fn == "GotoBQueen") view_command(g, {Kind::focus_black_queen}, input);
+    else if (fn == "GotoRQueen") view_command(g, {Kind::focus_red_queen}, input);
+    else if (fn == "EditScentMenu") {
+        if (a(0) >= 0) view_command(g, {Kind::edit_scent, a(0) - 1}, input);
+        else view_command(g, {Kind::cancel_popup}, input);
+    } else if (fn == "MapAreaEvent" && args.size() == 2) {
+        Command command{Kind::center_tile, a(0), a(1)};
+        command.plane = g.view.plane;
+        view_command(g, command, input);
+    } else if (fn == "ProcMapEvent") {
+        g.schedule.windows = {Window::map};
+        if (a(0) == 0x10e) apply_command(g, {Kind::map_traces_toggle});
+        else {
+            constexpr std::array<i16, 5> modes = {4, 5, 8, 6, 7};
+            apply_command(g, {Kind::map_mode, modes.at((a(0) - 0x109).raw())});
+        }
+    } else if (fn == "ProcMenu") {
+        g.schedule.windows = {Window::edit};
+        if (a(0) >= 0x21 && a(0) <= 0x24) {
+            g.schedule.windows = {Window::yard};
+            view_command(g, {Kind::yard_mode, a(0) - 0x21}, input);
+        } else if (a(0) >= 0x26 && a(0) <= 0x28) apply_command(g, {Kind::plane, a(0) - 0x25});
+        else if (a(0) == 0x41) apply_command(g, {Kind::pause});
+        else if (a(0) >= 0x43) apply_command(g, {Kind::speed, a(0) - 0x43});
+        else apply_command(g, {Kind::option_toggle, a(0) - 0x31});
+    } else if (fn == "ProcModeEvent" || fn == "ProcCasteEvent") {
+        const bool caste = fn == "ProcCasteEvent";
+        g.schedule.windows = {caste ? Window::caste : Window::behavior};
+        Command command{caste ? Kind::caste_automatic : Kind::behavior_automatic};
+        if (a(0) <= 2) command.value = 2 - a(0);
+        else if (a(0) <= 5) {
+            command.kind = caste ? Kind::caste_preset : Kind::behavior_preset;
+            command.value = a(0) - 3;
+        } else if (a(0) == 10) {
+            command.kind = caste ? Kind::caste_weights : Kind::behavior_weights;
+            for (std::size_t i = 0; i < 3; ++i) command.weights[i] = a(1 + i);
+        } else command.kind = caste ? Kind::caste_display_toggle : Kind::behavior_display_toggle;
+        apply_command(g, command);
+    } else if (fn == "GetAntIndex") {
         auto result = get_ant_index(g, a(0), a(1), x, y, type, mode, status);
         std::cout << result.raw() << ' ' << x.raw() << ' ' << y.raw() << ' ' << type.raw()
                   << ' ' << mode.raw() << ' ' << status.raw();
@@ -561,7 +635,119 @@ int main() try {
         std::istringstream in(line);
         std::string name;
         in >> name;
-        if (name == "world") {
+        if (name == "startup") {
+            int choice, passes, restart, v;
+            in >> choice >> passes >> restart;
+            for (auto& sample : g.sine) {
+                if (!(in >> v)) throw Fault("missing sine sample");
+                sample = i16::wrap(v);
+            }
+            u32 token = 0x93000000;
+            for (auto* list : {&g.view.prompts, &b.spider.messages, &b.black.messages, &b.red.messages,
+                               &b.eggs.messages, &b.queens.messages, &b.resting.messages, &g.view.advice}) {
+                list->first = token;
+                token += 0x100000;
+            }
+            g.view.edit_rect[2] = 320;
+            g.view.edit_rect[3] = 192;
+            g.view.alternate_edit_rect[2] = 576;
+            g.view.alternate_edit_rect[3] = 400;
+            SessionSeeds seeds{12345, 424242, {}};
+            seeds.startup_ticks[0] = 2;
+            seeds.startup_ticks[1] = 3;
+            seeds.startup_ticks[2] = 4;
+            dump(g); // before the independent startup seed calls
+            using Kind = Command::Kind;
+            Command c{choice < 0 ? Kind::cancel_new_game : Kind::new_game, i16::wrap(choice)};
+            c.startup = seeds;
+            apply_command(g, c);
+            auto observe = [&] {
+                const auto& clock = g.schedule.clock;
+                std::cout << clock.tick.raw() << ' ' << clock.dialog_stamp.raw() << ' '
+                          << clock.dialog_delay.raw() << ' ' << g.view.edit_zoomed;
+                for (auto w : g.schedule.windows) std::cout << ' ' << static_cast<int>(w);
+                std::cout << '\n';
+                dump(g);
+            };
+            observe();
+            for (int i = 0; i < passes; ++i) {
+                begin_pass(g);
+                finish_pass(g);
+                observe();
+            }
+            std::string op;
+            while (in >> op) {
+                if (op == "OpenEditWindow") apply_command(g, {Kind::open_view, 0, 0, Window::edit});
+                else if (op == "OpenMapYard") apply_command(g, {Kind::open_view, 0, 0, Window::map});
+                else if (op == "OpenModeWindow") apply_command(g, {Kind::open_view, 0, 0, Window::behavior});
+                else if (op == "OpenCasteWindow") apply_command(g, {Kind::open_view, 0, 0, Window::caste});
+                else if (op == "OpenHistoryWindow") apply_command(g, {Kind::open_view, 0, 0, Window::history});
+                else if (op == "OpenInfoWindow") apply_command(g, {Kind::open_view, 0, 0, Window::info});
+                else if (op == "DoTab") apply_command(g, {Kind::switch_primary});
+                else if (op == "win_Close") apply_command(g, {Kind::window_close});
+                else if (op == "win_lower_or_dismiss") apply_command(g, {Kind::window_lower});
+                else if (op == "win_track_move") apply_command(g, {Kind::window_move});
+                else if (op == "win_track_resize") apply_command(g, {Kind::window_resize});
+                else if (op == "win_toggle_zoom") apply_command(g, {Kind::window_zoom});
+                else if (op == "win_step_object_focus") apply_command(g, {Kind::window_focus_step, 1});
+                else if (op == "win_dispatch_desktop_click")
+                    apply_command(g, {Kind::window_focus_or_dismiss, 0, 0, Window::map});
+                else if (op == "ProcMapEvent") apply_command(g, {Kind::help, 0, 0, Window::map});
+                else if (op == "MapAreaEvent") {
+                    Command center{Kind::center_tile, 127, 63};
+                    center.plane = i16{1};
+                    center.double_click = true;
+                    apply_command(g, center);
+                }
+                else if (op == "ProcHistoryEvent") apply_command(g, {Kind::history_inspect});
+                else if (op == "ui_prompt_save_discard_cancel") {
+                    int decision;
+                    in >> decision;
+                    open_prompt(g, Prompt::save_decision);
+                    apply_command(g, {Kind::dialog_save_decision, i16::wrap(decision)});
+                    std::cout << g.schedule.dialog_result.value().raw() << ' ';
+                }
+                else if (op == "YellowCommand") {
+                    apply_command(g, {Kind::help, 0, 0, Window::player_help});
+                    Command done{Kind::dialog_continue};
+                    done.elapsed = 1;
+                    apply_command(g, done);
+                } else if (op == "CheatKeys") {
+                    int row, elapsed;
+                    in >> row >> elapsed;
+                    Command cheat{Kind::cheat};
+                    cheat.cheat = static_cast<Cheat>(row);
+                    cheat.elapsed = cheat.second_elapsed = u16::wrap(elapsed);
+                    apply_command(g, cheat);
+                } else if (op == "EndGameDialog") {
+                    end_game_dialog(g, std::nullopt);
+                    Command done{Kind::end_game_continue};
+                    if (choice == game_type::full.raw()) done.elapsed = 1800;
+                    apply_command(g, done);
+                    apply_command(g, {Kind::new_game, i16::wrap(choice)});
+                }
+                else if (op == "YardToMap") apply_command(g, {Kind::return_patch});
+                else if (op == "OpenMiniMapWin") {
+                    apply_command(g, {Kind::minimap});
+                    apply_command(g, {Kind::open_view, 0, 0, Window::map});
+                } else if (op == "ProcMenu" || op == "ProcYardEvent") {
+                    int mode;
+                    in >> mode;
+                    apply_command(g, {Kind::yard_mode, i16::wrap(mode), 0,
+                                      op == "ProcMenu" ? Window::other : Window::yard});
+                } else if (op == "DrawCastePopUp") apply_command(g, {Kind::population});
+                else if (op == "ScoreDialog") {
+                    apply_command(g, {Kind::score});
+                    apply_command(g, {Kind::dialog_continue});
+                } else throw Fault("unknown desktop test action " + op);
+                observe();
+            }
+            if (restart != -2) {
+                apply_command(g, {restart < 0 ? Kind::cancel_new_game : Kind::new_game, i16::wrap(restart)});
+                observe();
+            }
+            continue;
+        } else if (name == "world") {
             int seed, v;
             in >> seed;
             for (auto& sample : g.sine) {

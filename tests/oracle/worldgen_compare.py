@@ -63,6 +63,13 @@ local_tables = {"src/simulation/yard.c::" + name: (b.match.DGROUP_SEG * 16 + int
                    r"static (unsigned char|char|int) (\w+)\[(\d+)\] = .*?;  /\* ([0-9A-F]+) \*/",
                    (s / "yard.c").read_text())}
 local_tables["src/ui/map_window.c::g_2994"] = (b.match.DGROUP_SEG * 16 + 0x2994, 2)
+for offset in (0x1b62, 0x1b64):
+ local_tables[f"src/ui/colony_controls.c::g_{offset:04X}"] = (b.match.DGROUP_SEG * 16 + offset, 2)
+for offset, size in ((0x2e04, 32), (0x2e24, 2), (0x2e26, 2)):
+ local_tables[f"src/ui/info_cards.c::g_{offset:04X}"] = (b.match.DGROUP_SEG * 16 + offset, size)
+for name, offset, size in (("shownGraphs", 0x2ef0, 8), ("freeColors", 0x2ef8, 2),
+                           ("histColor", 0x8c26, 40), ("histShown", 0x8c4e, 10)):
+ local_tables["src/ui/history_window.c::" + name] = (b.match.DGROUP_SEG * 16 + offset, size)
 local_tables["src/ui/yard_window.c::g_2A54"] = (b.match.DGROUP_SEG * 16 + 0x2a54, 2)
 local_tables["src/simulation/surface_ants.c::combatLevel"] = (b.match.DGROUP_SEG * 16 + 0x1b72, 16)
 local_tables["src/simulation/surface_ants.c::combatOdds"] = (b.match.DGROUP_SEG * 16 + 0x1b82, 16)

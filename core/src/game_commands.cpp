@@ -1,0 +1,174 @@
+#include "simant/game_commands.hpp"
+
+#include <algorithm>
+
+#include "session_view.hpp"
+#include "simant/random.hpp"
+
+namespace simant {
+
+// recon: win_redraw_exposed_windows (src/window/drawing.c)
+void redraw_windows(Game& g) {
+    const auto& order = g.schedule.windows;
+    for (auto it = order.rbegin(); it != order.rend(); ++it) window_draw(g, *it);
+}
+
+namespace {
+
+// recon: main (src/startup/main.c)
+// recon: initStuff (src/resources/game_strings.c)
+void intro(Game& g, const SessionSeeds& seeds) {
+    auto& s = g.schedule;
+    if (!seeds.simulation) throw Fault("logical-v2: zero first-step S seed");
+    s.first_sim = seeds.simulation;
+    s.first_runtime = seeds.runtime;
+    s.first_step = true;
+    seed_sim(g, seeds.startup_ticks[0]);
+    seed_runtime(g, seeds.startup_ticks[1], seeds.startup_ticks[2]);
+    i32 logo = s.clock.tick;
+    do {
+        s.clock.advance();
+    } while (!s.clock.waited_enough(logo, 72));
+    s.clock.wait_dialog(40);
+    s.clock.wait_dialog(15);
+}
+
+}  // namespace
+
+// recon: PictureDialog (src/ui/scenario_dialogs.c)
+// recon: DialogWaitInit (src/ui/view_dialog_helpers.c)
+// The dismissal sample counts charged polls. With no input the timer expires.
+void run_picture_window(Game& g, u16 elapsed) {
+    auto& clock = g.schedule.clock;
+    raise_window(g, Window::other);
+    clock.dialog_stamp = clock.tick;
+    clock.dialog_delay = 15 * 18;
+    // PictureDialog checks DialogAbortOrCont before the first event.
+    if (!elapsed) elapsed = 1;
+    for (u16 i = 0; i < elapsed; ++i) {
+        clock.advance();
+        if (clock.waited_enough(clock.dialog_stamp, clock.dialog_delay)) break;
+    }
+    close_window(g, Window::other);
+}
+
+// recon: EndGameDialog (src/ui/scenario_dialogs.c)
+void open_end_dialog(Game& g) {
+    if (g.controls.music) effect(g, "myBeginSong", {g.black_won ? 0x2718 : 0x271a, 0x7e});
+    raise_window(g, Window::end_game);
+    auto& clock = g.schedule.clock;
+    clock.dialog_stamp = clock.tick;
+    clock.dialog_delay = 100 * 18;
+}
+
+// recon: EndGameDialog (src/ui/scenario_dialogs.c)
+// The sound-off driver reports completion on the very first poll, even
+// when the window was closed on that same iteration.
+void continue_end_dialog(Game& g, u16 elapsed) {
+    auto& s = g.schedule;
+    auto& clock = s.clock;
+    bool played = false;
+    for (u16 i = 0; i < elapsed; ++i) {
+        clock.advance();
+        if (clock.waited_enough(clock.dialog_stamp, clock.dialog_delay)) break;
+        if (!played) {
+            effect(g, "myBeginSong", {g.sim.rand2() + 0x2713, 0x7e});
+            played = true;
+        }
+    }
+    close_window(g, Window::end_game);
+    if (!played) effect(g, "myBeginSong", {g.sim.rand2() + 0x2713, 0x7e});
+    s.end_chooser = true;
+}
+
+// recon: win_toggle_zoom (src/window/move_resize.c)
+// The layout layer supplies the object extent after win_constrain_drag_rect.
+void zoom_edit(Game& g) {
+    auto& v = g.view;
+    auto& rect = v.alternate_edit_rect;
+    if (rect[2] <= rect[0] || rect[3] <= rect[1])
+        throw Fault("win_toggle_zoom: missing alternate Edit extent");
+    std::swap(v.edit_rect, rect);
+    v.edit_zoomed = !v.edit_zoomed;
+    window_changed(g);
+    redraw_windows(g);
+}
+
+// recon: YardToMap (src/ui/view_dialog_helpers.c)
+void return_patch(Game& g, EditInput& edit) {
+    auto& s = g.schedule;
+    if (s.open(Window::map)) return;
+    if (s.open(Window::yard)) {
+        set_view_plane(g, 1, edit);
+        std::erase(s.windows, Window::yard);
+        window_changed(g);
+    } else if (g.view.mode == 0) {
+        // recon: win_DrawMapWindow (src/ui/map_window.c)
+        // Reopening a closed Yard first opens Map. Its draw hook immediately
+        // redirects to Yard, including both synchronous win_Swap draws.
+        window_changed(g);
+        s.windows.insert(s.windows.begin(), Window::map);
+        auto action = inputs(g);
+        window_changed(g);
+        s.windows.front() = Window::yard;
+        const i16 draws[] = {3};
+        YardViewInput view{false, true, false, action, draws};
+        select_yard_plane(g, view);
+        window_changed(g);
+        return redraw_yard(g, view, 3);
+    }
+    raise_window(g, Window::map);
+}
+
+// recon: ProcMenu (src/ui/game_menu.c)
+// recon: DoScenario (src/ui/scenario_dialogs.c)
+// recon: NewGame (src/startup/game_session.c)
+// recon: SetDefaultWindows (src/startup/game_session.c)
+// recon: main (src/startup/main.c)
+void choose_game(Game& g, const Command& c) {
+    auto& s = g.schedule;
+    const bool after_end = s.end_chooser;
+    if ((s.deadline && !after_end) || s.cancelled) throw Fault("NewGame: outside pass head");
+    const bool fresh = !s.started;
+    const bool cancel = c.kind == Command::Kind::cancel_new_game;
+    if (!cancel && (c.value < 0 || c.value > 3)) throw Fault("NewGame: unsupported scenario");
+    if (fresh) {
+        if (!c.startup) throw Fault("NewGame: missing startup seeds");
+        intro(g, *c.startup);
+    } else {
+        if (c.startup) throw Fault("NewGame: cannot reseed a running session");
+        if (!after_end) effect(g, "myBeginSong", {0x2711, 0x7e});
+    }
+    s.end_chooser = false;
+    g.dirty = 0;
+    window_changed(g); // chooser opens
+    window_changed(g); // chooser closes
+    redraw_windows(g);
+    if (cancel) {
+        s.cancelled = fresh || after_end; // MenuQuit sees a clean game
+        if (fresh) s.first_step = false;
+        return;
+    }
+    prepare_new_game(g, c.value);
+    s.started = true;
+    if (!fresh && g.type == game_type::tutorial) raise_window(g, Window::edit);
+    raise_window(g, Window::caste);
+    raise_window(g, Window::behavior);
+    auto a = inputs(g);
+    set_view_plane(g, g.view.plane, a.edit);
+    return_patch(g, a.edit);
+    raise_window(g, Window::edit);
+    a = inputs(g);
+    set_view_plane(g, g.player.plane, a.edit);
+    if (g.type == game_type::tutorial && !g.view.edit_zoomed) zoom_edit(g);
+    center_view(g, g.player.x, g.player.y, a.edit);
+    edit_update_draw(g, a.edit);
+    g.dirty = after_end && s.deadline ? i16{1} : i16{0}; // DoAntSim's final write
+    if (fresh) {
+        s.phase = g.view.map_phase = 0;
+        g.clocks.speed = 1;
+        s.clock.charged = 0;
+    }
+}
+
+}  // namespace simant

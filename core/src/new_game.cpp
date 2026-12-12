@@ -3,6 +3,7 @@
 #include "simant/life_tiles.hpp"
 #include "simant/food_water_counts.hpp"
 #include "session_view.hpp"
+#include "simant/view_commands2.hpp"
 
 namespace simant {
 namespace {
@@ -68,6 +69,14 @@ void center_edit(View& view, i16 x, i16 y) {
 
 }  // namespace
 
+// recon: edit_scroll_and_redraw (src/ui/edit_view.c)
+i16 scroll_view(Game& g, i16 dx, i16 dy, EditInput& input) {
+    if (!dx && !dy) return 0;
+    scroll(g.view, dx, dy);
+    if (input.open) edit_update_draw(g, input);
+    return 1;
+}
+
 // recon: CenterEdit (src/ui/edit_view.c)
 void center_view(Game& g, i16 x, i16 y, EditInput& input) {
     auto& v = g.view;
@@ -129,15 +138,20 @@ void goto_my_ant(Game& g, EditInput& input) {
     g.lesson_temp = 1;
     if (g.type == game_type::experimental) return; // myBeginSound(SND_REJECT)
     const auto& p = g.player;
-    auto& v = g.view;
     if (p.plane < 1 || p.plane > 3) throw Fault("GotoMyAnt: unsupported player plane");
-    const bool same = v.plane == p.plane;
+    goto_point(g, p.plane, p.x, p.y, input);
+}
+
+// recon: GotoMapPoint (src/ui/view_commands.c)
+void goto_point(Game& g, i16 plane, i16 x, i16 y, EditInput& input) {
+    auto& v = g.view;
+    const bool same = v.plane == plane;
     if (!same) {
         // InvalEuMap for the old view.
-        v.plane = p.plane;
-        v.scroll_max_x = (p.plane == 1 ? i16{128} : i16{64}) - v.edit_columns;
+        v.plane = plane;
+        v.scroll_max_x = (plane == 1 ? i16{128} : i16{64}) - v.edit_columns;
     }
-    center_view(g, p.x, p.y, input);
+    center_view(g, x, y, input);
     if (same)
         v.map_phase = 0;
     else {
@@ -192,8 +206,8 @@ void prepare_new_game(Game& g, i16 type) {
     g.just_transferred = 1;
     g.black.stored_queens = 0;
     rand_yard(g);
-    EditInput closed{false, {}};
-    set_view_plane(g, g.player.plane, closed);
+    EditInput edit{g.schedule.open(Window::edit), {}, &g.schedule.clock};
+    set_view_plane(g, g.player.plane, edit);
     if (g.type == game_type::tutorial) {
         g.lesson = 1;
         g.lesson_given = 0;

@@ -1,4 +1,5 @@
 #include "simant/tutorial.hpp"
+#include "simant/game_commands.hpp"
 #include "simant/life_tiles.hpp"
 #include "simant/world_generation.hpp"
 #include "session_view.hpp"
@@ -53,10 +54,8 @@ void give_lesson(Game& g, i16 lesson, ActionInput& input) {
     // All 56 cards force PictStrnDialog. On 55 LessonTemp selects only the text.
     if (lesson < 1 || lesson > 56) return;
     if (lesson == 23) add_black_ants(g, 10);
-    if (input.edit.clock)
-        redraw_after_picture(g);
-    else
-        modal_draws(g, input);
+    if (input.edit.clock) run_picture_window(g, 15 * 18);
+    else modal_draws(g, input);
     const auto& levels = g.controls.activity.levels;
     switch (lesson.raw()) {
     case 3:

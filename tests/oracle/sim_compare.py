@@ -23,6 +23,7 @@ from capstone import Cs, CS_ARCH_X86, CS_MODE_16
 
 from worldgen_compare import (address, b, e, formats, g as globals_by_name, private, r, read,
                               sine, terrain_services)
+from startup_compare import session_handlers, startup
 
 
 def message_lists():
@@ -53,6 +54,11 @@ hooks = reporters | {"GotoMyAnt", "HistUpdate", "DoTroph", "EndGameDialog", "Xfe
          "ExpDig", "ClearLifeB", "ClearLifeR", "FillDirtB", "FillDirtR", "ExpAddAnt",
          "ExpAddFood", "IncFoodHere", "ExpIncSmell", "SmoothMany", "SmoothACell",
          "GetSM", "SetSM", "ExpKillAnts",
+         "ProcModeEvent", "ProcCasteEvent", "ProcMenu",
+         "GotoSpider", "GotoBQueen", "GotoRQueen", "GotoMapPoint", "edit_scroll_and_redraw",
+         "ProcMapEvent", "EditScentMenu", "CalcScore",
+         "CheatKeys", "MysteryButton", "MapToYellowAnt",
+         "ToggleHistButton", "ProcInfoEvent", "ui_choice_prompt",
          "AddBlackAnts", "AddRedAnts", "GrabMap", "GenerateTutorial",
          "YellowBirth", "YellowDeath", "SpiderDialog", "DoLaserFire",
          "win_EditChanged", "SetAlarmDropState", "MacTickCount", "ABS"}
@@ -111,7 +117,11 @@ def leaders(name):
 
 
 class Original(b.Machine):
+    command_pages = None
+
     def _on_block(self, cpu, pc, size, userdata):
+        if self.first <= pc < self.last and (self.unit == "root" or self.unit in self.loaded_units):
+            self.ranges.add((pc, size))
         if pc in self.callback_addresses:
             name, _ = self.callback_addresses[pc]
             unit = b.symbol(name).get("unit", "root")
@@ -122,8 +132,10 @@ class Original(b.Machine):
                     return super()._on_block(cpu, pc, size, userdata)
                 finally:
                     self.callback_addresses[pc] = entry
-        if self.first <= pc < self.last and (self.unit == "root" or self.unit in self.loaded_units):
-            self.ranges.add((pc, size))
+        elif self.command_pages:
+            for unit, start, stop, name in self.command_pages.get(pc >> 10, ()):
+                if start <= pc < stop and (unit == "root" or unit in self.loaded_units):
+                    self.callees[name].add((pc, size))
         super()._on_block(cpu, pc, size, userdata)
 
     def invoke(self, name, args, state, keys=0, ticks=(1000, 1001), opened=False, repeat=1,
@@ -134,6 +146,14 @@ class Original(b.Machine):
         self.last = self.first + f["size"]
         self.ranges = set()
         self.pending_selections = 0
+        self.callees = collections.defaultdict(set)
+        self.command_pages = collections.defaultdict(list)
+        for callee in command_helpers.get(name, ()):
+            entry = b.functions.get(callee)
+            start = address(callee)
+            stop = start + entry["size"]
+            for page in range(start >> 10, (stop >> 10) + 1):
+                self.command_pages[page].append((entry["unit"], start, stop, callee))
         # Install the full snapshot outside the undo log after undoing the
         # previous call. No unbound bytes from that call survive the reset.
         self._reset()
@@ -210,7 +230,7 @@ class Original(b.Machine):
             self.cpu.mem_write(0x92000, b.words(0, 0, 0, 0, 10, 10, 0, 0))
             callbacks["win_DoProxMenu"] = b.Callback(0, lambda *_: args[0])
             argv = [0, 0x9200]
-        if name == "MapAreaEvent":
+        if name == "MapAreaEvent" and len(args) == 3:  # forwarded selection
             x, y, action = args
             self.cpu.mem_write(address("map_viewport_rect"), b.words(2, 4, 514, 260))
             self.cpu.mem_write(address("mapXsize"), b.words(4))
@@ -251,7 +271,88 @@ class Original(b.Machine):
                 vm.write(ptr[1] * 16 + ptr[0], b.words(0, 0, 12, 100))
                 return 0
             callbacks["win_GetObjRect"] = b.Callback(2, gauge, pop=4)
+        if name == "ToggleHistButton":
+            callbacks["win_MakeObjUnselected"] = b.Callback(0, lambda *_: 0)
+            argv = [0x1503 + args[0]]
+        if name == "ui_choice_prompt":
+            def choose(vm, argv):
+                vm.write(argv[0] + argv[1]*16 + 12, b.words(0x900 + args[1]))
+            callbacks["input_pop_event"] = b.Callback(2, choose)
+            callbacks["input_event_count"] = b.Callback(0, lambda *_: 1)
+            callbacks["gfx_center_cell_rect"] = b.Callback(0, lambda *_: 0)
+            callbacks["gfx_cell_rect_to_pixels"] = b.Callback(0, lambda *_: (16, 0x9200))
+            for key in ("kbd_drain_bios_chars kbd_poll_bios_key GSaveRect GRectFill GRectOutline "
+                        "ui_draw_centered_message_lines ui_draw_horizontal_button input_capture_screen "
+                        "input_remove_object_rect input_release_screen_capture gfx_restore_and_free_rect").split():
+                callbacks[key] = b.Callback(0, lambda *_: 0)
+            self.cpu.mem_write(0x92000, b"Choose\0")
+            argv = [0, 0x9200, args[0]]
+        if name == "ProcInfoEvent":
+            callbacks["PointInRect"] = b.Callback(0, lambda *_: 1)
+            callbacks["win_DrawWindow"] = b.Callback(0, lambda *_: 0)
+            callbacks["PopUpInfoWindow"] = b.Callback(0, lambda *_: 0)
+            self.cpu.mem_write(0x92000, b.words(0, 0, 0, 0, 1, 1, 0x502, 0))
+            # One content hit in the caller's decoded card (struct HotSpot).
+            self.cpu.mem_write(b.match.DGROUP_SEG*16 + 0x8c22, b.words(1, 0))
+            self.cpu.mem_write(0x4ee5*16 + 0x280, b.words(0, 0, 4, 4, args[0]))
+            argv = [0, 0x9200]
+        if name == "CheatKeys":
+            # Last key of each recognized sequence, read from the locked code table.
+            code = self.read(address("cheat_code_table") + args[0]*4, 4)
+            self.cpu.mem_write(address("cheat_key_prefix"), code[:3] + bytes(1))
+            self.cpu.mem_write(address("cheat_key_count"), b.words(3))
+            argv = [code[3] ^ 255]
+            if args[0] == 20:
+                self.payoff(callbacks, map_open)
+        if name == "MysteryButton":
+            callbacks["myBeginSoundReverse"] = b.Callback(0, lambda *_: 0)
+        if name == "MapToYellowAnt":
+            def button(vm, argv):
+                vm.write(argv[0] + argv[1]*16, b.words(0, 0, 20, 20))
+            callbacks["win_GetObjRect"] = b.Callback(2, button, pop=4)
+            self.cpu.mem_write(0x92000, b.words(0, 0, 0, 0, 9 if args[0] else 10, 0, 0, 0))
+            argv = [0, 0x9200]
+        if name == "EditScentMenu":
+            callbacks["win_DoProxMenu"] = b.Callback(0, lambda *_: args[0])
+            argv = []
+        if name == "MapAreaEvent" and len(args) == 2:  # centre the Edit view
+            for key in ("EraseMapCursor", "DrawMapCursor", "GetMousePos", "myButton"):
+                callbacks[key] = b.Callback(0, lambda *_: 0)
+            callbacks["PointInRect"] = b.Callback(0, lambda *_: 1)
+            width = 128 if state["MapPlane"] == b.words(1) else 64
+            for key, value in (("multiplier", width), ("mapXsize", 2), ("mapYsize", 2)):
+                self.cpu.mem_write(address(key), b.words(value))
+            self.cpu.mem_write(address("map_viewport_rect"), b.words(0, 0, 256, 128))
+            x = args[0] + (32 if width == 64 else 0)
+            self.cpu.mem_write(0x92000, b.words(0, 0, 0, 0, 2*x, 2*args[1], 0, 0))
+            argv = [0, 0x9200]
+        if name in ("ProcMenu", "ProcModeEvent", "ProcCasteEvent", "ProcMapEvent"):
+            code = args[0]
+            if name == "ProcMapEvent":
+                callbacks["win_ToTop"] = b.Callback(0, lambda *_: 0)
+            elif name == "ProcMenu":
+                if 0x21 <= code <= 0x24:
+                    self.payoff(callbacks, False)
+                del callbacks["SetMenuEntries"]
+                for key in ("SetMenuItemState", "SetMenuOptionText"):
+                    callbacks[key] = b.Callback(0, lambda *_: 0)
+            else:
+                caste = name == "ProcCasteEvent"
+                code += 0x1303 if caste else 0x1203
+                for key in ("win_MakeGroupInvisible win_MakeGroupVisible win_DrawCasteWindow "
+                            "win_DrawModeWindow GetMousePos StillDown BoundPointToTri").split():
+                    callbacks[key] = b.Callback(0, lambda *_: 0)
+                callbacks["IsPointInIsoTri"] = b.Callback(0, lambda *_: 1)
+
+                def weights(vm, argv):
+                    # The accepted point's logical coordinates are caller inputs.
+                    vm.write(argv[0] + argv[1]*16, b.words(*args[1:]))
+                callbacks["GetTriLatDist"] = b.Callback(2, weights)
+            self.cpu.mem_write(0x92000, b.words(0, 0, 0, 0, 0, 0, code, 0))
+            argv = [0, 0x9200]
         outputs = 5 if name == "GetAntIndex" else 1 if name in ("FindLifeAt", "FindEggAt") else 0
+        if name == "CalcScore":
+            argv = [0, 0x9200]
         if name == "CheckMyBestDirs":
             outputs = 1
         if name in ("GetMyRandDirs", "GetMyInitialRandDir"):
@@ -273,6 +374,8 @@ class Original(b.Machine):
         for _ in range(1, repeat):
             result = self.run(case, original_entry=f, preserve=True)
         values = [] if kind == "void" else [result["return"]]
+        if name == "CalcScore":
+            values.extend(struct.unpack("<8h", self.read(0x92000, 16)))
         values.extend(struct.unpack(f"<{outputs}h", self.read(0x92000, 2 * outputs)) if outputs else ())
         post = {key: self.read(address(key), len(data)) for key, data in state.items()}
         return values, post
@@ -453,6 +556,47 @@ class Original(b.Machine):
         callbacks["mem_Lock"] = b.Callback(2, lambda _, args: (0, 0x9500 if args[0] == 1 else 0x9600))
 
 
+command_helpers = {
+    "ProcMenu": ("SetMenuEntries", "SetPause", "SetEditMode", "SetMapPlane", "SetYardMode"),
+    "MapToYellowAnt": ("AddSomeAnts", "KillSomeAnts", "AddFood", "SubtractFood"),
+    "ProcMapEvent": ("SetMapModeAnt",),
+    "MapAreaEvent": ("CenterEdit",),
+    "ProcCasteEvent": ("cvtLevels2IdealCaste",),
+}
+
+
+def selector(fn, args, keys):
+    """Split shared handler coverage by semantic input, independently of DOS outputs."""
+    if fn == "ProcMenu":
+        item = args[0]
+        if item <= 0x24:
+            return "yard_mode"
+        if item <= 0x28:
+            return "plane"
+        if item <= 0x36:
+            return "options.toggle"
+        return "pause_toggle" if item == 0x41 else "speed"
+    if fn in ("ProcModeEvent", "ProcCasteEvent"):
+        button = args[0]
+        if button <= 2:
+            return "automatic"
+        if button <= 5:
+            return "preset"
+        return "weights" if button == 10 else "display_toggle"
+    if fn == "MapToYellowAnt":
+        return ("remove_" if keys & 8 else "add_") + ("ants" if keys & 3 else "food")
+    if fn == "ProcMapEvent":
+        return "map_traces_toggle" if args[0] == 0x10e else "map_scent"
+    if fn == "EditScentMenu":
+        return "cancel_popup" if args[0] < 0 else "edit_scent"
+    if fn == "ProcInfoEvent":
+        return "back" if args[0] == 1 else "follow_link" if args[0] > 1 else "popup"
+    if fn == "CheatKeys":
+        return f"row {args[0]:02}"
+    if fn == "MapAreaEvent":
+        return "center_tile"
+
+
 class Compare:
     def __init__(self, process, only):
         self.process = process
@@ -461,6 +605,8 @@ class Compare:
         self.world_index = collections.Counter()
         self.blocks = {}
         self.hit = collections.defaultdict(set)
+        self.by_selector = collections.Counter()
+        self.selector_hit = collections.defaultdict(set)
         self.vm = Original(types.SimpleNamespace(
             function=b.functions.get("GetDir"),
             vectors={b.exe.MANAGER_SEG * 16 + v.offset: v for v in b.exe.load().vectors}))
@@ -566,6 +712,15 @@ class Compare:
             self.blocks[fn] = leaders(fn)
         for pc, length in self.vm.ranges:
             self.hit[fn].update(self.blocks[fn].intersection(range(pc, pc + length)))
+        action = selector(fn, args, keys)
+        if action:
+            for handler, ranges in {fn: self.vm.ranges, **self.vm.callees}.items():
+                if handler not in self.blocks:
+                    self.blocks[handler] = leaders(handler)
+                key = (fn, action, handler)
+                self.by_selector[key] += 1
+                for pc, length in ranges:
+                    self.selector_hit[key].update(self.blocks[handler].intersection(range(pc, pc + length)))
 
     def report(self):
         if self.only:
@@ -574,6 +729,7 @@ class Compare:
                 raise ValueError(f"No runnable cases for {sorted(missing)}")
         else:
             dispatch = set(re.findall(r'fn == "(\w+)"', Path(__file__).with_suffix(".cpp").read_text()))
+            dispatch.update(session_handlers)
             if dispatch != self.counts.keys():
                 raise AssertionError(f"Unexercised dispatch: {dispatch ^ self.counts.keys()}")
         print(f"{len(self.schema)} bindings, {sum(k[1] for k in self.schema.values())} bytes")
@@ -585,6 +741,12 @@ class Compare:
             base = b.functions.get(fn)["seg"] * 16
             missed = " ".join(f"{p-base:04X}" for p in sorted(self.blocks[fn] - self.hit[fn]))
             print(f"| {fn} | {self.counts[fn]} | {covered}/{total} | {covered/total:.1%} | {missed} |")
+        if self.by_selector:
+            print("\n| Entry | Selector | Handler | Cases | DOS blocks |")
+            print("|---|---|---|---:|---:|")
+            for key, n in sorted(self.by_selector.items()):
+                hit, total = len(self.selector_hit[key]), len(self.blocks[key[2]])
+                print(f"| {' | '.join(key)} | {n} | {hit}/{total} |")
         print(f"\n{sum(self.counts.values())} cases on {len(self.counts)} functions, zero differences.")
 
 
@@ -2348,6 +2510,101 @@ def experiment_commands(run):
                 **(p | dict(MapPlane=2 if tool == 2 else 1)))
     run("processExp", 7, 9, **(p | dict(MapPlane=0)))
     run("processExp", -1, -1, 0, 0, front=1, CurExpTool=1, **p)
+def controls(run):
+    for speed in range(4):
+        run("ProcMenu", 0x43 + speed)
+        run("ProcMenu", 0x43 + speed)
+    for item in range(0x31, 0x37):
+        run("ProcMenu", item)
+        run("ProcMenu", item, OptionStates=b.words(1), MusicAndEffectsOptions=bytes(4),
+            PictureDialogsEnabled=bytes(2), AdviceFeedbackEnabled=0, SillySoundsOptionStorage=b.words(1, 0))
+    for paused, tool in itertools.product((0, 1), (-1, 10, 11)):
+        run("ProcMenu", 0x41, GamePaused=paused, CurGameTool=tool, SaveGamePaused=1)
+    for name, prefix in (("ProcModeEvent", "mode"), ("ProcCasteEvent", "caste")):
+        for auto in (0, 1):
+            settings = {prefix.title()+"Auto": auto, prefix+"Set": 2-auto,
+                        prefix+"Levels": b.words(0, 65535, 0)}
+            for button in (1, 2, 3, 4, 5, 12, 13, 14):
+                run(name, button, **settings)
+            for triple in [(65535, 0, 0), (0, 65535, 0), (0, 0, 65535), (32767, 16384, 16384)]:
+                run(name, 10, *triple, **settings)
+
+
+def views(run):
+    for plane in range(1, 4):
+        state = dict(MapPlane=plane, MapPnt=b.words(12, 12), edit_view_columns_tiles=12,
+                     edit_view_rows_tiles=8, map_background_redraw_phase=1)
+        for opened in (False, True):
+            run("ProcMenu", 0x25 + plane, opened=True, **state)
+            run("GotoSpider", SpidOn=int(opened), SpidX=1600, SpidY=288, opened=opened, **state)
+            run("GotoBQueen", LastBlackEgg=b.words(63, 63), opened=opened, **state)
+            run("GotoRQueen", LastRedEgg=b.words(-1, -1), opened=opened, **state)
+            for target in range(1, 4):
+                run("GotoMapPoint", target, 40, 61, opened=opened, **state)
+            for dx, dy in ((0, 0), (1, -1), (-25, 4), (5, 23), (120, 0), (0, -20)):
+                run("edit_scroll_and_redraw", dx, dy, opened=opened, **state)
+            for x, y in ((0, 0), (127 if plane == 1 else 63, 63), (13, 16)):
+                run("MapAreaEvent", x, y, opened=opened, front=2, map_open=True, **state)
+        for item, mode in enumerate((4, 5, 8, 6, 7), 0x109):
+            run("ProcMapEvent", item, front=2, map_open=True, MapMode=b.words(plane, 0), **state)
+            run("ProcMapEvent", item, front=2, map_open=True, MapMode=b.words(mode, 0), **state)
+        for result in range(-1, 6):
+            run("EditScentMenu", result, front=1, opened=True, ELayerMode=3, **state)
+    for hidden in (0, 1):
+        run("ProcMapEvent", 0x10e, front=2, map_open=True, **{"src/ui/map_window.c::g_2994": hidden})
+    for mode in range(4):
+        for previous in (mode, (mode+1) % 4):
+            run("ProcMenu", 0x21+mode, MapPlane=0, MapMode=b.words(0, 0), YardMode=previous,
+                ColonyUpdateFlag=1, RainOn=1)
+        for time in (0, 4099, 4100, 8099, 8100, 0x80000000):
+            run("CalcScore", CurGameType=mode, GameTime=time)
+            run("CalcScore", CurGameType=mode, GameTime=time, HistStart=0, HistCnt=3,
+                H_BHeal={61: 98, 62: 99}, H_BFood={61: 200, 62: 301}, H_RFood={63: 444},
+                TotalEggsLaidB=102, TotalEggsDiedB=50, BlackLost=401, RedLost=100,
+                YMapPopB={0: 1, 50: 1, 191: 2})
+
+
+def cheats(run):
+    for row in range(23):
+        for flag in (0, 1):
+            run("CheatKeys", row, GamePaused=flag, Invincible=flag, RevSpider=flag,
+                NeverHungry=flag, AlwaysHealthy=flag, MeHealth=25, MeLocX=20, MeLocY=14,
+                PictureDialogsEnabled=b.words(flag), QueenStorageB=32767, QueenStorageR=32767,
+                YMapPopB={0: 255, 191: 254}, BColoniesStarted=32767,
+                map_open=bool(flag), RainOn=flag, dismiss=flag*20)
+    for row in (9, 10):
+        for x, y in ((0, 0), (63, 63), (127, 30)):
+            run("CheatKeys", row, MeLocX=x, MeLocY=y)
+    for color in (0, 1):
+        for keys in (4, 12, 5, 13):
+            run("MapToYellowAnt", color, front=2, keys=keys, map_open=True)
+            run("MapToYellowAnt", color, front=2, keys=keys, map_open=True,
+                **slots("A", (0x90, 0, 0x92, 0x10, 0, 0x60)))
+        run("MapToYellowAnt", color, front=2, keys=5, map_open=True, ListIndexA=1000)
+        run("MapToYellowAnt", color, front=2, keys=5, map_open=True, ListIndexA=990,
+            fd_3D57_0798=b.words(1, 0, 0, 0))
+        many = dict(enumerate([16 if color else 144]*60))
+        run("MapToYellowAnt", color, front=2, keys=13, map_open=True, ListIndexA=60,
+            AlistT=many, AlistX=dict(enumerate(range(60))), AlistY={i: 4 for i in range(60)})
+    for seed in range(48):
+        run("MysteryButton", front=2, map_open=True, runtime_lcg=seed, Invincible=seed % 2)
+
+
+def navigation(run):
+    for prompt, count in enumerate((2, 3, 2)):
+        for button in range(count):
+            run("ui_choice_prompt", prompt, button)
+    hist = "src/ui/history_window.c::"
+    for graph in range(10):
+        run("ToggleHistButton", graph)
+        run("ToggleHistButton", graph, **{
+            hist+"shownGraphs": b.words(0, 1, 2, 3), hist+"freeColors": 0,
+            hist+"histColor": {1: 1, 2: 2, 3: 3}, hist+"histShown": {i: 1 for i in range(4)}})
+    info = "src/ui/info_cards.c::"
+    for card in (1, 2, 32767, -128):
+        for index in (0, 1, 15, 16, 32767):
+            run("ProcInfoEvent", card, **{info+"g_2E04": {0: 128, 1: 200, 14: 300},
+                                         info+"g_2E24": index, info+"g_2E26": 201})
 
 
 def compare(executable, only):
@@ -2388,6 +2645,12 @@ def compare(executable, only):
         player_commands(c.run)
         yard_commands(c.run)
         experiment_commands(c.run)
+        controls(c.run)
+        views(c.run)
+        cheats(c.run)
+        navigation(c.run)
+        if not only or session_handlers.intersection(only):
+            startup(c, Original, messages, leaders)
         c.report()
         process.stdin.close()
         if process.wait():

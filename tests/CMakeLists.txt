@@ -45,6 +45,8 @@ simant_test(test_persistence core/test_persistence.cpp)
 target_link_libraries(test_persistence PRIVATE simant_core)
 simant_test(test_player_commands core/test_player_commands.cpp)
 target_link_libraries(test_player_commands PRIVATE simant_core)
+simant_test(test_game_commands core/test_game_commands.cpp)
+target_link_libraries(test_game_commands PRIVATE simant_core)
 
 simant_test(test_json oracle/test_json.cpp)
 target_link_libraries(test_json PRIVATE simant_oracle)

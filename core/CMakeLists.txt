@@ -3,11 +3,14 @@ add_library(simant_core STATIC
     src/ant_lists.cpp
     src/binding.cpp
     src/black_nest.cpp
+    src/cheat_commands.cpp
+    src/control_commands.cpp
     src/creatures.cpp
     src/digging.cpp
     src/experiment_commands.cpp
     src/food_water_counts.cpp
     src/game.cpp
+    src/game_commands.cpp
     src/life_tiles.cpp
     src/map_patches.cpp
     src/new_game.cpp
@@ -28,6 +31,7 @@ add_library(simant_core STATIC
     src/surface_ants.cpp
     src/tutorial.cpp
     src/view_commands.cpp
+    src/view_commands2.cpp
     src/world_generation.cpp
     src/yard.cpp
     src/yard_commands.cpp

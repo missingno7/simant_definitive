@@ -1,0 +1,386 @@
+#include "simant/view_commands2.hpp"
+
+#include <algorithm>
+
+#include "session_view.hpp"
+#include "simant/game_commands.hpp"
+#include "table.hpp"
+
+namespace simant {
+namespace {
+using Kind = Command::Kind;
+
+// recon: ToggleHistButton (src/ui/history_window.c)
+void toggle_graph(History& h, i16 index) {
+    if (index < 0 || index >= 10) throw Fault("ToggleHistButton: invalid series");
+    auto& graphs = h.graphs;
+    constexpr i16 empty{-32768};
+    auto release = [&](i16 graph) {
+        h.shown[graph] = 0;
+        h.free_colors |= i16{1} << h.colors[graph];
+    };
+    if (h.shown[index]) {
+        for (i16 i = 0; i < 4; ++i)
+            if (graphs[i] == index) {
+                // The last copied word is immediately overwritten by the sentinel.
+                for (; i < 3; ++i) graphs[i] = graphs[i + 1];
+                graphs[3] = empty;
+                break;
+            }
+        release(index);
+    } else {
+        h.shown[index] = 1;
+        if (graphs[3] != empty) release(graphs[3]);
+        for (i16 i = 3; i > 0; --i) graphs[i] = graphs[i - 1];
+        graphs[0] = index;
+        for (i16 color = 0, bit = 1; color < 4; ++color, bit <<= 1)
+            if (h.free_colors & bit) {
+                h.free_colors &= ~bit;
+                h.colors[index] = color;
+                break;
+            }
+    }
+}
+
+// recon: ProcInfoEvent (src/ui/info_cards.c)
+void info_event(Game& g, const Command& c) {
+    auto& v = g.view;
+    if (c.kind == Kind::info_back) {
+        const i16 previous = v.info_cards[(v.info_index - 1) & 15];
+        if (!previous) return;
+        v.info_card = previous;
+        window_draw(g, Window::info);
+        --v.info_index;
+    } else if (c.kind == Kind::info_follow_link) {
+        if (c.value < 2) throw Fault("ProcInfoEvent: invalid card link");
+        v.info_cards[++v.info_index & 15] = c.value;
+        v.info_card = c.value;
+        v.info_cards[(v.info_index + 1) & 15] = 0;
+        window_draw(g, Window::info);
+    } else {
+        effect(g, "PopUpInfoWindow", {c.value});
+    }
+}
+
+// recon: OpenMapYard (src/ui/view_dialog_helpers.c)
+// recon: OpenInfoWindow (src/ui/info_cards.c)
+// recon: OpenEditWindow (src/ui/edit_view.c)
+// recon: OpenHistoryWindow (src/ui/history_window.c)
+// recon: OpenCasteWindow (src/ui/colony_controls.c)
+// recon: OpenModeWindow (src/ui/colony_controls.c)
+void open_view(Game& g, Window window, EditInput& edit) {
+    switch (window) {
+    case Window::map:
+        if (g.schedule.open(Window::yard)) window = Window::yard;
+        else if (!g.schedule.open(Window::map)) return return_patch(g, edit);
+        break;
+    case Window::info:
+        if (!g.schedule.open(window)) {
+            g.view.info_card = g.view.info_cards[0] = 0x80;
+            g.view.info_index = 0;
+        }
+        break;
+    case Window::edit: case Window::history: case Window::caste: case Window::behavior: break;
+    default: throw Fault("ProcMenu: invalid view");
+    }
+    raise_window(g, window);
+}
+
+// recon: ProcMenu (src/ui/game_menu.c)
+// recon: SetYardMode (src/ui/view_commands.c)
+// recon: MapToYard (src/ui/view_dialog_helpers.c)
+// recon: ProcYardEvent (src/ui/yard_window.c)
+void yard_mode(Game& g, const Command& c, ActionInput& action) {
+    const i16 mode = c.value;
+    if (mode < 0 || mode > 3) throw Fault("SetYardMode: invalid mode");
+    auto& s = g.schedule;
+    const i16 admission[] = {3};
+    YardViewInput view{s.open(Window::yard), action.map_open, false, action, admission};
+    if (c.window == Window::yard) {
+        if (action.front != Window::yard) return;
+        // A button calls SetYardMode even when the selected mode is unchanged.
+        g.view.yard_mode = mode;
+        return redraw_yard(g, view);
+    }
+    auto swap = [&] {
+        std::erase(s.windows, Window::map);
+        window_changed(g);
+        s.windows.insert(s.windows.begin(), Window::yard);
+    };
+    if (g.view.yard_mode != mode) {
+        g.view.yard_mode = mode;
+        if (!view.yard_open && view.map_open) {
+            swap();
+            view.yard_open = true;
+            view.map_open = false;
+            redraw_yard(g, view, 3);
+        }
+        redraw_yard(g, view);
+    }
+    if (g.view.plane != 0) {
+        if (!view.yard_open && view.map_open) swap();
+        select_yard_plane(g, view);
+    }
+    if (!s.open(Window::yard)) raise_window(g, Window::yard);
+}
+
+// recon: MapAreaEvent (src/ui/minimap.c)
+// recon: OpenMiniMapWin (src/ui/minimap.c)
+void center_tile(Game& g, const Command& c, ActionInput& action) {
+    if (action.front != Window::minimap && action.front != Window::map) return;
+    if (!c.plane) return;
+    const i16 plane = *c.plane;
+    if (plane != g.view.plane || plane < 1 || plane > 3) return;
+    const i16 width = plane == 1 ? i16{128} : i16{64};
+    if (c.value < 0 || c.value >= width || c.y < 0 || c.y >= 64) return;
+    center_view(g, c.value, c.y, action.edit);
+    edit_update_draw(g, action.edit);
+    if (c.double_click && action.front != Window::minimap) raise_window(g, Window::edit);
+}
+
+// recon: win_track_move (src/window/move_resize.c)
+// recon: win_track_resize (src/window/move_resize.c)
+// recon: win_lower_or_dismiss (src/window/lifecycle.c)
+void layout_changed(Game& g) {
+    window_changed(g);
+    redraw_windows(g);
+}
+
+}  // namespace
+
+// recon: main (src/startup/main.c)
+// recon: yard_refresh_message_area (src/ui/yard_window.c)
+void update_yard_window(Game& g, YardViewInput& view) {
+    auto& s = g.schedule;
+    if (s.clock.waited_enough(*s.yard_stamp, 72) || g.view.yard_mode <= 2)
+        redraw_yard(g, view);
+    else if (g.view.map_pending) {
+        if (g.view.map_message && next_tick(view.action.edit) > g.view.map_deadline)
+            g.view.map_message = 0;
+        g.view.map_pending = 0;
+    }
+}
+
+// recon: CalcScore (src/ui/scenario_dialogs.c)
+i32 calc_score(const Game& g, Array<i16, 8>& scores) {
+    constexpr auto weights = table<i8>({13, 17, 19, 23, 29, 31, 37, 41});
+    const auto& h = g.history;
+    scores.fill(0);
+    i16 k = (h.start - h.count) & 63;
+    i16 sum = 0;
+    for (i16 i = 0; i < h.count; ++i) {
+        sum += h.black_health[k];
+        k = (k + 1) & 63;
+    }
+    if (h.count > 0) scores[0] = sum / h.count;
+    k = (h.start - h.count) & 63;
+    i16 sum2 = 0;
+    sum = 0;
+    for (i16 i = 0; i < h.count; ++i) {
+        sum += h.black_food[k];
+        sum2 += h.red_food[k];
+        k = (k + 1) & 63;
+    }
+    i16 n = sum2 + sum;
+    if (n > 0) scores[1] = i32(sum) * 100 / n;
+    scores[2] = h.eggs_laid > 0 ? (h.eggs_laid - h.eggs_died) * 100 / h.eggs_laid : i32{100};
+    n = g.black.lost + g.red.lost;
+    scores[3] = n > 0 ? g.black.lost * 100 / n : i16{100};
+    if (g.type == game_type::full || g.type == game_type::experimental) {
+        n = g.red.colonies_started + g.black.colonies_started;
+        scores[4] = n > 0 ? i32(g.black.colonies_started) * 100 / n : i32{100};
+        n = g.black.colonies_killed + g.black.colonies_started;
+        scores[5] = n > 0 ? i32(g.black.colonies_started) * 100 / n : i32{100};
+        sum = 0;
+        for (i16 j = 0; j < 16; ++j)
+            for (k = j < 5 ? i16{3} : i16{2}; k < 12; ++k)
+                if (g.yard.black[k][j]) ++sum;
+        if (sum > 0) scores[6] = i32(sum) * 100 / 155;
+        sum = 0;
+        for (i16 j = 0; j < 16; ++j)
+            for (k = 0; k < 2 || (j < 5 && k < 3); ++k)
+                if (g.yard.black[k][j]) ++sum;
+        if (sum > 0) scores[7] = i32(sum) * 100 / 37;
+    }
+    i32 score = g.player.health;
+    for (k = 0; k < 8; ++k) score += i32(scores[k]) * weights[k] * 51;
+    const i32 time = g.clocks.game_time;
+    const bool full = g.type == game_type::full;
+    if (!full) score = score * 29 / 10;
+    const i16 scale = full ? i16{81} : i16{41};
+    if (time < scale * 100) {
+        i32 q = time / 100;
+        if (q <= 0) q = 1;
+        score = q * score / scale;
+    }
+    if (full) score *= 5;
+    return time + score;
+}
+
+// recon: ui_choice_prompt (src/window/alerts.c)
+// recon: ui_prompt_save_discard_cancel (src/startup/game_session.c)
+void open_prompt(Game& g, Prompt prompt) {
+    auto& s = g.schedule;
+    if (modal_window(g)) throw Fault("ui_choice_prompt: nested prompt");
+    s.prompt = prompt;
+    s.dialog_result.reset();
+    // Generic choices save a screen rectangle. Only the dirty-game prompt
+    // opens a window and redraws the exposed views on close.
+    if (prompt == Prompt::save_decision) raise_window(g, Window::save_prompt);
+}
+
+// recon: OpenMiniMapWin (src/ui/minimap.c)
+// recon: ScoreDialog (src/ui/scenario_dialogs.c)
+bool modal_window(const Game& g) {
+    if (g.schedule.prompt) return true;
+    const auto& w = g.schedule.windows;
+    return !w.empty() && (w.front() == Window::minimap || w.front() == Window::score ||
+                          w.front() == Window::player_help);
+}
+
+// recon: OpenMiniMapWin (src/ui/minimap.c)
+// recon: ScoreDialog (src/ui/scenario_dialogs.c)
+// recon: ui_choice_prompt (src/window/alerts.c)
+// recon: ui_prompt_save_discard_cancel (src/startup/game_session.c)
+void dismiss_or_center(Game& g, const Command& c) {
+    auto& s = g.schedule;
+    if (s.prompt) {
+        const bool save = *s.prompt == Prompt::save_decision;
+        if (c.kind != (save ? Kind::dialog_save_decision : Kind::dialog_choose)) return;
+        const i16 count = save || *s.prompt == Prompt::yes_no_cancel ? i16{3} : i16{2};
+        if (c.value < 0 || c.value >= count) throw Fault("dialog: result outside button set");
+        for (u16 i = 0; i < c.elapsed; ++i) s.clock.advance();
+        if (save) close_window(g, Window::save_prompt);
+        s.prompt.reset();
+        s.dialog_result = c.value;
+        return;
+    }
+    auto a = inputs(g);
+    if (a.front == Window::minimap && c.kind == Kind::center_tile) return center_tile(g, c, a);
+    const bool map = a.front == Window::minimap && c.kind == Kind::open_view && c.window == Window::map;
+    if (!map && c.kind != Kind::dialog_continue && c.kind != Kind::window_close &&
+        !(a.front == Window::minimap && c.kind == Kind::window_focus_or_dismiss)) return;
+    auto& clock = g.schedule.clock;
+    u16 elapsed = c.elapsed;
+    if (!elapsed && a.front == Window::player_help) elapsed = 1;
+    for (u16 i = 0; i < elapsed; ++i) {
+        clock.advance();
+        if (a.front == Window::player_help && clock.waited_enough(clock.dialog_stamp, clock.dialog_delay))
+            break;
+    }
+    close_window(g, a.front);
+    if (map) open_view(g, Window::map, a.edit);
+}
+
+// recon: ProcMenu (src/ui/game_menu.c)
+// recon: ProcMapEvent (src/ui/map_window.c)
+// recon: EditScentMenu (src/ui/editor_menus.c)
+// recon: DoTab (src/ui/editor_menus.c)
+// recon: GotoSpider (src/ui/view_commands.c)
+// recon: GotoBQueen (src/ui/view_commands.c)
+// recon: GotoRQueen (src/ui/view_commands.c)
+// recon: DrawCastePopUp (src/ui/scenario_dialogs.c)
+// recon: DoWinHelp (src/ui/scenario_dialogs.c)
+// recon: win_translate_pending_event (src/window/events.c)
+// recon: win_dispatch_desktop_click (src/window/events.c)
+void view_command(Game& g, const Command& c, ActionInput& a) {
+    auto& windows = g.schedule.windows;
+    auto& edit = a.edit;
+    auto& v = g.view;
+    switch (c.kind) {
+    case Kind::history_toggle_series:
+        if (a.front == Window::history) toggle_graph(g.history, c.value);
+        return;
+    case Kind::history_inspect:
+        if (a.front == Window::history) effect(g, "win_DrawHistoryWindow", {3});
+        return;
+    case Kind::info_follow_link: case Kind::info_back: case Kind::info_popup:
+        if (a.front == Window::info) info_event(g, c);
+        return;
+    case Kind::open_view: return open_view(g, c.window, edit);
+    case Kind::switch_primary:
+        return open_view(g, a.front == Window::edit ? Window::map : Window::edit, edit);
+    case Kind::yard_mode: return yard_mode(g, c, a);
+    case Kind::return_patch: return return_patch(g, edit);
+    case Kind::edit_scent:
+        if (a.front != Window::edit) return;
+        if (c.value < -1 || c.value > 4) throw Fault("EditScentMenu: invalid layer");
+        v.scent_layer = c.value;
+        return edit_update_draw(g, edit);
+    case Kind::center_tile: return center_tile(g, c, a);
+    case Kind::scroll: scroll_view(g, c.value, c.y, edit); return;
+    case Kind::focus_player:
+        if (g.type == game_type::experimental) {
+            g.lesson_temp = 1;
+            return effect(g, "myBeginSound", {1, 0, 0x7e});
+        }
+        return goto_my_ant(g, edit);
+    case Kind::focus_spider: {
+        const auto& spider = g.creatures.spider;
+        if (!spider.enabled) return effect(g, "myBeginSound", {1, 0, 0x7e});
+        return goto_point(g, 1, spider.x >> 4, spider.y >> 4, edit);
+    }
+    case Kind::focus_black_queen: case Kind::focus_red_queen: {
+        const bool black = c.kind == Kind::focus_black_queen;
+        const auto& p = black ? g.black.last_egg : g.red.last_egg;
+        return goto_point(g, black ? i16{2} : i16{3}, p[0], p[1], edit);
+    }
+    case Kind::minimap:
+        if (a.front == Window::edit) raise_window(g, Window::minimap);
+        return;
+    case Kind::map_traces_toggle:
+        if (a.front == Window::map) v.hide_map_actors = v.hide_map_actors ? i16{0} : i16{1};
+        return;
+    case Kind::score: {
+        Array<i16, 8> scores;
+        g.history.score = calc_score(g, scores);
+        return raise_window(g, Window::score);
+    }
+    case Kind::population:
+        if (a.front != Window::map) return;
+        g.lesson_temp = 1;
+        raise_window(g, Window::population);
+        return close_window(g, Window::population);
+    case Kind::help:
+        if (c.window == Window::player_help) {
+            // recon: YellowCommand (src/ui/yellow_commands.c)
+            // recon: YellowHelp (src/ui/yellow_commands.c)
+            if (g.player.mode > 1) return;
+            raise_window(g, c.window);
+            g.schedule.clock.dialog_stamp = g.schedule.clock.tick;
+            g.schedule.clock.dialog_delay = 30 * 18;
+            return;
+        }
+        if (a.front != c.window || windows.empty()) return;
+        if (a.front == Window::map) g.lesson_temp = 1;
+        window_changed(g);
+        return window_draw(g, a.front);
+    case Kind::about: return effect(g, "AboutDialog");
+    case Kind::window_close:
+        if (!windows.empty()) close_window(g, a.front);
+        return;
+    case Kind::window_lower:
+        if (windows.empty()) return;
+        std::rotate(windows.begin(), windows.begin() + 1, windows.end());
+        return layout_changed(g);
+    case Kind::window_focus_or_dismiss:
+        if (g.schedule.open(c.window)) raise_window(g, c.window);
+        return;
+    case Kind::window_zoom:
+        if (a.front == Window::edit) zoom_edit(g);
+        return;
+    case Kind::window_resize:
+        if (a.front != Window::edit) return;
+        v.edit_zoomed = false;
+        [[fallthrough]];
+    case Kind::window_move:
+        if (!windows.empty()) layout_changed(g);
+        return;
+    case Kind::window_focus_step: // win_step_object_focus changes only the pointer.
+    case Kind::cancel_popup: // Proximity menu cancellation preserves the current selection.
+    case Kind::dialog_continue: return;
+    default: throw Fault("view command: unsupported operation");
+    }
+}
+
+}  // namespace simant

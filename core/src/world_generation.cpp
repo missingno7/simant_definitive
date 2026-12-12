@@ -1,4 +1,5 @@
 #include "simant/world_generation.hpp"
+#include "simant/control_commands.hpp"
 #include "simant/presentation.hpp"
 #include "simant/ant_lists.hpp"
 #include "simant/creatures.hpp"
@@ -494,8 +495,6 @@ void clear_history(Game& g, i16 fresh) {
     g.history.eggs_died = 0;
 }
 
-namespace {
-
 // recon: cvtLevels2IdealCaste (src/ui/colony_controls.c)
 void convert_ideal_caste(Controls& controls) {
     const auto& levels = controls.caste.levels;
@@ -505,8 +504,6 @@ void convert_ideal_caste(Controls& controls) {
     ideal[2] = (u32{50} * levels[0] + 0x3fff) / 0xffff;
     ideal[3] = (u32{50} * levels[0] + 0x3fff) / 0xffff;
 }
-
-}  // namespace
 
 // recon: initControls (src/ui/colony_controls.c)
 void init_controls(Game& g) {

@@ -5,6 +5,10 @@
 #include "session_view.hpp"
 #include "simant/food_water_counts.hpp"
 #include "simant/experiment_commands.hpp"
+#include "simant/game_commands.hpp"
+#include "simant/control_commands.hpp"
+#include "simant/cheat_commands.hpp"
+#include "simant/view_commands2.hpp"
 #include "simant/life_tiles.hpp"
 #include "simant/player_commands.hpp"
 #include "simant/random.hpp"
@@ -60,6 +64,12 @@ bool Schedule::open(Window window) const {
 
 namespace {
 
+bool scenario_choice(Command::Kind kind) {
+    return kind == Command::Kind::new_game || kind == Command::Kind::cancel_new_game;
+}
+
+}  // namespace
+
 // recon: main (src/startup/main.c)
 // Each caller shares the current clock. No keyboard modifiers or physical input.
 ActionInput inputs(Game& g) {
@@ -114,6 +124,8 @@ void close_window(Game& g, Window window) {
     // The content hook still runs for a completely clipped window.
     for (auto it = order.rbegin(); it != order.rend(); ++it) window_draw(g, *it);
 }
+
+namespace {
 
 // recon: ProcMenu (src/ui/game_menu.c)
 // recon: YardToMap (src/ui/view_dialog_helpers.c)
@@ -298,6 +310,7 @@ void start_quick(Game& g, const SessionSeeds& seeds) {
     s.clock.wait_dialog(15); // registration PictureDialog
     window_changed(g); // DoScenario opens and closes the chooser
     prepare_new_game(g, game_type::quick);
+    s.started = true;
     raise_window(g, Window::caste);
     raise_window(g, Window::behavior);
     auto closed = inputs(g);
@@ -320,13 +333,21 @@ void start_quick(Game& g, const SessionSeeds& seeds) {
 // recon: SetMapModeAnt (src/ui/view_commands.c)
 void apply_command(Game& g, Command c) {
     using Kind = Command::Kind;
+    if (g.schedule.cancelled) throw Fault("main: cancelled session");
+    if (g.schedule.open(Window::end_game)) {
+        if (c.kind == Kind::end_game_continue) continue_end_dialog(g, c.elapsed);
+        return;
+    }
+    if (g.schedule.end_chooser && !scenario_choice(c.kind)) return;
+    if (modal_window(g)) return dismiss_or_center(g, c);
+    if (scenario_choice(c.kind)) return choose_game(g, c);
     // recon: LoadGame (src/ui/save_load.c), also available at startup.
     if (c.kind == Kind::load && !g.schedule.deadline) {
         if (!c.buffer) throw Fault("session.load: missing input buffer");
         load(g, *c.buffer);
         return;
     }
-    if (g.schedule.deadline || g.schedule.windows.empty())
+    if (g.schedule.deadline || (g.schedule.windows.empty() && !g.schedule.started))
         throw Fault("command outside pass head");
     auto a = inputs(g);
     if (g.schedule.relocating && c.kind != Kind::yard_relocate_after_death) return;
@@ -338,14 +359,38 @@ void apply_command(Game& g, Command c) {
         *c.buffer = save(g);
         g.dirty = 0;
         break;
+    case Kind::cheat: return cheat_command(g, c, a);
+    case Kind::dialog_choose: case Kind::dialog_save_decision: return;
+    case Kind::end_game_continue: return;
+    case Kind::history_toggle_series: case Kind::history_inspect:
+    case Kind::info_follow_link: case Kind::info_back: case Kind::info_popup:
+    case Kind::open_view: case Kind::score: case Kind::population: case Kind::about:
+    case Kind::switch_primary: case Kind::yard_mode: case Kind::return_patch:
+    case Kind::edit_scent: case Kind::center_tile: case Kind::scroll:
+    case Kind::focus_player: case Kind::focus_spider: case Kind::focus_black_queen:
+    case Kind::focus_red_queen: case Kind::minimap: case Kind::help: case Kind::map_traces_toggle:
+    case Kind::window_move: case Kind::window_resize: case Kind::window_zoom: case Kind::window_close:
+    case Kind::window_lower: case Kind::window_focus_step: case Kind::window_focus_or_dismiss:
+    case Kind::dialog_continue: case Kind::cancel_popup: return view_command(g, c, a);
+    case Kind::option_toggle: return toggle_option(g, c.value);
+    case Kind::behavior_automatic:
+    case Kind::behavior_preset:
+    case Kind::behavior_weights:
+    case Kind::behavior_display_toggle: return control_event(g, c, Window::behavior);
+    case Kind::caste_automatic:
+    case Kind::caste_preset:
+    case Kind::caste_weights:
+    case Kind::caste_display_toggle: return control_event(g, c, Window::caste);
     case Kind::speed:
         if (c.value < 0 || c.value > 3) throw Fault("ProcMenu: invalid speed");
         g.clocks.speed = c.value;
+        effect(g, "SetMenuEntries");
         break;
     case Kind::pause: pause_game(g, g.clocks.paused ^ 1); break;
     case Kind::silly: g.controls.silly = g.controls.silly ? i16{0} : i16{1}; break;
     case Kind::plane: set_view_plane(g, c.value, a.edit); break;
     case Kind::map_mode:
+        if (!a.map_open) return;
         if (!a.map_open || c.value < 4 || c.value > 8)
             throw Fault("ProcMapEvent: scent requires an open Map and mode 4..8");
         if (g.view.mode == c.value) g.view.mode = 1;
@@ -413,7 +458,10 @@ void apply_command(Game& g, Command c) {
 bool begin_pass(Game& g) {
     auto& s = g.schedule;
     if (s.relocating) throw Fault("SpecialXfer: waiting for selection of a black colony");
-    if (s.deadline || s.windows.empty()) throw Fault("main: expected pass head");
+    if (s.deadline || (s.windows.empty() && !s.started)) throw Fault("main: expected pass head");
+    if (modal_window(g)) throw Fault("main: waiting for modal input");
+    if (s.cancelled || s.end_chooser || s.open(Window::end_game))
+        throw Fault("main: waiting for scenario choice");
     // snd_service_pending is inert with the driver off.
     ++g.clocks.iteration;
     s.deadline = s.clock.mac();
@@ -444,6 +492,8 @@ bool begin_pass(Game& g) {
 void finish_pass(Game& g) {
     auto& s = g.schedule;
     if (!s.deadline) throw Fault("main: no pending pass");
+    if (s.cancelled || s.end_chooser || s.open(Window::end_game))
+        throw Fault("main: incomplete EndGameDialog");
     if (g.clocks.speed != 3 || (s.phase & 3) == 0) {
         auto a = inputs(g);
         YardViewInput view{s.open(Window::yard), a.map_open, false, a};
@@ -458,7 +508,8 @@ void finish_pass(Game& g) {
                 g.view.map_phase = 0;
             }
         }
-        if (view.yard_open) {
+        if (view.yard_open && s.yard_stamp) update_yard_window(g, view);
+        else if (view.yard_open) {
             // WaitedEnough reads are free. The local DOS stamp is uninitialized
             // and unobservable in modes 0..2, which always call UpdateYard.
             if (g.view.yard_mode > 2) throw Fault("main: unresolved initial Yard stamp");

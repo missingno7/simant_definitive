@@ -17,6 +17,15 @@ struct SessionSeeds {
 // by the caller. Sound mode zero, no physical input (logical-v2).
 void start_quick(Game& g, const SessionSeeds& seeds);
 
+enum class Cheat {
+    red_queen_stock, restore_player_health, reduce_player_health, money_message, riddle_messages,
+    open_black_nest, open_red_nest, create_black_queen, create_red_queen, black_eggs, red_eggs,
+    restore_black_health, restore_red_health, kill_red_colony, kill_black_colony, black_queen_stock,
+    invincible_toggle, reverse_spider_toggle, black_yard_population, mixed_yard_population,
+    payoff_animation, hunger_toggle, colony_health_toggle,
+    add_ants, remove_ants, add_food, remove_food, mystery
+};
+
 struct Command {
     enum class Kind { speed, pause, plane, map_mode, open, close, walk, dig, silly,
                       pick_up, drop, attack, request_food, stop, center, recruit, release,
@@ -29,11 +38,22 @@ struct Command {
                       experiment_enter, experiment_leave, experiment_select_tool,
                       experiment_inspect, experiment_wall, experiment_dig, experiment_add_ant,
                       experiment_add_food, experiment_scent, experiment_kill,
+                      new_game, cancel_new_game, option_toggle,
+                      behavior_automatic, behavior_preset, behavior_weights, behavior_display_toggle,
+                      caste_automatic, caste_preset, caste_weights, caste_display_toggle,
+                      open_view, score, population, about, switch_primary, yard_mode, return_patch,
+                      edit_scent, center_tile, scroll, focus_player, focus_spider, focus_black_queen,
+                      focus_red_queen, minimap, help, map_traces_toggle, window_move, window_resize,
+                      window_zoom, window_close, window_lower, window_focus_step, window_focus_or_dismiss,
+                      dialog_continue, cancel_popup, cheat, history_toggle_series, history_inspect,
+                      info_follow_link, info_back, info_popup, end_game_continue,
+                      dialog_choose, dialog_save_decision,
                       save, load };
     Kind kind;
     i16 value{}, y{}; // speed, plane, scent, or tile x and y
-    Window window{Window::other};
+    Window window{Window::other}; // yard_mode uses yard for a button, other for the menu
     // Edit commands use the displayed plane. An explicit plane must match it.
+    // center_tile on Map or minimap names its plane here.
     std::optional<i16> plane{};
     bool retain_load{}, allow_special_exchange{};
     i16 modal_edit_draws{}; // redraws admitted during a birth or transfer dialog
@@ -44,11 +64,19 @@ struct Command {
     bool reverse{}; // remove wall/food, reverse dig/fill or decrease scent
     std::span<const Point> held_tiles{};
     SaveBytes* buffer{}; // save output or load input, borrowed during apply_command
+    std::optional<SessionSeeds> startup{}; // fresh chooser only, never reseed a running game
+    Array<u16, 3> weights{}; // apex, left, right after GetTriLatDist
+    bool double_click{};
+    u16 elapsed{}; // explicit logical wait before dismissal
+    u16 second_elapsed{}; // second riddle
+    Cheat cheat{Cheat::mystery}; // for add/remove ants, value is 1 black or 0 red
 };
 
 // Apply zero or more commands, then begin one pass. True is the after_step
 // observation boundary. Finish even an idle pass before the next command.
 // The profile stops at the last observation without finishing that pass.
+// If EndGameDialog is open after simulation, apply end_game_continue and
+// the chooser result before finish_pass. The original waits inside DoAntSim.
 void apply_command(Game& g, Command command);
 bool begin_pass(Game& g);
 void finish_pass(Game& g);
