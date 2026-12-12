@@ -19,7 +19,9 @@ namespace experiment {
 i16 choose_tool(Game& g, i16 tool, std::optional<i16> subtype) {
     if (tool < -1 || tool > 7) throw Fault("DoExpMenu: invalid tool");
     if (subtype) {
-        if (tool < 1 || tool > 6 || *subtype < 0 || *subtype > (tool == 5 ? i16{4} : i16{1}))
+        if (tool == 5 && (*subtype < 0 || *subtype > 4))
+            throw Fault("GetSM.invalid-scent: expected scent subtype 0..4");
+        if (tool < 1 || tool > 6 || (tool != 5 && (*subtype < 0 || *subtype > 1)))
             throw Fault("DoExpMenu: invalid submenu choice");
         g.controls.experiment_subtypes[tool] = *subtype;
     }
@@ -59,28 +61,32 @@ void tools_menu(Game& g, i16 selection, std::optional<i16> subtype) {
 }
 
 // recon: MagnifyMenu (src/ui/editor_menus.c)
-i16 inspect(Game& g, i16 x, i16 y, i16 plane) {
+Inspection inspect(Game& g, i16 x, i16 y, i16 plane) {
     const i16 life = plane <= 1 ? g.surface.life[x][y] :
                      plane == 2 ? g.black.nest.life[x][y] : g.red.nest.life[x][y];
-    if (!life) return -1;
-    if (plane < 1 || plane > 3) throw Fault("MagnifyMenu: undefined activity on this plane");
+    if (!life) return {-1, std::nullopt};
+    if (plane < 0 || plane > 3) throw Fault("MagnifyMenu: invalid plane");
     const i16 caste = (life & 0x78) >> 3;
-    i16 mode = 0;
+    // MagnifyMenu.yard-plane: no list lookup sets the index on plane 0.
+    // The resulting DOS pointer has no portable activity string.
+    std::optional<i16> mode;
     if (plane == 1) {
         const i16 i = find_surface_ant(g, x, y);
+        mode = i16{0};
         if (i >= 0) mode = g.surface.ants.mode[i];
-    } else {
+    } else if (plane >= 2) {
         const auto& nest = plane == 2 ? g.black.nest : g.red.nest;
         const i16 i = find_nest_ant(nest, x, y, life);
+        mode = i16{0};
         if (i >= 0) mode = nest.ants.mode[i];
     }
     effect(g, "win_Open", {0x1d00});
     effect(g, "win_PrintfAtObj", {0x1d02, caste ? EffectArg{"CasteStr", caste}
                                                : EffectArg{"EggStr", life & 7}});
-    effect(g, "win_PrintfAtObj", {0x1d03, EffectArg{"ModeStr", mode}});
+    if (mode) effect(g, "win_PrintfAtObj", {0x1d03, EffectArg{"ModeStr", *mode}});
     effect(g, "win_PrintfAtObj", {0x1d04, EffectArg{"LoadStr", caste}});
     effect(g, "win_Close", {0x1d00});
-    return life;
+    return {life, mode};
 }
 
 // recon: IsItWall (src/ui/experiment_tools.c)
@@ -284,7 +290,7 @@ static ScentGrid* scent_map(Game& g) {
 i16 get_sm(Game& g, i16 x, i16 y) {
     if (!scent_location(x, y)) return -1;
     auto* grid = scent_map(g);
-    if (!grid) throw Fault("GetSM: uninitialized value for unknown scent subtype");
+    if (!grid) throw Fault("GetSM.invalid-scent: expected scent subtype 0..4");
     return (*grid)[x][y];
 }
 
@@ -433,20 +439,24 @@ void process(Game& g, i16 x, i16 y, std::span<const Point> held, bool reverse, A
 // recon: processEdit (src/ui/yellow_commands.c)
 void experiment_command(Game& g, Command c, ActionInput& input) {
     using Kind = Command::Kind;
-    if (input.front != Window::edit && input.front != Window::map) return;
     if (c.kind == Kind::experiment_inspect && g.type != game_type::experimental) {
-        // A held Edit click on the player belongs to AntMenu. On an empty
-        // tile MagnifyMenu returns -1 and the ordinary single click proceeds.
-        if (input.front != Window::edit || g.controls.tool != game_tool::normal ||
+        // The Yard menu can leave Edit behind Yard. Only a front Edit
+        // waits for a double click. A held click on the player belongs to AntMenu.
+        const bool yard = !g.view.plane && input.front == Window::yard;
+        if (!input.edit.open || (!yard && input.front != Window::edit) || g.controls.tool != game_tool::normal ||
             (c.plane && *c.plane != g.view.plane) ||
             is_player_at(g, g.player.plane, c.value, c.y) == 1) return;
-        if (valid_location(g.view.plane, c.value, c.y) && get_life(g, g.view.plane, c.value, c.y) < 0)
+        // On an empty tile MagnifyMenu returns -1 and the single click proceeds.
+        if (valid_location(g.view.plane, c.value, c.y) && get_life(g, g.view.plane, c.value, c.y) < 0) {
+            if (other_edit_selection(g, c.value, c.y, false, input)) return;
             return apply_command(g, {Kind::walk, c.value, c.y});
+        }
         wait_for_click(input);
         g.player.died = 0;
         experiment::inspect(g, c.value, c.y, g.view.plane);
         return;
     }
+    if (input.front != Window::edit && input.front != Window::map) return;
     if (c.kind == Kind::experiment_enter) {
         if (g.type == game_type::quick) experiment::tools_menu(g, 0, {});
         return;

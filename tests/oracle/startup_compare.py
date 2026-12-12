@@ -32,18 +32,36 @@ def startup(c, original, messages, leaders):
         wait = address("WaitedEnough")
         delay = address("myDelay")
         timer = b.match.DGROUP_SEG * 16 + 0x8ba8
+        main_bp = 0xa440
+        stamp = b.match.DGROUP_SEG * 16 + main_bp - 10  # main.yard-stamp
 
         def _on_block(self, cpu, pc, size, userdata):
             if self.overlay_frames and pc == self.overlay_frames[-1]["return"]:
                 return super()._on_block(cpu, pc, size, userdata)
             if pc == self.pass_head:
-                self.observe()
+                if self.selecting_yard:
+                    self.set_reg("sp", self.reg("sp") + 4)  # ProcMenu arguments
+                    self.selecting_yard = False
+                else:
+                    self.observe()
+                    if self.population and self.steps:
+                        # Make sure both branches were visible in the original.
+                        assert self.word(address("ColonyUpdateFlag")) == (0 if self.steps == 1 else 1)
+                    if self.population and self.steps == 0:
+                        # Graphic menu at the first pass head. Return here
+                        # with main's frame and its uninitialised slot live.
+                        self.selecting_yard = True
+                        self.write(0x92000, b.words(0, 0, 0, 0, 0, 0, 0xfd24, 0))
+                        return self.call_game("ProcMenu", (0, 0x9200))
                 if self.steps == self.passes:
                     # main is an infinite loop. Return at the test boundary.
                     self.set_reg("si", self.initial_registers["si"])
                     self.set_reg("sp", self.initial_registers["sp"])
                     return self._return_far()
                 self.steps += 1
+                if self.population:
+                    assert self.word(address("YardMode")) == 3 and 0x1900 in self.order
+                    self.set_word(address("ColonyUpdateFlag"), 1)
             if pc == self.step and self.steps == 1:
                 self.set_word(address("simulation_lfsr_state"), 12345)
                 self.write(address("runtime_lcg"), struct.pack("<I", 424242))
@@ -131,17 +149,20 @@ def startup(c, original, messages, leaders):
                     continue
                 args = (3,) if fn.startswith("win_Draw") else ()
                 self.frames[-1] = (sp - len(args) * 2, self.pending, len(args) * 2)
-                frame = b.words(self.reg("ip"), self.reg("cs"), *args)
-                self.set_reg("sp", self.reg("sp") - len(frame))
-                self.write(self.reg("ss") * 16 + self.reg("sp"), frame)
-                target = b.symbol(fn)
-                vector = b.match.vector_for(target.get("unit"), target["seg"], target["off"])
-                if vector:
-                    return self._jump(b.exe.MANAGER_SEG, vector.offset)
-                return self._jump(target["seg"], target["off"])
+                return self.call_game(fn, args)
             self.frames.pop()
             self.write(address("clip_window_z_order"), b.words(*self.order, 0x8000))
             self._return_far()
+
+        def call_game(self, fn, args):
+            frame = b.words(self.reg("ip"), self.reg("cs"), *args)
+            self.set_reg("sp", self.reg("sp") - len(frame))
+            self.write(self.reg("ss") * 16 + self.reg("sp"), frame)
+            target = b.symbol(fn)
+            vector = b.match.vector_for(target.get("unit"), target["seg"], target["off"])
+            if vector:
+                return self._jump(b.exe.MANAGER_SEG, vector.offset)
+            return self._jump(target["seg"], target["off"])
 
         def draw(self, win):
             if win in (0, 0x100):
@@ -152,6 +173,7 @@ def startup(c, original, messages, leaders):
         def observe(self):
             head, native = self.observations.pop(0)
             actual = [self.tick, *struct.unpack("<ih", self.read(self.timer, 6)),
+                      *struct.unpack("<i", self.read(self.stamp, 4)),
                       int(self.zoomed), *(self.windows[w] for w in self.order)]
             assert head == actual, (head, actual)
             for key, data in native.items():
@@ -209,8 +231,9 @@ def startup(c, original, messages, leaders):
             callbacks["win_is_obj_selectable"] = b.Callback(0, lambda *_: 1)
             callbacks["input_get_object_hit_rect"] = b.Callback(0, lambda *_: 1)
 
-        def scenario(self, choice, passes, restart, operations):
-            c.send("startup " + " ".join(map(str, (choice, passes, restart, *sine, *operations))))
+        def scenario(self, choice, passes, restart, operations, population=False):
+            self.population, self.selecting_yard = population, False
+            c.send("startup " + " ".join(map(str, (choice, passes, restart, int(population), *sine, *operations))))
             state = c.state()
             self.observations = [(list(map(int, c.line().split())), c.state())
                                  for _ in range(1 + passes + len(operations) + (restart != -2))]
@@ -273,8 +296,9 @@ def startup(c, original, messages, leaders):
                 case = b.Case(seed, writes=writes, callbacks=callbacks, return_kind="void")
                 self.run(case, original_entry=b.functions.get(seed), preserve=not writes)
                 writes = []
+            self.write(self.stamp, struct.pack("<i", 0x7fe20000))
             case = b.Case(f"main {choice}", callbacks=callbacks, return_kind="void",
-                          registers={"bp": 0xa440}, max_instructions=10000000, max_blocks=1500000)
+                          registers={"bp": self.main_bp}, max_instructions=10000000, max_blocks=1500000)
             self.run(case, original_entry={"seg": self.main // 16, "off": 0x152}, preserve=True)
             for operation in operations:
                 name, *params = operation.split()
@@ -392,9 +416,9 @@ def startup(c, original, messages, leaders):
              "CheatKeys 20 270", "CheatKeys 20 0", "win_Close", "OpenMapYard", "YardToMap", "EndGameDialog"]
     # Keep DOS dialog bodies, clocks and exposed-window redraws live.
     dialogs = ["YellowDialog", "YellowBirth", "SpiderDialog", "CountAnts"]
-    for choice, passes, restart, operations in [
+    for script in [
             (-1, 0, -2, []), (0, 10, 1, []), (1, 3, 0, views), (2, 3, -1, views),
-            (3, 3, 2, views), (1, 1, -2, dialogs)]:
+            (3, 3, 2, views), (1, 1, -2, dialogs), (2, 2, 1, [], True)]:
         vm = Desktop(types.SimpleNamespace(function=b.functions.get("main"),
                      vectors={b.exe.MANAGER_SEG * 16 + v.offset: v for v in b.exe.load().vectors}))
-        vm.scenario(choice, passes, restart, operations)
+        vm.scenario(*script)

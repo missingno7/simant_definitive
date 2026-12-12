@@ -1,4 +1,5 @@
 #include "check.hpp"
+#include "simant/experiment_commands.hpp"
 #include "simant/life_tiles.hpp"
 #include "simant/session.hpp"
 
@@ -108,6 +109,17 @@ static void feedback() {
     g.surface.life[12][12] = 3;
     apply_command(g, {Kind::experiment_inspect, 12, 12});
     CHECK(feedback.labels == 3 && g.player.goal_y == 11 && g.schedule.clock.tick == 12);
+    apply_command(g, {Kind::yard_mode, 3});
+    CHECK(!g.view.plane && g.schedule.windows.front() == Window::yard);
+    apply_command(g, {Kind::experiment_inspect, 12, 12});
+    CHECK(feedback.labels == 5 && g.player.goal_y == 11 && g.schedule.clock.tick == 12);
+    apply_command(g, {Kind::open_view, 0, 0, Window::edit});
+    apply_command(g, {Kind::experiment_inspect, 12, 12});
+    CHECK(feedback.labels == 7 && g.player.goal_y == 11 && g.schedule.clock.tick == 18);
+    auto yard = experiment::inspect(g, 12, 12, 0);
+    CHECK(yard.life == 3 && !yard.activity);
+    CHECK(experiment::inspect(g, 12, 12, 1).activity == i16{0});
+    g.view.plane = 1;
     apply_command(g, {Kind::spider_hunt_toggle});
     CHECK(!feedback.sound && !g.creatures.spider.command);
     g.player.mode = 1;
@@ -312,6 +324,17 @@ static void experiment_tools() {
     wall.reverse = true;
     apply_command(g, wall);
     CHECK(g.surface.terrain[3][2] < 16);
+    select(5, 4);
+    CHECK_FAULT(select(5, 5));
+    CHECK(g.controls.experiment_subtypes[5] == 4);
+    g.controls.experiment_subtypes[5] = 5;
+    CHECK(experiment::get_sm(g, 64, 31) == -1);
+    try {
+        experiment::get_sm(g, 63, 31);
+        CHECK(false);
+    } catch (const Fault& error) {
+        CHECK(std::string_view(error.what()).starts_with("GetSM.invalid-scent"));
+    }
     select(5, 4);
     Command scent{Kind::experiment_scent, 4, 2};
     scent.held_tiles = path;

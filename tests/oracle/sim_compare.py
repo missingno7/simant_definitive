@@ -2719,6 +2719,46 @@ def navigation(run):
 
 def edge_cases(run):
     run = partial(run, directed=True)
+    # CheatKeys.queen-right-edge. Worker, spider and retained Experimental
+    # coordinates after exchange. The player marker is absent in mode 2.
+    for row, x in itertools.product((7, 8), (62, 63)):
+        for plane, mode in itertools.product((1, 2, 3), (0, 1, 2)):
+            if mode == 1 and plane != 1:
+                continue
+            run("CheatKeys", row, MeLocX=x, MeLocY=12, MePlane=plane, MapPlane=plane,
+                MeMode=mode, MeType=16, GamePaused=1, CurGameType=3 if mode == 2 else 1,
+                SpidOn=int(mode == 1), SpidX=x*16+8, SpidY=12*16+8,
+                **{"Life" + "ABR"[plane-1]: {x*64+12: 255 if not mode else 0}})
+        side = "B" if row == 7 else "R"
+        for y, tile, count in ((0, 24, 0), (1, 46, 0), (2, 47, 0), (12, 32, 499),
+                               (12, 32, 500), (53, 32, 0), (54, 32, 0), (63, 32, 0)):
+            # S=16 rolls the black connection on the first deep dig.
+            run("CheatKeys", row, MeLocX=x, MeLocY=y, MePlane=1, simulation_lfsr_state=16,
+                MapB=bytes(4096), MapR=bytes([tile])*128 + bytes(3968),
+                ExitMapB=bytes([tile])*128 + bytes(3904) + bytes([51])*64,
+                ExitMapR=bytes([9])*4096, LifeA=bytes([170])*8192,
+                AlistX=bytes([205])*1001, LifeR=bytes([205])*4096,
+                **{"ListIndex" + side: count})
+    # Wider surface positions, including fresh Experimental and both
+    # sides of each 1001-byte surface list boundary.
+    for row, (x, y) in itertools.product((7, 8), ((64, 32), (78, 0), (94, 1),
+                                                 (109, 63), (125, 12), (127, 63))):
+        run("CheatKeys", row, MeLocX=x, MeLocY=y, MePlane=1, MeMode=2, CurGameType=3,
+            MapR=bytes([32])*4096, ExitMapB=bytes([32])*4096, ExitMapR=bytes([32])*4096)
+
+    # MagnifyMenu.yard-plane. Compare the Life return and the held
+    # normal-tool Edit path, including empty-tile fallthrough.
+    yard = player_state() | dict(CurGameType=2, MapPlane=0, YardMode=3, CurGameTool=-1,
+                                 MapPnt=b.words(0, 0), editTileRect=b.words(0, 0, 320, 192),
+                                 YellowDied=1, MeMoveMe=0)
+    for life in (0, 3, 16, 0x98):
+        state = yard | dict(LifeA={131: life})
+        run("MagnifyMenu", 2, 3, 0, **state)
+        for front in (1, 6):  # Edit in front, or behind Yard as in the witness
+            run("processEdit", 2, 3, 0, 1, opened=True, front=front, **state)
+    run("processEdit", 2, 3, 0, 1, opened=True, front=1,
+        **(yard | dict(CurGameType=3, CurExpTool=0, LifeA={131: 16})))
+
     # contracts.edge_cases. The cheat stamps 64*x+y-6098 in the surface modes.
     for t, mode in itertools.product((19, 147), (226, 234)):
         run("DoAntSimA", **ant(t, mode, MapA=bytes(8192), SowY={2: 0}, hScrollMax=0,

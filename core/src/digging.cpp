@@ -91,19 +91,47 @@ void smooth_edges(Game& g, Nest& nest, i16 x, i16 y) {
         cell(x) = 0x4e;
 }
 
+// recon: DigTileB (src/simulation/digging.c)
+// recon: DigTileR (src/simulation/digging.c)
+// CheatKeys.queen-right-edge. Only the addressed byte changes tables.
+// Counts, smoothing and exit neighbour tests keep the original coordinates.
+static u8& dig_terrain(Game& g, Nest& nest, i16 x, i16 y) {
+    if (x < 64) return nest.terrain[x][y];
+    if (x > 129) throw Fault("CheatKeys.queen-right-edge: terrain beyond last column");
+    if (&nest == &g.black.nest) {
+        if (x < 128) return g.red.nest.terrain[x - 64][y];
+        return g.black.nest.exits[x - 128][y];
+    }
+    if (x < 128) return g.black.nest.exits[x - 64][y];
+    return g.red.nest.exits[x - 128][y];
+}
+
+// recon: FixExitMapB (src/simulation/digging.c)
+// recon: FixExitMapR (src/simulation/digging.c)
+static u8& dig_exit(Game& g, Nest& nest, i16 x, i16 y) {
+    if (x < 64) return nest.exits[x][y];
+    if (x > 129) throw Fault("CheatKeys.queen-right-edge: exit beyond last column");
+    if (&nest == &g.black.nest) {
+        if (x < 128) return g.red.nest.exits[x - 64][y];
+        return g.surface.life[x - 128][y];
+    }
+    return g.surface.life[x - 64][y];
+}
+
 // recon: FixExitMapR (src/simulation/digging.c)
 // recon: FixExitMapB (src/simulation/digging.c)
-void fix_exit_map(const Game& g, Nest& nest, i16 x, i16 y) {
+void fix_exit_map(Game& g, Nest& nest, i16 x, i16 y) {
     i16 i;
     i16 nx;
     i16 ny;
     i16 best;
 
+    auto& exit = dig_exit(g, nest, x, y);
     if (y < 2) {
-        if (nest.terrain[x][y] == tile_ids::nest_hole)
-            nest.exits[x][y] = 0xff;
+        if (dig_terrain(g, nest, x, y) == tile_ids::nest_hole)
+            exit = 0xff;
         else
-            nest.exits[x][y] = 0xfe;
+            exit = 0xfe;
         return;
     }
     best = 0;
@@ -114,9 +142,9 @@ void fix_exit_map(const Game& g, Nest& nest, i16 x, i16 y) {
         if (nest.exits[nx][ny] > best) best = nest.exits[nx][ny];
     }
     if (best)
-        nest.exits[x][y] = best - 1;
+        exit = best - 1;
     else
-        nest.exits[x][y] = 0;
+        exit = 0;
 }
 
 // recon: DigTileB (src/simulation/digging.c)
@@ -149,25 +177,15 @@ static void finish_dig(Game& g, Nest& nest, i16 x, i16 y) {
 // recon: DigTileR (src/simulation/digging.c)
 void dig_tile(Game& g, Side side, i16 x, i16 y) {
     Nest& nest = side == Side::black ? g.black.nest : g.red.nest;
-    // QEEN at a surface column beyond the red nest. MapR continues
-    // into ExitMapB and ExitMapR into LifeA (maps_lists.c). Beyond
-    // column 64 every smoothing call and exit neighbour is out of bounds.
-    const bool beyond = side == Side::red && x > 64 && x < 128;
-    auto& tile = beyond ? g.black.nest.exits[x - 64][y] : nest.terrain[x][y];
+    auto& tile = dig_terrain(g, nest, x, y);
     if (is_dirt(tile)) {
         tile = g.sim.rand8();
         count_dig(nest, x, y);
         if (side == Side::black && y > 0x35 && g.sim.below(64) == 0) {
-            nest.terrain[x][y] = 0x14;
+            tile = 0x14;
             dig_tile(g, Side::red, x, y);
-            g.red.nest.terrain[x][y] = 0x14;
+            dig_terrain(g, g.red.nest, x, y) = 0x14;
         }
-    }
-    if (beyond) {
-        auto& exit = g.surface.life[x - 64][y];
-        if (y < 2) exit = tile == tile_ids::nest_hole ? u8{255} : u8{254};
-        else exit = 0;
-        return;
     }
     finish_dig(g, nest, x, y);
 }

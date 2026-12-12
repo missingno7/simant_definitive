@@ -12,7 +12,11 @@ namespace experiment {
 i16 choose_tool(Game& g, i16 tool, std::optional<i16> subtype);
 void set_tool(Game& g, i16 tool);
 void tools_menu(Game& g, i16 selection, std::optional<i16> subtype);
-i16 inspect(Game& g, i16 x, i16 y, i16 plane);
+struct Inspection {
+    i16 life; // -1 for an empty tile
+    std::optional<i16> activity; // ModeStr index, unavailable on the Yard plane
+};
+Inspection inspect(Game& g, i16 x, i16 y, i16 plane);
 void process(Game& g, i16 x, i16 y, std::span<const Point> held, bool reverse, ActionInput& input);
 void do_tool(Game& g, i16 x, i16 y, bool reverse, ActionInput& input);
 void redraw(Game& g, i16 phase, ActionInput& input);

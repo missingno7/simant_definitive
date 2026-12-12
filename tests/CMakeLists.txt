@@ -51,6 +51,11 @@ target_link_libraries(test_game_commands PRIVATE simant_core)
 simant_test(test_json oracle/test_json.cpp)
 target_link_libraries(test_json PRIVATE simant_oracle)
 
+simant_test(test_catalogue oracle/test_catalogue.cpp)
+target_link_libraries(test_catalogue PRIVATE simant_oracle)
+target_compile_definitions(test_catalogue PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
+set_tests_properties(test_catalogue PROPERTIES SKIP_RETURN_CODE 77)
+
 simant_test(test_runner oracle/test_runner.cpp)
 target_link_libraries(test_runner PRIVATE simant_oracle)
 

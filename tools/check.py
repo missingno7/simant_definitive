@@ -75,6 +75,7 @@ def main():
             sys.exit(f"check: the package at {package} is not the pinned one.\n  pinned: {lock}\n  found:  {found}\n"
                      "Rebuild it in simant_recon (python tools/handoff.py build) or update recon.lock.json "
                      "(python tools/handoff.py pin) after reviewing what changed.")
+        os.environ["SIMANT_HANDOFF"] = str(package.resolve())
         os.environ.setdefault("SIMANT_VECTORS", str(package / "vectors"))
         os.environ.setdefault("SIMANT_SCENARIOS", str(package / "scenarios-v2"))
         print("check: verification package:", package, "at", lock["git_revision"][:8], flush=True)

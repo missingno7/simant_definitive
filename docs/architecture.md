@@ -51,6 +51,12 @@ The core advances only when told to:
   over). Presentation and audio consume them. They never write back except through
   commands and declared logical inputs.
 
+The application can look up catalogue IDs in `simant/oracle/catalogue.hpp`.
+Each mapping supplies the command kind, fixed selectors and catalogue parameter
+domains. The caller still supplies the parameter values and session inputs.
+`test_catalogue` checks the mappings and explicit exclusions against
+`SIMANT_HANDOFF/export/commands.json`.
+
 ### Presentation-coupled behaviour
 
 The original draws, plays sound and simulates in the same routines: some drawing code
@@ -182,7 +188,8 @@ CTest's `test_scenarios` uses the sibling reconstruction's `scenarios-v2` direct
 default and skips with code 77 if that default directory is absent. An explicitly
 configured directory, the case list and all listed inputs and snapshots must exist.
 The comparator checks each step count against both the scenario and the case list.
-Yard mode 3 still needs the initial refresh stamp from the original outer loop.
+The Yard refresh stamp belongs to the session across new games and loads.
+Its initial value follows the reference launch (decision D5).
 
 ## What is not here
 

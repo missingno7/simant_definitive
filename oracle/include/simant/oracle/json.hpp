@@ -15,6 +15,7 @@ struct Json {
     using Object = std::map<std::string, Json, std::less<>>;
     std::variant<std::nullptr_t, bool, std::int64_t, double, std::string, Array, Object> value;
 
+    bool operator==(const Json&) const = default;
     bool null() const { return std::holds_alternative<std::nullptr_t>(value); }
     bool boolean() const;
     std::int64_t integer() const;

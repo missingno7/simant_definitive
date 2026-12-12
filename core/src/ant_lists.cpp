@@ -35,23 +35,24 @@ void clear_nest_list(Nest& nest) { nest.ants.end = 0; }
 
 // recon: AddAntToBList (src/simulation/ant_lists.c)
 // recon: AddAntToRList (src/simulation/ant_lists.c)
-bool append_nest_slot(Nest& nest, i16 x, i16 y, i16 type, i16 mode, i16 status) {
+void append_nest_slot(Nest& nest, i16 x, i16 y, i16 type, i16 mode, i16 status, u8* spill) {
     auto& ants = nest.ants;
-    if (ants.end >= ant_ids::nest_limit) return false;
+    if (ants.end >= ant_ids::nest_limit) return;
     const i16 n = ants.end;
     ants.x[n] = x;
     ants.y[n] = y;
     ants.mode[n] = mode;
     ants.type[n] = type;
     ants.status[n] = status;
+    if (spill) *spill = type;
+    else nest.life[x][y] = type;
     ++ants.end;
-    return true;
 }
 
 // recon: AddAntToBList (src/simulation/ant_lists.c)
 // recon: AddAntToRList (src/simulation/ant_lists.c)
 void add_nest_ant(Nest& nest, i16 x, i16 y, i16 type, i16 mode, i16 status) {
-    if (append_nest_slot(nest, x, y, type, mode, status)) nest.life[x][y] = type;
+    append_nest_slot(nest, x, y, type, mode, status, nullptr);
 }
 
 // recon: CountAnts (src/simulation/food_water_counts.c)

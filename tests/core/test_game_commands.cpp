@@ -62,6 +62,22 @@ static void scenarios() {
     CHECK_FAULT(begin_pass(g));
 }
 
+static void yard_stamp_lifetime() {
+    Game g;
+    start(g);
+    SaveBytes before_refresh;
+    apply_command(g, {.kind = Kind::save, .buffer = &before_refresh});
+    apply_command(g, {Kind::yard_mode, 3});
+    begin_pass(g);
+    finish_pass(g);
+    const i32 stamp = g.schedule.yard_stamp;
+    CHECK(stamp != 0x7FE20000);
+    apply_command(g, {Kind::new_game, game_type::full});
+    CHECK(g.schedule.yard_stamp == stamp);
+    apply_command(g, {.kind = Kind::load, .buffer = &before_refresh});
+    CHECK(g.type == game_type::quick && g.schedule.yard_stamp == stamp);
+}
+
 static void controls() {
     Game g;
     start(g);
@@ -343,6 +359,9 @@ static void cheats() {
         if (c.cheat == Cheat::black_queen_stock) CHECK(g.black.stored_queens == 10);
         if (c.cheat == Cheat::create_red_queen) {
             g.player.x = 62;
+            apply_command(g, c);
+            CHECK(g.surface.ants.x[g.player.y] == 0xe2);
+            g.player.x = 128;
             CHECK_FAULT(apply_command(g, c));
         }
     }
@@ -350,6 +369,7 @@ static void cheats() {
 
 int main() {
     scenarios();
+    yard_stamp_lifetime();
     controls();
     views();
     navigation();

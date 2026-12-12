@@ -626,7 +626,7 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
         if (fn == "DoExpMenu") std::cout << experiment::choose_tool(g, a(0), subtype).raw();
         else experiment::tools_menu(g, a(0), subtype);
     } else if (fn == "SetExpTool") experiment::set_tool(g, a(0));
-    else if (fn == "MagnifyMenu") std::cout << experiment::inspect(g, a(0), a(1), a(2)).raw();
+    else if (fn == "MagnifyMenu") std::cout << experiment::inspect(g, a(0), a(1), a(2)).life.raw();
     else if (fn == "processExp") {
         experiment::process(g, a(0), a(1), points(2), reverse, input);
     } else if (fn == "DoTool") experiment::do_tool(g, a(0), a(1), reverse, input);
@@ -677,7 +677,8 @@ int main() try {
         in >> name;
         if (name == "startup") {
             int choice, passes, restart, v;
-            in >> choice >> passes >> restart;
+            bool population;
+            in >> choice >> passes >> restart >> population;
             for (auto& sample : g.sine) {
                 if (!(in >> v)) throw Fault("missing sine sample");
                 sample = i16::wrap(v);
@@ -704,13 +705,16 @@ int main() try {
             auto observe = [&] {
                 const auto& clock = g.schedule.clock;
                 std::cout << clock.tick.raw() << ' ' << clock.dialog_stamp.raw() << ' '
-                          << clock.dialog_delay.raw() << ' ' << g.view.edit_zoomed;
+                          << clock.dialog_delay.raw() << ' ' << g.schedule.yard_stamp.raw()
+                          << ' ' << g.view.edit_zoomed;
                 for (auto w : g.schedule.windows) std::cout << ' ' << static_cast<int>(w);
                 std::cout << '\n';
                 dump(g);
             };
             observe();
+            if (population) apply_command(g, {Kind::yard_mode, 3});
             for (int i = 0; i < passes; ++i) {
+                if (population) g.yard.colony_update = 1;
                 begin_pass(g);
                 finish_pass(g);
                 observe();

@@ -13,8 +13,8 @@ Last update: 2026-12-12.
 |---|---|
 | `simant_recon` gate (`python tools/validate.py`) at `a491816c` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (13 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 14 topics, 1,734 functions, 978 globals |
-| `simant_definitive` `python tools/check.py` | 27 of 27 tests pass under GCC 12.2 (with SDL3), 25 of 25 under MSVC 19.50 (application skipped: the SDL3 SDK on this machine is a MinGW package), with the original game files and the vector package |
-| Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 4,840 calls of 400 functions, all bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
+| `simant_definitive` `python tools/check.py` | 28 of 28 tests pass under GCC 12.2 (with SDL3), 26 of 26 under MSVC 19.50 (application skipped: the SDL3 SDK on this machine is a MinGW package), with the original game files and the vector package |
+| Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 4,943 calls of 400 functions, all bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
 | Whole games (`oracle/compare.py`, `test_scenarios`) | all eight `logical-v2` Quick Game scenarios: 3,700 snapshots of the whole semantic state identical to the original after every simulation step (speeds Slow to Ultra, pause, view and tile commands, yard view); a mutated random draw is reported at step 10 with the element |
 | Whole games against the original's captures (`oracle/compare.py` in `tools/check.py`, the 31 scenarios of the pinned package) | all 20,115 steps identical: Tutorial, Quick, Full and Experimental games, rain, mower, spider, ant lions, caterpillar, raids, mating flight, founding, the house, colony loss, death and rebirth, victory and the end-of-game chooser, six cases that save and reload; a changed swarm limit is reported at step 2,154 of the Full House game |
 | Recorded original calls (`test_vectors`, package 1.1) | all 2,593 calls of all 361 functions pass; three one-constant mutations detected |
@@ -73,9 +73,6 @@ Published since the reimplementation started, each with a verifier in the gate:
    mixer without a device (`audio/`), then the SDL3 device in the application.
 2. `app-2`: the application as a whole game: chooser and all four game types, end-of-game
    and picture dialogs, save and load, every catalogue command reachable.
-3. `edges-2`: the yard stamp against the original's `main` in mode 3, the queen cheats at
-   the nest's right edge, inspection with the Yard selected, and a test that accounts for
-   every catalogue command.
 
 **Next in this repository**
 7. A resumable save of our own (the original format does not carry the random generators
@@ -107,15 +104,15 @@ The eight conditions the game cannot produce keep their stop, named by record id
 
 Open:
 
-* `main`'s yard refresh stamp is settled (`main.yard-stamp`): the slot holds what the C
-  runtime left, `0x7FE20000` on the reference launch, so the first test is due. The session
-  starts with that value (decision D5) and yard mode 3 no longer stops. A case against the
-  original's `main` in mode 3 is still to be added.
-* Settled in the reconstruction, not yet implemented here: the queen cheats at the nest's
-  right edge (`CheatKeys.queen-right-edge`: the writes land in the neighbouring red or black
-  tables, in a recorded order) and inspection with the Yard selected
-  (`MagnifyMenu.yard-plane`: reachable; the activity label depends on memory the game does
-  not own and is left unavailable). `GetSM` with an invalid scent is excluded.
+* Implemented from the reconstruction's records, each with cases against the original:
+  `main`'s yard refresh stamp (decision D5; compared with the original's `main` in yard
+  mode 3 across a due and a not-due pass, and kept across new games and loads); the queen
+  cheats at the nest's right edge, whose writes land in the neighbouring tables; inspection
+  with the Yard selected, where the activity label is unavailable because the original
+  reads memory the game does not own. `GetSM` with an invalid scent keeps its stop.
+* The command catalogue is accounted for by a test: 122 of 132 commands map to a session
+  command, 10 are excluded with a reason (quit, the five file-picker steps, four DOS
+  diagnostics). The table is `oracle/catalogue.cpp`.
 
 ## Worker environment
 
