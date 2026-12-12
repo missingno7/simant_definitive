@@ -22,15 +22,15 @@ Letter letter(const resources::Font& f, char ch) {
 
 }  // namespace
 
-int Renderer::width(std::string_view s) const {
+int Renderer::width(std::string_view s, int slot) const {
     int w = 0;
-    for (char ch : s) w += letter(font, ch).advance;
+    for (char ch : s) w += letter(font(slot), ch).advance;
     return w;
 }
 
-void Renderer::text(Canvas c, int x, int y, std::string_view s, Pixel ink) const {
+void Renderer::text(Canvas c, int x, int y, std::string_view s, Pixel ink, int slot) const {
     for (char ch : s) {
-        const auto [g, advance, bearing] = letter(font, ch);
+        const auto [g, advance, bearing] = letter(font(slot), ch);
         std::size_t k = 0;
         for (int j = 0; j < g.height; ++j)
             for (int i = 0; i < g.width; ++i)

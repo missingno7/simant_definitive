@@ -16,7 +16,7 @@ static void primitives() {
     for (res::Byte i = 0; i < 16; ++i) palette.values.insert(palette.values.end(), {i, i, i});
     db.records.push_back({{"HCEGANT", 15, 0}, 0, {}, palette});
     const res::Font font{};
-    Renderer r(db, db, font);
+    Renderer r(db, db, font, font, font);
     std::vector<Pixel> pixels(256 * 128);
     Canvas c{256, 128, pixels};
     auto at = [&](unsigned x, unsigned y) { return pixels.at(y*256+x).r; };
@@ -106,7 +106,9 @@ int main(int argc, char**) {
     if (!assets || !*assets) return 77;
     const oracle::Data data(assets);
     const auto font = res::read_font(assets, 1);
-    const Renderer r(data.graphics, data.shared, font);
+    const auto font2 = res::read_font(assets, 2);
+    const auto font3 = res::read_font(assets, 3);
+    const Renderer r(data.graphics, data.shared, font, font2, font3);
     art(data, r);
     messages(data, font, r);
     Game g;

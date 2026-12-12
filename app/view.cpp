@@ -39,15 +39,13 @@ scene::DrawList edit_scene(const Game& g, scene::Rect cells) {
 }
 
 // recon: GetTriLatDist (src/ui/colony_controls.c)
-// Our control is 120 by 72 logical pixels. The command carries the three
-// unsigned fractions, in apex, left, right order.
-Array<u16, 3> weights(i16 dx, i16 dy) {
+Array<u16, 3> weights(i16 dx, i16 dy, i16 width, i16 height) {
     Array<u16, 3> result;
     auto& apex = result[0];
     auto& right = result[2];
-    if (u16(dy) <= 70) apex = i32(70-dy) * 65535 / 70;
-    const u16 inset = u32(apex) * 60 / 65535;
-    const i16 row = 120 - inset*2;
+    if (u16(dy) <= u16(height-2)) apex = i32(height-dy-2) * 65535 / (height-2);
+    const u16 inset = u32(apex) * (width/2) / 65535;
+    const i16 row = width - inset*2;
     if (row <= 2) return result;
     dx -= i16(inset);
     if (dx >= row-2) right = u16{65535} - apex;
@@ -56,18 +54,188 @@ Array<u16, 3> weights(i16 dx, i16 dy) {
     return result;
 }
 
-constexpr int triangle_x = 33, triangle_y = 63;
+// recon: DrawControlLevels, SetTriLatPoint, ProcModeEvent, ProcCasteEvent (src/ui/colony_controls.c)
+void colony(Screen& s, Canvas c, const Renderer& r, const Game& g, bool help) {
+    const bool caste = s.controls == Window::caste;
+    const auto& a = caste ? g.controls.caste : g.controls.activity;
+    const WindowArt art(r,caste ? 19 : 18,56,6);
+    s.colony_panel = art.box(0);
+    s.bind(art.frame(c,art.text(1)),{Kind::window_close});
+    art.picture(c,2);
+    s.bind(art.box(3),{Kind::help,0,0,s.controls});
+    const auto automatic = caste ? Kind::caste_automatic : Kind::behavior_automatic;
+    s.bind(art.box(4),{automatic,1});
+    s.bind(art.box(5),{automatic,0});
+    art.invert(c,a.automatic ? 4 : 5);
+    const auto values = control_labels(g,s.controls);
+    const auto bars = art.box(12);
+    const int w = bars.w/5;
+    constexpr int colours[2][3] = {{40,43,39},{36,38,34}};
+    for (i16 i = 0; i < 3; ++i) {
+        const auto n = static_cast<std::size_t>(i.raw());
+        s.bind(art.box(6+n),{caste ? Kind::caste_preset : Kind::behavior_preset,i});
+        if (!a.automatic && i == a.preset) art.invert(c,6+n);
+        s.bind(art.box(15+n),{caste ? Kind::caste_display_toggle : Kind::behavior_display_toggle});
+        art.label(c,9+n,std::to_string(values[i].raw())+(a.display_percent ? "%" : ""),4);
+        const int h = (i32(a.levels[i])*i16::wrap(bars.h)/65535).raw();
+        if (h > 1) {
+            Box bar{bars.x+2*w*i.raw(),bars.y+bars.h-h,w,h};
+            c.fill(bar.x,bar.y,w,h,r.colour(colours[caste][n]&15));
+            bar.outline(c,r.colour(15));
+        }
+    }
+    const auto t = s.triangle = art.box(13);
+    const auto apex = a.levels[0];
+    const int inset = static_cast<int>((u32::wrap(t.w/2)*apex/65535).raw());
+    const int row = t.w-2*inset;
+    int x = t.x+t.w/2+2;
+    if (apex != 65535 && row >= 3)
+        x = t.x+inset+2+(i32::wrap(row-3)*a.levels[2]/(u16{65535}-apex)).raw();
+    const int y = t.y+static_cast<int>((u32::wrap(t.h-2)*(u16{65535}-apex)/65535).raw());
+    r.picture(c,x-g.view.knob_size[0].raw()/2,y-g.view.knob_size[1].raw()/2,1400);
+    if (help) art.picture(c,14);
+}
+
+// recon: win_DrawEditWindow, win_DrawMapWindow (src/ui/edit_view.c, src/ui/map_window.c)
+void tool_icon(Screen& s, Canvas c, const WindowArt& art, const Game& g, std::size_t object) {
+    const auto b = art.box(object);
+    short id = 5107;
+    int popup = 0;
+    if (g.type == game_type::experimental) {
+        id = (5100+g.controls.experimental_tool).raw();
+        popup = 9;
+    } else if (g.type == game_type::quick) popup = 10;
+    else if (g.type == game_type::full) popup = 11;
+    art.r.picture(c,b.x,b.y,id);
+    if (popup) s.bind(b,{Kind::cancel_popup},popup);
+}
+
+// recon: ProcEditEvent, DrawEditGraphs (src/ui/edit_view.c)
+void ribbon(Screen& s, Canvas c, const WindowArt& art, const Game& g, bool help) {
+    art.picture(c,3);
+    s.bind(art.box(5),{Kind::minimap});
+    s.bind(art.box(6),{Kind::help,0,0,Window::edit});
+    tool_icon(s,c,art,g,7);
+    for (int i = 1; i <= 3; ++i) {
+        const auto n = static_cast<std::size_t>(7+i);
+        s.bind(art.box(n),{Kind::plane,i16::wrap(i)});
+        if (s.plane.raw() == i) art.invert(c,n);
+    }
+    s.bind(art.box(11),{Kind::focus_player});
+    s.bind(art.box(12),{Kind::focus_spider});
+    s.bind(art.box(13),{Kind::focus_black_queen});
+    s.bind(art.box(14),{Kind::focus_red_queen});
+    s.bind(art.box(15),{Kind::pause});
+    s.bind(art.box(16),{Kind::cancel_popup},6);
+    if (g.clocks.paused) art.invert(c,15);
+    if (g.view.scent_layer != -1) art.invert(c,16);
+    const std::array health{g.player.health,g.black.health,g.red.health};
+    const std::array warnings{g.player.warn_health,g.warn_black_health};
+    for (std::size_t i = 0; i < 3; ++i) {
+        const auto b = art.box(17+i);
+        const auto frac = (i32(health[i])<<16)/100;
+        const int h = (frac*i16::wrap(b.h)/65536).raw();
+        c.fill(b.x,b.y,b.w,b.h-h,art.colour(17+i,true));
+        c.fill(b.x,b.y+b.h-h,b.w,h,art.colour(17+i));
+        if (i == 2) continue;
+        const int y = b.y+((100-warnings[i])*i16::wrap(b.h)/100).raw();
+        if (i) {
+            for (int j = 0; j < b.w; ++j) art.r.invert(c,b.x+j,y);
+        } else c.fill(b.x,y,b.w,1,art.r.colour(15));
+        s.bind(b,{i ? Kind::colony_health_warning : Kind::health_warning});
+    }
+    if (help) art.picture(c,2);
+}
+
+// recon: ProcMapEvent, DrawMapData (src/ui/map_window.c)
+void map_controls(Screen& s, Canvas c, const WindowArt& art, const Game& g) {
+    art.picture(c,4);
+    s.bind(art.box(5),{Kind::yard_mode});
+    for (int i = 1; i <= 3; ++i) {
+        const auto n = static_cast<std::size_t>(5+i);
+        s.bind(art.box(n),{Kind::plane,i16::wrap(i),0,Window::map});
+        if (s.plane.raw() == i) art.invert(c,n);
+    }
+    constexpr int modes[] = {4,5,8,6,7};
+    for (std::size_t i = 0; i < 5; ++i) {
+        s.bind(art.box(9+i),{Kind::map_mode,i16::wrap(modes[i])});
+        if (g.view.mode.raw() == modes[i]) art.invert(c,9+i);
+    }
+    s.bind(art.box(14),{Kind::map_traces_toggle});
+    s.bind(art.box(15),{Kind::open_view,0,0,Window::behavior});
+    s.bind(art.box(16),{Kind::focus_player});
+    s.bind(art.box(17),{Kind::open_view,0,0,Window::caste});
+    s.bind(art.box(18),{Kind::cheat,0,0,Window::map});
+    s.bind(art.box(19),{Kind::open_view,0,0,Window::history});
+    s.bind(art.box(20),{Kind::score});
+    s.bind(art.box(21),{Kind::open_view,0,0,Window::info});
+    s.bind(art.box(22),{Kind::help,0,0,Window::map});
+    tool_icon(s,c,art,g,23);
+    s.bind(art.box(24),{Kind::population});
+    const auto peak = std::max(i16{1},std::max(g.black.adults,g.red.adults));
+    auto bar = [&](std::size_t id, i16 amount, i16 total) {
+        const auto b = art.box(id);
+        const int w = (i16::wrap(b.w)*((i32(amount)<<16)/total)/65536).raw();
+        c.fill(b.x,b.y,w,b.h,art.colour(id));
+        c.fill(b.x+w,b.y,b.w-w,b.h,art.colour(id,true));
+    };
+    art.label(c,25,std::to_string(g.black.adults.raw()),3);
+    art.label(c,26,std::to_string(g.red.adults.raw()),3);
+    bar(27,g.black.health,100);
+    bar(28,g.red.adults ? g.red.health : i16{0},100);
+    bar(29,g.black.adults,peak);
+    bar(30,g.red.adults,peak);
+}
+
+// recon: ProcYardEvent, yard_draw_content_totals (src/ui/yard_window.c)
+void yard_controls(Screen& s, Canvas c, const WindowArt& art, const Game& g) {
+    const auto mode = g.view.yard_mode;
+    art.picture(c,4);
+    s.bind(art.box(7),{Kind::return_patch});
+    // Yard and House toggle. Assigned, not a conditional expression: MSVC leaves
+    // the operand uninitialised when one arm is a literal-constructed Num.
+    i16 other{0};
+    if (mode == 0) other = i16{1};
+    s.bind(art.box(8),{Kind::yard_mode,other,0,Window::yard});
+    s.bind(art.box(9),{Kind::yard_mode,2,0,Window::yard});
+    s.bind(art.box(10),{Kind::yard_mode,3,0,Window::yard});
+    art.invert(c,mode < 2 ? 8 : static_cast<std::size_t>(7+mode.raw()));
+    s.bind(art.box(11),{Kind::yard_mating_flight});
+    art.label(c,12,std::to_string(g.black.stored_queens.raw()),3);
+    s.bind(art.box(13),{Kind::yard_queen_placement_mode,1});
+    s.bind(art.box(14),{Kind::yard_queen_placement_mode,0});
+    art.invert(c,g.controls.lay_down_queen && !s.queen ? 13 : 14);
+    s.bind(art.box(16),{Kind::yard_place_queen});
+    if (s.queen) art.invert(c,16);
+    s.bind(art.box(17),{Kind::help,0,0,Window::yard});
+    art.label(c,18,std::to_string(g.yard.black_colonies.raw()),3);
+    art.label(c,19,std::to_string(g.yard.red_colonies.raw()),3);
+}
 
 }  // namespace
 
-void Screen::draw(const Game& g, const Renderer& r, int w, int h) {
+int view_zoom(int width, int height, int world, bool fixed) {
+    if (fixed) return std::max(1,std::min(width/516,height/342));
+    const int base = width >= 800 && height >= 580 ? 2 : 1;
+    return std::max({base,(width+world*16-1)/(world*16),(height+1023)/1024});
+}
+
+void Screen::bind(Box b, Command cmd, int popup_id) {
+    buttons.push_back({b.x,b.x+b.w,b.y,b.y+b.h,cmd,popup_id});
+}
+
+void Screen::draw(const Game& g, const Renderer& r, int w, int h, Window help) {
     width = w;
     height = h;
     const auto& v = g.view;
     plane = v.plane;
-    yard = g.schedule.open(Window::yard);
+    Window front = help;
+    if (front == Window::other && !g.schedule.windows.empty()) front = g.schedule.windows.front();
+    yard = help == Window::yard || g.schedule.open(Window::yard);
+    large_map = !yard && front == Window::map;
     relocate = g.schedule.relocating;
-    queen = g.controls.lay_down_queen != 0;
+    has_queens = g.black.stored_queens > 0;
+    if (!yard || relocate) queen = false;
     spider = g.player.mode == 1;
     exchange = g.controls.tool == game_tool::life_transfer;
     target = g.controls.tool == game_tool::spider_target;
@@ -80,153 +248,168 @@ void Screen::draw(const Game& g, const Renderer& r, int w, int h) {
             tool = tools.at(static_cast<std::size_t>(g.controls.experimental_tool.raw()));
     }
     const int world = plane <= 1 ? 128 : 64;
-    zoom = w >= 800 && h >= 580 ? 2 : 1;
-    zoom = std::max({zoom, (w+world*16-1)/(world*16), (h+1023)/1024});
-    if (yard) zoom = std::max(1, std::min(w/550, h/(226+r.height()+8)));
-
-    auto dest = buffer(frame, w, h);
+    zoom = view_zoom(w,h,world,yard || large_map);
+    auto dest = buffer(frame,w,h);
     const int lw = (w+zoom-1)/zoom, lh = (h+zoom-1)/zoom;
-    auto canvas = buffer(logical, lw, lh);
+    auto c = buffer(logical,lw,lh);
+    logical_width = lw;
+    logical_height = lh;
     const int bh = r.height()+8;
-    bar_y = std::max(1, lh-bh);
-    if (yard) {
-        left = (lw-514)/2+2;
-        top = (bar_y-226)/2;
-        canvas.fill(0, 0, lw, lh, r.colour(15));
-        r.draw(canvas, scene::yard(g, v.yard_mode, queen ? hover : std::nullopt), {Space::yard, left, top});
-        if (auto prompt = scene::edit_ribbon(g,{0,0,32,1}))
-            r.draw(canvas, {*prompt}, {Space::edit, left, std::max(0,top-18)});
+    bar_y = std::max(1,lh-bh);
+    buttons.clear();
+    controls = Window::other;
+    map_cell = 0;
+    c.fill(0,0,lw,lh,r.colour(14));
+    if (yard || large_map) {
+        WindowArt art(r,yard ? 25 : 1);
+        art.x = (lw-art.box(0).w)/2;
+        art.y = (bar_y-art.box(0).h)/2;
+        const int title = yard ? 9+v.yard_mode.raw() : v.mode.raw();
+        bind(art.frame(c,ui_string(r,1000,static_cast<std::size_t>(title))),{Kind::window_close});
+        const auto view = art.box(2);
+        if (yard) {
+            left = view.x+1;
+            top = view.y;
+            const auto background = art.box(v.yard_mode < 2 ? 5 : 20);
+            c.fill(view.x,view.y,view.w,view.h,art.colour(20,true));
+            if (v.yard_mode < 2)
+                c.fill(background.x,background.y,background.w,background.h,art.colour(5,true));
+            // scene::yard already includes yard_update_message / DrawAnimYardMessage.
+            r.draw(c,scene::yard(g,v.yard_mode,queen ? hover : std::nullopt),{Space::yard,left,top});
+            yard_controls(*this,c,art,g);
+            if (help == Window::yard) art.picture(c,6);
+        } else {
+            // map_render_immediate (src/ui/map_window.c) fills both
+            // map_side_margin_pixels strips with ConvColor(15) in nests.
+            const int mx = view.x+(view.w-world*4)/2;
+            if (mx > view.x) c.fill(view.x,view.y,view.w,view.h,r.colour(15));
+            map_x = mx*zoom;
+            map_y = view.y*zoom;
+            map_cell = 4*zoom;
+            cells = {v.origin[0],v.origin[1],v.columns,v.rows};
+            auto map = buffer(panel,world*4,256);
+            r.draw(map,scene::map(g,v.mode,cells),{Space::map,0,0,4});
+            scale(c,map,1,mx,view.y);
+            map_controls(*this,c,art,g);
+            if (help == Window::map) art.picture(c,3);
+        }
     } else {
-        const int cols = (lw+15)/16, rows = (bar_y+15)/16;
-        const int x = origin(v.origin[0].raw(), v.columns.raw(), cols, world);
-        const int y = origin(v.origin[1].raw(), v.rows.raw(), rows, 64);
-        cells = {i16::wrap(x), i16::wrap(y), i16::wrap(cols), i16::wrap(rows)};
-        left = (lw-cols*16) / 2;
-        if (!x) left = 0;
-        else if (x + cols == world) left = lw-cols*16;
+        WindowArt art(r,0);
+        art.x = -art.box(3).x;
+        art.y = -art.box(2).y;
+        const int inset = edit_left = art.box(4).x;
+        const int cols = (lw-inset+15)/16, rows = (bar_y+15)/16;
+        const int x = origin(v.origin[0].raw(),v.columns.raw(),cols,world);
+        const int y = origin(v.origin[1].raw(),v.rows.raw(),rows,64);
+        cells = {i16::wrap(x),i16::wrap(y),i16::wrap(cols),i16::wrap(rows)};
+        left = inset+(lw-inset-cols*16)/2;
+        if (!x) left = inset;
+        else if (x+cols == world) left = lw-cols*16;
         top = 0;
-        if (y + rows == 64) top = std::max(-4, bar_y-rows*16);
-        r.draw(canvas, edit_scene(g, cells), {Space::edit, left-x*16, top-y*16});
+        if (y+rows == 64) top = std::max(-4,bar_y-rows*16);
+        r.draw(c,edit_scene(g,cells),{Space::edit,left-x*16,top-y*16});
+        c.fill(0,0,inset,bar_y,art.colour(20,true));
+        ribbon(*this,c,art,g,help == Window::edit);
+        if (front == Window::behavior || front == Window::caste) {
+            controls = front;
+            colony(*this,c,r,g,help == front);
+        }
     }
 
-    buttons.clear();
-    canvas.fill(0, bar_y, lw, bh, r.colour(15));
-    int bx = 4;
-    int by = bar_y;
-    auto button = [&](std::string_view label, Command cmd, bool active) {
-        if (by == bar_y && lw < 526) {
-            if (label == "1 Surface") label = "1";
-            if (label == "2 Black") label = "2";
-            if (label == "3 Red") label = "3";
-            if (label == "B Tasks") label = "B";
-            if (label == "C Caste") label = "C";
-            if (label == "Normal") label = "Norm";
-        }
-        const int size = r.width(label)+10;
-        if (active) canvas.fill(bx, by+2, size, bh-4, r.colour(1));
-        r.text(canvas, bx+5, by+4, label, r.colour(active ? 15 : 0));
-        buttons.push_back({bx, bx+size, by, by+bh, cmd});
-        bx += size+2;
-    };
-    if (yard) {
-        button("Y Edit", {Kind::return_patch}, false);
-        button("Yard", {Kind::yard_mode, 0, 0, Window::yard}, v.yard_mode == 0);
-        button("House", {Kind::yard_mode, 1, 0, Window::yard}, v.yard_mode == 1);
-        button("Colonies", {Kind::yard_mode, 2, 0, Window::yard}, v.yard_mode == 2);
-    } else {
-        button("1 Surface", {Kind::plane, 1}, plane == 1);
-        button("2 Black", {Kind::plane, 2}, plane == 2);
-        button("3 Red", {Kind::plane, 3}, plane == 3);
-        button("Y Yard", {Kind::yard_mode, 0}, false);
-    }
-    bx += 6;
-    button(g.clocks.paused ? "Resume" : "Pause", {Kind::pause}, g.clocks.paused != 0);
-    button("Slow", {Kind::speed, 0}, g.clocks.speed == 0);
-    button("Normal", {Kind::speed, 1}, g.clocks.speed == 1);
-    button("Fast", {Kind::speed, 2}, g.clocks.speed == 2);
-    button("Ultra", {Kind::speed, 3}, g.clocks.speed == 3);
-    controls = Window::other;
-    if (yard) {
-        button("Graph", {Kind::yard_mode, 3, 0, Window::yard}, v.yard_mode == 3);
-        button("Flight", {Kind::yard_mating_flight}, false);
-        button("Queen " + std::to_string(g.black.stored_queens.raw()),
-               {Kind::yard_queen_placement_mode, queen ? i16{0} : i16{1}}, queen);
-    }
-    if (!yard) {
-        Window front = Window::other;
-        if (!g.schedule.windows.empty()) front = g.schedule.windows.front();
-        if (front == Window::behavior || front == Window::caste) controls = front;
-        button("Home", {Kind::focus_player}, false);
-        button("B Tasks", {Kind::open_view, 0, 0, Window::behavior}, controls == Window::behavior);
-        button("C Caste", {Kind::open_view, 0, 0, Window::caste}, controls == Window::caste);
-    }
+    c.fill(0,bar_y,lw,bh,r.colour(15));
     if (relocate) {
         buttons.clear();
-        r.text(canvas, 8, bar_y+4, "Select a black colony to continue", r.colour(1));
+        r.text(c,8,bar_y+4,ui_string(r,1010,20),r.colour(1));
     } else {
-        const int size = r.width("Menu")+14;
-        canvas.fill(lw-size, bar_y, size, bh, r.colour(1));
-        r.text(canvas, lw-size+6, bar_y+4, "Menu", r.colour(15));
-        buttons.push_back({lw-size, lw, bar_y, lh, {Kind::cancel_popup}});
-    }
-    if (controls != Window::other) {
-        const bool caste = controls == Window::caste;
-        const auto& a = caste ? g.controls.caste : g.controls.activity;
-        canvas.fill(7, 7, 172, 150, r.colour(12));
-        canvas.fill(8, 8, 170, 148, r.colour(15));
-        r.text(canvas, 14, 14, caste ? "Caste" : "Behaviour", r.colour(1));
-        bx = 155;
-        by = 10;
-        button("X", {Kind::open_view, 0, 0, Window::edit}, false);
-        bx = 10;
-        by = 27;
-        button("Auto", {caste ? Kind::caste_automatic : Kind::behavior_automatic,
-                        a.automatic ? i16{0} : i16{1}}, a.automatic != 0);
-        for (i16 i = 0; i < 3; ++i)
-            button("Set " + std::to_string(i.raw()+1),
-                   {caste ? Kind::caste_preset : Kind::behavior_preset, i}, a.preset == i && !a.automatic);
-        bx = 88;
-        by = 10;
-        button(a.display_percent ? "Percent" : "Count",
-               {caste ? Kind::caste_display_toggle : Kind::behavior_display_toggle}, false);
-        const auto values = control_labels(g, controls);
-        auto label = [&](std::string name, std::size_t i, int cx, int cy) {
-            name += " " + std::to_string(values[i].raw()) + (a.display_percent ? "%" : "");
-            r.text(canvas, cx-r.width(name)/2, cy, name, r.colour(0));
+        const auto& items = std::get<resources::Menu>(r.ui(6,0)).items;
+        int x = 0;
+        auto button = [&](std::size_t col, std::size_t row, Command cmd, bool active) {
+            const auto& data = items.at(col).strings.at(row);
+            const std::string label(data.begin(),data.end());
+            const int size = r.width(label)+8;
+            if (active) c.fill(x,bar_y,size,bh,r.colour(1));
+            r.text(c,x+2,bar_y+4,label,r.colour(active ? 15 : 0));
+            bind({x,bar_y,size,bh},cmd);
+            x += size;
         };
-        label(caste ? "Reproductive" : "Forage", 0, 93, 49);
-        label(caste ? "Worker" : "Dig", 1, 49, 141);
-        label(caste ? "Soldier" : "Nest", 2, 136, 141);
-        for (int j = 0; j <= 70; ++j) {
-            const int half = j*60/70;
-            canvas.fill(triangle_x+60-half, triangle_y+j, half*2+1, 1, r.colour(7));
+        if (yard || large_map) button(4,0,{Kind::pause},g.clocks.paused != 0);
+        for (int i = 0; i < 4; ++i)
+            button(4,static_cast<std::size_t>(i+2),{Kind::speed,i16::wrap(i)},g.clocks.speed.raw() == i);
+        x += 8;
+        if (!yard && !large_map) {
+            button(1,1,{Kind::open_view,0,0,Window::map},false);
+            button(1,2,{Kind::open_view,0,0,Window::behavior},controls == Window::behavior);
+            button(1,3,{Kind::open_view,0,0,Window::caste},controls == Window::caste);
+            button(2,0,{Kind::yard_mode},false);
         }
-        const int px = triangle_x + (60*a.levels[0].raw()+120*a.levels[2].raw())/65535;
-        const int py = triangle_y + 70 - 70*a.levels[0].raw()/65535;
-        canvas.fill(px-3, py-3, 7, 7, r.colour(15));
-        canvas.fill(px-2, py-2, 5, 5, r.colour(1));
+        const int size = r.width("Menu")+14;
+        c.fill(lw-size,bar_y,size,bh,r.colour(1));
+        r.text(c,lw-size+6,bar_y+4,"Menu",r.colour(15));
+        bind({lw-size,bar_y,size,bh},{Kind::cancel_popup});
     }
-    if (yard || (menu && menu->tile.plane != plane)) menu.reset();
-    if (menu) draw_menu(canvas, r);
-    scale(dest, canvas, zoom);
+    if (yard || large_map || (menu && menu->tile.plane != plane)) menu.reset();
+    if (menu) draw_menu(c,r);
+    if (popup) draw_popup(c,r);
+    scale(dest,c,zoom);
 
-    map_cell = 0;
-    if (!yard && !menu && g.schedule.open(Window::map) && v.mode) {
-        const bool large = !g.schedule.windows.empty() && g.schedule.windows.front() == Window::map;
+    if (!yard && !large_map && !menu && !popup && g.schedule.open(Window::map) && v.mode) {
         map_cell = w >= 800 ? 2 : 1;
-        if (large) map_cell = 4;
-        const int mw = world * map_cell, mh = 64 * map_cell;
+        const int mw = world*map_cell, mh = 64*map_cell;
         map_x = w-mw-8;
         map_y = bar_y*zoom-mh-8;
-        if (large) {
-            map_x = (w-mw)/2;
-            map_y = (bar_y*zoom-mh)/2;
+        auto map = buffer(panel,mw,mh);
+        r.draw(map,scene::map(g,v.mode,cells),{Space::map,0,0,map_cell});
+        dest.fill(map_x-3,map_y-3,mw+6,mh+6,r.colour(15));
+        dest.fill(map_x-1,map_y-1,mw+2,mh+2,r.colour(0));
+        scale(dest,map,1,map_x,map_y);
+    }
+}
+
+// recon: EditScentMenu, EditToolsMenu (src/ui/editor_menus.c)
+// recon: MapToolsMenu (src/ui/minimap.c), DoExpMenu (src/ui/experiment_menu.c)
+void Screen::draw_popup(Canvas c, const Renderer& r) {
+    constexpr std::array submenus = {12,15,16,17,13,14};
+    const auto sub = std::find(submenus.begin(),submenus.end(),popup);
+    const int root = sub == submenus.end() ? popup : 9;
+    const auto trigger = std::find_if(buttons.begin(),buttons.end(),
+        [root](const Button& b) { return b.popup == root; });
+    if (trigger == buttons.end()) {
+        // The parent window was closed or the game type changed.
+        popup = 0;
+        return;
+    }
+    WindowArt art(r,static_cast<short>(root));
+    if (large_map) {
+        art.x = (trigger->right-art.box(0).w+trigger->left)/2;
+        art.y = trigger->y-art.box(0).h-4;
+    } else {
+        art.x = trigger->right+2;
+        art.y = trigger->y;
+    }
+    buttons.clear();
+    art.picture(c,1);
+    for (std::size_t n = 2; n < art.win.objects.size(); ++n) {
+        const auto i = static_cast<int>(n-2);
+        const auto b = art.box(n);
+        if (root == 6) bind(b,{Kind::edit_scent,i16::wrap(i-1)});
+        else if (root == 10) bind(b,{Kind::experiment_enter});
+        else if (root == 9) {
+            if (!i) bind(b,{Kind::experiment_select_tool,0});
+            else if (i == 7) bind(b,{Kind::experiment_leave});
+            else bind(b,{Kind::cancel_popup},submenus.at(n-3));
         }
-        auto map = buffer(panel, mw, mh);
-        r.draw(map, scene::map(g, v.mode, cells), {Space::map, 0, 0, map_cell});
-        dest.fill(map_x-3, map_y-3, mw+6, mh+6, r.colour(15));
-        dest.fill(map_x-1, map_y-1, mw+2, mh+2, r.colour(0));
-        scale(dest, map, 1, map_x, map_y);
+    }
+    if (sub == submenus.end()) return;
+    const auto index = static_cast<std::size_t>(sub-submenus.begin());
+    const auto item = art.box(index+3);
+    art.invert(c,index+3);
+    WindowArt choices(r,static_cast<short>(popup),item.x+item.w,item.y);
+    if (choices.x+choices.box(0).w+1 >= c.width) choices.x = item.x-choices.box(0).w;
+    choices.picture(c,1);
+    for (std::size_t n = 2; n < choices.win.objects.size(); ++n) {
+        Command cmd{Kind::experiment_select_tool,i16::wrap(sub-submenus.begin()+1)};
+        cmd.subtype = i16::wrap(static_cast<int>(n-2));
+        bind(choices.box(n),cmd);
     }
 }
 
@@ -305,42 +488,56 @@ std::optional<Point> Screen::patch(int x, int y) const {
 void Screen::click(std::vector<Command>& queue, int x, int y, bool action, bool context) {
     if (x < 0 || y < 0 || x >= width || y >= height) return;
     const int lx = x/zoom, ly = y/zoom;
-    if (map_cell && x >= map_x && x < map_x+map_cell*(plane == 1 ? 128 : 64) &&
+    if (!popup && map_cell && x >= map_x && x < map_x+map_cell*(plane == 1 ? 128 : 64) &&
         y >= map_y && y < map_y+64*map_cell) {
-        queue.push_back({Kind::open_view, 0, 0, Window::map});
+        // MapAreaEvent keeps the Map in front until a double click. The
+        // small inset on Edit returns directly to Edit after centering.
+        if (!large_map) queue.push_back({Kind::open_view, 0, 0, Window::map});
         Command cmd{Kind::center_tile, i16::wrap((x-map_x)/map_cell), i16::wrap((y-map_y)/map_cell)};
         cmd.plane = plane;
-        cmd.double_click = true;
+        cmd.double_click = !large_map || action;
         queue.push_back(cmd);
         return;
     }
-    if (!menu && !relocate && ly >= bar_y) {
-        for (const auto& b : buttons)
-            if (b.cmd.kind == Kind::cancel_popup && lx >= b.left && lx < b.right) {
+    for (const auto& b : buttons) {
+        if (lx >= b.left && lx < b.right && ly >= b.y && ly < b.bottom) {
+            popup = b.popup;
+            if (popup) return;
+            if (b.cmd.kind == Kind::cancel_popup) {
                 show_menu = true;
                 return;
             }
-    }
-    for (const auto& b : buttons) {
-        if (lx >= b.left && lx < b.right && ly >= b.y && ly < b.bottom) {
+            if (b.cmd.kind == Kind::yard_place_queen && has_queens) {
+                queen = !queen;
+                return;
+            }
+            queen = false;
+            auto cmd = b.cmd;
+            // recon: DoHealthSetY, DoWarnSetB (src/ui/editor_menus.c)
+            if (!menu && (cmd.kind == Kind::health_warning || cmd.kind == Kind::colony_health_warning))
+                cmd.value = i16::wrap(b.bottom-ly)*100/i16::wrap(b.bottom-b.y);
             if (menu) {
                 queue.push_back({Kind::open_view, 0, 0, Window::edit});
                 menu.reset();
             }
-            queue.push_back(b.cmd);
+            queue.push_back(cmd);
             return;
         }
     }
-    if (menu) {
+    if (menu || popup) {
+        popup = 0;
         menu.reset();
         return;
     }
-    if (ly >= bar_y) return;
-    if (controls != Window::other && lx >= 7 && lx < 179 && ly >= 7 && ly < 157) {
-        const int dx = lx-triangle_x, dy = ly-triangle_y;
-        if (dy >= 0 && dy <= 70 && std::abs(dx-60) <= dy*60/70) {
+    if (ly >= bar_y || large_map || (!yard && lx < edit_left)) return;
+    if (controls != Window::other && colony_panel.contains(lx,ly)) {
+        // recon: IsPointInIsoTri, BoundPointToTri (src/ui/colony_controls.c)
+        const int dx = lx-triangle.x, dy = ly-triangle.y;
+        const int w = triangle.w, h = triangle.h, mid = w/2;
+        if (dy >= 0 && dy < h && dx >= mid*(h-dy)/h && dx <= mid+(w-mid)*dy/h) {
             Command cmd{controls == Window::caste ? Kind::caste_weights : Kind::behavior_weights};
-            cmd.weights = weights(i16::wrap(dx), i16::wrap(dy));
+            const int bounded = std::clamp(dx,mid*(h-1-dy)/(h-1),mid+(w-mid)*dy/(h-1));
+            cmd.weights = weights(i16::wrap(bounded),i16::wrap(dy),i16::wrap(w),i16::wrap(h));
             queue.push_back(cmd);
         }
         return;
@@ -348,7 +545,10 @@ void Screen::click(std::vector<Command>& queue, int x, int y, bool action, bool 
     if (yard) {
         if (auto q = patch(x, y)) {
             Kind kind = action ? Kind::yard_transfer_patch : Kind::yard_select_patch;
-            if (queen) kind = Kind::yard_place_queen;
+            if (queen) {
+                kind = Kind::yard_place_queen;
+                queen = false;
+            }
             if (relocate) kind = Kind::yard_relocate_after_death;
             queue.push_back({kind, (*q)[0], (*q)[1]});
         }
@@ -368,14 +568,14 @@ void Screen::click(std::vector<Command>& queue, int x, int y, bool action, bool 
         cmd.kind = Kind::exchange;
         cmd.allow_special_exchange = action;
     } else if (spider) cmd.kind = action || target ? Kind::spider_target : Kind::spider_walk;
-    if (controls != Window::other || map_cell == 4)
+    if (controls != Window::other)
         queue.push_back({Kind::open_view, 0, 0, Window::edit});
     queue.push_back(cmd);
 }
 
 void dispatch(Game& g, std::span<const Command> queue) {
     for (const auto& cmd : queue) {
-        const bool focus = cmd.kind == Kind::plane ||
+        const bool focus = (cmd.kind == Kind::plane && cmd.window != Window::map) ||
             (cmd.kind >= Kind::focus_player && cmd.kind <= Kind::focus_red_queen);
         if (g.schedule.open(Window::yard) && cmd.kind == Kind::switch_primary) {
             apply_command(g,{Kind::return_patch});

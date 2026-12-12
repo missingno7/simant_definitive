@@ -24,7 +24,8 @@ struct Panel {
     Page page{Page::play};
     std::vector<Button> buttons;
     std::vector<render::Pixel> pixels;
-    int x{}, y{}, scale{}, focus{}, sample{-1}, offset{};
+    int x{}, y{}, scale{}, focus{}, offset{};
+    bool inspecting{};
     PictureWait wait{};
     Window help{Window::other};
     std::string message;

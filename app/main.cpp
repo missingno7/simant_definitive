@@ -200,6 +200,13 @@ struct Dialogs final : SessionInput {
                 return panel.escape();
             }
             if (e.type == SDL_EVENT_WINDOW_RESIZED || e.type == SDL_EVENT_WINDOW_EXPOSED) redraw = true;
+            if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+                if (panel.page == Page::help && panel.help != Window::player_help) return panel.escape();
+                if (panel.inspecting) {
+                    panel.inspecting = false;
+                    redraw = true;
+                }
+            }
             if (e.type == SDL_EVENT_KEY_DOWN) {
                 const auto k = e.key.key;
                 if (k == SDLK_ESCAPE) return panel.escape();
@@ -407,7 +414,7 @@ struct Dialogs final : SessionInput {
                 panel.focus = 0;
                 continue;
             }
-            if (c.kind == Kind::history_inspect) panel.sample = c.value.raw();
+            panel.inspecting = c.kind == Kind::history_inspect;
             if (timeout) c.elapsed = elapsed;
             if (modal_window(game) || page == Page::history || page == Page::info) apply_command(game,c);
             if (c.kind == Kind::help) show(Page::help,c.window);
@@ -483,7 +490,9 @@ struct Dialogs final : SessionInput {
 void play(const Options& o) {
     const oracle::Data data(o.assets);
     const auto font = resources::read_font(o.assets, 1);
-    const render::Renderer renderer(data.graphics, data.shared, font);
+    const auto font2 = resources::read_font(o.assets, 2);
+    const auto font3 = resources::read_font(o.assets, 3);
+    const render::Renderer renderer(data.graphics, data.shared, font, font2, font3);
     oracle::Scenario script;
     oracle::PassCommands commands;
     if (!o.script.empty()) {
@@ -558,8 +567,10 @@ void play(const Options& o) {
     for (std::size_t frame = 0; !done && (!o.frames || frame < o.frames); ++frame) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
-            if (screen.menu && e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) {
+            if ((screen.menu || screen.popup || screen.queen) && e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) {
                 screen.menu.reset();
+                screen.popup = 0;
+                screen.queen = false;
                 queue.push_back({Kind::cancel_popup});
                 continue;
             }
@@ -575,9 +586,10 @@ void play(const Options& o) {
             if (e.type == SDL_EVENT_WINDOW_MOUSE_LEAVE || e.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
                 e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_MOTION)
                 edge_x = edge_y = 0;
-            if (e.type == SDL_EVENT_MOUSE_MOTION && !e.motion.state && !screen.yard && !screen.menu) {
+            if (e.type == SDL_EVENT_MOUSE_MOTION && !e.motion.state && !screen.yard && !screen.large_map &&
+                !screen.menu && !screen.popup) {
                 const int x = static_cast<int>(e.motion.x), y = static_cast<int>(e.motion.y);
-                edge_x = (x >= screen.width-5) - (x < 5);
+                edge_x = (x >= screen.width-5) - (x >= screen.edit_left*screen.zoom && x < screen.edit_left*screen.zoom+5);
                 edge_y = (y >= screen.height-5) - (y < 5);
             }
             if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {

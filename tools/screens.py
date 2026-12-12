@@ -72,6 +72,7 @@ def main():
             capture(page, "quick", [surface], panel=True)
         for page in ("tools", "inspect"):
             capture(page, "experimental", [surface], panel=True)
+        capture("history-late", "quick", panel=True, steps=600)
         capture("picture", "tutorial", panel=True, steps=24)
         capture("end", "quick", [dict(command="kill_black_colony", after_pass=0)], panel=True)
 

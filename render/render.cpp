@@ -15,19 +15,19 @@ bool inside(Canvas c, int x, int y) {
     return x >= 0 && y >= 0 && x < c.width && y < c.height;
 }
 
-void line(Canvas c, int x, int y, int x1, int y1, Pixel colour) {
+}  // namespace
+
+void Canvas::line(int x, int y, int x1, int y1, Pixel colour) const {
     const int dx = std::abs(x1 - x), dy = -std::abs(y1 - y);
     int error = dx + dy;
     for (;;) {
-        if (inside(c, x, y)) c.pixels[offset(y, c.width, x)] = colour;
+        if (inside(*this, x, y)) pixels[offset(y, width, x)] = colour;
         if (x == x1 && y == y1) break;
         const int e = error * 2;
         if (e >= dy) { error += dy; x += x < x1 ? 1 : -1; }
         if (e <= dx) { error += dx; y += y < y1 ? 1 : -1; }
     }
 }
-
-}  // namespace
 
 Canvas::Canvas(int w, int h, std::span<Pixel> p) : width(w), height(h), pixels(p) {
     if (w <= 0 || h <= 0 || offset(h, w, 0) != pixels.size())
@@ -57,8 +57,9 @@ void scale(Canvas dest, Canvas source, int factor, int left, int top) {
 }
 
 // recon: IBMInitStuff / win_SetPalette, mode 8 (content/colour.hardware)
-Renderer::Renderer(const res::Database& art, const res::Database& strings, const res::Font& font1)
-    : graphics(art), shared(strings), font(font1) {
+Renderer::Renderer(const res::Database& art, const res::Database& strings, const res::Font& font1,
+                   const res::Font& font2, const res::Font& font3)
+    : graphics(art), shared(strings), fonts{&font1, &font2, &font3} {
     const auto& dac = std::get<res::Palette>(graphics.at(15, 0).value);
     if (dac.type || dac.count != 16) throw Fault("HCEGANT 15/0: expected 16 VGA RGB triples");
     for (std::size_t i = 0; i < palette.size(); ++i)
@@ -192,7 +193,7 @@ void Renderer::draw(Canvas c, const scene::DrawList& list, Placement place) cons
                         c.fill(x+i, y+j, 1, 1, colour(pattern[n-16][(i+j)&1]));
             }
         } else if (auto* l = std::get_if<Line>(&item)) {
-            line(c, x, y, x0 + l->dx.raw() * cell / 16, y0 + l->dy.raw() * cell / 16,
+            c.line(x, y, x0 + l->dx.raw() * cell / 16, y0 + l->dy.raw() * cell / 16,
                  colour(l->colour.raw() & 15));
         } else if (auto* o = std::get_if<Outline>(&item)) {
             const int w = o->columns.raw() * cell, h = o->rows.raw() * cell;

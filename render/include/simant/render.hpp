@@ -18,6 +18,7 @@ struct Canvas {
     std::span<Pixel> pixels;
     Canvas(int w, int h, std::span<Pixel>);
     void fill(int x, int y, int w, int h, Pixel) const;
+    void line(int x, int y, int x1, int y1, Pixel) const;
 };
 
 // Integer magnification, clipped to the destination.
@@ -33,22 +34,26 @@ struct Placement {
 class Renderer {
 public:
     Renderer(const resources::Database& graphics, const resources::Database& shared,
-             const resources::Font& font1);
+             const resources::Font& font1, const resources::Font& font2, const resources::Font& font3);
     void draw(Canvas, const scene::DrawList&, Placement) const;
     Pixel colour(int index) const;
-    int width(std::string_view) const;
+    int width(std::string_view, int slot = 2) const;
     // UI resources follow the same display-specific, then shared lookup as db_LoadObject.
     const resources::Value& ui(resources::Byte kind, resources::SignedWord id) const;
     void picture(Canvas, int x, int y, resources::SignedWord id) const;
-    int height() const { return font.rect_height - 1; }
-    void text(Canvas, int x, int y, std::string_view, Pixel ink) const;
+    int height(int slot = 2) const { return font(slot).rect_height - 1; }
+    void text(Canvas, int x, int y, std::string_view, Pixel ink, int slot = 2) const;
+    void invert(Canvas, int x, int y) const;
 
 private:
     const resources::Database& graphics;
     const resources::Database& shared;
-    const resources::Font& font;
+    // font_SetFont (src/graphics/font_output.c), external slots used by the VGA UI.
+    std::array<const resources::Font*, 3> fonts;
+    const resources::Font& font(int slot) const {
+        return *fonts.at(static_cast<std::size_t>(slot-2));
+    }
     std::array<Pixel, 16> palette;
-    void invert(Canvas, int x, int y) const;
     void resource(Canvas, int x, int y, const scene::Resource&, scene::Layer, Placement) const;
     void balloon(Canvas, int x, int y, std::string_view) const;
 };

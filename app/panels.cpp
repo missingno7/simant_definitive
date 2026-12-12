@@ -80,58 +80,97 @@ struct Layout {
         button(mid-55, 315, 110, "Back", page.escape());
     }
     void card(const Game&);
-    void graph(const Game&);
-    void notice(int ticks);
     void commands(const Game&);
-    void content(const Game&, const Screen&, int ticks);
+    void content(const Game&, const Screen&);
 };
 
+Canvas panel_canvas(Panel& page, int w, int h) {
+    page.pixels.resize(static_cast<std::size_t>(w)*static_cast<unsigned>(h));
+    return {w,h,page.pixels};
+}
+
 // recon: PictureDialog, SpiderDialog (src/ui/scenario_dialogs.c)
-// recon: YellowDialog, LionDialog (src/ui/yellow_commands.c)
+// recon: YellowDialog, YellowHelp, LionDialog (src/ui/yellow_commands.c)
 // recon: DrawSimPayoff (src/ui/intro_credits.c)
-void Layout::notice(int ticks) {
+Canvas notice(Panel& page, const Game& g, const Renderer& r, int ticks) {
     const auto& p = page.wait;
-    std::vector<std::string> lines;
-    if (p.prompt >= 0) lines.push_back(str(r, p.strings.raw(), p.prompt.raw()));
-    else if (p.strings) for (const auto& line : strings(r, p.strings.raw())) lines.push_back(bytes(line));
-    const short id = p.bitmap.raw();
-    const int row = r.height()+3;
-    int h = static_cast<int>(lines.size())*row;
+    short id = p.bitmap.raw();
+    if (page.page == Page::help) id = player_help_picture(g).raw();
     const resources::Image* img = nullptr;
     if (id) {
         try {
-            img = &std::get<resources::Picture>(r.ui(2, id == 9111 ? 9110 : id)).image;
-            h += img->height+9;
+            img = &std::get<resources::Picture>(r.ui(2,id == 9111 ? 9110 : id)).image;
         } catch (const resources::Error&) {
             // GiveLesson(11) names a missing bitmap in the shipped databases.
             // gr_BitMapSize returns 1x1 and win_DrawBitMap draws nothing.
             if (id != 17014) throw;
         }
     }
-    int top = (height-h)/2;
-    if (img) {
-        const int left = mid-img->width/2;
-        r.picture(c, left, top, id == 9111 ? 9110 : id);
-        if (id == 9111) r.picture(c, left+72, top+62, id);
+    const bool animation = page.page == Page::help || p.prompt >= 0 || !p.strings;
+    if (animation) {
+        if (!img) throw Fault("WIN_ANIMATION_DIALOG requires a picture");
+        const WindowArt art(r,26);
+        const auto origin = art.box(1);
+        const int left = origin.x, top = origin.y;
+        auto c = panel_canvas(page,img->width+2*left,img->height+2*top);
+        c.fill(0,0,c.width,c.height,art.colour(0));
+        r.picture(c,left,top,id == 9111 ? 9110 : id);
+        if (page.page == Page::picture && p.prompt >= 0) {
+            const auto line = str(r,p.strings.raw(),p.prompt.raw());
+            const auto prompt = art.box(2);
+            const int y = prompt.y+(prompt.h-r.height(4))/2;
+            c.fill(prompt.x,y,img->width,r.height(4),art.colour(2,true));
+            r.text(c,(c.width-r.width(line,4))/2,y,line,art.colour(2),4);
+        }
+        if (id == 9111) r.picture(c,left+72,top+62,id);
         if (id == 9200 && ticks >= 10) {
-            r.picture(c, left+38, top+39, 9201);
-            if (ticks >= 20) r.picture(c, left+38, top+52, static_cast<short>(9202+(ticks/10)%2));
+            r.picture(c,left+38,top+39,9201);
+            if (ticks >= 20) r.picture(c,left+38,top+52,static_cast<short>(9202+(ticks/10)%2));
         }
         if (id == 12000 && ticks >= 3) {
             constexpr short frames[] = {12001,12002,12003,12002};
-            r.picture(c, left+46, top+77, frames[ticks/3%4]);
+            r.picture(c,left+46,top+77,frames[ticks/3%4]);
         }
         if (id == 16200 && ticks >= 10) {
             for (auto [dx,dy] : {std::pair{72,74}, {87,66}, {175,64}, {191,66}, {159,122}, {179,124}})
-                r.picture(c, left+dx, top+dy, static_cast<short>(16210+(1+(ticks-10)/3)%3));
+                r.picture(c,left+dx,top+dy,static_cast<short>(16210+(1+(ticks-10)/3)%3));
         }
-        top += img->height+9;
+        page.buttons.push_back({0,0,c.width,c.height,page.escape()});
+        return c;
     }
+
+    const WindowArt art(r,30);
+    const auto& lines = strings(r,p.strings.raw());
+    const int slot = art.win.objects.at(2).payload.at(0);
+    const auto proceed = art.text(2);
+    int maxw = 50;
+    for (const auto& line : lines) maxw = std::max(maxw,r.width(bytes(line),4));
+    maxw += 8;
+    const int picture_h = id ? (img ? img->height : 1)+2 : 0;
+    const int text_h = static_cast<int>(lines.size())*r.height(4);
+    const int edge = art.win.objects.at(0).payload.at(0);
+    // win_Recalc (src/window/object_geometry.c). Object 0 is relative to
+    // PictureDialog's four arguments. The continue text is bottom anchored.
+    const auto& frame = art.win.objects.at(0).layout;
+    const auto& button = art.win.objects.at(2).layout;
+    const int w = maxw+frame[2]-frame[0];
+    const int h = picture_h+text_h+8+frame[3]-frame[1];
+    auto c = panel_canvas(page,w,h);
+    c.fill(0,0,w,h,art.colour(1,true));
+    Box{0,0,w,h}.outline(c,art.colour(0),edge);
+    const Box control{button[0],h+button[1],w+button[2]-button[0],button[3]-button[1]};
+    const int bx = control.x+std::max(0,(control.w-r.width(proceed,slot))/2);
+    const int by = control.y+(control.h-r.height(slot))/2;
+    r.text(c,bx,by,proceed,art.colour(2),slot);
+    page.buttons.push_back({control.x,control.y,control.w,control.h,page.escape()});
+    if (img) r.picture(c,(maxw-img->width)/2-frame[0],-frame[1],id);
+    int top = picture_h-frame[1];
     for (const auto& line : lines) {
-        label(mid, top, line);
-        top += row;
+        const auto s = bytes(line);
+        r.text(c,(maxw-r.width(s,4))/2-frame[0],top,s,art.colour(1),4);
+        top += r.height(4);
     }
-    proceed();
+    return c;
 }
 
 void Layout::commands(const Game& g) {
@@ -179,7 +218,6 @@ void Layout::commands(const Game& g) {
         for (i16 i = 0; i < 4; ++i) cmd(str(r,1000,9+i.raw()), {Kind::yard_mode,i});
         cmd("Return to patch", {Kind::return_patch});
         cmd("Mating flight", {Kind::yard_mating_flight});
-        cmd("Place a queen", {Kind::yard_queen_placement_mode,1});
         n = 9;
         for (i16 i = 1; i < 4; ++i) cmd(str(r,1000,i.raw()), {Kind::plane,i});
         cmd("Find player", {Kind::focus_player});
@@ -284,7 +322,7 @@ short glossary(std::string word) {
 // Keep picture hotspots at their card coordinates. Text flows in a separate
 // column so the original glyphs fit without covering the links.
 void Layout::card(const Game& g) {
-    const auto id = g.view.info_card.raw();
+    const short id = page.page == Page::help ? 128 : g.view.info_card.raw();
     const auto& data = std::get<resources::Card>(r.ui(17,id));
     auto title = bytes(std::get<resources::CardTitle>(r.ui(19,id)).text);
     std::replace(title.begin(), title.end(), '_', ' ');
@@ -371,43 +409,52 @@ void Layout::card(const Game& g) {
     item(208,310,95,"Close",{Kind::window_close});
 }
 
-void Layout::graph(const Game& g) {
-    c.fill(16,54,504,166,r.colour(14));
-    for (int i = 0; i <= 4; ++i) c.fill(16,55+i*40,504,1,r.colour(15));
-    std::array<HistoryPlot,10> plots;
-    for (i16 series = 0; series < 10; ++series) {
-        const int i = series.raw();
-        auto& plot = plots.at(static_cast<std::size_t>(i));
-        plot = history_plot(g,series,158);
-        item(16+(i%5)*101,256+(i/5)*22,99,str(r,1050,plot.label.raw()),
-             {Kind::history_toggle_series,series},g.history.shown[series] != 0);
+// recon: win_DrawHistoryWindow, ProcHistoryEvent, drawHistGraph (src/ui/history_window.c)
+Canvas graph(Panel& page, const Game& g, const Renderer& r) {
+    const WindowArt art(r,21);
+    auto c = panel_canvas(page,art.box(0).w,art.box(0).h);
+    const auto close = art.frame(c,art.text(1));
+    art.picture(c,2);
+    auto bind = [&](Box b, Command cmd) {
+        page.buttons.push_back({b.x,b.y,b.w,b.h,{Page::play,cmd}});
+    };
+    for (i16 i = 0; i < 10; ++i) {
+        const auto n = static_cast<std::size_t>(3+i.raw());
+        bind(art.box(n),{Kind::history_toggle_series,i});
+        if (g.history.shown[i]) art.invert(c,n);
     }
+    bind(art.box(13),{Kind::help,0,0,Window::history});
+    bind(close,{Kind::window_close});
+    const auto plot = art.box(14);
+    bind(plot,{Kind::history_inspect,63});
+    c.fill(plot.x,plot.y,plot.w,plot.h,r.colour(0));
+    constexpr std::array inks = {0x43,0x46,0x49,0x45};
     for (i16 slot = 0; slot < 4; ++slot) {
         const auto series = g.history.graphs[slot];
         if (series == -32768) continue;
-        const auto& plot = plots.at(static_cast<std::size_t>(series.raw()));
-        constexpr std::array<int,4> inks = {1,4,2,7};
-        const int ink = inks.at(static_cast<std::size_t>(g.history.colors[series].raw()));
+        const auto data = history_plot(g,series,i16::wrap(plot.h-16));
+        const int ink = inks.at(static_cast<std::size_t>(g.history.colors[series].raw()))&15;
+        const int bottom = plot.y+plot.h-8;
+        int x = plot.x, y = bottom-data.heights[0].raw();
         for (i16 j = 1; j < 64; ++j) {
-            const int last = 215-std::clamp<int>(plot.heights[j-1].raw(),0,158);
-            const int y = 215-std::clamp<int>(plot.heights[j].raw(),0,158);
-            for (int dx = 0; dx < 8; ++dx) {
-                int a = last+(y-last)*dx/8, b = last+(y-last)*(dx+1)/8;
-                c.fill(16+(j.raw()-1)*8+dx+slot.raw(),std::min(a,b),1,1+std::abs(a-b),r.colour(ink));
-            }
+            const int nx = plot.x+j.raw()*(plot.w-64)/64+slot.raw();
+            const int ny = bottom-data.heights[j].raw();
+            c.line(x,y,nx,ny,r.colour(ink));
+            x = nx;
+            y = ny;
         }
-        const auto selected = i16::wrap(page.sample < 0 ? 63 : page.sample);
-        const auto value = str(r,1050,plot.label.raw())+"  "+std::to_string(plot.values[selected].raw());
-        label(79+126*slot.raw(),231,value,ink);
+        const auto label = page.inspecting ? std::to_string(data.values[63].raw()) : str(r,1050,data.label.raw());
+        const int top = y-r.height(3)/2;
+        // font_PrintStr blits an opaque image with the selected background (0).
+        c.fill(x,top,r.width(label,3),r.height(3),r.colour(0));
+        r.text(c,x,top,label,r.colour(ink),3);
+        Box{x-1,top-1,r.width(label,3)+2,r.height(3)+2}.outline(c,r.colour(ink));
     }
-    if (page.sample >= 0) c.fill(16+page.sample*8,54,1,166,r.colour(0));
-    for (i16 i = 0; i < 64; ++i)
-        page.buttons.push_back({12+i.raw()*8,54,8,166,{Page::play,{Kind::history_inspect,i}}});
-    item(mid-115,315,110,"Help",{Kind::help,0,0,Window::history});
-    item(mid+5,315,110,"Close",{Kind::window_close});
+    if (page.page == Page::help) art.picture(c,15);
+    return c;
 }
 
-void Layout::content(const Game& g, const Screen& screen, int ticks) {
+void Layout::content(const Game& g, const Screen& screen) {
     auto title = [&](std::string_view s) { label(mid,13,s,15); };
     switch (page.page) {
     case Page::chooser: {
@@ -450,7 +497,6 @@ void Layout::content(const Game& g, const Screen& screen, int ticks) {
     case Page::tools: title("Experimental tools"); commands(g); break;
     case Page::options: title("Options"); commands(g); break;
     case Page::cheats: title("Cheats"); commands(g); break;
-    case Page::picture: title("SimAnt"); notice(ticks); break;
     case Page::end: case Page::score: {
         const auto score = score_dialog(g);
         auto name = str(r,1001,g.type.raw());
@@ -522,7 +568,6 @@ void Layout::content(const Game& g, const Screen& screen, int ticks) {
         item(mid+10,315,120,"Close",{Kind::dialog_continue});
         break;
     }
-    case Page::history: title("History    /    Click a sample to inspect"); graph(g); break;
     case Page::info: case Page::popup: card(g); break;
     case Page::inspect: {
         title("Inspection");
@@ -556,22 +601,12 @@ void Layout::content(const Game& g, const Screen& screen, int ticks) {
                  {Kind::window_focus_step,page.offset ? i16{rows} : i16{1}});
         break;
     }
-    case Page::help: {
-        title("Help");
-        switch (page.help) {
-        case Window::player_help: picture(player_help_picture(g).raw(),50); break;
-        case Window::edit: picture(15001,43); break;
-        case Window::map: picture(14001,95); break;
-        case Window::behavior: picture(4601,83); break;
-        case Window::caste: picture(4621,83); break;
-        case Window::yard: picture(7011,127); break;
-        case Window::history: picture(16001,98); break;
-        default: label(mid,140,"Use the highlighted words and pictures to explore the cards."); break;
-        }
-        label(mid,290,"M  Menu      Tab  Edit / Map      Shift + right click  Player commands");
-        proceed();
+    case Page::help:
+        // WIN_INFO has no DoWinHelp object. Its introductory card explains browsing.
+        card(g);
+        page.buttons.clear();
+        page.buttons.push_back({0,0,width,height,page.escape()});
         break;
-    }
     default: throw Fault("missing panel layout");
     }
 }
@@ -596,17 +631,50 @@ std::string caption(const Game& g, const Renderer& r) {
 
 void Panel::draw(Screen& screen, const Game& g, const Renderer& r, int ticks) {
     buttons.clear();
-    pixels.resize(width*height);
-    Canvas canvas(width,height,pixels);
+    const int w = screen.width, h = screen.height;
+    Canvas dest(w,h,screen.frame);
+    const bool hint = page == Page::help;
+    const bool history = page == Page::history || (hint && help == Window::history);
+    const bool picture = page == Page::picture || (hint && help == Window::player_help);
+    if (hint && !history && !picture && help != Window::info) {
+        // DoWinHelp draws only on the target window. Use a separate presentation
+        // so the active view's hit regions and camera survive dismissal.
+        Screen annotated;
+        annotated.draw(g,r,w,h,help);
+        screen.frame.swap(annotated.frame);
+        scale = 1;
+        x = y = 0;
+        buttons.push_back({0,0,w,h,escape()});
+        return;
+    }
+    dest.fill(0,0,w,h,r.colour(14));
+    if (picture || history) {
+        // A timed dialog may interrupt a pass before its next admitted redraw.
+        // Reuse the last game image without asking for another set of actors.
+        if (!screen.logical.empty()) {
+            Canvas under(screen.logical_width,screen.logical_height,screen.logical);
+            render::scale(dest,under,screen.zoom,(w-under.width*screen.zoom)/2,(h-under.height*screen.zoom)/2);
+        }
+        auto canvas = history ? graph(*this,g,r) : notice(*this,g,r,ticks);
+        scale = view_zoom(w,h,g.view.plane <= 1 ? 128 : 64,g.schedule.open(Window::yard) || screen.large_map);
+        scale = std::max(1,std::min({scale,w/canvas.width,h/canvas.height}));
+        x = (w-canvas.width*scale)/2;
+        y = (h-canvas.height*scale)/2;
+        render::scale(dest,canvas,scale,x,y);
+        if (hint) {
+            buttons.clear();
+            buttons.push_back({0,0,canvas.width,canvas.height,escape()});
+        }
+        return;
+    }
+    auto canvas = panel_canvas(*this,width,height);
     canvas.fill(0,0,width,height,r.colour(0));
     canvas.fill(1,1,width-2,height-2,r.colour(15));
     canvas.fill(3,3,width-6,30,r.colour(1));
-    Layout{*this,canvas,r}.content(g,screen,ticks);
-    scale = std::max(1,std::min(screen.width/width,screen.height/height));
-    x = (screen.width-width*scale)/2;
-    y = (screen.height-height*scale)/2;
-    Canvas dest(screen.width,screen.height,screen.frame);
-    dest.fill(0,0,screen.width,screen.height,r.colour(14));
+    Layout{*this,canvas,r}.content(g,screen);
+    scale = std::max(1,std::min(w/width,h/height));
+    x = (w-width*scale)/2;
+    y = (h-height*scale)/2;
     render::scale(dest,canvas,scale,x,y);
 }
 
@@ -627,7 +695,7 @@ void draw_panel_sample(std::string_view name, Screen& screen, Game& sample, cons
         {"about",Page::about}, {"credits",Page::about}, {"decision",Page::decision},
         {"overwrite",Page::overwrite}, {"save",Page::save}, {"load",Page::load},
         {"message",Page::message}, {"score",Page::score}, {"population",Page::population},
-        {"minimap",Page::minimap}, {"history",Page::history}, {"info",Page::info},
+        {"minimap",Page::minimap}, {"history",Page::history}, {"history-late",Page::history}, {"info",Page::info},
         {"popup",Page::popup}, {"inspect",Page::inspect}
     };
     constexpr std::pair<std::string_view, Window> help[] = {
@@ -643,6 +711,11 @@ void draw_panel_sample(std::string_view name, Screen& screen, Game& sample, cons
     if (panel.page == Page::play) throw Fault("panel not found in run: " + std::string(name));
     if (name == "credits") panel.offset = 1;
     if (name == "message") panel.message = "Edit is the main view. Use Quit to leave the game.";
+    if (name == "history-late") {
+        apply_command(sample,{Kind::open_view,0,0,Window::history});
+        for (int series : {0,1,2,4})
+            apply_command(sample,{Kind::history_toggle_series,i16::wrap(series)});
+    }
     if (name == "score") apply_command(sample, {Kind::score});
     if (name == "info" || name == "popup") {
         apply_command(sample, {Kind::open_view, 0, 0, Window::info});
