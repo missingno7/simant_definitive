@@ -114,6 +114,29 @@ void selected_file() {
     CHECK(g.clocks.paused && !g.dirty && g.schedule.windows == restored);
 }
 
+// Reduced from soak seed 220. The queen dies between censuses. Loading
+// the saved Yard over Map closes the census pictures before SetDefaultWindows.
+void load_yard_with_queen_notice() {
+    Game g = recipient();
+    SessionSeeds seeds{5, 0x12345678, {}};
+    seeds.startup_ticks[0] = 2;
+    seeds.startup_ticks[1] = 3;
+    seeds.startup_ticks[2] = 4;
+    start_quick(g, seeds);
+    apply_command(g, {.kind = Kind::cheat, .cheat = Cheat::kill_red_colony});
+    apply_command(g, {Kind::yard_mode, 0});
+    CHECK(begin_pass(g));
+    finish_pass(g);
+    CHECK(g.red.castes[5] && !g.over && g.schedule.open(Window::yard));
+    SaveBytes data;
+    apply_command(g, {.kind = Kind::save, .buffer = &data, .file_select = true});
+    apply_command(g, {Kind::open, 0, 0, Window::map});
+    apply_command(g, {.kind = Kind::load, .buffer = &data, .file_select = true});
+    CHECK(g.over && g.black_won && !g.red.castes[5] && g.clocks.paused);
+    CHECK(g.schedule.open(Window::map) && !g.schedule.open(Window::yard));
+    CHECK(g.view.plane == 1 && g.view.mode == 1 && g.schedule.windows.front() == Window::edit);
+}
+
 void lists() {
     auto from = world();
     auto& a = from.surface.ants;
@@ -224,6 +247,7 @@ void errors() {
 int main() {
     records();
     selected_file();
+    load_yard_with_queen_notice();
     lists();
     errors();
     return simant_test::result();

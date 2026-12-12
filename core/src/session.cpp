@@ -110,6 +110,20 @@ void window_draw(Game& g, Window window, ActionInput& action, i16 flags) {
         edit_update_draw(g, action.edit);
         edit_changed(g);
     } else if (window == Window::map) {
+        // recon: win_DrawMapWindow (src/ui/map_window.c)
+        // A load can restore Yard mode before FullCount closes a picture
+        // over Map. SetYardMode and MapToYard both swap and draw the raised
+        // Yard. Preserve the live z-order walk in win_redraw_exposed_windows.
+        auto& order = g.schedule.windows;
+        auto map = std::find(order.begin(), order.end(), Window::map);
+        if (!g.view.mode && map != order.end() && !view.yard_open) {
+            *map = Window::yard;
+            std::rotate(order.begin(), map, map + 1);
+            window_changed(g);
+            const i16 draws[] = {3, 3};
+            view.window_draws = draws;
+            return map_to_yard(g, view);
+        }
         g.view.map_pending = 1;
         draw_transfer_map(g, view);
     } else if (window == Window::yard) {
@@ -281,12 +295,6 @@ void finish_load(Game& g) {
     if (!s.open(Window::map)) {
         if (s.open(Window::yard)) {
             open_window(g, Window::map, action.edit);
-        } else if (v.mode == 0) {
-            // Opening Map with mode zero immediately invokes MapToYard.
-            window_changed(g);
-            s.windows.insert(s.windows.begin(), Window::yard);
-            const i16 draws[] = {3, 3};
-            draw_transfer_map(g, {false, true, false, action, draws});
         } else {
             raise_window(g, Window::map);
         }

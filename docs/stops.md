@@ -107,31 +107,31 @@ Includes malformed state, missing resources or call inputs, and commands outside
 | [core/src/scene_yard.cpp:180](../core/src/scene_yard.cpp#L180) | `yard` | `"DrawRain: missing Yard redraw"` |
 | [core/src/session.cpp:24](../core/src/session.cpp#L24) | `LogicalClock::advance` | `"logical-v2: per-pass wait budget exceeded"` |
 | [core/src/session.cpp:106](../core/src/session.cpp#L106) | `window_draw` | `"win_DrawWindow: invalid exposure flags"` |
-| [core/src/session.cpp:137](../core/src/session.cpp#L137) | `close_window` | `"win_Close: window is not open"` |
-| [core/src/session.cpp:164](../core/src/session.cpp#L164) | `open_window` | `"logical-v2: unsupported window"` |
-| [core/src/session.cpp:191](../core/src/session.cpp#L191) | `select_tile` | `"MapAreaEvent: invalid tile"` |
-| [core/src/session.cpp:197](../core/src/session.cpp#L197) | `select_tile` | `"processEdit: invalid tile or tool context"` |
-| [core/src/session.cpp:258](../core/src/session.cpp#L258) | `finish_load` | `"SetEditWinTitle: CurGameType"` |
-| [core/src/session.cpp:261](../core/src/session.cpp#L261) | `finish_load` | `"SetMapPlane: MapPlane"` |
-| [core/src/session.cpp:265](../core/src/session.cpp#L265) | `finish_load` | `"SetYardMode: YardMode"` |
-| [core/src/session.cpp:279](../core/src/session.cpp#L279) | `finish_load` | `"SetMapTitle: YardMode"` |
-| [core/src/session.cpp:309](../core/src/session.cpp#L309) | `start_quick` | `"logical-v2: new_game requires a fresh session"` |
-| [core/src/session.cpp:311](../core/src/session.cpp#L311) | `start_quick` | `"logical-v2: zero first-step S seed"` |
-| [core/src/session.cpp:362](../core/src/session.cpp#L362) | `apply_command` | `"main: cancelled session"` |
-| [core/src/session.cpp:374](../core/src/session.cpp#L374) | `apply_command` | `"session.load: missing input buffer"` |
-| [core/src/session.cpp:381](../core/src/session.cpp#L381) | `apply_command` | `"command outside pass head"` |
-| [core/src/session.cpp:389](../core/src/session.cpp#L389) | `apply_command` | `"session.save: missing output buffer"` |
-| [core/src/session.cpp:427](../core/src/session.cpp#L427) | `apply_command` | `"ProcMenu: invalid speed"` |
-| [core/src/session.cpp:438](../core/src/session.cpp#L438) | `apply_command` | `"ProcMapEvent: scent requires an open Map and mode 4..8"` |
-| [core/src/session.cpp:450](../core/src/session.cpp#L450) | `apply_command` | `"logical-v2: unsupported window close"` |
-| [core/src/session.cpp:498](../core/src/session.cpp#L498) | `apply_command` | `"logical-v2: unsupported command"` |
-| [core/src/session.cpp:506](../core/src/session.cpp#L506) | `begin_pass` | `"SpecialXfer: waiting for selection of a black colony"` |
-| [core/src/session.cpp:508](../core/src/session.cpp#L508) | `begin_pass` | `"main: expected pass head"` |
-| [core/src/session.cpp:510](../core/src/session.cpp#L510) | `begin_pass` | `"main: waiting for modal input"` |
-| [core/src/session.cpp:513](../core/src/session.cpp#L513) | `begin_pass` | `"main: waiting for scenario choice"` |
-| [core/src/session.cpp:520](../core/src/session.cpp#L520) | `begin_pass` | `"main: invalid GameSpeed"` |
-| [core/src/session.cpp:543](../core/src/session.cpp#L543) | `finish_pass` | `"main: no pending pass"` |
-| [core/src/session.cpp:546](../core/src/session.cpp#L546) | `finish_pass` | `"main: incomplete EndGameDialog"` |
+| [core/src/session.cpp:151](../core/src/session.cpp#L151) | `close_window` | `"win_Close: window is not open"` |
+| [core/src/session.cpp:178](../core/src/session.cpp#L178) | `open_window` | `"logical-v2: unsupported window"` |
+| [core/src/session.cpp:205](../core/src/session.cpp#L205) | `select_tile` | `"MapAreaEvent: invalid tile"` |
+| [core/src/session.cpp:211](../core/src/session.cpp#L211) | `select_tile` | `"processEdit: invalid tile or tool context"` |
+| [core/src/session.cpp:272](../core/src/session.cpp#L272) | `finish_load` | `"SetEditWinTitle: CurGameType"` |
+| [core/src/session.cpp:275](../core/src/session.cpp#L275) | `finish_load` | `"SetMapPlane: MapPlane"` |
+| [core/src/session.cpp:279](../core/src/session.cpp#L279) | `finish_load` | `"SetYardMode: YardMode"` |
+| [core/src/session.cpp:293](../core/src/session.cpp#L293) | `finish_load` | `"SetMapTitle: YardMode"` |
+| [core/src/session.cpp:317](../core/src/session.cpp#L317) | `start_quick` | `"logical-v2: new_game requires a fresh session"` |
+| [core/src/session.cpp:319](../core/src/session.cpp#L319) | `start_quick` | `"logical-v2: zero first-step S seed"` |
+| [core/src/session.cpp:370](../core/src/session.cpp#L370) | `apply_command` | `"main: cancelled session"` |
+| [core/src/session.cpp:382](../core/src/session.cpp#L382) | `apply_command` | `"session.load: missing input buffer"` |
+| [core/src/session.cpp:389](../core/src/session.cpp#L389) | `apply_command` | `"command outside pass head"` |
+| [core/src/session.cpp:397](../core/src/session.cpp#L397) | `apply_command` | `"session.save: missing output buffer"` |
+| [core/src/session.cpp:435](../core/src/session.cpp#L435) | `apply_command` | `"ProcMenu: invalid speed"` |
+| [core/src/session.cpp:446](../core/src/session.cpp#L446) | `apply_command` | `"ProcMapEvent: scent requires an open Map and mode 4..8"` |
+| [core/src/session.cpp:458](../core/src/session.cpp#L458) | `apply_command` | `"logical-v2: unsupported window close"` |
+| [core/src/session.cpp:506](../core/src/session.cpp#L506) | `apply_command` | `"logical-v2: unsupported command"` |
+| [core/src/session.cpp:514](../core/src/session.cpp#L514) | `begin_pass` | `"SpecialXfer: waiting for selection of a black colony"` |
+| [core/src/session.cpp:516](../core/src/session.cpp#L516) | `begin_pass` | `"main: expected pass head"` |
+| [core/src/session.cpp:518](../core/src/session.cpp#L518) | `begin_pass` | `"main: waiting for modal input"` |
+| [core/src/session.cpp:521](../core/src/session.cpp#L521) | `begin_pass` | `"main: waiting for scenario choice"` |
+| [core/src/session.cpp:528](../core/src/session.cpp#L528) | `begin_pass` | `"main: invalid GameSpeed"` |
+| [core/src/session.cpp:551](../core/src/session.cpp#L551) | `finish_pass` | `"main: no pending pass"` |
+| [core/src/session.cpp:554](../core/src/session.cpp#L554) | `finish_pass` | `"main: incomplete EndGameDialog"` |
 | [core/src/tutorial.cpp:164](../core/src/tutorial.cpp#L164) | `lesson_done` | `"LessonDone: MeLocX/MeLocY outside MapA"` |
 | [core/src/view_commands2.cpp:16](../core/src/view_commands2.cpp#L16) | `toggle_graph` | `"ToggleHistButton: invalid series"` |
 | [core/src/view_commands2.cpp:57](../core/src/view_commands2.cpp#L57) | `info_event` | `"ProcInfoEvent: invalid card link"` |

@@ -30,6 +30,12 @@ struct Scenario {
 
 struct Json;
 Scenario read_scenario(const Json&, const Data&);
+// Logical-v2 values attainable with the decoded warning bars and triangles.
+std::vector<Command> control_choices(const Data&, Command::Kind);
+// Includes postconditions. A caller that wants to skip rejected commands
+// must dispatch on a trial state and discard it on NotAdmitted.
+struct NotAdmitted : Fault { using Fault::Fault; };
+void dispatch(Game&, const Command&, std::size_t index);
 // Start the scenario's game from its seeds through the chooser.
 void start(Game&, const Scenario&);
 // Unattended application scripts may instead use absolute outer pass numbers.

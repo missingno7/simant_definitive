@@ -126,8 +126,10 @@ def main():
 
     steps = [
         [sys.executable, str(ROOT / "tools/stops.py"), "--check"],
+        [sys.executable, str(ROOT / "tools/inventory.py"), "--check"],
         configure,
         [cmake, "--build", args.build_dir],
+        [sys.executable, "-B", str(ROOT / "tests/test_design_kit.py"), args.build_dir],
         [ctest, "--test-dir", args.build_dir, "--output-on-failure"],
     ]
     for step in steps:

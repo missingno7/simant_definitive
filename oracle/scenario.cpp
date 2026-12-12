@@ -289,18 +289,26 @@ Command Script::parse(const Json& row) {
     throw Fault("unsupported command: " + op);
 }
 
+}  // namespace
+
 // logical_observer.inc::rect_event and triangle. The profile only moves
 // these controls. Translation leaves their attainable rows and points intact.
-void check_control_geometry(const Data& data, const Command& c) {
+std::vector<Command> control_choices(const Data& data, Kind kind) {
+    std::vector<Command> choices;
+    Command c{kind};
     if (c.kind == Kind::health_warning || c.kind == Kind::colony_health_warning) {
         const auto& edit = std::get<resources::Window>(data.graphics.at(0, 0).value);
         const auto& rect = edit.objects.at(c.kind == Kind::health_warning ? 17 : 18).bounds;
         const int height = rect[3] - rect[1];
-        for (int row = height; row > 0; --row)
-            if (row * 100 / height == c.value.raw()) return;
-        throw Fault("logical-v2: unreachable Edit warning percent");
+        for (int row = height; row > 0; --row) {
+            c.value = i16::wrap(row * 100 / height);
+            if (c.value) choices.push_back(c);
+        }
+        if (choices.empty()) throw Fault("logical-v2: invalid Edit warning geometry");
+        return choices;
     }
-    if (c.kind != Kind::behavior_weights && c.kind != Kind::caste_weights) return;
+    if (c.kind != Kind::behavior_weights && c.kind != Kind::caste_weights)
+        throw Fault("logical-v2: unknown control");
     const auto& window = std::get<resources::Window>(
         data.graphics.at(0, c.kind == Kind::behavior_weights ? 0x12 : 0x13).value);
     const auto& rect = window.objects.at(13).bounds;
@@ -310,15 +318,26 @@ void check_control_geometry(const Data& data, const Command& c) {
     // Invert GetTriLatDist over integer points accepted by IsPointInIsoTri.
     for (int y = 0; y < height; ++y) {
         const int apex = std::max(height - y - 2, 0) * 65535 / (height - 2);
-        if (apex != c.weights[0].raw()) continue;
         const int half = width / 2, inset = apex * half / 65535, row = width - 2 * inset;
         for (int x = half * (height - y) / height; x <= half + (width - half) * y / height; ++x) {
             int right = 0;
             if (row > 2 && x - inset >= row - 2) right = 65535 - apex;
             else if (row > 2 && x - inset > 2) right = (65535 - apex) * (x - inset) / (row - 2);
-            if (right == c.weights[2].raw()) return;
+            c.weights[0] = u16::wrap(apex);
+            c.weights[1] = u16::wrap(65535 - apex - right);
+            c.weights[2] = u16::wrap(right);
+            choices.push_back(c);
         }
     }
+    return choices;
+}
+
+static void check_control_geometry(const Data& data, const Command& c) {
+    const bool warning = c.kind == Kind::health_warning || c.kind == Kind::colony_health_warning;
+    if (!warning && c.kind != Kind::behavior_weights && c.kind != Kind::caste_weights) return;
+    for (const auto& choice : control_choices(data, c.kind))
+        if (c.value == choice.value && c.weights == choice.weights) return;
+    if (warning) throw Fault("logical-v2: unreachable Edit warning percent");
     throw Fault("logical-v2: unreachable triangle weights");
 }
 
@@ -329,7 +348,7 @@ void dispatch(Game& g, const Command& c, std::size_t index) {
     const auto& v = g.view;
     const auto& s = g.schedule;
     auto require = [&](bool ok) {
-        if (!ok) throw Fault("logical-v2: command " + std::to_string(index) + " not admitted");
+        if (!ok) throw NotAdmitted("logical-v2: command " + std::to_string(index) + " not admitted");
     };
     auto front = [&](Window w) { return !s.windows.empty() && s.windows.front() == w; };
     auto visible = [&](i16 x, i16 y) {
@@ -442,9 +461,9 @@ void dispatch(Game& g, const Command& c, std::size_t index) {
     case Kind::health_warning: require(p.warn_health == c.value); break;
     case Kind::colony_health_warning: require(g.warn_black_health == c.value); break;
     case Kind::behavior_preset: require(!a.activity.automatic && a.activity.preset == c.value); break;
-    case Kind::behavior_automatic: require(a.activity.automatic == 1); break;
+    case Kind::behavior_automatic: require(a.activity.automatic == c.value); break;
     case Kind::caste_preset: require(!a.caste.automatic && a.caste.preset == c.value); break;
-    case Kind::caste_automatic: require(a.caste.automatic == 1); break;
+    case Kind::caste_automatic: require(a.caste.automatic == c.value); break;
     case Kind::behavior_weights:
         require(!a.activity.automatic && a.activity.levels == c.weights); break;
     case Kind::caste_weights: {
@@ -469,8 +488,6 @@ void dispatch(Game& g, const Command& c, std::size_t index) {
     default: break;
     }
 }
-
-}  // namespace
 
 PassCommands read_pass_commands(const Json& rows) {
     PassCommands script;

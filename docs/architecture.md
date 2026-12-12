@@ -233,6 +233,34 @@ frame cadences and checks both the captured state and the replay output.
 The catalogue test matches control
 bindings against the exported command list and records the DOS-only exclusions.
 
+### Random play
+
+CTest runs 224 sessions of 48 outer passes with the original assets. For longer runs,
+`python tests/soak.py --games 1000 --seed 30000` uses 1,000 passes per session by
+default. Pass the built executable as the first argument to use another build.
+
+```powershell
+python tests/soak.py --games 1000 --seed 30000 --write build/gcc.txt
+python tests/soak.py build/msvc/oracle/soak.exe --games 1000 --seed 30000 --compare build/gcc.txt
+```
+
+Each seed starts an independent session. SplitMix64 generates inputs, including
+occasional new games and modal replies. The runner tries commands on a copy because
+the scenario dispatcher checks the result as well as the preconditions. Counters
+cover the 122 session operations. Refusals include unavailable commands and cancelled
+prompts. The separate avoidance counts cover only two original out-of-grid cases
+pending reconstruction review. A queen cheat can append a nest slot at column
+`MeLocX + 2 >= 64`. A surface walk at x >= 64 with the player in a nest can read
+the nest's life grid in `IsItYellow`. Zero-seed stops are reported separately.
+
+After each pass, including idle passes, the runner checks the non-hypothesis rules
+from `oracle/invariants.py` in the reconstruction. It loads a save into a fresh
+recipient, checks the preserved fields and verifies the rebuilt life grids. It hashes
+the complete snapshot JSON with FNV-1a 64, one LF per pass, using the pass number
+as the snapshot index. Each digest record gives the seed, passes, simulation steps,
+digest and stop status. To isolate a discrepancy, run each build with
+`--games 1 --seed S --passes N --trace` and compare the per-pass digests on stderr.
+
 ## What is not here
 
 No DOS memory model, segments, heap handles, VGA registers, interrupt timing, overlay

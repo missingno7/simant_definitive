@@ -86,6 +86,8 @@ add_test(NAME test_num_arms
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test_num_arms.py")
 add_test(NAME test_stops
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test_stops.py")
+add_test(NAME test_inventory
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test_inventory.py")
 add_test(NAME test_audio_sites
     COMMAND "${Python3_EXECUTABLE}" -B "${PROJECT_SOURCE_DIR}/tools/audio_sites.py")
 set_tests_properties(test_audio_sites PROPERTIES SKIP_RETURN_CODE 77)
@@ -95,6 +97,10 @@ add_test(NAME test_compare
 add_test(NAME test_scenarios
     COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/oracle/compare.py" $<TARGET_FILE:replay>)
 set_tests_properties(test_scenarios PROPERTIES SKIP_RETURN_CODE 77)
+add_test(NAME test_soak
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/soak.py" $<TARGET_FILE:soak>
+            --seed 30300 --games 224 --passes 48)
+set_tests_properties(test_soak PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 
 add_subdirectory(resources)
 
