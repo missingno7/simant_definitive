@@ -10,6 +10,30 @@ semantic registries in `evidence/semantic/`, the oracle in `oracle/`, the genera
 semantic export (`python tools/export.py`) and the documents its README lists. That
 repository is read-only from here.
 
+## What we are building (owner, 2026-12-12)
+
+SimAnt as its original developers would make it today for modern desktop computers: a
+professionally designed contemporary simulation game that keeps the original's mechanics,
+personality, depth, educational value and identity. Not an emulator, not a DOS
+application in a window, not reconstructed legacy dialogs.
+
+* **The simulation is the foundation and is preserved exactly.** Everything in "Rules"
+  below applies to it without exception.
+* **The original interface is historical reference, not a specification.** Every item of
+  the original is one of four classes (`docs/inventory.md`): (1) essential simulation
+  behaviour and (2) semantic player-facing functionality are preserved; (3)
+  presentation-only behaviour is redesigned freely; (4) historical platform limitations
+  and implementation artifacts are removed where that does not change meaningful game
+  behaviour. A class 4 removal that does change game behaviour is an owner decision.
+* **The game does not know its frontend.** `core/` exposes semantic commands with their
+  availability, read-only state and inspection, world visualization data, statistics,
+  progression, tutorial content, notifications and decisions, and persistence. No frontend
+  needs DOS windows, UI object indices, bitmap coordinates or dialog geometry. The same
+  semantic inputs and logical schedule give identical results for any frontend, frame
+  cadence, resolution or layout; tests establish it.
+* **Visual quality is a requirement.** It is judged on rendered screenshots at several
+  resolutions by reviewers who did not build the design, not by a successful build.
+
 ## Rules
 
 1. **The original decides.** Behaviour is taken from the reconstructed source and

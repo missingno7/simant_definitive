@@ -68,13 +68,27 @@ Published since the reimplementation started, each with a verifier in the gate:
 
 ## Work queue
 
-**Running**
-1. `recon-scenarios-3` (reconstruction): the 521 behaviour rows no scenario executes,
-   starting with the 48 that have no known path.
+The owner's direction of 2026-12-12 (AGENTS.md "What we are building", decision D6) sets six
+phases. The simulation foundation is verified as the tables above say; the application of
+the rows above is the working reference frontend, not the product.
+
+| Phase | Content | State |
+|---|---|---|
+| 1 | Audit against the reconstruction: a generated inventory of mechanics, player actions, modes, inspection, statistics, tutorial and educational content, notifications and decisions, persistence, Experimental tools and presentation-dependent simulation behaviour, each classed 1-4 with its implementation and verification state; gaps resolved | `audit` running |
+| 2 | Presentation-independent interface of `core/`; the whole game playable without SDL; tests that frontend, cadence, resolution and layout cannot change results | `semantic-api` running |
+| 3 | The player's tasks, information needs and decisions, studied independently of the original's windows | `ux-research` running |
+| 4 | Several substantially different design directions as functional prototypes with real data and assets; presentation technology evaluated | prototype kit (`design-kit`) running; directions follow phase 3 |
+| 5 | Screenshots of every state at several resolutions; independent visual review; iteration; selection on results | after the prototypes |
+| 6 | The selected design implemented (high-DPI, resizable, fullscreen, world zoom and UI scale independent), all functionality verified through it | after selection |
+
+**Also running**
+- `soak`: random play with admitted commands, invariants after every pass, GCC against MSVC.
+- `recon-scenarios-3` (reconstruction): the 521 behaviour rows no scenario executes,
+  starting with the 48 that have no known path.
 
 **Next in this repository**
-7. A resumable save of our own (the original format does not carry the random generators
-   or clocks).
+- A resumable save of our own (the original format does not carry the random generators
+  or clocks); whether players need it is part of phase 3.
 
 **Next in the reconstruction**
 10. File-static state missing from the export's globals (history graph slots and colours,
@@ -175,13 +189,5 @@ uncommitted; the supervising session reviews, verifies and publishes.
    recordings (`--dump-audio`) and can say whether the DAC rendering is the sound you
    want; (c) not planned. Not blocking.
 
-4. **The PC's ROM font.** The original draws its menus and dialogs with the VGA BIOS 8x14
-   font, which belongs to the machine, not to the game's files. The application reads it
-   from `font-8x14.bin` beside the game data, or from the reference copy that
-   `simant_recon` tracks (taken from DOSBox-X, GPL-2.0-or-later, licence recorded there),
-   and stops with an error if neither exists. For a release: (a) ship that GPL font data
-   with its licence, which puts a GPL component into the package; (b) require the player
-   to supply the file; (c) draw an 8x14 font of our own with the same metrics.
-   Recommendation: (c) before any release, since it removes the outside dependency and the
-   licence question at the cost of glyphs that are not pixel-identical to a real VGA
-   card; (a) is fine for development, which is the current state. Not blocking.
+4. *(Superseded by decision D6.)* The PC's ROM font: the product uses modern typography
+   with a font we may ship; only the reference frontend reads the ROM font.

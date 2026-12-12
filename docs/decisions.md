@@ -58,7 +58,30 @@ that is the machine every comparison is made against. It is state like any other
 after its record, and a test shows the consequence. A value that would change what the
 player can see or do is an owner decision instead.
 
+## D6. The presentation is designed anew; the original interface is reference (owner, 2026-12-12)
+
+The owner reviewed the application whose windows had been recomposed from the original's
+window definitions, control bitmaps and menus, and rejected that direction: it is not a
+request to polish that interface. The product is a modern game built on the original
+simulation (AGENTS.md, "What we are building").
+
+Consequences:
+
+- The earlier working rule "our own layout, the original's content" for the application,
+  and the window recomposition in `app/` that followed it, are superseded. That
+  application stays as the working reference frontend, with its tests, until the new one
+  replaces it; it gets no further polish.
+- `core/` gains a presentation-independent interface and loses what only a DOS-shaped
+  frontend needs. Logical view state that the original's gameplay depends on stays in the
+  simulation as logical state with semantic commands; physical presentation state (camera,
+  zoom, panels, resolution, extra views) lives only in the frontend and cannot reach the
+  simulation.
+- Menu and dialog text in the original's ROM font (former owner question 4) is moot for
+  the product: the new presentation uses modern typography with a font we may ship.
+- The presentation technology is chosen by evaluation on its suitability; no engine or
+  large framework is added for appearance.
+
 ## Owner decisions
 
-None yet. Candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
+D1 (language) and D6 (presentation) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
 evidence, alternatives and a recommendation.
