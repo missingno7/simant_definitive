@@ -95,3 +95,24 @@ build/check/app/simant.exe --seeds 12345,305419896 --frames 60 --dump-frame buil
   unpaced execution with one pass per frame. `--cadence 0,0,5,0,2` repeats
   that sequence of pass counts per frame. Each completed step writes one
   observation to `--snapshot FILE`, including steps between frames.
+* `--dump-audio FILE.wav` sends the script's mixed samples to a WAV file without
+  opening an audio device. The format is unsigned 8-bit mono at 5576 Hz. Audio
+  starts after startup and ends at the final logical tick. Keep the pass count
+  fixed when comparing cadences. Leave `--no-audio` off when recording.
+
+To record a victory and run all 56 tutorial cards in order, use the headless
+settings above and set `SIMANT_SCENARIOS` to the handoff's `scenarios-v2` folder.
+The tutorial script walks to the red nest. Allow 1288 passes for the final
+lesson to finish after the last movement command.
+
+```powershell
+build/check/app/simant.exe --script "$env:SIMANT_SCENARIOS/player-queen-victory/scenario.json" --dump-audio build/victory.wav
+build/check/app/simant.exe --script tests/tutorial.json --frames 1 --cadence 1288 --dump-audio build/tutorial.wav
+```
+
+For review, `python tools/screens.py build/screens` writes individual PNGs of
+the chooser, each game on the surface and in both nests after 200 steps, the
+Yard views, map, controls, menus, panels and dialogs. The script sets the SDL
+dummy drivers itself. Use `--app PATH` or `--assets DIR` to override the defaults.
+It uses `--dump-panel NAME` with `--dump-frame` to capture a timed dialog during
+play or draw a panel sample on the last display copy.

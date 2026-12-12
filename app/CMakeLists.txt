@@ -1,5 +1,5 @@
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    find_package(SDL3 CONFIG QUIET HINTS "${SIMANT_SDL3_SDK}")
+    find_package(SDL3 CONFIG QUIET GLOBAL HINTS "${SIMANT_SDL3_SDK}")
 endif()
 if(NOT TARGET SDL3::SDL3)
     message(STATUS "Skipping simant application (requires GCC and SDL3)")

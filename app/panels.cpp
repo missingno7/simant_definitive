@@ -610,6 +610,58 @@ void Panel::draw(Screen& screen, const Game& g, const Renderer& r, int ticks) {
     render::scale(dest,canvas,scale,x,y);
 }
 
+// tools/screens.py uses the last display copy. Opening a panel here must
+// never send commands or additional audio to the running session.
+void draw_panel_sample(std::string_view name, Screen& screen, Game& sample, const Renderer& r) {
+    sample.input = nullptr;
+    if (name == "context") {
+        std::vector<Command> queue;
+        screen.click(queue, screen.width/3, screen.height/3, true, true);
+        if (!screen.menu) throw Fault("context menu needs an Edit tile");
+        return screen.draw(sample, r, screen.width, screen.height);
+    }
+    Panel panel;
+    constexpr std::pair<std::string_view, Page> pages[] = {
+        {"menu",Page::menu}, {"options",Page::options}, {"views",Page::views},
+        {"scents",Page::scents}, {"tools",Page::tools}, {"cheats",Page::cheats},
+        {"about",Page::about}, {"credits",Page::about}, {"decision",Page::decision},
+        {"overwrite",Page::overwrite}, {"save",Page::save}, {"load",Page::load},
+        {"message",Page::message}, {"score",Page::score}, {"population",Page::population},
+        {"minimap",Page::minimap}, {"history",Page::history}, {"info",Page::info},
+        {"popup",Page::popup}, {"inspect",Page::inspect}
+    };
+    constexpr std::pair<std::string_view, Window> help[] = {
+        {"help-player",Window::player_help}, {"help-edit",Window::edit}, {"help-map",Window::map},
+        {"help-behavior",Window::behavior}, {"help-caste",Window::caste}, {"help-yard",Window::yard},
+        {"help-history",Window::history}, {"help-info",Window::info}
+    };
+    for (auto [key, page] : pages) if (key == name) panel.page = page;
+    for (auto [key, window] : help) if (key == name) {
+        panel.page = Page::help;
+        panel.help = window;
+    }
+    if (panel.page == Page::play) throw Fault("panel not found in run: " + std::string(name));
+    if (name == "credits") panel.offset = 1;
+    if (name == "message") panel.message = "Edit is the main view. Use Quit to leave the game.";
+    if (name == "score") apply_command(sample, {Kind::score});
+    if (name == "info" || name == "popup") {
+        apply_command(sample, {Kind::open_view, 0, 0, Window::info});
+        if (name == "popup") {
+            apply_command(sample, {Kind::info_follow_link, 130});
+            panel.popup = 910; // glossary link on card 130
+        }
+    }
+    if (name == "inspect") {
+        const auto& ants = sample.surface.ants;
+        for (i16 i = 0; i < ants.end; ++i) {
+            if (!ants.type[i]) continue;
+            apply_command(sample, {Kind::experiment_inspect, ants.x[i], ants.y[i]});
+            if (sample.schedule.inspection) break;
+        }
+    }
+    panel.draw(screen, sample, r);
+}
+
 std::optional<int> Panel::hit(int px, int py) const {
     for (std::size_t i = 0; i < buttons.size(); ++i) {
         const auto& b = buttons[i];

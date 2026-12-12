@@ -182,7 +182,9 @@ Command Script::parse(const Json& row) {
     }
     if (op == "recruit") {
         fields({"count"});
-        if (natural(row.at("count")) != 1000) throw Fault("expected recruit count 1000");
+        const auto count = natural(row.at("count"));
+        if (!saved && (count == 5 || count == 10)) return {Kind::recruit, i16::wrap(count)};
+        if (count != 1000) throw Fault("expected recruit count 1000");
         return {Kind::recruit, 1000};
     }
     if (op == "tool") {
@@ -221,6 +223,9 @@ Command Script::parse(const Json& row) {
     if (op == "queen_become_worker") return {Kind::queen_become_worker};
     if (op == "mating_flight") return {Kind::yard_mating_flight};
     if (!saved && op == "score") return {Kind::score};
+    if (!saved && op == "alarm_toggle") return {Kind::alarm_toggle};
+    if (!saved && op == "map_help") return {Kind::help, 0, 0, Window::map};
+    if (!saved && op == "population") return {Kind::population};
     if (!saved && op == "kill_black_colony") {
         Command c{Kind::cheat};
         c.cheat = Cheat::kill_black_colony;

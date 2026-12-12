@@ -98,17 +98,25 @@ void payoff_animation(Game& g, const Command& c, ActionInput& a, const YardViewI
     clock.dialog_stamp = clock.tick;
     clock.dialog_delay = 180;
     u16 elapsed = c.elapsed;
-    if (g.input) elapsed = g.input->picture({16200, 0, -1, u16(clock.dialog_delay)});
-    if (!elapsed) elapsed = 1;
-    for (u16 i = 0; i < elapsed; ++i) {
-        clock.advance();
-        if (clock.waited_enough(clock.dialog_stamp, clock.dialog_delay)) break;
-        if (i + 1 == elapsed) break; // terminal DialogAbortOrCont poll
-        if (clock.mac() >= deadline) break;
-        effect(g, "mySongIsDone");
-        if ((!g.controls.music || g.audio.playback.done()) && song < 0x4e25)
-            effect(g, "myBeginSong", {song++, 0x7e});
-    }
+    u16 completed = 0;
+    bool timed_out = false;
+    auto advance = [&](u16 target) {
+        while (completed < target && !timed_out) {
+            // Only another poll proves the previous DialogAbortOrCont
+            // was nonterminal. Dismissal skips its song check.
+            if (completed) {
+                if (clock.mac() >= deadline) break;
+                effect(g, "mySongIsDone");
+                if ((!g.controls.music || g.audio.playback.done()) && song < 0x4e25)
+                    effect(g, "myBeginSong", {song++, 0x7e});
+            }
+            ++completed;
+            clock.advance();
+            timed_out = clock.waited_enough(clock.dialog_stamp, clock.dialog_delay);
+        }
+    };
+    if (g.input) elapsed = g.input->animation({16200, 0, -1, u16(clock.dialog_delay)}, advance);
+    advance(std::max(elapsed, u16{1}));
     clock.delay(300, &g);
     close_window(g, Window::other);
 }

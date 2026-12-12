@@ -19,7 +19,7 @@ namespace simant::app {
 namespace {
 
 struct Options {
-    std::string assets, script, dump, snapshots;
+    std::string assets, script, dump, panel, audio_dump, snapshots;
     std::filesystem::path saves{"saves"};
     bool help{};
     std::optional<std::pair<u16, u32>> seeds;
@@ -52,6 +52,8 @@ Options parse(int argc, char** argv) {
         else if (key == "--saves") o.saves = v;
         else if (key == "--script") o.script = v;
         else if (key == "--dump-frame") o.dump = v;
+        else if (key == "--dump-panel") o.panel = v;
+        else if (key == "--dump-audio") o.audio_dump = v;
         else if (key == "--snapshot") o.snapshots = v;
         else if (key == "--frames") {
             o.frames = number(v);
@@ -72,6 +74,10 @@ Options parse(int argc, char** argv) {
             if (std::ranges::max(o.cadence) == 0) throw Fault("--cadence never advances");
         } else throw Fault("unknown option: " + key);
     }
+    if (!o.audio_dump.empty() && (!o.audio || o.script.empty()))
+        throw Fault("--dump-audio requires --script and cannot be combined with --no-audio");
+    if (!o.panel.empty() && (o.dump.empty() || o.script.empty()))
+        throw Fault("--dump-panel requires --script and --dump-frame");
     if (o.assets.empty()) throw Fault("missing SIMANT.CFG: supply --assets DIR or SIMANT_ASSETS");
     return o;
 }
@@ -144,6 +150,8 @@ struct Dialogs final : SessionInput {
     const Options& options;
     const SessionSeeds& seeds;
     bool live;
+    Sound* sound{};
+    bool captured{};
     bool interrupted{};
     u16 elapsed{};
     bool requested_quit{};
@@ -152,15 +160,30 @@ struct Dialogs final : SessionInput {
             const Options& o, const SessionSeeds& start, bool interactive)
         : window(w), screen(s), renderer(r), game(g), options(o), seeds(start), live(interactive) {}
 
-    Choice ask(Panel& panel, u16 limit = 0) {
+    Choice ask(Panel& panel, u16 limit = 0, const Progress& advance = {}) {
+        if (sound) sound->submit(game);
         const auto start = SDL_GetTicksNS();
+        std::uint32_t played = 0;
         interrupted = true;
         elapsed = 0;
         bool redraw = true;
         for (;;) {
             auto ticks = static_cast<std::uint32_t>(static_cast<double>(SDL_GetTicksNS()-start)*ticks_per_ns);
+            if (live) {
+                if (limit) ticks = std::min(ticks, static_cast<std::uint32_t>(limit.raw()));
+                if (advance) {
+                    advance(u16::wrap(ticks));
+                    if (sound) sound->submit(game);
+                } else if (sound) sound->wait(game, u32::wrap(ticks-played), limit != 0);
+                played = ticks;
+            }
             if (redraw || (limit && ticks != elapsed.raw())) {
                 present(window,screen,game,renderer,&panel,static_cast<int>(ticks));
+                if (!captured && ((options.panel == "picture" && panel.page == Page::picture && panel.wait.bitmap) ||
+                                  (options.panel == "end" && panel.page == Page::end))) {
+                    dump(screen, options.dump);
+                    captured = true;
+                }
                 redraw = false;
             }
             if (!live || (limit && ticks >= limit.raw())) {
@@ -227,13 +250,15 @@ struct Dialogs final : SessionInput {
         }
     }
 
-    u16 picture(PictureWait p) override {
+    u16 picture(PictureWait p) override { return animation(p, {}); }
+
+    u16 animation(PictureWait p, const Progress& advance) override {
         Panel panel;
         panel.page = Page::picture;
         panel.wait = p;
         if (!live) std::cout << "picture " << p.bitmap.raw() << " strings " << p.strings.raw()
                              << " ticks " << p.ticks.raw() << '\n';
-        ask(panel,p.ticks);
+        ask(panel,p.ticks,advance);
         if (!live) return p.ticks;
         return std::max(elapsed,u16{1});
     }
@@ -355,14 +380,17 @@ struct Dialogs final : SessionInput {
         }
     }
 
-    void end(const Command* next) {
+    u16 end_dialog(u16, const Progress& advance) override {
         Panel panel;
         panel.page = Page::end;
-        auto c = ask(panel,u16(game.schedule.clock.dialog_delay)).command;
-        c.elapsed = elapsed;
+        ask(panel,u16(game.schedule.clock.dialog_delay),advance);
         if (!live) std::cout << "end " << game.black_won.raw() << " score "
                              << score_dialog(game).total.raw() << '\n';
-        apply_command(game,c);
+        return elapsed;
+    }
+
+    void end(const Command* next) {
+        apply_command(game,{Kind::end_game_continue});
         chooser(next);
     }
 
@@ -409,13 +437,15 @@ struct Dialogs final : SessionInput {
         if (c.kind == Kind::window_close && game.schedule.windows.front() == Window::yard)
             c.kind = Kind::return_patch;
         if (live && c.kind == Kind::cheat) {
-            auto candidate = std::make_unique<Game>(game);
+            // A cheat can open a synchronous picture. Its requests and
+            // elapsed polls must belong to the game observed by ask().
+            auto backup = std::make_unique<Game>(game);
             try {
-                dispatch(*candidate,std::span(&c,1));
+                dispatch(game,std::span(&c,1));
             } catch (const Fault& e) {
+                game = std::move(*backup);
                 return message(e.what());
             }
-            game = std::move(*candidate);
         } else dispatch(game,std::span(&c,1));
         if (c.kind == Kind::score) show(Page::score);
         if (c.kind == Kind::population) show(Page::population);
@@ -485,7 +515,7 @@ void play(const Options& o) {
         snapshots.open(o.snapshots);
         if (!snapshots) throw Fault("cannot open snapshot " + o.snapshots);
     }
-    check(SDL_Init(SDL_INIT_VIDEO | (sound ? SDL_INIT_AUDIO : 0u)));
+    check(SDL_Init(SDL_INIT_VIDEO | (sound && o.audio_dump.empty() ? SDL_INIT_AUDIO : 0u)));
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
         SDL_CreateWindow("SimAnt Definitive", 1152, 768, SDL_WINDOW_RESIZABLE),
         SDL_DestroyWindow);
@@ -512,7 +542,10 @@ void play(const Options& o) {
         ui.ask(title);
         done = true;
     }
-    if (sound) sound->open(g);
+    if (sound) {
+        sound->open(g, o.audio_dump);
+        ui.sound = &*sound;
+    }
     if (!done) present(window.get(), screen, g, renderer);
     // Ultra may simulate several steps between logical redraws. Keep the
     // presentation inputs together, including the last admitted actor frames.
@@ -583,7 +616,8 @@ void play(const Options& o) {
             while (next < commands.size() && commands[next].first == pass) {
                 const auto c = commands[next++].second;
                 if (c.kind == Kind::save || c.kind == Kind::load) ui.transfer(c,false);
-                else if (c.kind == Kind::score || c.kind == Kind::new_game) ui.execute(c);
+                else if (c.kind == Kind::score || c.kind == Kind::new_game ||
+                         c.kind == Kind::help || c.kind == Kind::population) ui.execute(c);
                 else apply_command(g,c);
             }
             for (const auto& c : queue) ui.execute(c);
@@ -598,8 +632,7 @@ void play(const Options& o) {
             }
             done = run.pass(g, snapshots.is_open() ? &snapshots : nullptr,
                             [&](const Command* answer) { ui.end(answer); });
-            // A dialog the player sat in has already taken its real time.
-            if (sound) sound->submit(g, !(live && ui.interrupted));
+            if (sound) sound->finish_pass(g);
             g.audio.requests.clear();
             if (run.redrawn) *displayed = g;
             ++pass;
@@ -622,7 +655,10 @@ void play(const Options& o) {
         if (!snapshots) throw Fault("cannot write snapshot " + o.snapshots);
     }
     if (sound) sound->shutdown(g);
-    if (!o.dump.empty()) dump(screen, o.dump);
+    if (!o.dump.empty() && !ui.captured) {
+        if (!o.panel.empty()) draw_panel_sample(o.panel, screen, *displayed, renderer);
+        dump(screen, o.dump);
+    }
 }
 
 }  // namespace
@@ -641,6 +677,8 @@ int main(int argc, char** argv) {
                 "  --cadence N,...    Pass counts per unpaced frame\n"
                 "  --snapshot FILE    One JSON observation per step\n"
                 "  --dump-frame FILE  Last frame as binary PPM\n"
+                "  --dump-panel NAME  Select a scripted panel for --dump-frame (tools/screens.py)\n"
+                "  --dump-audio FILE  Script audio as unsigned 8-bit mono WAV (no device)\n"
                 "  --no-audio         Do not load SOUND or open a playback device\n"
                 "  --help             Show options\n";
             return 0;

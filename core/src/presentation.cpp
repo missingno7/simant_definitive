@@ -8,6 +8,7 @@
 #include "simant/yard_commands.hpp"
 #include "simant/yellow_ant.hpp"
 
+#include <algorithm>
 #include <string>
 
 namespace simant {
@@ -393,30 +394,40 @@ void lion_dialog(Game& g, ActionInput& input) {
     i16 frame = 1;
     const i32 end = mac_tick(input.edit) + 300;
     i32 next_frame = mac_tick(input.edit) + 30;
-    u16 polls = 100;
-    if (input.edit.clock && g.input) polls = g.input->picture({9200, 0, -1, polls});
-    while (!next_event(g, input)) {
-        if (input.edit.clock) {
-            if (!polls) break;
-            --polls;
-            input.edit.clock->advance();
-        }
-        if (mac_tick(input.edit) >= end) break;
-        if (!input.edit.clock) {
-            // stop: invalid
-            if (input.animation_open.empty()) throw Fault("LionDialog: missing window observation");
-            const bool open = input.animation_open.front();
-            input.animation_open = input.animation_open.subspan(1);
-            if (!open) break;
-        }
+    auto draw_frame = [&] {
         if (mac_tick(input.edit) >= next_frame) {
             next_frame = mac_tick(input.edit) + 30;
             if (frame & 1) effect(g, "myBeginSound", {37, 0, 0x7e});
             if (++frame > 3) frame = 2;
         }
+    };
+    if (input.edit.clock) {
+        u16 completed = 0, polls = 100;
+        bool ended = false;
+        auto advance = [&](u16 target) {
+            while (completed < target && !ended) {
+                next_event(g, input);
+                ++completed;
+                input.edit.clock->advance();
+                ended = mac_tick(input.edit) >= end;
+                if (!ended) draw_frame();
+            }
+        };
+        if (g.input) polls = g.input->animation({9200, 0, -1, polls}, advance);
+        advance(polls);
+        if (!ended) next_event(g, input); // dismissal before the deadline
+        return close_window(g, Window::other);
     }
-    if (input.edit.clock) close_window(g, Window::other);
-    else modal_draws(g, input);
+    while (!next_event(g, input)) {
+        if (mac_tick(input.edit) >= end) break;
+        // stop: invalid
+        if (input.animation_open.empty()) throw Fault("LionDialog: missing window observation");
+        const bool open = input.animation_open.front();
+        input.animation_open = input.animation_open.subspan(1);
+        if (!open) break;
+        draw_frame();
+    }
+    modal_draws(g, input);
 }
 
 }  // namespace
@@ -435,20 +446,24 @@ void spider_dialog(Game& g, ActionInput& input) {
         i32 deadline = clock.mac() + 8;
         clock.dialog_stamp = clock.tick;
         clock.dialog_delay = 8 * 18;
-        u16 polls = clock.dialog_delay;
-        if (g.input) polls = g.input->picture({12000, 0, -1, polls});
-        do {
-            clock.advance();
-            if (clock.waited_enough(clock.dialog_stamp, clock.dialog_delay)) break;
-            effect(g, "snd_service_pending");
-            if (clock.mac() >= deadline) {
-                deadline = clock.mac() + 8;
-                if (++frame > 3) {
-                    frame = 0;
-                    effect(g, "myBeginSound", {45, frame, 0x7e});
+        u16 completed = 0, polls = clock.dialog_delay;
+        auto advance = [&](u16 target) {
+            while (completed < target && completed < u16(clock.dialog_delay)) {
+                ++completed;
+                clock.advance();
+                if (clock.waited_enough(clock.dialog_stamp, clock.dialog_delay)) break;
+                effect(g, "snd_service_pending");
+                if (clock.mac() >= deadline) {
+                    deadline = clock.mac() + 8;
+                    if (++frame > 3) {
+                        frame = 0;
+                        effect(g, "myBeginSound", {45, frame, 0x7e});
+                    }
                 }
             }
-        } while (polls && --polls);
+        };
+        if (g.input) polls = g.input->animation({12000, 0, -1, polls}, advance);
+        advance(std::max(polls, u16{1}));
         const i16 text = 10047 + g.sim.below(2);
         run_picture_window(g, 15 * 18, 0, text);
         close_window(g, Window::animation);

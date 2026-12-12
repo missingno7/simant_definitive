@@ -56,14 +56,19 @@ void run_picture_window(Game& g, u16 elapsed, i16 bitmap, i16 strings) {
     raise_window(g, Window::other);
     clock.dialog_stamp = clock.tick;
     clock.dialog_delay = 15 * 18;
-    if (g.input) elapsed = g.input->picture({bitmap, strings, -1, u16(clock.dialog_delay)});
+    u16 completed = 0;
+    bool timed_out = false;
+    auto advance = [&](u16 target) {
+        while (completed < target && !timed_out) {
+            ++completed;
+            clock.advance();
+            timed_out = clock.waited_enough(clock.dialog_stamp, clock.dialog_delay);
+            if (!timed_out) effect(g, "snd_service_pending");
+        }
+    };
+    if (g.input) elapsed = g.input->animation({bitmap, strings, -1, u16(clock.dialog_delay)}, advance);
     // PictureDialog checks DialogAbortOrCont before the first event.
-    if (!elapsed) elapsed = 1;
-    for (u16 i = 0; i < elapsed; ++i) {
-        clock.advance();
-        if (clock.waited_enough(clock.dialog_stamp, clock.dialog_delay)) break;
-        effect(g, "snd_service_pending");
-    }
+    advance(std::max(elapsed, u16{1}));
     close_window(g, Window::other);
 }
 
@@ -93,13 +98,18 @@ void continue_end_dialog(Game& g, u16 elapsed) {
         }
     };
     bool timed_out = false;
-    for (u16 i = 0; i < elapsed; ++i) {
-        clock.advance();
-        effect(g, "snd_service_pending");
-        timed_out = clock.waited_enough(clock.dialog_stamp, clock.dialog_delay);
-        if (timed_out) break;
-        poll();
-    }
+    u16 completed = 0;
+    auto advance = [&](u16 target) {
+        while (completed < target && !timed_out) {
+            ++completed;
+            clock.advance();
+            effect(g, "snd_service_pending");
+            timed_out = clock.waited_enough(clock.dialog_stamp, clock.dialog_delay);
+            if (!timed_out) poll();
+        }
+    };
+    if (g.input) elapsed = g.input->end_dialog(elapsed, advance);
+    advance(elapsed);
     // An immediate dismissal or timeout exposes windows before the final
     // poll. Those draws can consume S before the first theme selection.
     close_window(g, Window::end_game);

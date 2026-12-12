@@ -75,7 +75,7 @@ actually painted.
 ### Audio
 
 Each pass appends calls to `Game::audio.requests`, including muted calls and polls.
-Drain after the pass, then clear the list. Requests carry the logical tick and the
+Drain in order through the end of the pass, then clear the list. Requests carry the logical tick and the
 music and effects switches as observed at the call. A host that enables playback
 binds the immutable `audio::Bank::data` before startup. The default has no driver.
 
@@ -86,6 +86,15 @@ DAC for every assigned instrument, including music. The PIT divisor is 214, or
 5576 frames per second rounded for SDL. A missed port write at sample exhaustion
 holds the previous output for one frame. The first visible frame starts at the
 position reached after the unattended startup dialogs.
+
+The app submits outstanding calls before a blocking dialog. During a live
+animation, `SessionInput` reports cumulative elapsed polls and the core runs
+the dialog loop through that point. On dismissal it finishes any remaining
+polls. This keeps frame effects and the end theme in order even when several
+polls elapse between redraws. For waits that return a single elapsed count,
+the mixer credits frames played during the wait against logical catch-up.
+Untimed menus can play audio without advancing the session. Scripted WAV
+output uses the same mixer and logical request times, bypassing SDL audio.
 
 Gameplay follows the pinned sound-off logical-v2 schedule. Fight and birth waits
 retain that profile's completion inputs. Results consume their single theme draw
@@ -219,8 +228,9 @@ configured directory, the case list and all listed inputs and snapshots must exi
 The comparator checks each step count against both the scenario and the case list.
 The Yard refresh stamp belongs to the session across new games and loads.
 Its initial value follows the reference launch (decision D5).
-The application test runs the same package at two frame cadences and checks
-both the captured state and the replay output. The catalogue test matches control
+The application test runs the same package with and without sound at two
+frame cadences and checks both the captured state and the replay output.
+The catalogue test matches control
 bindings against the exported command list and records the DOS-only exclusions.
 
 ## What is not here

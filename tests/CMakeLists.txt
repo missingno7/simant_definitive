@@ -112,6 +112,14 @@ add_test(NAME test_app_catalogue COMMAND "${Python3_EXECUTABLE}" -B
 set_tests_properties(test_app_catalogue PROPERTIES SKIP_RETURN_CODE 77)
 
 if(TARGET simant)
+    simant_test(test_app_sound app_sound.cpp)
+    target_include_directories(test_app_sound PRIVATE ../app)
+    target_link_libraries(test_app_sound PRIVATE simant_audio simant_oracle SDL3::SDL3)
+    set_target_properties(test_app_sound PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/app")
+    set_tests_properties(test_app_sound PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME test_app_scripts COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/app_scripts.py" $<TARGET_FILE:simant>)
+    set_tests_properties(test_app_scripts PROPERTIES SKIP_RETURN_CODE 77)
     add_test(NAME test_app COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/app.py"
         $<TARGET_FILE:simant> $<TARGET_FILE:replay>)
     set_tests_properties(test_app PROPERTIES SKIP_RETURN_CODE 77

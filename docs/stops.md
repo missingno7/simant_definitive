@@ -33,9 +33,9 @@ Includes malformed state, missing resources or call inputs, and commands outside
 | [core/src/binding.cpp:1346](../core/src/binding.cpp#L1346) | `lambda at line 1344` | `"missing sine_quadrant_resource sample"` |
 | [core/src/binding.cpp:1681](../core/src/binding.cpp#L1681) | `check_index` | `"binding index outside " + std::string(entry.name)` |
 | [core/src/binding.cpp:1708](../core/src/binding.cpp#L1708) | `binding` | `"unbound global: " + std::string(name)` |
-| [core/src/cheat_commands.cpp:171](../core/src/cheat_commands.cpp#L171) | `cheat_command` | `"MapToYellowAnt: invalid color"` |
-| [core/src/cheat_commands.cpp:199](../core/src/cheat_commands.cpp#L199) | `cheat_command` | `"CheatKeys.queen-right-edge: player outside surface"` |
-| [core/src/cheat_commands.cpp:244](../core/src/cheat_commands.cpp#L244) | `cheat_command` | `"CheatKeys: invalid cheat"` |
+| [core/src/cheat_commands.cpp:179](../core/src/cheat_commands.cpp#L179) | `cheat_command` | `"MapToYellowAnt: invalid color"` |
+| [core/src/cheat_commands.cpp:207](../core/src/cheat_commands.cpp#L207) | `cheat_command` | `"CheatKeys.queen-right-edge: player outside surface"` |
+| [core/src/cheat_commands.cpp:252](../core/src/cheat_commands.cpp#L252) | `cheat_command` | `"CheatKeys: invalid cheat"` |
 | [core/src/control_commands.cpp:19](../core/src/control_commands.cpp#L19) | `toggle_option` | `"ProcMenu: invalid option"` |
 | [core/src/control_commands.cpp:37](../core/src/control_commands.cpp#L37) | `control_event` | `"colony controls: invalid automatic flag"` |
 | [core/src/control_commands.cpp:43](../core/src/control_commands.cpp#L43) | `control_event` | `"colony controls: invalid preset"` |
@@ -48,12 +48,12 @@ Includes malformed state, missing resources or call inputs, and commands outside
 | [core/src/experiment_commands.cpp:72](../core/src/experiment_commands.cpp#L72) | `inspect` | `"MagnifyMenu: invalid plane"` |
 | [core/src/experiment_commands.cpp:481](../core/src/experiment_commands.cpp#L481) | `experiment_command` | `"DoExpMenu: use experiment_leave for return to ant"` |
 | [core/src/game_commands.cpp:23](../core/src/game_commands.cpp#L23) | `intro` | `"logical-v2: zero first-step S seed"` |
-| [core/src/game_commands.cpp:117](../core/src/game_commands.cpp#L117) | `zoom_edit` | `"win_toggle_zoom: missing alternate Edit extent"` |
-| [core/src/game_commands.cpp:159](../core/src/game_commands.cpp#L159) | `choose_game` | `"NewGame: outside pass head"` |
-| [core/src/game_commands.cpp:164](../core/src/game_commands.cpp#L164) | `choose_game` | `"NewGame: unsupported scenario"` |
-| [core/src/game_commands.cpp:167](../core/src/game_commands.cpp#L167) | `choose_game` | `"NewGame: missing startup seeds"` |
-| [core/src/game_commands.cpp:171](../core/src/game_commands.cpp#L171) | `choose_game` | `"NewGame: cannot reseed a running session"` |
-| [core/src/game_commands.cpp:186](../core/src/game_commands.cpp#L186) | `choose_game` | `"LoadGame: missing chooser input"` |
+| [core/src/game_commands.cpp:127](../core/src/game_commands.cpp#L127) | `zoom_edit` | `"win_toggle_zoom: missing alternate Edit extent"` |
+| [core/src/game_commands.cpp:169](../core/src/game_commands.cpp#L169) | `choose_game` | `"NewGame: outside pass head"` |
+| [core/src/game_commands.cpp:174](../core/src/game_commands.cpp#L174) | `choose_game` | `"NewGame: unsupported scenario"` |
+| [core/src/game_commands.cpp:177](../core/src/game_commands.cpp#L177) | `choose_game` | `"NewGame: missing startup seeds"` |
+| [core/src/game_commands.cpp:181](../core/src/game_commands.cpp#L181) | `choose_game` | `"NewGame: cannot reseed a running session"` |
+| [core/src/game_commands.cpp:196](../core/src/game_commands.cpp#L196) | `choose_game` | `"LoadGame: missing chooser input"` |
 | [core/src/map_patches.cpp:25](../core/src/map_patches.cpp#L25) | `select_terrain` | `"OverlayTileSet: unknown terrain ID"` |
 | [core/src/new_game.cpp:97](../core/src/new_game.cpp#L97) | `set_view_plane` | `"SetMapPlane: expected surface or nest"` |
 | [core/src/new_game.cpp:146](../core/src/new_game.cpp#L146) | `goto_my_ant` | `"GotoMyAnt: unsupported player plane"` |
@@ -66,22 +66,22 @@ Includes malformed state, missing resources or call inputs, and commands outside
 | [core/src/persistence.cpp:223](../core/src/persistence.cpp#L223) | `load::lambda at line 219` | `"LoadGame: short read at " + std::string(r.name)` |
 | [core/src/player_commands.cpp:176](../core/src/player_commands.cpp#L176) | `yellow_command` | `"YellowCommand: recruit count must be 5, 10 or 1000"` |
 | [core/src/player_commands.cpp:212](../core/src/player_commands.cpp#L212) | `yellow_command` | `"YellowCommand: unknown operation"` |
-| [core/src/presentation.cpp:39](../core/src/presentation.cpp#L39) | `audio_request` | `"non-numeric audio argument"` |
-| [core/src/presentation.cpp:75](../core/src/presentation.cpp#L75) | `reply` | `"missing reply for " + std::string(callee)` |
-| [core/src/presentation.cpp:195](../core/src/presentation.cpp#L195) | `eating_dialog::expose` | `"YellowDialog.eating: incomplete exposure admissions"` |
-| [core/src/presentation.cpp:281](../core/src/presentation.cpp#L281) | `message_token` | `"missing message list"` |
-| [core/src/presentation.cpp:283](../core/src/presentation.cpp#L283) | `message_token` | `"message index outside list"` |
-| [core/src/presentation.cpp:352](../core/src/presentation.cpp#L352) | `modal_draws` | `"missing modal redraw admissions"` |
-| [core/src/presentation.cpp:357](../core/src/presentation.cpp#L357) | `modal_draws` | `"invalid modal Edit redraw admission"` |
-| [core/src/presentation.cpp:407](../core/src/presentation.cpp#L407) | `lion_dialog` | `"LionDialog: missing window observation"` |
-| [core/src/presentation.cpp:585](../core/src/presentation.cpp#L585) | `spider_speech` | `"DrawSpider: Scycle outside DBodX"` |
-| [core/src/presentation.cpp:588](../core/src/presentation.cpp#L588) | `spider_speech` | `"DrawSpider: SpidDir outside BodX"` |
-| [core/src/presentation.cpp:714](../core/src/presentation.cpp#L714) | `end_game_dialog` | `"EndGameDialog: missing song completion and scenario choice"` |
-| [core/src/presentation.cpp:808](../core/src/presentation.cpp#L808) | `open_yard` | `"win_DrawWindow: missing Yard draw admission"` |
-| [core/src/presentation.cpp:813](../core/src/presentation.cpp#L813) | `open_yard` | `"win_DrawWindow: invalid Yard draw admission"` |
-| [core/src/presentation.cpp:884](../core/src/presentation.cpp#L884) | `draw_sim_payoff` | `"DrawSimPayoff: missing window state and redraw ticks"` |
-| [core/src/presentation.cpp:905](../core/src/presentation.cpp#L905) | `song_done` | `"mySongIsDone: missing completion input"` |
-| [core/src/presentation.cpp:1119](../core/src/presentation.cpp#L1119) | `yellow_death` | `"YellowDeath: unknown game type"` |
+| [core/src/presentation.cpp:40](../core/src/presentation.cpp#L40) | `audio_request` | `"non-numeric audio argument"` |
+| [core/src/presentation.cpp:76](../core/src/presentation.cpp#L76) | `reply` | `"missing reply for " + std::string(callee)` |
+| [core/src/presentation.cpp:196](../core/src/presentation.cpp#L196) | `eating_dialog::expose` | `"YellowDialog.eating: incomplete exposure admissions"` |
+| [core/src/presentation.cpp:282](../core/src/presentation.cpp#L282) | `message_token` | `"missing message list"` |
+| [core/src/presentation.cpp:284](../core/src/presentation.cpp#L284) | `message_token` | `"message index outside list"` |
+| [core/src/presentation.cpp:353](../core/src/presentation.cpp#L353) | `modal_draws` | `"missing modal redraw admissions"` |
+| [core/src/presentation.cpp:358](../core/src/presentation.cpp#L358) | `modal_draws` | `"invalid modal Edit redraw admission"` |
+| [core/src/presentation.cpp:424](../core/src/presentation.cpp#L424) | `lion_dialog` | `"LionDialog: missing window observation"` |
+| [core/src/presentation.cpp:600](../core/src/presentation.cpp#L600) | `spider_speech` | `"DrawSpider: Scycle outside DBodX"` |
+| [core/src/presentation.cpp:603](../core/src/presentation.cpp#L603) | `spider_speech` | `"DrawSpider: SpidDir outside BodX"` |
+| [core/src/presentation.cpp:729](../core/src/presentation.cpp#L729) | `end_game_dialog` | `"EndGameDialog: missing song completion and scenario choice"` |
+| [core/src/presentation.cpp:823](../core/src/presentation.cpp#L823) | `open_yard` | `"win_DrawWindow: missing Yard draw admission"` |
+| [core/src/presentation.cpp:828](../core/src/presentation.cpp#L828) | `open_yard` | `"win_DrawWindow: invalid Yard draw admission"` |
+| [core/src/presentation.cpp:899](../core/src/presentation.cpp#L899) | `draw_sim_payoff` | `"DrawSimPayoff: missing window state and redraw ticks"` |
+| [core/src/presentation.cpp:920](../core/src/presentation.cpp#L920) | `song_done` | `"mySongIsDone: missing completion input"` |
+| [core/src/presentation.cpp:1134](../core/src/presentation.cpp#L1134) | `yellow_death` | `"YellowDeath: unknown game type"` |
 | [core/src/scene.cpp:55](../core/src/scene.cpp#L55) | `cell` | `"DoCalcTile: player frame " + std::to_string(frame.raw())` |
 | [core/src/scene.cpp:77](../core/src/scene.cpp#L77) | `text` | `"initStuff: unbound message token " + std::to_string(token.raw())` |
 | [core/src/scene.cpp:85](../core/src/scene.cpp#L85) | `edit` | `"DoCalcTile: invalid plane"` |
@@ -165,7 +165,7 @@ Each record has verdict `excluded` in the pinned export’s `contracts.edge_case
 | [core/src/life_tiles.cpp:909](../core/src/life_tiles.cpp#L909) | `is_player_at` | `"IsItYellow.invalid-plane: unsupported plane"` | `IsItYellow.invalid-plane` |
 | [core/src/life_tiles.cpp:1204](../core/src/life_tiles.cpp#L1204) | `try_player_drop_or_lift` | `"EatMyFood.invalid-kind: unsupported MeFoodInType"` | `EatMyFood.invalid-kind` |
 | [core/src/map_patches.cpp:40](../core/src/map_patches.cpp#L40) | `fill_map` | `"FillMapLegs.negative-row: row before -1"` | `FillMapLegs.negative-row` |
-| [core/src/presentation.cpp:646](../core/src/presentation.cpp#L646) | `edit_update_draw` | `"DrawBalloons.hidden-prefix: stale queue reaches out-of-range handle slot"` | `DrawBalloons.hidden-prefix` |
+| [core/src/presentation.cpp:661](../core/src/presentation.cpp#L661) | `edit_update_draw` | `"DrawBalloons.hidden-prefix: stale queue reaches out-of-range handle slot"` | `DrawBalloons.hidden-prefix` |
 | [core/src/yard.cpp:274](../core/src/yard.cpp#L274) | `sim_kid_inside` | `"SimKidInside.invalid-node: no length for node"` | `SimKidInside.invalid-node` |
 | [core/src/yard.cpp:289](../core/src/yard.cpp#L289) | `sim_kid_inside` | `"SimKidInside.invalid-node: invalid successor draw"` | `SimKidInside.invalid-node` |
 | [core/src/yard.cpp:404](../core/src/yard.cpp#L404) | `sim_kid_inside` | `"SimKidInside.invalid-node: no frame table for node"` | `SimKidInside.invalid-node` |
@@ -190,9 +190,9 @@ Missing BIOS, clock or input observations. A running session supplies logical in
 | Site | Enclosing function | Message |
 |---|---|---|
 | [core/include/simant/presentation.hpp:53](../core/include/simant/presentation.hpp#L53) | `keyboard_flags` | `"missing bios_keyboard_flags"` |
-| [core/src/presentation.cpp:296](../core/src/presentation.cpp#L296) | `next_tick` | `"missing TickCount input"` |
-| [core/src/presentation.cpp:369](../core/src/presentation.cpp#L369) | `next_event` | `"win_Events: missing event observation"` |
-| [core/src/presentation.cpp:378](../core/src/presentation.cpp#L378) | `dialog_abort` | `"DialogAbortOrCont: missing dismissal input"` |
+| [core/src/presentation.cpp:297](../core/src/presentation.cpp#L297) | `next_tick` | `"missing TickCount input"` |
+| [core/src/presentation.cpp:370](../core/src/presentation.cpp#L370) | `next_event` | `"win_Events: missing event observation"` |
+| [core/src/presentation.cpp:379](../core/src/presentation.cpp#L379) | `dialog_abort` | `"DialogAbortOrCont: missing dismissal input"` |
 
 # Effect sink review
 
@@ -204,8 +204,8 @@ The guarded part has no native branch.
 
 | Site | Enclosing function | Operation |
 |---|---|---|
-| [core/src/presentation.cpp:84](../core/src/presentation.cpp#L84) | `wait_for_sound` | myDelay(5) between sound polls. The sound-off schedule completes on the first poll. |
-| [core/src/presentation.cpp:692](../core/src/presentation.cpp#L692) | `history_update` | History clipping and win_DrawHistoryWindow. The history samples still advance. |
+| [core/src/presentation.cpp:85](../core/src/presentation.cpp#L85) | `wait_for_sound` | myDelay(5) between sound polls. The sound-off schedule completes on the first poll. |
+| [core/src/presentation.cpp:707](../core/src/presentation.cpp#L707) | `history_update` | History clipping and win_DrawHistoryWindow. The history samples still advance. |
 | [core/src/world_generation.cpp:536](../core/src/world_generation.cpp#L536) | `init_controls` | gr_BitMapSize and win_GetObjRect. Startup supplies knob size and the local rectangle is unused. |
 
 ## Effect-only commands (3)

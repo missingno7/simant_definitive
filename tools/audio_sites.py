@@ -48,6 +48,9 @@ INTERNAL = {
     57: "stop before song lookup", 58: "loader guard redundant after stop",
     59: "shutdown stops song and effects", 60: "service stops ended song",
 }
+# src/ui/save_load.c edits the DOS file selector's name (maxLen 9).
+# The ui_edit_text_at_cells wrapper has no callers. Native save and load
+# select A.ANT through H.ANT, so there is no editable filename to validate.
 ABSENT = dict.fromkeys(range(176, 181), "ui_edit_text_field")
 
 
@@ -104,7 +107,7 @@ def main(path):
         print(i, rows[i]["anchor"], "-> audio.cpp", detail)
     for i, name in ABSENT.items():
         assert name == rows[i]["function"]
-        print(i, name, rows[i]["anchor"], "outside the session")
+        print(i, name, rows[i]["anchor"], "excluded: fixed A.ANT-H.ANT slots, no filename input")
     assert found | INTERNAL.keys() | ABSENT.keys() == set(range(len(rows)))
     print(len(found), "request sites,", len(INTERNAL), "driver-internal,", len(ABSENT), "outside the session")
 

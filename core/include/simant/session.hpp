@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <span>
 
 #include "simant/game.hpp"
@@ -81,8 +82,14 @@ struct PictureWait {
     u16 ticks{};
 };
 struct SessionInput {
+    // An animated wait can report cumulative polls before dismissal. The
+    // session runs the same loop up to each boundary, then the remaining
+    // polls on return. The callback is borrowed only for this call.
+    using Progress = std::function<void(u16)>;
     virtual ~SessionInput() = default;
     virtual u16 picture(PictureWait) = 0;
+    virtual u16 animation(PictureWait p, const Progress&) { return picture(p); }
+    virtual u16 end_dialog(u16 elapsed, const Progress&) { return elapsed; }
     virtual Command relocate(const Game&) = 0;
 };
 

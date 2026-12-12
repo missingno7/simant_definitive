@@ -42,7 +42,8 @@ def main(app, replay):
         if not filecmp.cmp(stream_path, muted, shallow=False):
             raise ValueError("--no-audio changed the scripted game")
         help_text = subprocess.check_output([app, "--help"], text=True)
-        for option in ("assets", "saves", "script", "seeds", "frames", "cadence", "snapshot", "dump-frame", "no-audio"):
+        for option in ("assets", "saves", "script", "seeds", "frames", "cadence", "snapshot",
+                       "dump-frame", "dump-audio", "no-audio"):
             if f"--{option}" not in help_text:
                 raise ValueError(f"--help missing {option}")
 
@@ -108,7 +109,12 @@ def main(app, replay):
                     count = compare(ref, out, steps)
                 if not filecmp.cmp(baseline, actual, shallow=False):
                     raise ValueError(f"{name} cadence {cadence}: bytes differ from replay")
-                print(f"{name} cadence {cadence}: {count} identical steps vs replay and DOS", flush=True)
+                subprocess.run([app, "--no-audio", "--script", scenario, "--cadence", cadence,
+                                "--snapshot", actual], check=True, stdout=subprocess.PIPE)
+                if not filecmp.cmp(baseline, actual, shallow=False):
+                    raise ValueError(f"{name} cadence {cadence}: --no-audio differs from replay")
+                print(f"{name} cadence {cadence}: {count} identical steps vs replay and DOS, audio on/off",
+                      flush=True)
                 actual.unlink()
             baseline.unlink()
 

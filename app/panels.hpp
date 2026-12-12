@@ -9,6 +9,7 @@ enum class Page { play, chooser, menu, options, views, scents, tools, cheats, he
                   population, minimap, history, info, popup, inspect };
 
 std::string caption(const Game&, const render::Renderer&);
+void draw_panel_sample(std::string_view name, Screen&, Game& sample, const render::Renderer&);
 
 struct Choice {
     Page page{Page::play};
