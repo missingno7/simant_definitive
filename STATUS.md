@@ -194,15 +194,9 @@ uncommitted; the supervising session reviews, verifies and publishes.
    artifacts are kept apart in the implementation; the interface design is not
    constrained by it.
 
-5. **Is a touch tablet a release target, or only a design constraint?** Every direction is
-   specified for touch. If a tablet release is intended, the directions that put controls
-   on the world (Six Legs, Backyard) are the stronger bases and the instrument desk
-   (Observatory) the weakest. Recommendation: judge the prototypes on desktop first and
-   treat touch as pass or fail. Not blocking.
-6. **Ant chatter on by default?** The speech balloons carry much of the game's humour; the
-   original ships with the "Silly" option off, and the option changes which random draws
-   a game takes (original behaviour either way). Recommendation: offer it on the new-game
-   screen, default on. Not blocking.
+5. *(Decided, decision D8.)* Desktop is the primary target; touch does not constrain it.
+6. *(Decided, decision D8.)* Ant chatter stays supported with the original default (off);
+   the default is revisited once it can be judged in the new presentation.
 
 Product choices from the research taken as ordinary design decisions (say if you disagree):
 the 56 tutorial lessons keep their sequence, goals and completion conditions, and their

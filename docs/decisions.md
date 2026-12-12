@@ -111,7 +111,18 @@ In the original, what is shown feeds the simulation (26 documented effects,
   Each of the reconstruction's effects is assigned one of the first two kinds at the place
   where the core implements it.
 
+## D8. Desktop first; ant chatter keeps the original default (owner, 2026-12-12)
+
+- Desktop is the primary target for now. Touch support must not constrain the desktop
+  experience or drive interface decisions prematurely; touch compatibility is kept in mind
+  where it costs nothing, and tablets are addressed properly once the desktop experience
+  is one we are happy with. Prototypes are designed and judged for desktop.
+- Ant chatter (the original's "Silly" option) remains a supported feature, as part of the
+  game's personality. Its default stays the original's (off) until it can be evaluated in
+  the modern presentation; it does not need to be a prominent option on the new-game
+  screen.
+
 ## Owner decisions
 
-D1 (language), D6 (presentation) and D7 (logical view) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
+D1 (language), D6 (presentation), D7 (logical view) and D8 (desktop first, chatter default) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
 evidence, alternatives and a recommendation.

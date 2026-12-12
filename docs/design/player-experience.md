@@ -16,6 +16,15 @@ interface. Web pages are listed in "References" with what was actually read. Ori
 game text is paraphrased here and cited by record; prototypes take the text from the game
 data at run time and never hard-code it (AGENTS.md rule 8).
 
+**Owner decisions after this page was written (2026-12-12; `docs/decisions.md` D8).**
+Desktop is the primary target. Touch is kept in mind where reasonable but does not
+constrain the desktop experience or drive interface decisions; tablets are addressed once
+there is a desktop experience we are happy with. Where this page sets touch-driven
+minimums for every control (principle 7's 48-pixel targets, the touch columns, screen 30),
+read them as notes for later, not as requirements of the desktop design or as selection
+criteria. Ant chatter stays a supported feature with the original default (off) until it
+can be judged in the new presentation, and it need not be a prominent new-game option.
+
 ---
 
 ## 1. The game as the player meets it
