@@ -201,14 +201,21 @@ static void views() {
         begin_pass(g);
         finish_pass(g);
     }
-    s.yard_stamp.reset();
+    // main.yard-stamp: the reference launch's stamp is later than the tick, so
+    // the first mode 3 test is due, draws fully and takes a fresh sample.
+    s.yard_stamp = i32{0x7FE20000};
     g.yard.colony_update = 1;
     apply_command(g, {Kind::yard_mode, 3, 0, Window::yard});
     CHECK(!g.yard.colony_update);
     begin_pass(g);
-    CHECK_FAULT(finish_pass(g));
-    s.yard_stamp = i32{s.clock.tick};
+    g.yard.colony_update = 1;
     finish_pass(g);
+    CHECK(s.yard_stamp != 0x7FE20000 && !g.yard.colony_update);
+    // Not due again within 72 ticks: mode 3 leaves the flag alone.
+    begin_pass(g);
+    g.yard.colony_update = 1;
+    finish_pass(g);
+    CHECK(g.yard.colony_update == 1);
     apply_command(g, {Kind::window_close});
     CHECK(!s.open(Window::map) && !s.open(Window::yard));
     apply_command(g, {Kind::open_view, 0, 0, Window::map});

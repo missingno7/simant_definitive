@@ -272,7 +272,12 @@ struct Schedule {
     // No continuation of that step is possible until SpecialXfer accepts a patch.
     std::vector<Point> relocation_choices;
     bool cancelled{};
-    std::optional<i32> yard_stamp; // caller can supply main's uninitialized local
+    // recon: main (src/startup/main.c), record main.yard-stamp. main never
+    // initializes its yard refresh stamp; the slot holds what the C runtime
+    // startup left there, which depends on the DOS host and environment. This
+    // is the value of the reference launch the captures come from. It is later
+    // than any early tick, so the first test is due. One stamp per process.
+    i32 yard_stamp{0x7FE20000};
     bool started{};
     bool end_chooser{};
     std::optional<Prompt> prompt;

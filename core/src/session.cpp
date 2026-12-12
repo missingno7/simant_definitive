@@ -533,13 +533,7 @@ void finish_pass(Game& g) {
                 g.view.map_phase = 0;
             }
         }
-        if (view.yard_open && s.yard_stamp) update_yard_window(g, view);
-        else if (view.yard_open) {
-            // WaitedEnough reads are free. The local DOS stamp is uninitialized
-            // and unobservable in modes 0..2, which always call UpdateYard.
-            if (g.view.yard_mode > 2) throw Fault("main: unresolved initial Yard stamp");
-            redraw_yard(g, view);
-        }
+        if (view.yard_open) update_yard_window(g, view);
         edit_update_draw(g, a.edit);
         // No physical input or edge scrolling. Charge only recurring pumps.
         do {

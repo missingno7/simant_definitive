@@ -152,7 +152,7 @@ void layout_changed(Game& g) {
 // recon: yard_refresh_message_area (src/ui/yard_window.c)
 void update_yard_window(Game& g, YardViewInput& view) {
     auto& s = g.schedule;
-    if (s.clock.waited_enough(*s.yard_stamp, 72) || g.view.yard_mode <= 2)
+    if (s.clock.waited_enough(s.yard_stamp, 72) || g.view.yard_mode <= 2)
         redraw_yard(g, view);
     else if (g.view.map_pending) {
         if (g.view.map_message && next_tick(view.action.edit) > g.view.map_deadline)

@@ -104,14 +104,15 @@ The eight conditions the game cannot produce keep their stop, named by record id
 
 Open:
 
-* `main` (`src/startup/main.c`): the value of the automatic yard refresh stamp before its
-  first `WaitedEnough` while the Yard is open. Yard modes 0..2 always redraw; in mode 3 it
-  selects `UpdateYard` or the message refresh. The session stops there unless the stamp is
-  supplied.
-* `CheatKeys` cases 7 and 8 (create a queen) with the player at column 62 or 63: which
-  writes of `MakeBlkQueen`/`MakeRedQueen` and `DigTileB`/`DigTileR` beyond the 64-column
-  nest belong to modelled state.
-* `GetSM` and `MagnifyMenu` with values the original reads uninitialized.
+* `main`'s yard refresh stamp is settled (`main.yard-stamp`): the slot holds what the C
+  runtime left, `0x7FE20000` on the reference launch, so the first test is due. The session
+  starts with that value (decision D5) and yard mode 3 no longer stops. A case against the
+  original's `main` in mode 3 is still to be added.
+* Settled in the reconstruction, not yet implemented here: the queen cheats at the nest's
+  right edge (`CheatKeys.queen-right-edge`: the writes land in the neighbouring red or black
+  tables, in a recorded order) and inspection with the Yard selected
+  (`MagnifyMenu.yard-plane`: reachable; the activity label depends on memory the game does
+  not own and is left unavailable). `GetSM` with an invalid scent is excluded.
 
 ## Worker environment
 

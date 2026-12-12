@@ -49,3 +49,17 @@ recorded from the original and stays out of git.
 
 None yet. Candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
 evidence, alternatives and a recommendation.
+
+## D5. Values the original takes from the DOS host come from the reference launch (2026-12-12)
+
+A few values the original reads were never written by the game: they are whatever the C
+runtime startup or DOS left in memory, and differ between hosts and environments. The
+first is `main`'s yard refresh stamp (`simant_recon` record `main.yard-stamp`): on the
+launch the captures come from it is `0x7FE20000`, so the first refresh test is due.
+
+Such a value is neither randomised nor "fixed": the session starts with the value of the
+reference launch (the DOSBox-X configuration recorded with the handoff package), because
+that is the machine every comparison is made against. It is state like any other, named
+after its record, and a test shows the consequence. A value that would change what the
+player can see or do is an owner decision instead.
+
