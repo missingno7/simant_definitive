@@ -9,6 +9,7 @@ void redraw_after_picture(Game& g);
 ActionInput inputs(Game& g);
 void window_changed(Game& g);
 void window_draw(Game& g, Window window);
+void window_draw(Game& g, Window window, ActionInput& action, i16 flags);
 void redraw_windows(Game& g);
 void prepare_sim_payoff(Game& g, YardViewInput& samples);
 void raise_window(Game& g, Window window);

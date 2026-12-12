@@ -53,6 +53,22 @@ inline u8 keyboard_flags(std::optional<u8> sample) {
     return *sample;
 }
 
+// Logical results of translating one raw event during an eating animation.
+// An inside click stays pending. An outside click also closes the picture.
+// A frame close is consumed, so the wait can continue after the exposure.
+enum class EatingEvent { idle, pending, inside, outside, close, redraw, redraw_pending };
+
+struct EatingInput {
+    bool narrow_display{};
+    std::span<const EatingEvent> events{};
+    // BIOS polls in order. A missing key differs from a key returning zero.
+    // Once the supplied input is exhausted the remaining polls are idle.
+    std::span<const std::optional<i16>> keys{};
+    // One admission per exposed window, back to front. Empty for the
+    // normal session (all open windows draw both hooks).
+    std::span<const i16> window_draws{};
+};
+
 struct ActionInput {
     std::optional<u8> modifiers; // bits 0/1 shift, 3 alt
     EditInput edit;
@@ -64,6 +80,7 @@ struct ActionInput {
     bool map_open{}, edit_clip{};
     std::span<const bool> dialog_abort{}; // DialogAbortOrCont observations
     std::span<const bool> animation_open{}; // win_IsWinOpen(WIN_ANIMATION_DIALOG)
+    EatingInput eating{};
 };
 
 // recon: PauseGame (src/ui/game_menu.c)
@@ -96,7 +113,8 @@ void edit_update_draw(Game& g, EditInput& input);
 void goto_my_ant(Game& g, EditInput& input);
 
 // recon: YellowDialog (src/ui/yellow_commands.c)
-// Eating dialog waits may admit events and redraws. No direct RNG.
+// Both interruptible delays and the final close can expose windows.
+// Edit speech/palps and Yard rain/swarms consume S in exposure order.
 void eating_dialog(Game& g, ActionInput& input);
 
 // recon: ABS (src/ui/view_dialog_helpers.c)

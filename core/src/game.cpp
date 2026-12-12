@@ -21,6 +21,9 @@ void init_sim_vars(Game& game) {
 // and src/ui/edit_view.c.
 // The caller supplies decoded sine words and seeds, never a clock.
 Game::Game() {
+    // recon: YellowEatPnt (src/simulation/tables.c)
+    view.eating_offset = table<i16>({72, 62});
+    view.eating_tail = table<u8>({3, 1, 3, 3, 2, 2, 4, 5, 6, 1, 4, 4, 6, 0});
     // recon: HistGraphColors (src/simulation/tables.c)
     history.graph_colors = table<u8>({
         0x0F, 0x00, 0x08, 0x00, 0x0D, 0x00, 0x09, 0x00, 0x0A, 0x00, 0x03, 0x00, 0x02, 0x00, 0x04, 0x00,

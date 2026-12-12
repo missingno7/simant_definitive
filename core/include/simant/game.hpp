@@ -214,6 +214,9 @@ struct View {
     i16 columns, rows; // logical viewport supplied by the caller
     i16 edit_columns, edit_rows, scroll_max_x;
     Point knob_size;
+    Point eating_offset;
+    Array<u8, 14> eating_tail;
+    bool eating_overlay{}; // overlay admitted before the second sound
     Array<i16, 4> edit_rect; // left, top, right, bottom from the logical Edit object
     Array<i16, 4> alternate_edit_rect; // layout input for win_toggle_zoom
     bool edit_zoomed{};
@@ -363,6 +366,7 @@ struct Game {
 
     Surface surface;
     Colony black, red;
+    u16 black_mode_residue; // DoAntSimA.high-mode, unowned word after SpidX
     i16 ant_index; // shared descending list cursor
     i16 next_black_caste{2};
     RedInitiator initiator;

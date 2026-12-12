@@ -5,6 +5,10 @@
 
 namespace simant {
 
+// Flat LifeA probes by DoAntLions and FootFall only. Keep the original
+// coordinates for list lookups and all subsequent actions.
+u8 probe_surface_life(const Game& g, i16 x, i16 y);
+
 i16 valid_surface(i16 x, i16 y);
 i16 valid_nest(i16 x, i16 y);
 i16 valid_location(i16 plane, i16 x, i16 y);

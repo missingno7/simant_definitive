@@ -8,6 +8,15 @@
 
 namespace simant {
 
+// recon: DoAntLions (src/simulation/yard_creatures.c)
+// recon: FootFall (src/simulation/yard.c)
+u8 probe_surface_life(const Game& g, i16 x, i16 y) {
+    const i16 k = 64 * x + y;
+    if (k < 0) return g.red.nest.exits[(4096 + k) >> 6][k & 63];
+    if (k >= 8192) return g.black.nest.life[(k - 8192) >> 6][k & 63];
+    return g.surface.life[k >> 6][k & 63];
+}
+
 // recon: IsValidA (src/simulation/life_tiles.c)
 i16 valid_surface(i16 x, i16 y) {
     if (x >= 0 && x <= 127 && y >= 0 && y <= 63) return 1;
@@ -894,7 +903,7 @@ i16 is_player_at(const Game& g, i16 plane, i16 x, i16 y) {
         life = g.red.nest.life[x][y];
         break;
     default:
-        throw Fault("IsItYellow: unsupported plane");
+        throw Fault("IsItYellow.invalid-plane: unsupported plane");
     }
     return is_yellow_ant(life);
 }
@@ -1185,6 +1194,10 @@ i16 try_player_drop_or_lift(Game& g, i16 plane, i16 x, i16 y, ActionInput& input
             move_player_life(g, g.player.plane, g.player.x, g.player.y, g.player.type, dir - 1);
         edit_update_draw(g, input.edit);
         if (g.player.food_kind >= 0) {
+            // Keep the original switch fall-through for direct vectors.
+            // No in-game writer can supply an unsupported delayed action.
+            if (g.player.food_kind > 3)
+                throw Fault("EatMyFood.invalid-kind: unsupported MeFoodInType");
             eat_player_food(g, g.player.food_kind, input);
             g.player.food_kind = -1;
         }

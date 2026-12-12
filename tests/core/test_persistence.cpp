@@ -107,18 +107,34 @@ void lists() {
     const auto data = save(from);
     a.x[1000] = 25;
     a.y[1000] = 31;
+    a.mode[1000] = 2;
     a.type[1000] = 19;
+    a.status[1000] = 120;
     CHECK(save(from) == data);
     auto fresh = recipient();
     load(fresh, data);
     CHECK(fresh.surface.life[25][31] == 0);
     load(from, data);
     CHECK(from.surface.life[25][31] == 19);
+    CHECK(a.mode[1000] == 2 && a.status[1000] == 120);
+    // LoadGame.surface-slot-1000. Reload the same prefix at and below capacity.
+    load(from, data);
+    CHECK(a.x[1000] == 25 && a.y[1000] == 31 && a.type[1000] == 19);
+    CHECK(a.mode[1000] == 2 && a.status[1000] == 120);
     CHECK(from.surface.life[12][13] == 0);
     CHECK(from.surface.life[127][63] == 0x93);
     CHECK(from.black.nest.life[from.player.x][from.player.y] == 255);
     CHECK(from.census == fresh.census); // CountAnts uses the exclusive bound
     CHECK(!from.just_transferred);
+    fresh.surface.ants.end = 999;
+    load(from, save(fresh));
+    CHECK(!from.surface.life[25][31] && a.type[1000] == 19);
+    fresh.surface.ants.end = 1000;
+    fresh.surface.ants.x[3] = 25;
+    fresh.surface.ants.y[3] = 31;
+    fresh.surface.ants.type[3] = 147;
+    load(from, save(fresh));
+    CHECK(from.surface.life[25][31] == 147 && a.type[1000] == 19);
 }
 
 void errors() {

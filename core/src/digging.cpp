@@ -52,6 +52,13 @@ void smooth_edges(Game& g, Nest& nest, i16 x, i16 y) {
     // DigTileThem at row zero smooths row -1. The original addresses
     // column * 64 - 1, but still uses y == -1 for the neighbour tests.
     auto cell = [&](i16 column) -> u8& {
+        // SmoothEdges.negative-row. At column zero the preceding byte
+        // belongs to the last column of the preceding terrain grid.
+        if (y == -1 && column == 0) {
+            if (&nest == &g.black.nest) return g.surface.terrain[127][63];
+            if (&nest == &g.red.nest) return g.black.nest.terrain[63][63];
+            throw Fault("SmoothEdges.negative-row: unknown nest");
+        }
         if (y == -1) return nest.terrain[column - 1][63];
         return nest.terrain[column][y];
     };
@@ -142,14 +149,25 @@ static void finish_dig(Game& g, Nest& nest, i16 x, i16 y) {
 // recon: DigTileR (src/simulation/digging.c)
 void dig_tile(Game& g, Side side, i16 x, i16 y) {
     Nest& nest = side == Side::black ? g.black.nest : g.red.nest;
-    if (is_dirt(nest.terrain[x][y])) {
-        nest.terrain[x][y] = g.sim.rand8();
+    // QEEN at a surface column beyond the red nest. MapR continues
+    // into ExitMapB and ExitMapR into LifeA (maps_lists.c). Beyond
+    // column 64 every smoothing call and exit neighbour is out of bounds.
+    const bool beyond = side == Side::red && x > 64 && x < 128;
+    auto& tile = beyond ? g.black.nest.exits[x - 64][y] : nest.terrain[x][y];
+    if (is_dirt(tile)) {
+        tile = g.sim.rand8();
         count_dig(nest, x, y);
         if (side == Side::black && y > 0x35 && g.sim.below(64) == 0) {
             nest.terrain[x][y] = 0x14;
             dig_tile(g, Side::red, x, y);
             g.red.nest.terrain[x][y] = 0x14;
         }
+    }
+    if (beyond) {
+        auto& exit = g.surface.life[x - 64][y];
+        if (y < 2) exit = tile == tile_ids::nest_hole ? u8{255} : u8{254};
+        else exit = 0;
+        return;
     }
     finish_dig(g, nest, x, y);
 }
@@ -186,6 +204,10 @@ void make_new_hole(Game& g, Side side, i16 x) {
 // recon: DigTileThemR (src/simulation/digging.c)
 i16 dig_tile_them(Game& g, Side side, i16 x, i16 y) {
     Nest& nest = side == Side::black ? g.black.nest : g.red.nest;
+    // DigTileThem.row-zero is excluded in play but the direct row-zero
+    // vectors still require the hole and smoothing calls below.
+    if (y == 0 && (x < 0 || x > 63))
+        throw Fault("DigTileThem.row-zero: column outside nest");
     if (y < 0x3f && !is_dirt(nest.terrain[x][y + 1])) return 0;
     if (y > 2 && !is_dirt(nest.terrain[x][y - 1])) return 0;
     if (x == 0 || x > 0x3e) return 0;

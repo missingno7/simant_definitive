@@ -170,7 +170,8 @@ void do_ant_lions(Game& g, ActionInput& input) {
             }
             for (count = 0, dir = 0; count < 2;) {
                 nx = g.tables.dx9[dir] + x;
-                tile = g.surface.life[nx][ny = g.tables.dy9[dir] + y];
+                ny = g.tables.dy9[dir] + y;
+                tile = probe_surface_life(g, nx, ny);
                 if (tile == 0) {
                     count++;
                     dir = g.sim.below(8) + 1;
@@ -199,8 +200,8 @@ void do_ant_lions(Game& g, ActionInput& input) {
         case 1: // active
             count = 0;
             for (dir = 0; dir < 8; dir++)
-                if (g.surface.life[lions.x[i] + g.tables.dx[dir]][lions.y[i] + g.tables.dy[dir]] !=
-                    0)
+                if (probe_surface_life(g, lions.x[i] + g.tables.dx[dir],
+                                       lions.y[i] + g.tables.dy[dir]) != 0)
                     count++;
             if (count >= 7) {
                 picture_dialog(g, input, 0, 10050, 0);
@@ -291,7 +292,7 @@ void do_pillar(Game& g) {
         life = pill_get_life(g, c.pillar_x - 1, c.pillar_y);
         break;
     default:
-        throw Fault("DoPillar: invalid heading");
+        throw Fault("PillDir.invalid: DoPillar heading outside 0..3");
     }
     if (life) {
         if (is_pill_dead(g) == 1) {

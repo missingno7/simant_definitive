@@ -205,7 +205,72 @@ static void tutorial() {
     CHECK_FAULT(special_transfer(g));
 }
 
+// MoveSpider.invalid-house, YellowDeath.experimental-empty.
+static void exits_and_rebirth() {
+    Game g;
+    ActionInput action{};
+    auto& s = g.creatures.spider;
+    g.type = game_type::full;
+    g.surface.terrain_set = 1;
+    g.surface.terrain[63][63] = 3;
+    s.enabled = s.mode = 1;
+    s.x = 1024;
+    s.y = s.direction = 0;
+    g.sim.seed(7686);
+    move_spider(g, action);
+    CHECK(!s.enabled && s.x == 1024 && s.y == -4 && g.sim.state() == 30744);
+
+    g.type = game_type::experimental;
+    g.controls.picture_dialogs = 0;
+    g.view.plane = 2;
+    auto& p = g.player;
+    p.reborn_x = 32;
+    p.reborn_y = 12;
+    set_player_life(g, 2, 32, 12, 16, 2, 255);
+    const i16 draws[] = {0, 0};
+    action.modal_edit_draws = draws;
+    yellow_death(g, 0, action);
+    CHECK(g.type == game_type::experimental && !p.mode && p.health == 100);
+    CHECK(p.type == 40 && p.direction == 2 && g.black.nest.life[32][12] == 42);
+    CHECK(action.modal_edit_draws.empty());
+}
+
+// YellowDialog.eating. An outside click exposes Edit before the second
+// effect, leaves the translated event pending and suppresses the overlay.
+static void eating_exposure() {
+    Game g;
+    auto& v = g.view;
+    v.plane = 1;
+    v.edit_rect[2] = 320;
+    v.edit_rect[3] = 192;
+    v.prompts = {1, 26};
+    auto& b = v.balloons;
+    b.egg.count = b.egg.plane = 1;
+    b.eggs.messages = {30, 15};
+    b.fight.pending.fill(-1);
+    b.queen.pending.fill(-1);
+    b.rest.pending.fill(-1);
+    g.controls.silly = 1;
+    g.schedule.windows = {Window::edit};
+    g.sim.seed(1);
+    const auto runtime = g.runtime;
+    ActionInput action{u8{0}, {true, {}, &g.schedule.clock}};
+    const EatingEvent events[] = {EatingEvent::outside};
+    action.eating = {true, events};
+    eat_player_food(g, 1, action);
+    CHECK(!v.eating_overlay && v.eating_offset[0] == 40 && v.eating_offset[1] == 35);
+    CHECK(g.sim.state() == 4 && g.runtime == runtime && b.eggs.deadline == 173);
+    CHECK(g.schedule.clock.tick == 2 && g.player.health == 100);
+    g.schedule.clock.dialog_delay = 5400;
+    action.eating = {};
+    eating_dialog(g, action);
+    CHECK(v.eating_overlay && v.eating_offset[0] == 40 && v.eating_offset[1] == 35);
+    CHECK(g.schedule.clock.tick == 32 && g.sim.state() == 4);
+}
+
 int main() {
+    exits_and_rebirth();
+    eating_exposure();
     player();
     rebirth();
     eating();

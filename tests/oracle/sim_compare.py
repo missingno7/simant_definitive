@@ -9,6 +9,7 @@ Directed mutations are inputs to both sides. No return, effect or draw from
 the measured DOS invocation is available to the native implementation.
 """
 import collections
+from functools import partial
 import itertools
 import os
 from pathlib import Path
@@ -117,9 +118,20 @@ def leaders(name):
 
 
 class Original(b.Machine):
+    draws = None
+    masked = {address("SRand" + str(1 << i)): f"Sm{(1 << i) - 1}" for i in range(1, 9)}
+    masked[address("rand")] = "R"
+    ranged = address("SRand1")
+
     command_pages = None
 
     def _on_block(self, cpu, pc, size, userdata):
+        if self.draws is not None:
+            if pc == self.ranged:
+                stack = self.reg("ss") * 16 + self.reg("sp") + 4
+                self.draws.append("Sr" + str(self.word(stack)))
+            elif pc in self.masked:
+                self.draws.append(self.masked[pc])
         if self.first <= pc < self.last and (self.unit == "root" or self.unit in self.loaded_units):
             self.ranges.add((pc, size))
         if pc in self.callback_addresses:
@@ -226,6 +238,9 @@ class Original(b.Machine):
         if name in ("SimColonies", "DoSimYard") and struct.unpack("<h", state["CurGameType"])[0] == 2:
             self.payoff(callbacks, map_open)
         argv = list(args)
+        if name == "EatMyFood" and len(args) > 1:
+            self.eating(callbacks, args[1], front)
+            argv = [args[0]]
         if name == "AntMenu":
             self.cpu.mem_write(0x92000, b.words(0, 0, 0, 0, 10, 10, 0, 0))
             callbacks["win_DoProxMenu"] = b.Callback(0, lambda *_: args[0])
@@ -374,11 +389,83 @@ class Original(b.Machine):
         for _ in range(1, repeat):
             result = self.run(case, original_entry=f, preserve=True)
         values = [] if kind == "void" else [result["return"]]
+        if name == "EatMyFood" and len(args) > 1:
+            assert self.sounds[:2] == [42, 45]
+            assert self.overlays in ([], [0x2397])
+            values = [int(bool(self.overlays)), *struct.unpack("<ih", self.read(
+                b.match.DGROUP_SEG * 16 + 0x8ba8, 6))]
         if name == "CalcScore":
             values.extend(struct.unpack("<8h", self.read(0x92000, 16)))
         values.extend(struct.unpack(f"<{outputs}h", self.read(0x92000, 2 * outputs)) if outputs else ())
         post = {key: self.read(address(key), len(data)) for key, data in state.items()}
         return values, post
+
+    def eating(self, callbacks, route, front):
+        # logical-ops/verify.py::eating_dialog. Run real delays, event
+        # translation, close, exposure and content hooks with an empty clip.
+        payload = next(a.payload for a in formats.database(
+            (r / "assets/HCEGANT.NDX").read_bytes(), (r / "assets/HCEGANT.DAT").read_bytes())
+            if a.kind == 0 and a.id == 26)
+        obj = formats.window(payload)["objects"][0]
+        seg = 0x8100
+        base = 16 * seg
+        dg = b.match.DGROUP_SEG * 16
+        queue = {1: [0xfa06], 2: [0xf083], 4: [0xff00], 5: [0x1a00]}.get(route, [])
+        windows = [0x1900, 0] if front == 6 else [0]
+        self.sounds = []
+        self.overlays = []
+
+        def pop(vm, args):
+            vm.write(args[0] + 16*args[1], b.words(0, 0, 0, 0, 8 if route == 5 else 0,
+                                                  8, queue.pop(0), 0))
+
+        def rect(vm, args):
+            vm.write(args[0] + 16*args[1], b.words(2, 4, 100, 100))
+
+        def remove(vm, _):
+            vm.write(address("clip_window_z_order"), b.words(*windows, 0x8000))
+
+        if front == 6:
+            self.payoff(callbacks, False)
+            hook = b.symbol("win_DrawYardWindow")
+            v = b.match.vector_for(hook["unit"], hook["seg"], hook["off"])
+            self.cpu.mem_write(address("win_drawHooks") + 25*4, b.words(v.offset, b.exe.MANAGER_SEG))
+            for key in ("gr_BitMapSize", "DrawSimColonies"):
+                callbacks[key] = b.Callback(0, lambda *_: 0)
+        for key in ("win_Events", "win_Close", "DialogWaitInit", "DialogAbortOrCont",
+                    "win_FlushEvents", "myDelay"):
+            callbacks.pop(key)
+        for key in ("snd_service_pending win_deactivate_pointer_regions win_activate_pointer_regions "
+                    "clip_set_desktop_region win_redraw_desktop_menu win_LockWinHigh sprintf "
+                    "win_SetColorFromObjNum win_DrawBitMapAtObjNum StillDown").split():
+            callbacks[key] = b.Callback(0, lambda *_: 0)
+        callbacks.update(
+            win_GetObjRect=b.Callback(2, rect, pop=4),
+            input_event_count=b.Callback(0, lambda *_: len(queue)),
+            input_pop_event=b.Callback(2, pop),
+            kbd_poll_bios_key=b.Callback(0, lambda *_: int(route == 3 and len(self.sounds) == 2)),
+            kbd_read_key_code=b.Callback(0, lambda *_: 27),
+            win_IsWinOpen=b.Callback(0, lambda vm, _: vm.word(base + 28) & 512),
+            win_WinAddr=b.Callback(0, lambda *_: (0, seg)),
+            win_ObjAddr=b.Callback(0, lambda *_: (obj["offset"], seg)),
+            win_locked_resource_ptr=b.Callback(0, lambda *_: (0, seg)),
+            clip_KillWin=b.Callback(1, remove),
+            clip_restrict_rect=b.Callback(2, lambda *_: 0),
+            clip_SubExclude=b.Callback(2, lambda *_: 0),
+            win_DrawBitMap=b.Callback(0, lambda vm, _: self.overlays.append(vm.reg("bx"))),
+            myBeginSound=b.Callback(3, lambda vm, args: self.sounds.append(args[0])))
+        neutral = b.symbol("snd_yellow_ant_hook_noop")
+        for off in (0x62e4, 0x62e8, 0x62f4, 0x62e0):
+            self.cpu.mem_write(dg + off, b.words(neutral["off"], neutral["seg"]))
+        hook = b.symbol("win_DrawEditWindow")
+        self.cpu.mem_write(address("win_drawHooks"), b.words(hook["off"], hook["seg"]))
+        self.cpu.mem_write(address("clip_window_z_order"), b.words(0x1a00, *windows, 0x8000))
+        self.cpu.mem_write(address("clip_active_list_offset"), b.words(512, seg))
+        self.cpu.mem_write(base, payload)
+        self.cpu.mem_write(base + 514, b.words(0x8000))
+        self.cpu.mem_write(base + 28, b.words(0x843 | 512))
+        self.cpu.mem_write(dg + 0x8ba8, b.words(100, 0, 5400))
+        self.cpu.mem_write(address("gfx_screen_width_pixels"), b.words(320))
 
     def yard_events(self, callbacks, name, args, map_open):
         self.payoff(callbacks, map_open)
@@ -627,7 +714,7 @@ class Compare:
                     "MusicAndEffectsOptions", "TutorCnt", "UnCarryCaste", "absSearchDirs", "food_walk_dx", "food_walk_dy",
                     "fd_3D57_0798", "MeFoodInType", "AdviceFeedbackEnabled", "PictureDialogsEnabled",
                     "SillySoundsOptionStorage", "spider_message_variant", "gfx_display_mode",
-                    "tileWidth", "tileHeight", "edit_message_dirty", "ExpSubStates"):
+                    "YellowEatPnt", "tileWidth", "tileHeight", "edit_message_dirty", "ExpSubStates"):
             data = self.fresh[key]
             assert self.vm.read(address(key), len(data)) == data, key
         state = self.world(0xba61)
@@ -666,7 +753,7 @@ class Compare:
         return state
 
     def run(self, fn, *args, base=None, keys=0, ticks=(1000, 1001), opened=False,
-            front=0, complete=0, map_open=False, end=(0, -1), dismiss=0, **changes):
+            front=0, complete=0, map_open=False, end=(0, -1), dismiss=0, directed=False, **changes):
         if self.only and fn not in self.only:
             return
         if base is None:
@@ -685,13 +772,33 @@ class Compare:
             state[key] = value
         label = f"{fn} #{self.counts[fn] + 1} {args} keys={keys} ticks={ticks} opened={opened}"
         try:
-            self.send(" ".join(map(str, (fn, keys, *ticks, int(opened), front, complete, int(map_open), *end, dismiss, *args))) + "\n" +
-                      b"".join(state.values()).hex())
+            frame = (fn, keys, *ticks, int(opened), front, complete, int(map_open),
+                     *end, dismiss, int(directed), *args)
+            self.send(" ".join(map(str, frame)) + "\n" + b"".join(state.values()).hex())
             native_return = list(map(int, self.line().split()))
+            if directed:
+                residue, _, trace = self.line().partition(" ")
             native = self.state()
-            expected, original = self.vm.invoke(fn, args, state, keys, ticks, opened, front=front,
-                                                complete=complete, map_open=map_open, end=end,
-                                                dismiss=dismiss)
+            self.vm.draws = [] if directed else None
+            if fn == "LoadGame":
+                # Both implementations save their own input independently.
+                # Reuse the in-memory CRT and window services of the save suite.
+                from persistence_compare import Machine
+                writer = Machine("SaveGame", state, None)
+                reader = Machine(fn, state, b"".join(writer.parts), ticks[0])
+                original = {key: reader.read(address(key), len(data)) for key, data in state.items()}
+                expected = []
+                self.vm.tick_count = 0  # logical-v2 clock, no external samples
+                self.vm.ranges = reader.ranges
+                self.vm.draws = reader.draws
+            else:
+                expected, original = self.vm.invoke(fn, args, state, keys, ticks, opened, front=front,
+                                                    complete=complete, map_open=map_open, end=end,
+                                                    dismiss=dismiss)
+            if directed:
+                assert trace == "".join(self.vm.draws), (trace, self.vm.draws)
+                if fn == "DoAntSimA":
+                    assert int(residue) == self.vm.word(address("SpidX") + 2)
             for key, data in original.items():
                 if data != native[key]:
                     i = next(i for i, v in enumerate(data) if v != native[key][i])
@@ -2607,6 +2714,94 @@ def navigation(run):
                                          info+"g_2E24": index, info+"g_2E26": 201})
 
 
+def edge_cases(run):
+    run = partial(run, directed=True)
+    # contracts.edge_cases. The cheat stamps 64*x+y-6098 in the surface modes.
+    for t, mode in itertools.product((19, 147), (226, 234)):
+        run("DoAntSimA", **ant(t, mode, MapA=bytes(8192), SowY={2: 0}, hScrollMax=0,
+                               SwarmXB=bytes(50)))
+    run("DoAntSimA", **ant(147, 234, SwarmXB={0: 255, 1: 255}))
+    run("DoAntSimA", **ant(19, 226, SowY={2: 32767}))
+    run("DoAntSimA", **ant(147, 234, seed=0x4000, HealthR=0))  # expires before counting
+    for x, y, count in ((93, 18, 0), (94, 18, 0), (109, 58, 0), (94, 0, 499), (93, 18, 500)):
+        run("CheatKeys", 8, **ant(19, MeLocX=x, MeLocY=y, ListIndexR=count,
+                                  ExitMapB=bytes([46 if not y else 0])*4096, LifeA=bytes(8192)))
+
+    for side, prior, row in (("B", "A", 7), ("R", "B", 8)):
+        nest = (bytes([24]) + bytes([46])*63)*64
+        for x in (0, 1, 21, 63):
+            run("SmoothEdges" + side, x, -1, **{"Map" + side: nest,
+                "Map" + prior: {-1: 79}})
+        for x in (0, 19):
+            run("CheatKeys", row, MePlane=1, MeLocX=x, MeLocY=0,
+                **{"Map" + side: nest, "Map" + prior: {-1: 46}})
+
+    pit = dict(LionIndex=1, LionListM={0: 0}, LionListT={0: 0}, LionListS={0: 0},
+               LifeA=bytes(8192), MapA=bytes(8192), simulation_lfsr_state=55371,
+               PictureDialogsEnabled=bytes(2))
+    for x, y, extra in ((86, 63, {}), (86, 63, dict(LifeA={88*64: 19})),
+                        (127, 63, dict(LifeB={64: 147})),
+                        (0, 0, dict(ExitMapR={4031: 19}, simulation_lfsr_state=32769))):
+        run("DoAntLions", LionListX={0: x}, LionListY={0: y}, **(pit | extra))
+        run("DoAntLions", LionListX={0: x}, LionListY={0: y}, **(pit | extra | dict(
+            LionListM={0: 1}, LionListT={0: 4}, LionListS={0: 2}, LifeA=bytes([19])*8192)))
+
+    # Six neighbours. The seventh at (87,64) determines pit survival.
+    for t in (0, 19):
+        life = bytearray(8192)
+        for k in (5566, 5630, 5631, 5568, 5503, 5502):
+            life[k] = 19
+        life[88*64] = t
+        run("DoAntLions", LionListX={0: 86}, LionListY={0: 63},
+            **(pit | dict(LionListM={0: 1}, LifeA=bytes(life))))
+
+    p = player_state()
+    for x, y, field, idx in ((64, 54, "LifeA", 65*64), (127, 54, "LifeB", 0),
+                             (127, 112, "LifeB", 63)):
+        for t in (0, 19, 254, 255):
+            run("FootFall", x, y, **(p | dict(BoyDir=0, LifeA=bytes(8192), LifeB=bytes(4096),
+                SuserX=0, SuserY=0, simulation_lfsr_state=48231) | {field: {idx: t}}))
+    # A direct matching-slot control reaches DeadAntHere with the
+    # unmodified high row. The corpse ring retains that original row.
+    for x, life in ((64, dict(LifeA={65*64: 19})), (127, dict(LifeB={0: 19}))):
+        run("FootFall", x, 64, **(p | life | dict(BoyDir=0, ListIndexA=1, AlistX={0: x},
+            AlistY={0: 64}, AlistT={0: 19}, MapB=bytes(4096), TERRAINset=1)))
+    for x, y, direction in ((1024, 0, 0), (0, 0, 6), (2047, 0, 2)):
+        run("MoveSpider", **(p | dict(CurGameType=2, TERRAINset=1, SpidOn=1, SpidX=x,
+            SpidY=y, SpidDir=direction, Scycle2=0, SMode=1, MeSMode=0, RevSpider=0,
+            LifeA=bytes(8192), MapA=bytes([3])*8192, simulation_lfsr_state=7686)))
+    run("MoveSpider", **(p | dict(MeMode=1, TERRAINset=1, SpidOn=1, SpidX=1024, SpidY=-4,
+        SMode=3, Starg=-2, EatCnt=3, SpidDir=0, MeSMode=0, LifeA=bytes(8192))))
+    for tile in (0, 46):
+        run("YellowDeath", 0, **(p | dict(CurGameType=3, MePlane=2, MapPlane=2,
+            MeLocX=32, MeLocY=12, RebornX=32, RebornY=12, MeDir=2, MeStartedFight=1,
+            MapB={32*64+12: tile}, LifeB={32*64+12: 255, 33*64+12: 147})))
+    for seed in (1234, 0):
+        run("YellowDeath", 3, -1, 2, 1, 1, 0, 2, front=6, **(p | dict(
+            CurGameType=2, ColonyTotalBlack=2, CurYardPnt=b.words(1, 1), YardMode=0,
+            YMapPopB={17: 1, 2: 1}, YMapPopR={2: 0}, YMapSeeds={48: seed & 255, 49: seed >> 8})))
+
+    # LoadGame.surface-slot-1000. SaveRec supplies identical first 1000 slots.
+    tail = (25, 31, 2, 19, 120)
+    for count, values in ((1000, (0, 0, 0, 0, 0)), (1000, tail), (999, tail)):
+        run("LoadGame", CurGameType=3, ListIndexA=count, gfx_display_mode=8,
+            editTileRect=b.words(0, 0, 320, 192), **{
+                "Alist" + name: bytes(1000) + bytes([value]) for name, value in zip("XYMTS", values)})
+
+    # YellowDialog.eating: timeout, pending, frame close, BIOS key,
+    # outside desktop click and inside object click. Only one egg is due.
+    for route, yard in [(n, None) for n in range(6)] + [(4, 0), (0, 2)]:
+        run("EatMyFood", 1, route, opened=True, ticks=(100, 101), front=6 if yard is not None else 1,
+            editTileRect=b.words(2, 4, 100, 100), YardMode=yard or 0, MapMode=bytes(4),
+            RainOn=1, SwarmCntB=1, SwarmCntR=1, QueenStorageB=1, QueenStorageR=1,
+            SwarmXB={0: 19}, SwarmXR={0: 19}, ColonyUpdateFlag=1,
+            PictureDialogsEnabled=b.words(1), SillySoundsOptionStorage=b.words(1, 0),
+            MapPlane=1, MapPnt=b.words(0, 0), ELayerMode=-1, SpidOn=0, GamePaused=0,
+            EggBalloonCnt=1, EggBalloonTicks=0, CurEggPlane=1, CurEggPnt=b.words(2, 2),
+            LastFightPnt=b.words(-1, -1), LastQueenPnt=b.words(-1, -1),
+            LastRestPnt=b.words(-1, -1), simulation_lfsr_state=1)
+
+
 def compare(executable, only):
     with subprocess.Popen([Path(executable).resolve()], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True) as process:
@@ -2649,6 +2844,7 @@ def compare(executable, only):
         views(c.run)
         cheats(c.run)
         navigation(c.run)
+        edge_cases(c.run)
         if not only or session_handlers.intersection(only):
             startup(c, Original, messages, leaders)
         c.report()

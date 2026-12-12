@@ -1,5 +1,6 @@
 // Persistent peer of sim_compare.py. Frames contain inputs only. The state line
 // is hex in binding order, low byte first, independent of host integer layout.
+#include <algorithm>
 #include <array>
 #include <iostream>
 #include <sstream>
@@ -11,6 +12,7 @@
 #include "simant/black_nest.hpp"
 #include "simant/cheat_commands.hpp"
 #include "simant/creatures.hpp"
+#include "simant/digging.hpp"
 #include "simant/experiment_commands.hpp"
 #include "simant/food_water_counts.hpp"
 #include "simant/life_tiles.hpp"
@@ -71,6 +73,18 @@ static void load(Game& g, const std::string& bytes) {
     if (pos != bytes.size()) throw Fault("trailing state bytes");
 }
 
+// Include primitive order and bounds even when a zero seed hides every draw.
+struct Trace : DrawSink {
+    std::string draws;
+    void record(Draw d) override {
+        draws += d.stream;
+        if (d.stream == 'S') {
+            draws += d.masked ? 'm' : 'r';
+            draws += std::to_string(d.parameter);
+        }
+    }
+};
+
 static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
                  ActionInput input, std::optional<EndGameInput> end) {
     auto a = [&](std::size_t i) { return args.at(i); };
@@ -95,7 +109,11 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
     YardInput yard_input{input, &payoff};
     i16 x = -123, y = -124, type = -125, mode = -126, status = -127;
     using Kind = Command::Kind;
-    if (fn == "ui_choice_prompt") {
+    if (fn == "LoadGame") {
+        g.schedule.clock.tick = edit.ticks.front();
+        g.schedule.windows = {Window::edit, Window::map, Window::behavior, Window::caste};
+        load(g, save(g));
+    } else if (fn == "ui_choice_prompt") {
         open_prompt(g, static_cast<Prompt>(a(0).raw()));
         apply_command(g, {Kind::dialog_choose, a(1)});
         std::cout << g.schedule.dialog_result.value().raw();
@@ -281,6 +299,8 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
     else if (fn == "AddRandAntLion") add_rand_ant_lion(g);
     else if (fn == "AddAntLion") add_ant_lion(g, a(0), a(1));
     else if (fn == "DoSow") do_sow(g);
+    else if (fn == "SmoothEdgesB") smooth_edges(g, black, a(0), a(1));
+    else if (fn == "SmoothEdgesR") smooth_edges(g, red, a(0), a(1));
     else if (fn == "DoAntLions") do_ant_lions(g, input);
     else if (fn == "SetAntLion") set_ant_lion(g, a(0));
     else if (fn == "KillAntLion") kill_ant_lion(g, a(0));
@@ -397,7 +417,27 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
     else if (fn == "DropMyEgg")
         std::cout << drop_player_egg(g, a(0), a(1), a(2), a(3), a(4), keys).raw();
     else if (fn == "PickupMyRock") std::cout << pickup_player_rock(g, a(0), a(1), a(2)).raw();
-    else if (fn == "EatMyFood") eat_player_food(g, a(0), input);
+    else if (fn == "EatMyFood") {
+        if (args.size() == 1) eat_player_food(g, a(0), input);
+        else {
+            using E = EatingEvent;
+            constexpr std::array routes{E::idle, E::pending, E::close, E::idle, E::outside, E::inside};
+            const auto event = routes.at(a(1).raw());
+            std::array<std::optional<i16>, 7> bios_keys{};
+            // The held BIOS key arrives after the second sound.
+            if (a(1) == 3) std::fill(bios_keys.begin() + 4, bios_keys.end(), i16{27});
+            const i16 flags[] = {2, 2};
+            g.schedule.clock.dialog_stamp = 100;
+            g.schedule.clock.dialog_delay = 5400;
+            g.schedule.windows = {Window::edit};
+            if (input.front == Window::yard) g.schedule.windows.insert(g.schedule.windows.begin(), Window::yard);
+            input.modal_edit_draws = {};
+            input.eating = {true, {&event, 1}, bios_keys, flags};
+            eat_player_food(g, a(0), input);
+            std::cout << g.view.eating_overlay << ' ' << g.schedule.clock.dialog_stamp.raw()
+                      << ' ' << g.schedule.clock.dialog_delay.raw();
+        }
+    }
     else if (fn == "PickupMyEgg") std::cout << pickup_player_egg(g, a(0), a(1), a(2)).raw();
     else if (fn == "TileCanBeMovedOn")
         std::cout << tile_can_be_moved_on(g, a(0), a(1), a(2), a(3), a(4), a(5), a(6)).raw();
@@ -762,8 +802,8 @@ int main() try {
             int keys, v, open;
             std::int64_t tick, sample;
             if (!(in >> keys >> tick >> sample >> open)) throw Fault("missing command inputs");
-            int front, complete, map_open, song, scenario, dismiss;
-            if (!(in >> front >> complete >> map_open >> song >> scenario >> dismiss))
+            int front, complete, map_open, song, scenario, dismiss, directed;
+            if (!(in >> front >> complete >> map_open >> song >> scenario >> dismiss >> directed))
                 throw Fault("missing presentation inputs");
             std::optional<EndGameInput> end;
             if (scenario >= 0) end = EndGameInput{song != 0, i16::wrap(scenario)};
@@ -782,9 +822,15 @@ int main() try {
             while (in >> v) args.push_back(i16::wrap(v));
             if (!std::getline(std::cin, bytes)) throw Fault("missing initial state");
             load(g, bytes);
+            Trace trace;
+            if (directed) {
+                g.sim.trace(&trace);
+                g.runtime.trace(&trace);
+            }
             call(g, name, args, {u8::wrap(keys), {open != 0, ticks},
                                  static_cast<Window>(front), songs, events,
                                  modal, map_open != 0, front != 0, abort, animation_open}, end);
+            if (directed) std::cout << g.black_mode_residue.raw() << ' ' << trace.draws << '\n';
         }
         dump(g);
     }

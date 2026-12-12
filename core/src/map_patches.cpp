@@ -32,6 +32,9 @@ void fill_map(Game& g, i16 x1, i16 x2, i16 y1, i16 y2, i16 tile) {
         for (y = y1; y <= y2; y++) {
             // FillMapLegs can begin a leg at row -1. MapA immediately
             // follows the seed bytes (src/simulation/maps_lists.c).
+            // FillMapLegs.negative-row is excluded in play. Keep the
+            // direct vector for -1 and identify unsupported earlier rows.
+            if (y < -1) throw Fault("FillMapLegs.negative-row: row before -1");
             if (y == -1 && x == 0) {
                 auto& seed = g.yard.seeds[15][11];
                 seed = (u16(seed) & 0xff) | (u16(tile) << 8);

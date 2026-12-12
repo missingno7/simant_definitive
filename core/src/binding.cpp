@@ -1179,6 +1179,17 @@ constexpr Binding entries[] = {
     {"YellowDied", E::I16, 1,
      [](const Game& g, Index) -> Value { return g.player.died.raw(); },
      [](Game& g, Index, Value v) { g.player.died = i16::wrap(v); }},
+    {"YellowEatPnt", E::U8, 18,
+     [](const Game& g, Index i) -> Value {
+         if (i < 4) return byte_at(g.view.eating_offset[i / 2], i);
+         return g.view.eating_tail[i - 4].raw();
+     },
+     [](Game& g, Index i, Value v) {
+         if (i < 4) {
+             auto& word = g.view.eating_offset[i / 2];
+             word = with_byte(word, i, v);
+         } else g.view.eating_tail[i - 4] = u8::wrap(v);
+     }},
     {"absSearchDirs", E::I8, 8,
      [](const Game& g, Index i) -> Value { return g.tables.search_dirs[i].raw(); },
      [](Game& g, Index i, Value v) { g.tables.search_dirs[i] = i8::wrap(v); }},

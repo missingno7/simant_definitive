@@ -267,6 +267,8 @@ void sim_kid_inside(Game& g, YardInput& input) {
     i16 i;
 
     if (yard.for_sale == 1) return;
+    if (yard.node_number < 0 || (yard.node_number >= 22 && yard.node_number < 30))
+        throw Fault("SimKidInside.invalid-node: no length for node");
     if (yard.node_number < 30 && g.tables.node_len[yard.node_number] < ++yard.node_count) {
         yard.node_count = 0;
         switch (g.sim.below(3).raw()) {
@@ -280,7 +282,7 @@ void sim_kid_inside(Game& g, YardInput& input) {
             frame = g.tables.node_next2[yard.node_number];
             break;
         default:
-            throw Fault("SimKidInside: invalid successor draw");
+            throw Fault("SimKidInside.invalid-node: invalid successor draw");
         }
         yard.node_number = frame;
         switch (frame.raw()) {
@@ -394,19 +396,20 @@ void sim_kid_inside(Game& g, YardInput& input) {
             y = g.tables.kid_y21[yard.node_count];
             break;
         default:
-            throw Fault("SimKidInside: no frame table for node");
+            throw Fault("SimKidInside.invalid-node: no frame table for node");
         }
     } else if (yard.node_number < 39) {
         i = yard.node_number - 30;
         frame = g.tables.out_f[i];
         x = g.tables.out_x[i];
         y = g.tables.out_y[i];
+        if (!g.tables.out_chance[i]) throw Fault("SimKidInside.invalid-node: zero exit divisor");
         if (g.sim.below(g.tables.out_chance[i]) == 0) {
             yard.node_number = g.tables.out_next[i];
             yard.node_count = 0;
         }
     } else
-        throw Fault("SimKidInside: node outside indoor route");
+        throw Fault("SimKidInside.invalid-node: node outside indoor route");
     yard.boy_here = 0;
     if (yard.node_number == 38) yard.boy_here = yard.boy_direction = 1;
     if (yard.node_number == 20 && yard.node_count > 2) yard.boy_here = 1;
@@ -704,10 +707,9 @@ void foot_fall(Game& g, i16 x, i16 y, ActionInput& action) {
         for (j = y; j < y2; j++) {
             if (i >= 0 && i <= 127 && j >= 0 && j <= 127) {
                 // DOS tests y through 127 but addresses LifeA at 64*i+j.
-                // Only the read carries into the next column. FindInAList
-                // still compares the original coordinates.
-                if (i == 127 && j >= 64) throw Fault("FootFall: read beyond LifeA");
-                if ((a = g.surface.life[i + (j >> 6)][j & 63]) != 0) {
+                // FindInAList and DeadAntHere still take the original
+                // coordinates, including when the probe reaches LifeB.
+                if ((a = probe_surface_life(g, i, j)) != 0) {
                     if (is_yellow_ant(a) == 0) {
                         a = find_surface_ant(g, i, j);
                         if (a >= 0) {
@@ -939,7 +941,7 @@ void start_migrate(Game& g, i16 x, i16 y) {
     // DOS still reads column -1. For a valid row this is UnCarryCaste
     // (tables.c, offsets 0x94 and 0xa4 in the same segment).
     if (yard.migrate_y < 0 || yard.migrate_y > 15)
-        throw Fault("StartMigrate: source row outside the column preceding YMapPopB");
+        throw Fault("StartMigrate.invalid: source row outside the column preceding YMapPopB");
     const u8 population = yard.migrate_x == -1 ? u8(g.tables.uncarry[yard.migrate_y])
                                               : yard.black[yard.migrate_x][yard.migrate_y];
     if (population == 0) yard.migrate_x = -1;

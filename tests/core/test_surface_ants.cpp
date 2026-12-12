@@ -2,6 +2,7 @@
 #include "simant/ant_lists.hpp"
 #include "simant/binding.hpp"
 #include "simant/red_initiator.hpp"
+#include "simant/cheat_commands.hpp"
 #include "simant/surface_ants.hpp"
 
 using namespace simant;
@@ -141,7 +142,40 @@ static void return_trail() {
     CHECK(g.surface.ants.status[0] == 198 && g.red.trail_scent[6][5] == 210);
 }
 
+// DoAntSimA.high-mode. Reach both stamps via the actual QEEN command.
+static void high_modes() {
+    for (int column : {93, 94}) {
+        for (int kind : {19, 147}) {
+            const i16 x = i16::wrap(column), type = i16::wrap(kind);
+            Game g;
+            ActionInput input{};
+            g.player.plane = 1;
+            g.player.x = x;
+            g.player.y = 18;
+            g.sim.seed(1);
+            add_surface_ant(g, 10, 10, type, 2, 120);
+            Command command{Command::Kind::cheat};
+            command.cheat = Cheat::create_red_queen;
+            cheat_command(g, command, input, nullptr);
+            const auto& ants = g.surface.ants;
+            CHECK(ants.mode[0] == (x == 93 ? i16{226} : i16{234}));
+            CHECK(g.sim.state() == 1);
+            const auto mode = ants.mode[0];
+            g.black.swarm_x[0] = 255;
+            do_ant_sim_a(g, input);
+            CHECK(ants.mode[0] == mode && ants.type[0] == type && ants.status[0] == 120);
+            CHECK(g.sim.state() == 2 && g.ant_index == 0);
+            CHECK(g.creatures.sow_y[2] == (x == 93 && type == 19 ? i16{1} : i16{0}));
+            CHECK(g.view.scroll_max_x == (x == 93 && type == 147 ? i16{1} : i16{0}));
+            CHECK(g.black_mode_residue == (x == 94 && type == 19 ? i16{1} : i16{0}));
+            if (x == 94 && type == 147)
+                CHECK(!g.black.swarm_x[0] && g.black.swarm_x[1] == 1);
+        }
+    }
+}
+
 int main() {
+    high_modes();
     terrain();
     initiator();
     combat();

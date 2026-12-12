@@ -309,6 +309,19 @@ static void edge_cases() {
         smooth_edges(g, *nest, 20, -1);
         CHECK(nest->terrain[19][63] == 42);
     }
+    // SmoothEdges.negative-row. The west probe at x=1 reads the same
+    // preceding byte that x=0 updates, with the original neighbour tests.
+    g.sim.seed(1);
+    g.surface.terrain[127][63] = 79;
+    g.black.nest.terrain[0][0] = 24;
+    smooth_edges(g, g.black.nest, 0, -1);
+    CHECK(g.surface.terrain[127][63] == 89);
+    g.black.nest.terrain[63][63] = 46;
+    g.red.nest.terrain[0][0] = 24;
+    smooth_edges(g, g.red.nest, 0, -1);
+    CHECK(g.black.nest.terrain[63][63] == 42);
+    smooth_edges(g, g.red.nest, 1, -1);
+    CHECK(g.red.nest.terrain[0][63] == 46 && g.sim.state() == 1);
     CHECK_FAULT(new_game(g, 4));
     CHECK_FAULT(frac_sin(g, 0));
     CHECK(frac_sin(g, 64) == 32767 && frac_cos(g, 128) == -32767);

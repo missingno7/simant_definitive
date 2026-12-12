@@ -90,7 +90,14 @@ void window_changed(Game& g) {
 // recon: win_DrawWindow (src/window/drawing.c)
 void window_draw(Game& g, Window window) {
     auto action = inputs(g);
-    YardViewInput view{g.schedule.open(Window::yard), action.map_open, false, action};
+    window_draw(g, window, action, 3);
+}
+
+// recon: win_DrawWindow (src/window/drawing.c)
+void window_draw(Game& g, Window window, ActionInput& action, i16 flags) {
+    if (!flags) return;
+    if (flags != 2 && flags != 3) throw Fault("win_DrawWindow: invalid exposure flags");
+    YardViewInput view{g.schedule.open(Window::yard), action.map_open, action.eating.narrow_display, action};
     if (window == Window::edit) {
         edit_changed(g);
         edit_update_draw(g, action.edit);
@@ -99,7 +106,7 @@ void window_draw(Game& g, Window window) {
         g.view.map_pending = 1;
         draw_transfer_map(g, view);
     } else if (window == Window::yard) {
-        redraw_yard(g, view, 3);
+        redraw_yard(g, view, flags);
     }
     // History and both controls only draw pixels.
 }

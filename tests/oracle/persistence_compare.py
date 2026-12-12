@@ -40,6 +40,9 @@ class Machine(b.Machine):
     def __init__(self, function, state, data, tick=0, startup=False):
         super().__init__(types.SimpleNamespace(function=b.functions.get(function),
                          vectors={b.exe.MANAGER_SEG * 16 + v.offset: v for v in b.exe.load().vectors}))
+        self.first = address(function)
+        self.last = self.first + b.functions.get(function)["size"]
+        self.ranges = set()
         self.data = data
         self.pos = 0
         self.parts = []
@@ -93,6 +96,8 @@ class Machine(b.Machine):
         assert result["return"] == int(data is None or len(data) >= 48386), result["return"]
 
     def _on_block(self, cpu, pc, size, userdata):
+        if self.first <= pc < self.last:
+            self.ranges.add((pc, size))
         if pc == self.srand1:
             stack = self.reg("ss") * 16 + self.reg("sp") + 4
             self.draws.append("Sr" + str(int.from_bytes(self.read(stack, 2), "little")))

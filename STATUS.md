@@ -14,7 +14,7 @@ Last update: 2026-12-12.
 | `simant_recon` gate (`python tools/validate.py`) at `042a144e` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (7 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 14 topics, 1,734 functions, 978 globals |
 | `simant_definitive` `python tools/check.py` | 27 of 27 tests pass under GCC 12.2 (with SDL3), 25 of 25 under MSVC 19.50 (application skipped: the SDL3 SDK on this machine is a MinGW package), with the original game files and the vector package |
-| Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 4,744 calls of 395 functions, all 544 bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
+| Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 4,811 calls of 398 functions, all bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
 | Whole games (`oracle/compare.py`, `test_scenarios`) | all eight `logical-v2` Quick Game scenarios: 3,700 snapshots of the whole semantic state identical to the original after every simulation step (speeds Slow to Ultra, pause, view and tile commands, yard view); a mutated random draw is reported at step 10 with the element |
 | Recorded original calls (`test_vectors`, package 1.1) | all 2,593 calls of all 361 functions pass; three one-constant mutations detected |
 
@@ -76,8 +76,6 @@ Published since the reimplementation started, each with a verifier in the gate:
 3. Whole-game comparison on the directed scenarios as they arrive (Full Game, Tutorial,
    Experimental, modal transitions, the new commands); the replay program learns the new
    command vocabulary.
-4. Replace the `Fault` stops that the reconstruction has settled as reachable (list below)
-   by the recorded behaviour, each with a case against the original.
 5. A test that accounts for every entry of the command catalogue: a session command or a
    named exclusion.
 6. Clock advance in the picture dialogs of `CountAnts` and in the rebirth delays, which
@@ -101,19 +99,14 @@ the linker.
 
 ## Questions with the reconstruction
 
-Settled by the reconstruction (`contracts.edge_cases` in the export, `6cd6f911`), each
-with a case on the original. The core still stops with `Fault` at the reachable ones until
-queue item 4 lands.
-
-* Reachable, with a recorded rule: the simulation generator entering zero by seeding;
-  ant modes 226 and 234 written by the QEEN cheat; edge smoothing with a negative row from
-  the queen commands; an ant lion pit on the map border; foot rows 64..127; the spider
-  leaving the map with the house terrain; an Experimental death with no replacement ant;
-  the transfer after the player's death (implemented as a command; no cancel); the eating
-  dialog's redraws; slot 1000 of the surface list across loads.
-* Excluded for states the game can produce: caterpillar headings outside 0..3, indoor
-  nodes without frames, `StartMigrate` (no DOS caller), digging in row zero, invalid food
-  kinds, the player's plane outside 0..3, a hidden balloon queue prefix.
+Settled by the reconstruction (`contracts.edge_cases` in the export, `6cd6f911`) and
+implemented here, each with cases against the original machine code (67 in all): ant modes
+226 and 234 written by the QEEN cheat; edge smoothing with a negative row; an ant lion pit
+on the map border; foot rows 64..127, which read the neighbouring tables; the spider
+leaving the map with the house terrain; an Experimental death with no replacement ant; the
+eating dialog's redraws; slot 1000 of the surface list across loads; the transfer after
+the player's death. The simulation generator at zero still stops (owner question below).
+The eight conditions the game cannot produce keep their stop, named by record id.
 
 Open:
 

@@ -187,11 +187,17 @@ void cheat_command(Game& g, const Command& c, ActionInput& a, const YardViewInpu
         for (i16 i = 0; i < 64; ++i)
             make_new_hole(g, c.cheat == Cheat::open_black_nest ? Side::black : Side::red, i);
         break;
-    case Cheat::create_black_queen: case Cheat::create_red_queen:
-        if (p.x < 0 || p.x > 61 || p.y < 0 || p.y > 63)
+    case Cheat::create_black_queen: case Cheat::create_red_queen: {
+        // DoAntSimA.high-mode. Admit the two-stamp range where the head
+        // or tail lands in AlistM (LifeR, AlistX and AlistY precede it).
+        const i16 slot = 64 * (p.x + 2) + p.y - 6098;
+        const bool high = c.cheat == Cheat::create_red_queen && p.x <= 127 &&
+                          slot >= 0 && slot <= ant_ids::surface_limit + 64;
+        if (p.x < 0 || (p.x > 61 && !high) || p.y < 0 || p.y > 63)
             throw Fault("CheatKeys: MakeBlkQueen/MakeRedQueen dig outside nest");
         make_queen(g, c.cheat == Cheat::create_black_queen ? Side::black : Side::red, p.x + 2, p.y, 2);
         break;
+    }
     case Cheat::black_eggs: case Cheat::red_eggs: {
         const bool black = c.cheat == Cheat::black_eggs;
         for (i16 i = 0; i < 16; ++i) {

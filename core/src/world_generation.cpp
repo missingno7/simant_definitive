@@ -19,9 +19,21 @@ void make_queen(Game& g, Side side, i16 x, i16 y, i16 dir) {
     dig_tile(g, side, x + g.tables.dx[d], y + g.tables.dy[d]);
     dig_tile(g, side, x + 2 * g.tables.dx[d], y + 2 * g.tables.dy[d]);
     const i16 head = side == Side::black ? i16{0x60} : i16{0xe0};
-    add_nest_ant(colony.nest, x, y, dir + head, ant_ids::queen_mode, 0);
-    add_nest_ant(colony.nest, x + g.tables.dx[d], y + g.tables.dy[d], dir + head + 8,
-                 ant_ids::queen_mode, 0);
+    auto append = [&](i16 column, i16 row, i16 type) {
+        if (side == Side::red && column > 63) {
+            if (!append_nest_slot(colony.nest, column, row, type, ant_ids::queen_mode, 0)) return;
+            // QEEN: either stamp can hit AlistM. The other can also land
+            // in the last 64 Y bytes or the first 64 type bytes.
+            auto& ants = g.surface.ants;
+            const i16 k = 64 * column + row - 6098;
+            if (k < 0) ants.y[k + 1001] = type;
+            else if (k <= 1000) ants.mode[k] = type;
+            else ants.type[k - 1001] = type;
+        } else
+            add_nest_ant(colony.nest, column, row, type, ant_ids::queen_mode, 0);
+    };
+    append(x, y, dir + head);
+    append(x + g.tables.dx[d], y + g.tables.dy[d], dir + head + 8);
     ++colony.queens;  // Even if a full list refused either append.
 }
 

@@ -93,7 +93,86 @@ void pause_game(Game& g, i16 value) {
 // recon: YellowDialog (src/ui/yellow_commands.c)
 void eating_dialog(Game& g, ActionInput& input) {
     if (g.effects) return effect(g, "YellowDialog", {9110, -1});
-    if (g.controls.picture_dialogs) modal_draws(g, input);
+    if (!g.controls.picture_dialogs) return;
+    // Isolated function vectors can intercept both waits and win_Close,
+    // supplying only Edit admissions. A scheduled pass owns the real waits.
+    if (!input.edit.clock && !input.modal_edit_draws.empty()) return modal_draws(g, input);
+    auto& edit = input.edit;
+    auto& ui = input.eating;
+    auto& timer = edit.clock ? *edit.clock : g.schedule.clock;
+    bool open = true;
+    bool pending = false;
+    auto expose = [&] {
+        const auto& windows = g.schedule.windows;
+        if (!ui.window_draws.empty() && ui.window_draws.size() < windows.size())
+            throw Fault("YellowDialog.eating: incomplete exposure admissions");
+        for (auto it = windows.rbegin(); it != windows.rend(); ++it) {
+            i16 flags = 3;
+            if (!ui.window_draws.empty()) {
+                flags = ui.window_draws.front();
+                ui.window_draws = ui.window_draws.subspan(1);
+            }
+            window_draw(g, *it, input, flags);
+        }
+    };
+    // win_Events does not dequeue a translated event. A close can redraw
+    // synchronously even when the translation reports no pending input.
+    auto events = [&] {
+        if (pending || ui.events.empty()) return pending;
+        const auto event = ui.events.front();
+        ui.events = ui.events.subspan(1);
+        // win_dispatch_object_event timestamps the first object click.
+        if (event == EatingEvent::inside) next_tick(edit);
+        pending = event == EatingEvent::pending || event == EatingEvent::inside ||
+                  event == EatingEvent::outside || event == EatingEvent::redraw_pending;
+        if (open && (event == EatingEvent::close || event == EatingEvent::outside)) {
+            open = false;
+            expose();
+        } else if (event == EatingEvent::redraw || event == EatingEvent::redraw_pending)
+            expose();
+        return pending;
+    };
+    // WaitedEnough samples each comparison separately and resets on wrap.
+    auto waited = [&](i32& stamp, i16 delay) {
+        if (next_tick(edit) < stamp || stamp + delay <= next_tick(edit)) {
+            stamp = next_tick(edit);
+            return true;
+        }
+        return false;
+    };
+    auto key = [&]() -> std::optional<i16> {
+        if (ui.keys.empty()) return {};
+        auto result = ui.keys.front();
+        ui.keys = ui.keys.subspan(1);
+        return result;
+    };
+    auto abort = [&] {
+        return waited(timer.dialog_stamp, timer.dialog_delay) || key().value_or(i16{0}) != 0;
+    };
+    auto delay = [&] {
+        i32 start = next_tick(edit);
+        do {
+            if (edit.clock) edit.clock->advance();
+        } while (!waited(start, 15) && !events() && !abort());
+    };
+
+    effect(g, "myBeginSound", {42, 0, 0x7e});
+    delay();
+    if (ui.narrow_display) {
+        g.view.eating_offset[0] = 40;
+        g.view.eating_offset[1] = 35;
+    }
+    g.view.eating_overlay = open;
+    effect(g, "myBeginSound", {45, 0, 0x7e});
+    delay();
+    if (!events() && key()) {
+        timer.dialog_stamp = next_tick(edit);
+        timer.dialog_delay = 54;
+        do {
+            if (edit.clock) edit.clock->advance();
+        } while (!abort() && !events());
+    }
+    if (open) expose();
 }
 
 // recon: DrawCurBalloons (src/ui/edit_view.c)
@@ -398,7 +477,7 @@ void edit_update_draw(Game& g, EditInput& input) {
         if (!visible(view, q.planes[i], q.points[i][0] / view.tile_width,
                      q.points[i][1] / view.tile_height))
             continue;
-        if (i != 0) throw Fault("DrawBalloons: stale queue reaches out-of-range handle slot");
+        if (i != 0) throw Fault("DrawBalloons.hidden-prefix: stale queue reaches out-of-range handle slot");
         view.balloon_shown = true;
         break;
     }
@@ -851,7 +930,10 @@ void yellow_death(Game& g, i16 cause, ActionInput& input) {
             }
             return;
         }
-        throw Fault("YellowDeath: uninitialized life with no replacement in experimental mode");
+        if (g.type != game_type::experimental) throw Fault("YellowDeath: unknown game type");
+        // YellowDeath.experimental-empty. The stack check left its return
+        // IP at BP-4. No successful search replaced the low byte.
+        life = 0x2c;
     }
     if (found == 1) {
         if (p.type == 0x60) p.type = 0x10;

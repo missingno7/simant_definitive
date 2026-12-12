@@ -193,10 +193,38 @@ static void bounds() {
     action.modal_edit_draws = draws;
     foot_fall(g, 0, 63, action);
     CHECK(g.over && g.black.killed == 1);
-    CHECK_FAULT(foot_fall(g, 127, 63, action)); // beyond the entire LifeA grid
-    g.creatures.lions.end = 1;
-    g.creatures.lions.mode[0] = 1;
-    CHECK_FAULT(do_ant_lions(g, action));
+    // FootFall.high-row. The last column continues into LifeB. A normal
+    // worker at the translated location must survive the unshifted lookup.
+    g.surface.ants.end = 1;
+    g.surface.ants.type[0] = 19;
+    g.black.nest.life[0][0] = 19;
+    g.sim.seed(1);
+    foot_fall(g, 127, 63, action);
+    CHECK(g.surface.ants.type[0] == 19 && g.sim.state() == 1);
+    g.surface.ants.type[0] = 0; // no replacement for the second death
+    g.black.nest.life[0][0] = 254;
+    action.modal_edit_draws = draws;
+    foot_fall(g, 127, 63, action);
+    CHECK(g.black.killed == 2 && g.sim.state() == 2);
+
+    // DoAntLions.border. A waiting pit probes (87,64) after its centre.
+    auto& pit = g.creatures.lions;
+    pit.end = 1;
+    pit.x[0] = 86;
+    pit.y[0] = 63;
+    g.sim.seed(55371);
+    do_ant_lions(g, action);
+    CHECK(!pit.mode[0] && g.sim.state() == 19763);
+    g.surface.life[88][0] = 147;
+    g.sim.seed(55371);
+    do_ant_lions(g, action);
+    CHECK(pit.mode[0] == 1 && g.red.eaten == 1 && g.surface.life[88][0] == 147);
+    pit.x[0] = pit.y[0] = 0;
+    pit.mode[0] = 0;
+    g.red.nest.exits[62][63] = 19;
+    g.sim.seed(32769);
+    do_ant_lions(g, action);
+    CHECK(pit.mode[0] == 1 && g.black.eaten == 1);
     CHECK_FAULT(binding("src/simulation/yard.c::nodeLen").get(g, 22));
 }
 

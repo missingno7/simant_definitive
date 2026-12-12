@@ -314,7 +314,10 @@ void move_spider(Game& g, ActionInput& input) {
             yellow_death(g, 4, input);
         }
     }
-    if (g.surface.terrain_set && g.surface.terrain[spider.x >> 4][spider.y >> 4] > 0x90)
+    // MoveSpider.invalid-house. The final read can only disable the spider.
+    // Skip it if still disabled, and use the new globals after YellowDeath.
+    if (spider.enabled && g.surface.terrain_set &&
+        g.surface.terrain[spider.x >> 4][spider.y >> 4] > 0x90)
         spider.enabled = 0;
 }
 

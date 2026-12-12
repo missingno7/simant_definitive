@@ -164,7 +164,17 @@ void do_ant_sim_a(Game& g, ActionInput& action) {
         if (t == 0)
             continue;
         mode = ants.mode[g.ant_index];
-        if (t & 0x80)
+        // DoAntSimA.high-mode. QEEN overwrites surface modes with its head
+        // and tail. Count the surviving ant, then fall through the switch.
+        if (mode == 226) {
+            if (t & 0x80) ++g.view.scroll_max_x;
+            else ++g.creatures.sow_y[2];
+        } else if (mode == 234) {
+            if (t & 0x80) {
+                auto& bytes = g.black.swarm_x;
+                if (++bytes[0] == 0) ++bytes[1];
+            } else ++g.black_mode_residue;
+        } else if (t & 0x80)
             g.red.mode_counts[mode]++;
         else
             g.black.mode_counts[mode]++;
@@ -1020,32 +1030,43 @@ void dead_ant_here(Game& g, i16 x, i16 y, i16 type) {
         g.surface.dead_index = 0;
     oldX = g.surface.dead_x[g.surface.dead_index];
     oldY = g.surface.dead_y[g.surface.dead_index];
-    otile = g.surface.terrain[oldX][oldY];
+    // FootFall.high-row keeps the original row in the corpse ring. Both
+    // terrain and life continue into the corresponding black nest grid.
+    auto cell = [](SurfaceGrid& surface, NestGrid& black, i16 column, i16 row) -> u8& {
+        if (row >= 64 && row <= 127) {
+            if (column == 127) return black[0][row - 64];
+            return surface[column + 1][row - 64];
+        }
+        return surface[column][row];
+    };
+    auto& previous = cell(g.surface.terrain, g.black.nest.terrain, oldX, oldY);
+    auto& tile = cell(g.surface.terrain, g.black.nest.terrain, x, y);
+    otile = previous;
     if (g.surface.terrain_set == 0) {
         if (otile >= 0x10 && otile < 0x18)
-            g.surface.terrain[oldX][oldY] = g.sim.rand16();
+            previous = g.sim.rand16();
         g.surface.dead_x[g.surface.dead_index] = x;
         g.surface.dead_y[g.surface.dead_index] = y;
-        if (g.surface.terrain[x][y] < 0x18) {
+        if (tile < 0x18) {
             if (type != 0)
-                g.surface.terrain[x][y] = g.sim.rand4() + 0x14;
+                tile = g.sim.rand4() + 0x14;
             else
-                g.surface.terrain[x][y] = g.sim.rand4() + 0x10;
+                tile = g.sim.rand4() + 0x10;
         }
     } else {
         if (otile >= 8 && otile < 0x18)
-            g.surface.terrain[oldX][oldY] = (otile - 8) >> 2;
+            previous = (otile - 8) >> 2;
         g.surface.dead_x[g.surface.dead_index] = x;
         g.surface.dead_y[g.surface.dead_index] = y;
-        otile = g.surface.terrain[x][y];
+        otile = tile;
         if (otile < 4) {
             if (type != 0)
-                g.surface.terrain[x][y] = g.sim.below(2) + otile * 4 + 0xa;
+                tile = g.sim.below(2) + otile * 4 + 0xa;
             else
-                g.surface.terrain[x][y] = g.sim.below(2) + (otile + 2) * 4;
+                tile = g.sim.below(2) + (otile + 2) * 4;
         }
     }
-    g.surface.life[x][y] = 0;
+    cell(g.surface.life, g.black.nest.life, x, y) = 0;
 }
 
 // recon: RandTurn (src/simulation/surface_ants.c)
