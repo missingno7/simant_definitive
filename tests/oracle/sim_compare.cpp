@@ -10,9 +10,11 @@
 #include "simant/binding.hpp"
 #include "simant/black_nest.hpp"
 #include "simant/creatures.hpp"
+#include "simant/experiment_commands.hpp"
 #include "simant/food_water_counts.hpp"
 #include "simant/life_tiles.hpp"
 #include "simant/pheromones.hpp"
+#include "simant/player_commands.hpp"
 #include "simant/random.hpp"
 #include "simant/red_initiator.hpp"
 #include "simant/red_nest.hpp"
@@ -23,6 +25,7 @@
 #include "simant/view_commands.hpp"
 #include "simant/world_generation.hpp"
 #include "simant/yard.hpp"
+#include "simant/yard_commands.hpp"
 #include "simant/yellow_ant.hpp"
 
 using namespace simant;
@@ -68,10 +71,20 @@ static void load(Game& g, const std::string& bytes) {
 static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
                  ActionInput input, std::optional<EndGameInput> end) {
     auto a = [&](std::size_t i) { return args.at(i); };
+    auto points = [&](std::size_t start) {
+        std::vector<Point> result;
+        for (auto i = start; i < args.size(); i += 2) {
+            auto& point = result.emplace_back();
+            point[0] = a(i);
+            point[1] = a(i + 1);
+        }
+        return result;
+    };
     auto& black = g.black.nest;
     auto& red = g.red.nest;
     auto& edit = input.edit;
     auto keys = input.modifiers;
+    const bool reverse = keys && (*keys & 8);
     const auto ticks_before = edit.ticks.size();
     // Neither win_Swap triggers an additional window draw in these cases.
     const std::array<i16, 2> swaps{0, 0};
@@ -115,7 +128,65 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
         anim_yellow_fight(g, a(0), a(1), a(2), a(3), a(4), a(5), input);
     else if (fn == "AnimYellowInsane")
         anim_yellow_insane(g, a(0), a(1), a(2), a(3), a(4), input);
-    else if (fn == "YellowDeath") yellow_death(g, a(0), input);
+    else if (fn == "YellowDeath") {
+        if (input.front == Window::yard) g.schedule.windows = {Window::yard};
+        g.schedule.relocation_choices = points(1);
+        yellow_death(g, a(0), input);
+        if (g.schedule.relocating) throw Fault("YellowDeath: missing populated patch");
+        if (!g.schedule.relocation_choices.empty()) throw Fault("YellowDeath: unused selection");
+    }
+    else if (fn == "MapAreaEvent") {
+        g.schedule.windows = {Window::map};
+        if (input.edit.open) g.schedule.windows.push_back(Window::edit);
+        apply_command(g, {a(2) ? Command::Kind::dig : Command::Kind::walk, a(0), a(1)});
+    } else if (fn == "processEdit") {
+        if (args.size() == 4 && a(3)) {
+            experiment_command(g, {Command::Kind::experiment_inspect, a(0), a(1)}, input);
+        } else if (!other_edit_selection(g, a(0), a(1), a(2) != 0, input)) {
+            g.schedule.windows = {input.front, Window::edit};
+            apply_command(g, {a(2) ? Command::Kind::dig : Command::Kind::walk, a(0), a(1)});
+        }
+    } else if (fn == "processSpider") process_spider(g, a(0), a(1), a(2));
+    else if (fn == "CenterAnt") center_ant(g, edit);
+    else if (fn == "ResetYellowVars") reset_yellow_vars(g, a(0), a(1), a(2));
+    else if (fn == "RandWorld") rand_world(g, a(0), a(1), a(2), a(3), a(4));
+    else if (fn == "InitYelloAnt") init_yellow_ant(g);
+    else if (fn == "YellowCommandKey") {
+        if (a(0) == 0x88) std::cout << stop_player(g, edit).raw();
+        else if (a(0) == 0x824) {
+            player_command(g, {Command::Kind::spider_laser_toggle}, input);
+            std::cout << 1;
+        } else throw Fault("unexpected player key");
+    } else if (fn == "AntMenu") {
+        using Kind = Command::Kind;
+        const i16 item = g.player.mode > 1 ? i16{-1} : a(0);
+        std::cout << item.raw();
+        if (item >= 0) {
+            const std::array<Command, 3> spider{{
+                {Kind::spider_target_begin_or_cancel},
+                {reverse ? Kind::spider_laser_toggle : Kind::spider_hunt_toggle},
+                {Kind::exchange_begin_or_cancel}}};
+            const std::array<Command, 2> queen{{
+                {Kind::queen_drop_or_lift}, {Kind::queen_become_worker}}};
+            const std::array<Command, 5> ant{{
+                {Kind::recruit, 5}, {Kind::recruit, (keyboard_flags(keys) & 3) ? i16{1000} : i16{10}},
+                {Kind::release}, {Kind::release, 1}, {Kind::exchange_begin_or_cancel}}};
+            player_command(g, g.player.mode == 1 ? spider.at(item.raw()) :
+                           g.player.type == 64 && !g.player.nest_started ? queen.at(item.raw()) :
+                           ant.at(item.raw()), input);
+        }
+    } else if (fn == "DoHealthSetY" || fn == "DoWarnSetB")
+        set_health_warning(g, fn == "DoWarnSetB", a(0), edit);
+    else if (fn == "YellowCommand") {
+        using Kind = Command::Kind;
+        const std::array<Command, 12> commands{{
+            {Kind::recruit, 5}, {Kind::recruit, 10}, {Kind::recruit, 1000},
+            {Kind::release}, {Kind::release, 1}, {Kind::exchange_begin_or_cancel},
+            {Kind::alarm_toggle}, {Kind::queen_drop_or_lift}, {Kind::queen_become_worker},
+            {Kind::spider_target_begin_or_cancel}, {Kind::spider_hunt_toggle},
+            {Kind::spider_laser_toggle}}};
+        yellow_command(g, commands.at((a(0) - 1).raw()), input);
+    }
     else if (fn == "YellowBirth") yellow_birth(g, a(0), a(1), a(2), a(3), a(4), input);
     else if (fn == "SetAlarmDropState") set_alarm_drop_state(g, a(0), a(1));
     else if (fn == "win_EditChanged") edit_changed(g);
@@ -327,7 +398,13 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
         report_balloon(g.view, g.view.balloons.queen, a(0), a(1), a(2));
     else if (fn == "EggBalloons")
         report_balloon(g.view, g.view.balloons.egg, a(0), a(1), a(2));
-    else if (fn == "DoAntSim") do_ant_sim(g, yard_input, end);
+    else if (fn == "DoAntSim") {
+        if (input.front == Window::yard) g.schedule.windows = {Window::yard};
+        g.schedule.relocation_choices = points(0);
+        do_ant_sim(g, yard_input, end);
+        if (g.schedule.relocating) throw Fault("DoAntSim: missing populated patch");
+        if (!g.schedule.relocation_choices.empty()) throw Fault("DoAntSim: unused selection");
+    }
     else if (fn == "DoSmells") do_smells(g, input);
     else if (fn == "ClrModePop") clear_mode_pop(g);
     else if (fn == "TallyModePop") tally_mode_pop(g);
@@ -390,6 +467,23 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
     else if (fn == "StartMigrate") start_migrate(g, a(0), a(1));
     else if (fn == "EndMigrate") end_migrate(g, a(0), a(1));
     else if (fn == "XferPatch") xfer_patch(g, payoff);
+    else if (fn == "YardArea") {
+        yard_command(g, {a(2) ? Command::Kind::yard_transfer_patch : Command::Kind::yard_select_patch,
+                         a(0), a(1)}, input);
+    } else if (fn == "ProcYardEvent") {
+        using Kind = Command::Kind;
+        if (a(0) == 0x190b) yard_command(g, {Kind::yard_mating_flight}, input);
+        else if (a(0) == 0x1910) yard_command(g, {Kind::yard_place_queen, a(1), a(2)}, input);
+        else yard_command(g, {Kind::yard_queen_placement_mode, a(0) == 0x190d ? i16{1} : i16{0}}, input);
+    } else if (fn == "SpecialXfer" || fn == "PlaceQueenInYard") {
+        auto view = payoff;
+        if (fn == "SpecialXfer") {
+            begin_relocation(g, view);
+            for (std::size_t i = 0; i < args.size(); i += 2)
+                select_relocation(g, a(i), a(i + 1), view);
+            if (g.schedule.relocating) throw Fault("missing populated patch");
+        } else place_queen_in_yard(g, a(0), a(1), view, points(2));
+    }
     else if (fn == "GetStrategy") get_strategy(g, edit);
     else if (fn == "GstrB") std::cout << gstr_b(g).raw();
     else if (fn == "SetCasteProd") set_caste_prod(g);
@@ -412,6 +506,34 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
     else if (fn == "GetDefendDir") std::cout << get_defend_dir(g, a(0), a(1), a(2)).raw();
     else if (fn == "GetRedDefendDir") std::cout << get_red_defend_dir(g, a(0), a(1), a(2)).raw();
     else if (fn == "Bounce") std::cout << bounce(g, a(0), a(1)).raw();
+    else if (fn == "DoExpMenu" || fn == "EditToolsMenu" || fn == "MapToolsMenu") {
+        std::optional<i16> subtype;
+        if (a(1) >= 0) subtype = a(1);
+        if (fn == "DoExpMenu") std::cout << experiment::choose_tool(g, a(0), subtype).raw();
+        else experiment::tools_menu(g, a(0), subtype);
+    } else if (fn == "SetExpTool") experiment::set_tool(g, a(0));
+    else if (fn == "MagnifyMenu") std::cout << experiment::inspect(g, a(0), a(1), a(2)).raw();
+    else if (fn == "processExp") {
+        experiment::process(g, a(0), a(1), points(2), reverse, input);
+    } else if (fn == "DoTool") experiment::do_tool(g, a(0), a(1), reverse, input);
+    else if (fn == "ReDrawMapEdit") experiment::redraw(g, a(0), input);
+    else if (fn == "DropWall") experiment::wall(g, a(0), a(1), a(2), a(3), reverse);
+    else if (fn == "ConnectAll") experiment::connect_all(g, a(0), a(1));
+    else if (fn == "ConnectWall") experiment::connect_wall(g, a(0), a(1));
+    else if (fn == "ExpDig") experiment::dig(g, a(0), a(1), a(2), a(3), reverse, edit);
+    else if (fn == "ClearLifeB") experiment::clear_life(black, a(0), a(1));
+    else if (fn == "ClearLifeR") experiment::clear_life(red, a(0), a(1));
+    else if (fn == "FillDirtB") experiment::fill_dirt(g, black, a(0), a(1));
+    else if (fn == "FillDirtR") experiment::fill_dirt(g, red, a(0), a(1));
+    else if (fn == "ExpAddAnt") experiment::add_ant(g, a(0), a(1));
+    else if (fn == "ExpAddFood") experiment::add_food(g, a(0), a(1), reverse);
+    else if (fn == "IncFoodHere") std::cout << experiment::change_food(g, a(0), a(1), reverse).raw();
+    else if (fn == "ExpIncSmell") experiment::scent(g, a(0), a(1), reverse);
+    else if (fn == "SmoothMany") experiment::smooth_many(g, a(0), a(1));
+    else if (fn == "SmoothACell") experiment::smooth_cell(g, a(0), a(1));
+    else if (fn == "GetSM") std::cout << experiment::get_sm(g, a(0), a(1)).raw();
+    else if (fn == "SetSM") experiment::set_sm(g, a(0), a(1), a(2));
+    else if (fn == "ExpKillAnts") experiment::kill(g, a(0), a(1));
     else throw Fault("unknown simulation function " + fn);
     // A missed read can shift the next encounter without changing this call's state.
     std::cout << ' ' << (ticks_before - edit.ticks.size()) << '\n';

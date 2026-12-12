@@ -3,6 +3,7 @@
 #include "simant/food_water_counts.hpp"
 #include "simant/strategy.hpp"
 #include "simant/world_generation.hpp"
+#include "simant/yard_commands.hpp"
 #include "simant/yellow_ant.hpp"
 
 #include <string>
@@ -231,11 +232,6 @@ void spider_dialog(Game& g, ActionInput& input) {
     modal_draws(g, input);
     g.sim.below(2);
     modal_draws(g, input); // PictStrnDialog
-}
-
-// recon: SpecialXfer (src/ui/yellow_commands.c)
-void special_transfer(Game&) {
-    throw Fault("SpecialXfer: missing colony selection and patch transfer");
 }
 
 namespace {
@@ -581,7 +577,7 @@ void select_yard_plane(Game& g, YardViewInput& input) {
 }
 
 // recon: MapToYard (src/ui/view_dialog_helpers.c)
-static void map_to_yard(Game& g, YardViewInput& input) {
+void map_to_yard(Game& g, YardViewInput& input) {
     if (input.yard_open) return;
     if (input.map_open) select_yard_plane(g, input);
     open_yard(g, input);
@@ -838,7 +834,7 @@ void yellow_death(Game& g, i16 cause, ActionInput& input) {
                 picture_dialog(g, input, 0, 10056, 1);
             } else {
                 picture_dialog(g, input, 0, 10058, 1);
-                special_transfer(g);
+                special_transfer(g, input);
             }
             return;
         }

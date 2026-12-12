@@ -1,0 +1,355 @@
+#include "check.hpp"
+#include "simant/life_tiles.hpp"
+#include "simant/session.hpp"
+
+using namespace simant;
+using Kind = Command::Kind;
+
+static Game world() {
+    Game g;
+    g.schedule.windows = {Window::edit, Window::map};
+    g.view.prompts = {1, 26};
+    g.view.advice = {100, 6};
+    g.view.columns = 32;
+    g.view.rows = 24;
+    g.view.plane = 1;
+    g.type = game_type::quick;
+    g.controls.tool = game_tool::normal;
+    set_player_life(g, 1, 10, 10, 16, 2, 255);
+    return g;
+}
+
+static void tiles() {
+    auto g = world();
+    auto& p = g.player;
+    apply_command(g, {Kind::walk, 12, 12});
+    CHECK(p.move && !p.command && p.goal_x == 12 && g.schedule.clock.tick == 6);
+    apply_command(g, {Kind::stop});
+    CHECK(!p.move && p.goal_x == p.x);
+    apply_command(g, {Kind::center});
+    CHECK(g.lesson_temp == 1);
+    apply_command(g, {Kind::dig, 11, 10});
+    CHECK(p.move && p.command == 1);
+    apply_command(g, {Kind::pick_up, 11, 10});
+    CHECK(p.command == 1 && p.goal_x == 11);
+    p.type = 24;
+    Command drop{Kind::drop, 11, 10};
+    drop.retain_load = true;
+    apply_command(g, drop);
+    CHECK(g.schedule.retain_load && p.command == 1);
+    auto& a = g.surface.ants;
+    a.end = 1;
+    a.x[0] = 11;
+    a.y[0] = 10;
+    g.surface.life[11][10] = a.type[0] = 0x90;
+    apply_command(g, {Kind::attack, 11, 10});
+    CHECK(p.command == 3 && p.target_index == 0 && !g.schedule.retain_load);
+    g.surface.life[11][10] = a.type[0] = 16;
+    g.view.plane = 0;
+    apply_command(g, {Kind::request_food, 11, 10});
+    CHECK(p.command == 4 && p.target_plane == 1 && p.goal_plane == 1);
+    g.view.plane = 2;
+    apply_command(g, {Kind::walk, 0, 1});
+    CHECK(p.goal_x == 1 && p.goal_y == 1 && p.goal_plane == 2);
+    g.black.nest.terrain[3][5] = 0x20;
+    apply_command(g, {Kind::dig, 3, 5});
+    CHECK(p.command == 2);
+    g.type = game_type::experimental;
+    apply_command(g, {Kind::walk, 1, 1});
+    CHECK(p.command == 2 && p.goal_x == 3);
+    g.type = game_type::quick;
+    g.schedule.windows = {Window::map};
+    apply_command(g, {Kind::walk, 63, 1});
+    CHECK(p.goal_x == 62 && p.goal_y == 1 && p.command == 0);
+    g.black.nest.terrain[54][53] = 0x20;
+    apply_command(g, {Kind::dig, 54, 53});
+    CHECK(p.goal_x == 54 && p.goal_y == 53 && p.command == 2);
+}
+
+static void deferred_drop() {
+    for (bool retain : {false, true}) {
+        auto g = world();
+        g.water_table = 64;
+        g.player.health = 100;
+        g.player.type = 24;
+        g.clocks.paused = 1;
+        Command drop{Kind::drop, 11, 10};
+        drop.retain_load = retain;
+        apply_command(g, drop);
+        CHECK(!g.surface.food && g.player.move);
+        CHECK(begin_pass(g));
+        CHECK(g.surface.food == 1 && g.surface.terrain[11][10] == 0x48);
+        CHECK(((g.player.type & 8) != 0) == retain && !g.schedule.retain_load);
+        finish_pass(g);
+    }
+}
+
+static void feedback() {
+    struct Feedback final : EffectSink {
+        std::int64_t sound{}, pitch{}, picture{}, forced{}, labels{};
+        EffectReply call(std::string_view name, std::span<const EffectArg> args) override {
+            if (name == "myBeginSound") {
+                sound = args[0].value;
+                pitch = args[1].value;
+            } else if (name == "PictStrnDialog") {
+                picture = args[1].value;
+                forced = args[2].value;
+            } else if (name == "win_PrintfAtObj") ++labels;
+            return {};
+        }
+    } feedback;
+    auto g = world();
+    g.effects = &feedback;
+    apply_command(g, {Kind::experiment_inspect, 12, 11});
+    CHECK(g.player.move && g.player.goal_x == 12 && !feedback.labels);
+    g.surface.life[12][12] = 3;
+    apply_command(g, {Kind::experiment_inspect, 12, 12});
+    CHECK(feedback.labels == 3 && g.player.goal_y == 11 && g.schedule.clock.tick == 12);
+    apply_command(g, {Kind::spider_hunt_toggle});
+    CHECK(!feedback.sound && !g.creatures.spider.command);
+    g.player.mode = 1;
+    apply_command(g, {Kind::spider_hunt_toggle});
+    CHECK(feedback.sound == 2 && feedback.pitch == 0x2b77);
+    apply_command(g, {Kind::spider_hunt_toggle});
+    CHECK(feedback.sound == 2 && feedback.pitch == 0x56ee);
+    apply_command(g, {Kind::alarm_toggle});
+    CHECK(feedback.sound == 1 && !g.player.drop_alarm);
+    g.player.mode = 0;
+    g.player.type = 64;
+    feedback.sound = 0;
+    apply_command(g, {Kind::queen_become_worker});
+    CHECK(feedback.sound == 1 && g.player.type == 64);
+    g.schedule.windows = {Window::yard};
+    feedback.sound = 0;
+    apply_command(g, {Kind::yard_transfer_patch, 2, 4});
+    CHECK(feedback.sound == 1 && feedback.picture == 0x2710 && feedback.forced == 1);
+    apply_command(g, {Kind::walk, 3, 5});
+    CHECK(g.player.goal_x == 12);
+}
+
+static void actions() {
+    auto g = world();
+    auto& a = g.surface.ants;
+    a.end = 6;
+    for (i16 i = 0; i < a.end; ++i) a.type[i] = 16;
+    apply_command(g, {Kind::recruit, 5});
+    CHECK(!a.mode[0] && a.mode[1] == 6 && a.mode[5] == 6);
+    g.black.mode_counts[6] = 5;
+    apply_command(g, {Kind::release});
+    CHECK(!a.mode[4] && a.mode[3] == 6);
+    apply_command(g, {Kind::release, 1});
+    CHECK(!a.mode[1] && !a.mode[3]);
+    apply_command(g, {Kind::alarm_toggle});
+    CHECK(g.player.drop_alarm && g.view.scent_layer == 0);
+    apply_command(g, {Kind::exchange_begin_or_cancel});
+    CHECK(g.clocks.paused && g.controls.tool == game_tool::life_transfer);
+    apply_command(g, {Kind::exchange, 10, 10});
+    CHECK(!g.clocks.paused && g.controls.tool == game_tool::normal);
+    apply_command(g, {Kind::health_warning, -1});
+    apply_command(g, {Kind::colony_health_warning, 101});
+    CHECK(g.player.warn_health == -1 && g.warn_black_health == 101);
+    g.schedule.windows = {Window::map};
+    apply_command(g, {Kind::health_warning, 0});
+    CHECK(g.player.warn_health == -1);
+    g.player.mode = 2;
+    apply_command(g, {Kind::recruit, 1000});
+    CHECK(!a.mode[5]);
+}
+
+static void queen() {
+    auto g = world();
+    set_player_life(g, 2, 10, 3, 64, 2, 255);
+    g.view.plane = 2;
+    g.black.castes[4] = 1;
+    apply_command(g, {Kind::queen_drop_or_lift});
+    CHECK(g.player.type == 64);
+    apply_command(g, {Kind::queen_become_worker});
+    CHECK(g.player.type == 16 && g.player.nest_started && g.black.castes[5] == 1);
+}
+
+static void yard() {
+    auto g = world();
+    g.type = game_type::full;
+    g.yard.patch[0] = 4;
+    g.yard.patch[1] = 6;
+    g.yard.black_colonies = 2;
+    g.yard.black[4][6] = 2;
+    g.yard.black[5][6] = 8;
+    g.yard.seeds[6][5] = 1234;
+    for (i16 i = 0; i < 64; ++i) g.sine[i] = i * 512;
+    apply_command(g, {Kind::yard_select_patch, 1, 2});
+    CHECK(g.view.yard[0] == 0);
+    g.schedule.windows = {Window::yard, Window::edit};
+    apply_command(g, {Kind::yard_select_patch, 11, 15});
+    CHECK(g.view.yard[0] == 11 && g.view.yard[1] == 15);
+    apply_command(g, {Kind::yard_transfer_patch, 11, 15});
+    CHECK(g.yard.patch[0] == 4);
+    apply_command(g, {Kind::yard_mating_flight});
+    CHECK(g.black.fly_away == 0);
+    g.black.castes[4] = 1;
+    apply_command(g, {Kind::yard_mating_flight});
+    CHECK(g.black.fly_away == 200);
+    apply_command(g, {Kind::yard_queen_placement_mode, 1});
+    CHECK(g.controls.lay_down_queen == 1);
+    g.black.stored_queens = 1;
+    apply_command(g, {Kind::yard_place_queen, 8, 8});
+    CHECK(!g.controls.lay_down_queen && g.black.stored_queens == 1);
+    apply_command(g, {Kind::yard_place_queen, 7, 9});
+    CHECK(!g.black.stored_queens && g.yard.black[7][9] == 1);
+    apply_command(g, {Kind::yard_transfer_patch, 5, 6});
+    // RandWorld calls CountAnts, which consumes JustXfered.
+    CHECK(g.yard.patch[0] == 5 && g.yard.patch[1] == 6 && !g.just_transferred);
+}
+
+static void relocation() {
+    auto g = world();
+    g.type = game_type::full;
+    g.schedule.windows = {Window::yard, Window::edit};
+    g.yard.black_colonies = 2;
+    g.yard.black[0][0] = 10;
+    g.yard.black[2][4] = 8;
+    g.yard.seeds[4][2] = 1234;
+    for (i16 i = 0; i < 64; ++i) g.sine[i] = i * 512;
+    const i16 draws[] = {0, 0, 0};
+    ActionInput action{u8{0}, {true, {}, &g.schedule.clock}, Window::yard};
+    action.modal_edit_draws = draws;
+    yellow_death(g, 3, action);
+    CHECK(g.schedule.relocating && g.view.yard_mode == 2 && !g.yard.black[0][0]);
+    apply_command(g, {Kind::yard_relocate_after_death, -1, -1});
+    CHECK(g.schedule.relocating && g.view.edit_message == 11);
+    apply_command(g, {Kind::yard_relocate_after_death, 0, 0});
+    CHECK(g.schedule.relocating && g.view.edit_message == 20);
+    CHECK_FAULT(begin_pass(g));
+    apply_command(g, {Kind::yard_relocate_after_death, 2, 4});
+    CHECK(!g.schedule.relocating && !g.view.edit_message && g.yard.patch[0] == 2);
+}
+
+static void nested_relocation() {
+    auto g = world();
+    g.type = game_type::full;
+    g.schedule.windows = {Window::yard, Window::edit};
+    g.yard.black_colonies = 2;
+    g.yard.black[0][0] = 10;
+    g.yard.black[2][4] = 8;
+    g.yard.seeds[4][2] = 1234;
+    for (i16 i = 0; i < 64; ++i) g.sine[i] = i * 512;
+    g.player.health = 0;
+    g.player.health_countdown = 99;
+    g.water_table = 64;
+    g.schedule.modal_edit_draws.assign(4, i16{0});
+    g.schedule.relocation_choices.resize(2);
+    g.schedule.relocation_choices[1][0] = 2;
+    g.schedule.relocation_choices[1][1] = 4;
+    CHECK(begin_pass(g));
+    CHECK(!g.schedule.relocating && g.yard.patch[0] == 2 && g.yard.patch[1] == 4);
+    CHECK(!g.yard.black[0][0] && g.schedule.relocation_choices.empty());
+    finish_pass(g);
+}
+
+static void spider() {
+    auto g = world();
+    g.player.mode = 1;
+    auto& s = g.creatures.spider;
+    apply_command(g, {Kind::spider_walk, 12, 11});
+    CHECK(s.user_x == 12 && s.user_y == 11 && s.target == -2);
+    apply_command(g, {Kind::stop});
+    CHECK(s.user_x == 10 && s.user_y == 10);
+    apply_command(g, {Kind::spider_target_begin_or_cancel});
+    apply_command(g, {Kind::spider_target, 11, 11});
+    CHECK(g.clocks.paused && g.controls.tool == game_tool::spider_target);
+    auto& a = g.surface.ants;
+    a.end = 1;
+    a.x[0] = a.y[0] = 11;
+    g.surface.life[11][11] = a.type[0] = 16;
+    apply_command(g, {Kind::spider_target, 11, 11});
+    CHECK(!g.clocks.paused && s.target == 0 && s.command == 6 && s.mode == 2);
+    apply_command(g, {Kind::spider_hunt_toggle});
+    CHECK(s.command == 7);
+    apply_command(g, {Kind::spider_laser_toggle});
+    CHECK(s.command == 8);
+    apply_command(g, {Kind::spider_laser_toggle});
+    CHECK(!s.command);
+}
+
+static void experiment_tools() {
+    auto g = world();
+    auto select = [&](i16 tool, i16 subtype) {
+        Command menu{Kind::experiment_select_tool, tool};
+        if (subtype >= 0) menu.subtype = subtype;
+        apply_command(g, menu);
+    };
+    g.type = game_type::full;
+    apply_command(g, {Kind::experiment_enter});
+    CHECK(g.type == game_type::full);
+    g.type = game_type::quick;
+    apply_command(g, {Kind::experiment_enter});
+    CHECK(g.type == game_type::experimental && g.player.mode == 2 && !g.surface.life[10][10]);
+    select(0, -1);
+    apply_command(g, {Kind::experiment_inspect, 7, 9});
+    apply_command(g, {Kind::experiment_add_ant, 7, 9});
+    CHECK(!g.surface.ants.end);
+    select(3, 1);
+    apply_command(g, {Kind::experiment_add_ant, 7, 9});
+    CHECK(g.surface.ants.end == 1 && (g.surface.life[7][9] & 0x80));
+    select(0, -1);
+    apply_command(g, {Kind::experiment_inspect, 7, 9});
+    select(6, 1);
+    apply_command(g, {Kind::experiment_kill, 7, 9});
+    CHECK(!g.surface.life[7][9] && !g.surface.ants.type[0]);
+    select(4, 0);
+    apply_command(g, {Kind::experiment_add_food, 127, 63});
+    CHECK(g.surface.food == 1 && g.surface.terrain[127][63] == 0x48);
+    select(1, 0);
+    Point path[2];
+    path[0][0] = 4;
+    path[0][1] = 2;
+    path[1][0] = 4;
+    path[1][1] = 3;
+    Command wall{Kind::experiment_wall, 2, 2};
+    wall.held_tiles = path;
+    apply_command(g, wall);
+    CHECK(g.schedule.phase == 2 && g.surface.terrain[3][2] >= 0x60);
+    wall.reverse = true;
+    apply_command(g, wall);
+    CHECK(g.surface.terrain[3][2] < 16);
+    select(5, 4);
+    Command scent{Kind::experiment_scent, 4, 2};
+    scent.held_tiles = path;
+    apply_command(g, scent);
+    CHECK(g.surface.alarm[2][1] && g.schedule.phase == 6 && !g.controls.experiment_repeat);
+    g.view.plane = 2;
+    select(2, 1);
+    apply_command(g, {Kind::experiment_dig, 7, 9});
+    CHECK(g.black.nest.terrain[7][9] >= 0x20);
+    select(3, -1);
+    CHECK(g.controls.experiment_subtypes[3] == 1);
+    apply_command(g, {Kind::experiment_add_ant, 7, 0});
+    CHECK(!g.black.nest.ants.end);
+    apply_command(g, {Kind::experiment_add_ant, 7, 9});
+    CHECK(g.black.nest.ants.mode[0] == 7 && g.black.nest.terrain[7][9] < 0x1c);
+    select(4, 0);
+    Command food{Kind::experiment_add_food, 5, 5};
+    apply_command(g, food);
+    food.reverse = true;
+    apply_command(g, food);
+    CHECK(g.black.food == 1 && g.black.nest.terrain[5][5] < 8);
+    g.player.reborn_x = 12;
+    g.player.reborn_y = 9;
+    apply_command(g, {Kind::experiment_leave});
+    CHECK(g.type == game_type::quick && g.controls.experimental_tool == 7);
+    CHECK(g.player.mode == 0 && g.black.nest.life[12][9] == 255);
+}
+
+int main() {
+    tiles();
+    deferred_drop();
+    feedback();
+    actions();
+    queen();
+    spider();
+    yard();
+    relocation();
+    nested_relocation();
+    experiment_tools();
+    return simant_test::result();
+}

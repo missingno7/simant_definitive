@@ -10,6 +10,7 @@ the measured DOS invocation is available to the native implementation.
 """
 import collections
 import itertools
+import os
 from pathlib import Path
 import re
 import struct
@@ -39,9 +40,19 @@ def message_lists():
 messages = message_lists()
 
 
-coverage = read(r / "build/current/handoff/vectors/coverage.json")["functions"]
+vectors = Path(os.environ.get("SIMANT_VECTORS", r / "build/current/handoff/vectors"))
+coverage = read(vectors / "coverage.json")["functions"]
 reporters = {"EggBalloons", "FightBalloons", "QueenBalloons", "RestBalloons"}
 hooks = reporters | {"GotoMyAnt", "HistUpdate", "DoTroph", "EndGameDialog", "XferPatch",
+         "processEdit", "processSpider", "YellowCommand", "YellowCommandKey", "CenterAnt",
+         "AntMenu", "MapAreaEvent", "DoHealthSetY", "DoWarnSetB", "ResetYellowVars",
+         "InitYelloAnt", "RandWorld",
+         "SpecialXfer", "PlaceQueenInYard", "ProcYardEvent", "YardArea",
+         "DoExpMenu", "SetExpTool", "EditToolsMenu", "MapToolsMenu", "MagnifyMenu",
+         "processExp", "DoTool", "ReDrawMapEdit", "DropWall", "ConnectAll", "ConnectWall",
+         "ExpDig", "ClearLifeB", "ClearLifeR", "FillDirtB", "FillDirtR", "ExpAddAnt",
+         "ExpAddFood", "IncFoodHere", "ExpIncSmell", "SmoothMany", "SmoothACell",
+         "GetSM", "SetSM", "ExpKillAnts",
          "AddBlackAnts", "AddRedAnts", "GrabMap", "GenerateTutorial",
          "YellowBirth", "YellowDeath", "SpiderDialog", "DoLaserFire",
          "win_EditChanged", "SetAlarmDropState", "MacTickCount", "ABS"}
@@ -122,13 +133,14 @@ class Original(b.Machine):
         self.first = address(name)
         self.last = self.first + f["size"]
         self.ranges = set()
+        self.pending_selections = 0
         # Install the full snapshot outside the undo log after undoing the
         # previous call. No unbound bytes from that call survive the reset.
         self._reset()
         if self.unit != "root" and self.unit not in self.loaded_units:
             self.loaded_units.clear()
             self._load_overlay(self.unit)
-        self.cpu.mem_write(address("clip_window_z_order"), b.words((-1, 0, 256, 4608, 4864)[front]))
+        self.cpu.mem_write(address("clip_window_z_order"), b.words((-1, 0, 256, 4608, 4864, 0x1500, 0x1900)[front]))
         for key, data in state.items():
             self.cpu.mem_write(address(key), data)
         self.cpu.mem_write(b.symbol_address("sine_quadrant_resource"), b.words(0, 0x9000))
@@ -183,7 +195,7 @@ class Original(b.Machine):
         if end[1] >= 0:
             self.outcome(callbacks, *end)
             callbacks.update(terrain_services())
-        if name in ("XferPatch", "GenerateTutorial"):
+        if name in ("XferPatch", "GenerateTutorial", "RandWorld"):
             if name == "XferPatch" and map_open:
                 self.transfer_map(callbacks)
             callbacks.update(terrain_services())
@@ -194,6 +206,51 @@ class Original(b.Machine):
         if name in ("SimColonies", "DoSimYard") and struct.unpack("<h", state["CurGameType"])[0] == 2:
             self.payoff(callbacks, map_open)
         argv = list(args)
+        if name == "AntMenu":
+            self.cpu.mem_write(0x92000, b.words(0, 0, 0, 0, 10, 10, 0, 0))
+            callbacks["win_DoProxMenu"] = b.Callback(0, lambda *_: args[0])
+            argv = [0, 0x9200]
+        if name == "MapAreaEvent":
+            x, y, action = args
+            self.cpu.mem_write(address("map_viewport_rect"), b.words(2, 4, 514, 260))
+            self.cpu.mem_write(address("mapXsize"), b.words(4))
+            self.cpu.mem_write(address("mapYsize"), b.words(4))
+            flags = 0x4000 if action else 0x800
+            self.cpu.mem_write(0x92000, b.words(0, 0, 0, flags, 2 + x*4, 4 + y*4, 0, 0))
+            callbacks["myButton"] = b.Callback(0, lambda *_: 0)
+            argv = [0, 0x9200]
+        if name == "processEdit":
+            x, y, action = args[:3]
+            left, top, _, _ = struct.unpack("<4h", state["editTileRect"])
+            ox, oy = struct.unpack("<2h", state["MapPnt"])
+            h = left + (x - ox) * struct.unpack("<h", state["tileWidth"])[0]
+            v = top + (y - oy) * struct.unpack("<h", state["tileHeight"])[0]
+            self.cpu.mem_write(0x92000, b.words(0, 0, 0, action * 0x2000, h, v, 0, 0))
+            argv = [0, 0x9200]
+            held = len(args) > 3 and args[3]
+            if held:
+                self.experiment_events(callbacks, "MagnifyMenu", (), state, front, opened, map_open)
+            callbacks["myButton"] = b.Callback(0, lambda *_: int(held))
+            callbacks["win_GetEvent"] = b.Callback(0, lambda *_: 0, pop=4)
+        if name in ("YardArea", "ProcYardEvent", "PlaceQueenInYard", "SpecialXfer"):
+            argv = self.yard_events(callbacks, name, args, map_open)
+        if name == "YellowDeath" and len(args) > 1:
+            self.yard_events(callbacks, "SpecialXfer", args[1:], map_open)
+            argv = [args[0]]
+        if name == "DoAntSim" and args:
+            self.yard_events(callbacks, "SpecialXfer", args, map_open)
+            argv = []
+        if name in ("DoExpMenu", "EditToolsMenu", "MapToolsMenu", "MagnifyMenu",
+                    "processExp", "DoTool", "ReDrawMapEdit"):
+            argv = self.experiment_events(callbacks, name, args, state, front, opened, map_open)
+        if name in ("DoHealthSetY", "DoWarnSetB"):
+            # A gauge exactly 100 pixels tall makes the semantic input invertible.
+            self.cpu.mem_write(0x92000, b.words(0, 0, 0, 0, 0, 100 - args[0], 0, 0))
+            argv = [0, 0x9200]
+            def gauge(vm, ptr):
+                vm.write(ptr[1] * 16 + ptr[0], b.words(0, 0, 12, 100))
+                return 0
+            callbacks["win_GetObjRect"] = b.Callback(2, gauge, pop=4)
         outputs = 5 if name == "GetAntIndex" else 1 if name in ("FindLifeAt", "FindEggAt") else 0
         if name == "CheckMyBestDirs":
             outputs = 1
@@ -211,12 +268,112 @@ class Original(b.Machine):
         case = b.Case(f"{name}{args}", args=argv, callbacks=callbacks, return_kind=kind,
                       max_instructions=3000000, max_blocks=500000)
         result = self.run(case, original_entry=f)
+        if self.pending_selections:
+            raise AssertionError(f"{name}: {self.pending_selections} unconsumed SpecialXfer events")
         for _ in range(1, repeat):
             result = self.run(case, original_entry=f, preserve=True)
         values = [] if kind == "void" else [result["return"]]
         values.extend(struct.unpack(f"<{outputs}h", self.read(0x92000, 2 * outputs)) if outputs else ())
         post = {key: self.read(address(key), len(data)) for key, data in state.items()}
         return values, post
+
+    def yard_events(self, callbacks, name, args, map_open):
+        self.payoff(callbacks, map_open)
+        if name == "SpecialXfer":
+            def to_top(vm, _):
+                vm.write(address("clip_window_z_order"), b.words(0x1900))
+                return 0
+            callbacks["win_ToTop"] = b.Callback(0, to_top)
+        callbacks.update(terrain_services())
+        for key in ("gr_BitMapSize InvertPatch DrawSimColonies win_MakeObjUnselected").split():
+            callbacks[key] = b.Callback(0, lambda *_: 0)
+        self.cpu.mem_write(address("map_viewport_rect"), b.words(2, 4, 320, 160))
+        self.cpu.mem_write(address("gfx_screen_width_pixels"), b.words(640))
+        ox, oy = struct.unpack("<2h", self.read(address("yard_screen_origin"), 4))
+
+        def event(x, y, code=0x1902, flags=0):
+            return b.words(0, 0, 0, flags, 2 + ox + x * 28 - y * 10, 4 + oy + y * 10, code, 0)
+
+        argv = []
+        if name in ("ProcYardEvent", "YardArea"):
+            if name == "YardArea":
+                ev = event(*args[:2], flags=args[2] * 0x2000)
+                args = ()
+            else:
+                ev = event(0, 0, args[0])
+                args = args[1:]
+            self.cpu.mem_write(0x92000, ev)
+            argv = [0, 0x9200]
+        choices = iter(zip(args[::2], args[1::2]))
+        if name == "SpecialXfer":
+            self.pending_selections = len(args) // 2
+
+        def get_event(vm, ptr):
+            vm.write(ptr[1] * 16 + ptr[0], event(*next(choices)))
+            if name == "SpecialXfer":
+                self.pending_selections -= 1
+            return 1
+
+        callbacks["win_GetEvent"] = b.Callback(2, get_event, pop=4)
+        return argv
+
+    def experiment_events(self, callbacks, name, args, state, front, opened, map_open):
+        if map_open:
+            self.transfer_map(callbacks)
+        for key in ("ButtonHeldInit ButtonHeldEnd ButtonHeld win_DrawBitMapAtObjNum "
+                    "win_SetColorFromObjNum SetEditWinTitle _win_SetProxItem").split():
+            callbacks[key] = b.Callback(0, lambda *_: 0)
+        callbacks["win_GetObjSize"] = b.Callback(0, lambda *_: 0, pop=4)
+        callbacks["win_IsWinOpen"] = b.Callback(0, lambda vm, _: int(
+            {0: opened, 0x100: map_open, 0x900: True, 0x1d00: True}.get(vm.reg("ax"), False)))
+        for key in ("CasteStr", "EggStr", "ModeStr", "LoadStr"):
+            self.cpu.mem_write(address(key), b.words(0, 0x9800))
+        if name == "processExp":
+            # One logical tile for each held-button read. Invert only the
+            # presentation coordinate conversion in processExp.
+            samples = iter(zip(args[2::2], args[3::2]))
+            held = iter([1] * (len(args) // 2 - 1) + [0])
+            def mouse(vm, ptr):
+                x, y = next(samples)
+                if front == 2:
+                    x = (x + (32 if struct.unpack("<h", state["MapPlane"])[0] > 1 else 0)) * 4
+                    y *= 4
+                else:
+                    ox, oy = struct.unpack("<2h", state["MapPnt"])
+                    left, top, _, _ = struct.unpack("<4h", state["editTileRect"])
+                    x = (x - ox) * struct.unpack("<h", state["tileWidth"])[0] + left
+                    y = (y - oy) * struct.unpack("<h", state["tileHeight"])[0] + top
+                vm.write(ptr[1] * 16 + ptr[0], b.words(x, y))
+                return 0
+            self.cpu.mem_write(address("map_viewport_rect"), b.words(0, 0, 512, 256))
+            callbacks["myButton"] = b.Callback(0, lambda *_: next(held))
+            callbacks["GetMousePos"] = b.Callback(2, mouse)
+            return [*args[:2], 0]
+        if name not in ("DoExpMenu", "EditToolsMenu", "MapToolsMenu"):
+            return list(args)
+        item, subtype = args
+        callbacks["win_DoProxMenu"] = b.Callback(0, lambda *_: item)
+        callbacks["kbd_poll_bios_key"] = b.Callback(0, lambda *_: int(item == -1))
+        callbacks["kbd_read_key_code"] = b.Callback(0, lambda *_: 27)
+        callbacks["win_IsWinInFront"] = b.Callback(0, lambda *_: 1)
+        self.cpu.mem_write(address("clip_window_z_order"), b.words(0x900))
+        # A direct menu click, or a proxy on the parent followed by one
+        # on its submenu. DOS decodes and stores the subtype itself.
+        if subtype < 0:
+            events = iter([0x902 + item])
+        else:
+            submenu = (-1, 12, 15, 16, 17, 13, 14)[item]
+            events = iter([0xfa09, 0xfa00 + submenu])
+            choices = iter([item + 2, subtype + 2])
+            buttons = iter([1, 0])
+            callbacks["win_GetProxEvent"] = b.Callback(0, lambda *_: next(choices))
+            callbacks["ButtonHeld"] = b.Callback(0, lambda *_: next(buttons))
+
+        def menu_event(vm, ptr):
+            vm.write(ptr[1] * 16 + ptr[0], b.words(0, 0, 0, 0, 0, 0, next(events), 0))
+            return 1
+        callbacks["win_GetEvent"] = b.Callback(2, menu_event, pop=4)
+        return [0, 0] if name == "DoExpMenu" else []
 
     def transfer_map(self, callbacks):
         # Open Map only. Pixel buffers and graphics hooks have no simulation effects.
@@ -324,7 +481,7 @@ class Compare:
                     "MusicAndEffectsOptions", "TutorCnt", "UnCarryCaste", "absSearchDirs", "food_walk_dx", "food_walk_dy",
                     "fd_3D57_0798", "MeFoodInType", "AdviceFeedbackEnabled", "PictureDialogsEnabled",
                     "SillySoundsOptionStorage", "spider_message_variant", "gfx_display_mode",
-                    "tileWidth", "tileHeight", "edit_message_dirty"):
+                    "tileWidth", "tileHeight", "edit_message_dirty", "ExpSubStates"):
             data = self.fresh[key]
             assert self.vm.read(address(key), len(data)) == data, key
         state = self.world(0xba61)
@@ -1966,6 +2123,233 @@ def transfers(run):
             {"src/ui/map_window.c::g_2994": hidden}))
 
 
+def player_commands(run):
+    p = player_state() | dict(CurGameTool=-1, YellowDied=1, MapPnt=b.words(0, 0),
+                              edit_view_columns_tiles=128, edit_view_rows_tiles=64,
+                              editTileRect=b.words(4, 8, 320, 160), SpidOn=0,
+                              SillySoundsOptionStorage=bytes(4))
+    for plane, letter in enumerate("AABR"):
+        x = 127 if plane < 2 else 63
+        view = p | dict(MapPlane=plane, MePlane=max(1, plane))
+        if plane:
+            for action in (0, 1):
+                run("MapAreaEvent", x, 63, action, front=2, map_open=True, opened=bool(action),
+                    **(view | dict(edit_view_columns_tiles=20, edit_view_rows_tiles=12) |
+                       {"Life" + letter: {x * 64 + 63: 0}}))
+        for action in (0, 1):
+            for tx, ty in ((0, 0), (x, 1), (x, 63)):
+                run("processEdit", tx, ty, action, opened=True,
+                    **(view | {"Life" + letter: {tx * 64 + ty: 0}}))
+        for life in (0x10, 0x90, 0x18, 0xff):
+            target = view | slots(letter, (life,)) | {"Life" + letter: {457: life}}
+            run("processEdit", 7, 9, 1, opened=True, **target)
+            run("processEdit", 7, 9, 1, opened=True, **(target | {"ListIndex" + letter: 0}))
+        for mode, tool in ((0, 10), (1, -1), (1, 11), (0, 11), (2, -1)):
+            run("processEdit", 7, 9, 1, opened=True,
+                **(view | dict(MeMode=mode, CurGameTool=tool) | {"Life" + letter: {457: 0}}))
+    for tile, body in ((0, 16), (0, 24), (0x10, 16), (0x20, 16), (0x1c, 16)):
+        run("processEdit", 7, 9, 1, opened=True, **(p | dict(MapPlane=2, MeType=body,
+            LifeB={457: 0}, MapB={457: tile})))
+    for plane, letter in ((2, "B"), (3, "R")):
+        for tile in (0x18, 0x1c, 0):
+            run("processEdit", 7, 0, 1, opened=True, **(p | dict(MapPlane=plane, MePlane=plane) |
+                {"Life" + letter: {448: 0}, "Map" + letter: {448: tile}}))
+    for body, tile in ((16, 0x48), (16, 0x51), (8, 0), (24, 0), (40, 0), (56, 0), (72, 0)):
+        run("processEdit", 21, 20, 1, opened=True, **(p | dict(MeType=body,
+            LifeA={1364: 0}, MapA={1364: tile})))
+    for life in (0xff, 0xfe):
+        run("processEdit", 20, 20, 0, opened=True, **(p | dict(LifeA={1300: life},
+            edit_view_columns_tiles=32, edit_view_rows_tiles=32)))
+    for plane, letter in enumerate("ABR", 1):
+        run("processEdit", 7, 9, 0, 1, opened=True, front=1,
+            **(p | slots(letter, (16,)) | {"MapPlane": plane, "Life" + letter: {457: 16}}))
+    for mode, tool, plane in ((1, -1, 1), (0, 10, 0), (1, 11, 1), (1, -1, 2), (0, 0, 1)):
+        run("processEdit", 7, 9, 0, opened=True, front=1,
+            **(p | dict(CurGameTool=tool, MeMode=mode, MapPlane=plane, LifeA={457: 0})))
+    for keys in (0, 9):
+        run("processEdit", 7, 9, 0, keys=keys, front=1, opened=True,
+            **(p | slots("A", (0x90,)) | dict(CurGameTool=10, LifeA={457: 0x90})))
+    for tool, mode, life, count in itertools.product((-1, 11), (0, 1), (0, 16), (0, 1)):
+        run("processSpider", 7, 9, mode, **(p | slots("A", (16,)) | dict(
+            MeMode=1, CurGameTool=tool, LifeA={457: life}, ListIndexA=count)))
+    run("processSpider", 127, 63, 0, **p)
+    for cmd in range(1, 13):
+        for mode in (0, 1, 2):
+            run("YellowCommand", cmd, **(p | slots("A") | dict(MeMode=mode, MeSMode=cmd-4)))
+    for cmd, tool in ((6, 10), (10, 11)):
+        run("YellowCommand", cmd, **(p | dict(CurGameTool=tool, GamePaused=1)))
+    for cmd in (11, 12):
+        run("YellowCommand", cmd, **(p | dict(MeMode=1, MeSMode=cmd-4, SMode=2)))
+        run("YellowCommand", cmd, **(p | dict(MeMode=1, MeSMode=0)))
+    for plane, y in ((1, 20), (2, 2), (2, 3), (3, 10)):
+        for cmd in (7, 8, 9):
+            run("YellowCommand", cmd, **(p | dict(MeType=64, MeNestStarted=0, MeLocY=y,
+                MePlane=plane, MapPlane=plane, MapB=bytes(4096), LifeB=bytes(4096))))
+    run("YellowCommand", 7, **(p | dict(MeDropAlarm=1, ELayerMode=0)))
+    run("YellowCommand", 8, **(p | dict(MeType=64, MeNestStarted=0, LifeA=bytes(8192))))
+    for mode, moving in itertools.product((0, 1, 2), (0, 1)):
+        run("YellowCommandKey", 0x88, **(p | dict(MeMode=mode, MeMoveMe=moving,
+                                                 SuserX=20+moving, SuserY=20)))
+        run("YellowCommandKey", 0x824, **(p | dict(MeMode=mode, MeSMode=8 * moving)))
+    for mode, body, count in ((0, 16, 5), (0, 64, 2), (1, 16, 3), (2, 16, 1)):
+        menu = p | slots("A") | dict(MeMode=mode, MeType=body, MeNestStarted=0)
+        for item in range(-1, count):
+            run("AntMenu", item, **menu)
+        if count > 2:
+            run("AntMenu", 1, keys=8 if mode else 1, **menu)
+    for plane in (1, 2, 3):
+        run("ResetYellowVars", plane, 7, 9, **p)
+        run("CenterAnt", **(p | dict(MePlane=plane, edit_view_columns_tiles=10,
+                                    edit_view_rows_tiles=8)))
+    for name in ("DoHealthSetY", "DoWarnSetB"):
+        for percent in (-1, 0, 30, 100, 101):
+            run(name, percent, opened=True, editMessage=5, edit_message_deadline=999,
+                MapPlane=1, SpidOn=0)
+
+
+def yard_commands(run):
+    state = dict(CurYardPnt=b.words(11, 8), YMapPnt=b.words(2, 4), CurGameType=2,
+                 ColonyTotalBlack=2, BpopT=1, MeType=16, MeNestStarted=1, JustXfered=0,
+                 QueenStorageB=1, QueenStorageR=5, SwarmCntB=0, SwarmCntR=0, YardMode=2,
+                 MapPlane=0, YMapPopB=bytes(192), YMapSeeds=b.words(*(0x75af+i for i in range(192))))
+    for x, y in ((-1, 0), (0, -1), (12, 0), (0, 16), (0, 0), (11, 15), (11, 8), (2, 4)):
+        run("YardArea", x, y, 0, front=6, **state)
+    run("YardArea", 11, 8, 1, front=6, **state)
+    for seed, black, red in ((0x75af, 8, 0), (0x1234, 4, 6)):
+        run("RandWorld", seed, black, red, 2, 4, **state)
+    for change in (dict(CurGameType=1), dict(ColonyTotalBlack=1), {}, dict(YMapPopB={36: 8}),
+                   dict(MeType=64, MeNestStarted=0)):
+        run("YardArea", 2, 4, 1, front=6, **(state | change))
+    for kind, body, count in ((1, 16, 2), (2, 16, 0), (2, 32, 1), (2, 64, 2), (2, 16, 1)):
+        run("ProcYardEvent", 0x190b, front=6, **(state | dict(
+            CurGameType=kind, MeType=body, CastePopB={3: count, 4: 0})))
+    for mode in (0, 1):
+        run("ProcYardEvent", 0x190d + mode, front=6, LayDownQueenMode=mode, **state)
+    for x, y, change in ((11, 8, {}), (8, 5, dict(QueenStorageB=2)), (7, 5, {}),
+                         (12, 5, {}), (9, 12, {}), (9, 4, {}), (11, 8, dict(QueenStorageB=0)),
+                         (1, 2, dict(QueenStorageB=0, CurGameType=1)),
+                         (0, 0, dict(CurYardPnt=b.words(0, 0), YMapPopB={0: 255})),
+                         (11, 15, dict(CurYardPnt=b.words(11, 15), CurGameType=1))):
+        run("PlaceQueenInYard", x, y, front=6, LayDownQueenMode=1, **(state | change))
+    run("PlaceQueenInYard", 11, 8, front=1, **state)
+    run("PlaceQueenInYard", 0, 0, 8, 8, 9, 9, front=6, keys=1,
+        **(state | dict(QueenStorageB=2, YardMode=0, RainOn=1)))
+    run("ProcYardEvent", 0x1910, 10, 9, front=6, **state)
+    for choices in ((2, 4), (11, 8, 2, 4), (-1, 2, 12, 2, 2, 4), (0, 0, 11, 15)):
+        run("SpecialXfer", *choices, front=6, **(state | dict(
+            YMapPopB={184: 3, 36: 8, 191: 5}, YardMode=0)))
+    for front, map_open in ((1, False), (2, True)):
+        run("SpecialXfer", 2, 4, front=front, map_open=map_open,
+            **(state | dict(YMapPopB={184: 3, 36: 8}, MapPlane=1, YardMode=0)))
+    for choices in ((2, 4), (11, 8, 2, 4)):
+        run("YellowDeath", 3, *choices, front=6, **(player_state() | state | dict(
+            YMapPopB={184: 3, 36: 8}, MapPlane=1, YardMode=0)))
+        run("DoAntSim", *choices, front=6, **(player_state() | state | dict(
+            YMapPopB={184: 3, 36: 8}, MapPlane=1, YardMode=0, Cycle=0, MeMoveMe=0,
+            MeHealth=0, MeHealthCntDwn=99, IsGameOver=0, SpidOn=0, WaterTable=64)))
+
+
+def experiment_commands(run):
+    p = player_state() | dict(CurGameType=3, MeMode=2, SpidOn=0, MapMode=b.words(1, 0),
+                              MapPnt=b.words(2, 4), editTileRect=b.words(4, 8, 320, 160),
+                              ExpLastPnt=b.words(7, 9), SillySoundsOptionStorage=bytes(4))
+    for fn in ("EditToolsMenu", "MapToolsMenu"):
+        for game, item in ((0, 0), (1, -1), (1, 0), (2, 1), (3, -1), (3, 5), (3, 7)):
+            for plane in (1, 2):
+                run(fn, item, 4 if item == 5 else -1, opened=True, map_open=True,
+                    **(p | dict(CurGameType=game, MeMode=2 if game == 3 else 0, MapPlane=plane,
+                                RebornX=12, RebornY=9)))
+    for game in (1, 3):
+        run("InitYelloAnt", **(p | dict(CurGameType=game, RebornX=12, RebornY=9)))
+    run("DoExpMenu", -1, -1)
+    for tool in range(8):
+        run("SetExpTool", tool)
+        run("DoExpMenu", tool, -1, CurExpTool=3)
+        if 1 <= tool <= 6:
+            for subtype in range(5 if tool == 5 else 2):
+                run("DoExpMenu", tool, subtype, ExpSubStates={tool: -1})
+    for plane, letter in enumerate("ABR", 1):
+        for t in (0, 3, 16, 0x90):
+            run("MagnifyMenu", 7, 9, plane, **(slots(letter, (16,)) | {"Life" + letter: {457: t}}))
+        for tool in range(8):
+            tile = {"Map" + letter: {457: 0}, "Life" + letter: {457: 16 if tool == 0 else 0}}
+            state = p | dict(MapPlane=plane, CurExpTool=tool) | tile
+            run("DoTool", 7, 9, **state)
+            run("processExp", 7, 9, front=1, opened=True, **state)
+        for subtype in (0, 1):
+            for y, t in ((0, 0), (9, 0), (9, 0x20)):
+                run("ExpAddAnt", 7, y, **(p | dict(MapPlane=plane, ExpSubStates={3: subtype}) |
+                    {"Map" + letter: {448+y: t}, "Life" + letter: {448+y: 0}}))
+            for keys in (0, 8):
+                for x, y in ((0, 0), (7, 9), (127 if plane == 1 else 63, 63)):
+                    run("ExpAddFood", x, y, keys=keys, MapPlane=plane, ExpSubStates={4: subtype},
+                        **{"Map" + letter: {x*64+y: 0x48 if plane == 1 else 0x10}})
+                for tile in (0, 0x20, 0x48 if plane == 1 else 0x10, 0x4b if plane == 1 else 0x13):
+                    run("IncFoodHere", 7, 9, keys=keys, MapPlane=plane, FoodA=subtype,
+                        **{"Map" + letter: {457: tile}})
+            for life in (0, 16, 144):
+                run("ExpKillAnts", 7, 9, MapPlane=plane, ExpSubStates={6: subtype},
+                    **(slots(letter, (16,)) | {"Life" + letter: {457: life}, "Map" + letter: {457: 0}}))
+        for y, tile in ((0, 0), (1, 0x20), (9, 0), (9, 0x20)):
+            for subtype, keys in ((0, 0), (1, 0), (0, 8)):
+                run("ExpDig", 7, y, 7, y, keys=keys, **(p | dict(MapPlane=plane,
+                    ExpSubStates={2: subtype}) | slots(letter) |
+                    {"Map" + letter: {448+y: tile}, "Life" + letter: {448+y: 16}}))
+    run("ExpKillAnts", 7, 9, MapPlane=1, MapA={457: 0x38}, LionIndex=1,
+        LionListX={0: 7}, LionListY={0: 9}, SpidX=112, SpidY=144, ExpSubStates={6: 1})
+    run("ExpKillAnts", 0, 0, MapPlane=1, MapA=bytes(8192), ExpSubStates={6: 0})
+    run("ExpAddAnt", 7, 9, MapPlane=1, MapA={457: 0x60}, LifeA={457: 16})
+    run("ExpDig", 7, 9, 8, 10, MapPlane=1, MapA=bytes(8192), LifeA=bytes(8192))
+    # Direct helpers have default switch arms. processExp does not dispatch Yard.
+    run("ExpAddAnt", 7, 9, MapPlane=0)
+    run("ExpKillAnts", 7, 9, MapPlane=0, ExpSubStates={6: 1})
+    for subtype in (0, 1):
+        run("ExpDig", 7, 9, 7, 9, MapPlane=0, ExpSubStates={2: subtype})
+    for letter in "BR":
+        run("ExpDig", 7, 9, 7, 9, ExpSubStates={2: 1}, MapPlane=2 if letter == "B" else 3,
+            **{"Life"+letter: {457: 0}, "Map"+letter: {457: 0}})
+        for n in (0, 1, 6):
+            run("ClearLife"+letter, 7, 9, **(slots(letter) | {"ListIndex"+letter: n}))
+            run("FillDirt"+letter, 7, 9, **{"TilesDug"+letter: n, "TileTotX"+letter: 1,
+                                                "TileTotY"+letter: 10})
+        run("FillDirt"+letter, 7, 9, **{"TilesDug"+letter: 2, "TileTotX"+letter: 33,
+                                         "TileTotY"+letter: 1})
+    for mask in range(16):
+        tiles = {457: 0x60}
+        for i, index in enumerate((456, 521, 458, 393)):
+            tiles[index] = 0x60 if mask & (1 << i) else 0
+        run("ConnectWall", 7, 9, MapA=tiles)
+    for x, y in ((0, 0), (7, 9), (127, 63)):
+        run("ConnectAll", x, y, MapA={x*64+y: 0x60})
+    for keys, subtype in ((0, 0), (0, 1), (8, 0)):
+        for tile in (0x50, 0x51, 0x67, 0x68):
+            run("DropWall", 7, 9, 10, 13, keys=keys, ExpSubStates={1: subtype},
+                MapA={457: tile, 521: 0}, LifeA={457: 0, 521: 16})
+        run("DropWall", -1, 5, 0, 5, keys=keys, ExpSubStates={1: subtype})
+    for subtype, field in enumerate(("PherMapBN", "PherMapBT", "PherMapRN", "PherMapRT", "PherMapA")):
+        for keys, start in ((0, 250), (8, 20), (8, 150)):
+            state = dict(ExpSubStates={5: subtype}, **{field: {0: start, 2047: start}})
+            run("ExpIncSmell", 0, 0, keys=keys, MapPlane=1, **state)
+            run("ExpIncSmell", 127, 63, keys=keys, MapPlane=1, **state)
+            run("SmoothACell", 0, 0, **state)
+            run("SmoothMany", 63, 31, **state)
+            run("GetSM", 0, 0, **state)
+            run("SetSM", 0, 0, start * 2 - 60, **state)
+    run("SetSM", -1, 0, 255)
+    run("GetSM", 0, 32)
+    run("ExpIncSmell", 7, 9, MapPlane=2)
+    for front in (1, 2):
+        for phase in (0, 1, 4):
+            run("ReDrawMapEdit", phase, front=front, opened=True, map_open=True,
+                editMessage=3, mapMessage=3, edit_message_deadline=999, map_message_deadline=999, **p)
+        for tool in (1, 2, 4, 5, 6):
+            run("processExp", 7, 9, 7, 9, 9, 11, 9, 11, -1, -1, front=front,
+                opened=True, map_open=True, main_cycle_phase=32767, CurExpTool=tool,
+                **(p | dict(MapPlane=2 if tool == 2 else 1)))
+    run("processExp", 7, 9, **(p | dict(MapPlane=0)))
+    run("processExp", -1, -1, 0, 0, front=1, CurExpTool=1, **p)
+
+
 def compare(executable, only):
     with subprocess.Popen([Path(executable).resolve()], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True) as process:
@@ -2001,6 +2385,9 @@ def compare(executable, only):
         yard_cases(c.run)
         colony_cases(c.run)
         transfers(c.run)
+        player_commands(c.run)
+        yard_commands(c.run)
+        experiment_commands(c.run)
         c.report()
         process.stdin.close()
         if process.wait():

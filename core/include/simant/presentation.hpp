@@ -198,6 +198,7 @@ void draw_transfer_map(Game& g, YardViewInput input);
 
 void redraw_yard(Game& g, YardViewInput& input, i16 flags = 7);
 void select_yard_plane(Game& g, YardViewInput& input);
+void map_to_yard(Game& g, YardViewInput& input);
 
 // recon: DrawSimPayoff (src/ui/intro_credits.c)
 // Selects yard plane and graphical mode. Synchronous draws can expire

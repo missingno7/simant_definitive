@@ -163,6 +163,9 @@ struct Controls {
     Allocation activity, caste;
     Array<i16, 7> ideal_caste; // first four words are the production targets
     i16 tool, experimental_tool, saved_pause, always_healthy, never_hungry, invincible;
+    Array<i8, 8> experiment_subtypes;
+    Point experiment_last;
+    u8 experiment_repeat;
     i16 special_actions; // first word of the eight-byte owner
     Array<u8, 6> special_tail;
     i16 autotrack, music{1}, effects{1};
@@ -245,6 +248,12 @@ struct Schedule {
     u16 first_sim;
     u32 first_runtime;
     bool first_step{};
+    bool retain_load{}; // requested modifier at the deferred drop
+    bool relocating{}; // SpecialXfer owns the next Yard event
+    // Explicit inputs for modal calls nested inside the next synchronous step.
+    // No continuation of that step is possible until SpecialXfer accepts a patch.
+    std::vector<i16> modal_edit_draws;
+    std::vector<Point> relocation_choices;
     bool open(Window window) const;
 };
 

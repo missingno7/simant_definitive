@@ -5,6 +5,7 @@ add_library(simant_core STATIC
     src/black_nest.cpp
     src/creatures.cpp
     src/digging.cpp
+    src/experiment_commands.cpp
     src/food_water_counts.cpp
     src/game.cpp
     src/life_tiles.cpp
@@ -12,6 +13,7 @@ add_library(simant_core STATIC
     src/new_game.cpp
     src/persistence.cpp
     src/pheromones.cpp
+    src/player_commands.cpp
     src/presentation.cpp
     src/random.cpp
     src/red_initiator.cpp
@@ -24,6 +26,7 @@ add_library(simant_core STATIC
     src/view_commands.cpp
     src/world_generation.cpp
     src/yard.cpp
+    src/yard_commands.cpp
     src/yellow_ant.cpp
 )
 target_include_directories(simant_core PUBLIC include)

@@ -13,8 +13,8 @@ Last update: 2026-12-12.
 |---|---|
 | `simant_recon` gate (`python tools/validate.py`) at `042a144e` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (7 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 14 topics, 1,734 functions, 978 globals |
-| `simant_definitive` `python tools/check.py` | 20 of 20 tests pass under GCC 12.2 and MSVC 19.50, with the original game files and the vector package |
-| Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 3,410 calls of 299 functions, all 526 bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
+| `simant_definitive` `python tools/check.py` | 21 of 21 tests pass under GCC 12.2 and MSVC 19.50, with the original game files and the vector package |
+| Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 4,133 calls of 340 functions, all 532 bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
 | Whole games (`oracle/compare.py`, `test_scenarios`) | all eight `logical-v2` Quick Game scenarios: 3,700 snapshots of the whole semantic state identical to the original after every simulation step (speeds Slow to Ultra, pause, view and tile commands, yard view); a mutated random draw is reported at step 10 with the element |
 | Recorded original calls (`test_vectors`, package 1.1) | all 2,593 calls of all 361 functions pass; three one-constant mutations detected |
 
@@ -24,20 +24,21 @@ verified in `simant_recon` with `python tools/handoff.py`.
 
 ## Implementation (simant_definitive)
 
-476 original functions are implemented, each marked with its canonical name.
+515 original functions are implemented, each marked with its canonical name.
 
 | Subsystem | Implemented | Verified against the original |
 |---|---|---|
 | 16-bit integer model (`simant/num.hpp`) | yes | 89,217 results of 1,134 probes compiled by the original compiler agree; 18,608 excluded inputs raise `Fault` (`tests/core/num_compiler.md`) |
 | S and R random generators | yes | every recorded draw of the function vectors (request and result) through the functions that draw |
 | Resource reader (`resources/`) | yes | all 840 records of the three databases, the four fonts and the configuration file equal the reconstruction's independent decoder (decoded form, digest per record); three records without a known schema are kept opaque |
-| State model and binding table (`simant/game.hpp`, `simant/binding.hpp`) | 530 canonical names bound | every element readable and writable through its binding (`test_binding`) |
+| State model and binding table (`simant/game.hpp`, `simant/binding.hpp`) | 532 canonical names bound | every element readable and writable through its binding (`test_binding`) |
 | World generation: `NewGame` for the four game types, `RandYard`, `RandWorld` and their call trees | yes | 61 calls executed side by side with the original machine code from the same state: all 270 bindings and both generator states equal afterwards (`tests/oracle/worldgen_compare.py`; a one-constant mutation is detected) |
 | Simulation functions: life tiles, ant lists, digging, counts, pheromones, both nests, surface ants and the red initiator, strategy, yard, yard creatures, the player ant, spider, tutorial, and the logical side of the presentation calls they make (pause, messages, dialogs with waits, redraw draws) | every function of the 17 simulation files, with real callees throughout; presentation and platform services are inputs supplied by the caller | side by side with the original machine code from the same state: 3,392 calls of 296 functions, 6,236 of 6,275 original basic blocks executed; the 39 not executed are listed per function with the condition that excludes them |
 | Vector runner (`oracle/`) | adapters for all 361 functions of the package | 2,593 recorded calls pass. The recorded calls found defects the live comparison had missed: `StartMigrate` and `FootFall` reading past a table into its neighbour, an unbound table in the red nest fight, three startup functions that were missing (`AddRedAnts`, `GrabMap`, `GenerateTutorial`), and presentation calls dropped or nested wrongly in some thirty places; earlier, its first run found two defects the live comparison had missed (calls with y = -1 that address the preceding column), fixed with regression tests |
 | Session and game loop (`simant/session.hpp`): Quick Game startup, the outer pass in the original's order under the `logical-v2` clock, the commands the eight scenarios use (new game, speed, pause, view plane, tile and yard commands), window visibility as explicit state | for a fresh Quick Game without sound; other game types, modal transitions and yard modes other than 0 stop with an error | 3,700 whole-state snapshots identical to the original; the replay program reads only the scenario's inputs, the comparator alone opens the capture |
 | Save and load in the original format (`simant/persistence.hpp`): all 307 records (48,386 bytes) as byte buffers, the pre-load and post-load initialisation, `session.save` and `session.load` | yes; unchecked fields that would index outside a table raise a named `Fault` | side by side with the original's `SaveGame` and `LoadGame`: 28 cases (all four game types, fresh and advanced worlds, a full surface list, short reads, trailing bytes), identical bytes written and all 530 bindings and draws equal after loading; four save files written by the original in real sessions load and re-save with only the fields the loader recomputes changed; a Quick Game saved before its first step and loaded into a fresh game continues identically for 400 steps; a one-byte offset mutation is detected by all three checks |
-| Remaining commands, the other game types, presentation, audio, UI, the application | no | - |
+| Player commands as semantic inputs to the session (38 of the catalogue's 132): the player ant (walk, dig, pick up, drop, attack, request food, stop, centre, recruit, release, alarm, exchange, queen actions, health warnings), the spider, the yard (select and transfer patch, relocation after death, mating flight, queen placement) and the Experimental tools | yes; logical parameters only (tiles, patches, counts), pixel hit tests are left to the presentation layer | each handler side by side with the original machine code in available and unavailable states (723 further calls of 41 handler functions; per-command block coverage in the worker report); the relocation after death takes the selected patch as an input and has no cancel, as in the original |
+| Game types other than Quick Game in the session, the remaining commands, presentation, audio, UI, the application | no | - |
 
 Conditions where the code stops with `Fault` because the source does not settle the
 original's behaviour are listed under "Questions with the reconstruction".

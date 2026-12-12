@@ -4,9 +4,12 @@
 
 #include "session_view.hpp"
 #include "simant/food_water_counts.hpp"
+#include "simant/experiment_commands.hpp"
 #include "simant/life_tiles.hpp"
+#include "simant/player_commands.hpp"
 #include "simant/random.hpp"
 #include "simant/surface_ants.hpp"
+#include "simant/yard_commands.hpp"
 
 namespace simant {
 
@@ -160,9 +163,14 @@ void set_goals(Player& p, i16 plane, i16 x, i16 y) {
 // recon: processEdit (src/ui/yellow_commands.c)
 // Single or double selection on a visible tile with the normal tool.
 void select_tile(Game& g, i16 x, i16 y, bool dig, ActionInput& action) {
+    if (other_edit_selection(g, x, y, dig, action)) return;
     const auto& v = g.view;
     auto& p = g.player;
-    if (!action.edit.open || g.controls.tool != game_tool::normal || p.mode ||
+    // recon: MapAreaEvent (src/ui/minimap.c)
+    // A forwarded Map selection is visible there even outside the Edit viewport.
+    if (action.front == Window::map) {
+        if (!valid_location(v.plane, x, y)) throw Fault("MapAreaEvent: invalid tile");
+    } else if (!action.edit.open || g.controls.tool != game_tool::normal || p.mode ||
         v.plane < (dig ? i16{2} : i16{1}) || !valid_location(v.plane, x, y) ||
         x < v.origin[0] || x >= v.origin[0] + v.columns ||
         y < v.origin[1] || y >= v.origin[1] + v.rows)
@@ -321,6 +329,8 @@ void apply_command(Game& g, Command c) {
     if (g.schedule.deadline || g.schedule.windows.empty())
         throw Fault("command outside pass head");
     auto a = inputs(g);
+    if (g.schedule.relocating && c.kind != Kind::yard_relocate_after_death) return;
+    if ((c.kind == Kind::walk || c.kind == Kind::dig) && c.plane && *c.plane != g.view.plane) return;
     switch (c.kind) {
     // recon: SaveGame (src/ui/save_load.c)
     case Kind::save:
@@ -353,6 +363,48 @@ void apply_command(Game& g, Command c) {
         break;
     case Kind::walk:
     case Kind::dig: select_tile(g, c.value, c.y, c.kind == Kind::dig, a); break;
+    case Kind::pick_up:
+    case Kind::drop:
+    case Kind::attack:
+    case Kind::request_food:
+        if ((!a.edit.open && a.front != Window::map) || g.type == game_type::experimental ||
+            g.controls.tool != game_tool::normal ||
+            g.player.mode || (c.plane && *c.plane != g.view.plane)) break;
+        select_tile(g, c.value, c.y, true, a);
+        g.schedule.retain_load = c.kind == Kind::drop && c.retain_load && g.player.command == 1;
+        break;
+    case Kind::stop: stop_player(g, a.edit); break;
+    case Kind::center: center_ant(g, a.edit); break;
+    case Kind::health_warning: if (a.front == Window::edit) set_health_warning(g, false, c.value, a.edit); break;
+    case Kind::colony_health_warning: if (a.front == Window::edit) set_health_warning(g, true, c.value, a.edit); break;
+    case Kind::exchange:
+    case Kind::spider_walk:
+    case Kind::spider_target:
+    case Kind::recruit:
+    case Kind::release:
+    case Kind::alarm_toggle:
+    case Kind::exchange_begin_or_cancel:
+    case Kind::queen_drop_or_lift:
+    case Kind::queen_become_worker:
+    case Kind::spider_target_begin_or_cancel:
+    case Kind::spider_hunt_toggle:
+    case Kind::spider_laser_toggle: player_command(g, c, a); break;
+    case Kind::yard_select_patch:
+    case Kind::yard_transfer_patch:
+    case Kind::yard_relocate_after_death:
+    case Kind::yard_mating_flight:
+    case Kind::yard_queen_placement_mode:
+    case Kind::yard_place_queen: yard_command(g, c, a); break;
+    case Kind::experiment_enter:
+    case Kind::experiment_leave:
+    case Kind::experiment_select_tool:
+    case Kind::experiment_inspect:
+    case Kind::experiment_wall:
+    case Kind::experiment_dig:
+    case Kind::experiment_add_ant:
+    case Kind::experiment_add_food:
+    case Kind::experiment_scent:
+    case Kind::experiment_kill: experiment_command(g, c, a); break;
     default: throw Fault("logical-v2: unsupported command");
     }
 }
@@ -360,6 +412,7 @@ void apply_command(Game& g, Command c) {
 // recon: main (src/startup/main.c)
 bool begin_pass(Game& g) {
     auto& s = g.schedule;
+    if (s.relocating) throw Fault("SpecialXfer: waiting for selection of a black colony");
     if (s.deadline || s.windows.empty()) throw Fault("main: expected pass head");
     // snd_service_pending is inert with the driver off.
     ++g.clocks.iteration;
@@ -371,6 +424,8 @@ bool begin_pass(Game& g) {
     const auto& bytes = g.tables.speed_tail;
     *s.deadline += i16(bytes[2 * speed] | (bytes[2 * speed + 1] << 8));
     auto action = inputs(g);
+    if (s.retain_load && g.player.move && g.player.command == 1) action.modifiers = u8{9};
+    action.modal_edit_draws = s.modal_edit_draws;
     YardInput yard{action};
     if (s.first_step) {
         g.sim.seed(s.first_sim);
@@ -378,6 +433,9 @@ bool begin_pass(Game& g) {
         s.first_step = false;
     }
     do_ant_sim(g, yard);
+    s.modal_edit_draws.clear();
+    s.relocation_choices.clear();
+    if (!g.player.move || g.player.command != 1) s.retain_load = false;
     return true;
 }
 

@@ -348,6 +348,12 @@ constexpr Binding entries[] = {
     {"ExitMapR", E::U8, 4096,
      [](const Game& g, Index i) -> Value { return g.red.nest.exits[i / 64][i % 64].raw(); },
      [](Game& g, Index i, Value v) { g.red.nest.exits[i / 64][i % 64] = u8::wrap(v); }},
+    {"ExpLastPnt", E::I16, 2,
+     [](const Game& g, Index i) -> Value { return g.controls.experiment_last[i].raw(); },
+     [](Game& g, Index i, Value v) { g.controls.experiment_last[i] = i16::wrap(v); }},
+    {"ExpSubStates", E::I8, 8,
+     [](const Game& g, Index i) -> Value { return g.controls.experiment_subtypes[i].raw(); },
+     [](Game& g, Index i, Value v) { g.controls.experiment_subtypes[i] = i8::wrap(v); }},
     {"FightBalloonCnt", E::I16, 1,
      [](const Game& g, Index) -> Value { return g.view.balloons.fight.count.raw(); },
      [](Game& g, Index, Value v) { g.view.balloons.fight.count = i16::wrap(v); }},
@@ -1216,6 +1222,9 @@ constexpr Binding entries[] = {
     {"egg_message_index", E::I16, 1,
      [](const Game& g, Index) -> Value { return g.view.balloons.eggs.index.raw(); },
      [](Game& g, Index, Value v) { g.view.balloons.eggs.index = i16::wrap(v); }},
+    {"experiment_repeat_phase", E::U8, 1,
+     [](const Game& g, Index) -> Value { return g.controls.experiment_repeat.raw(); },
+     [](Game& g, Index, Value v) { g.controls.experiment_repeat = u8::wrap(v); }},
     {"fd_3D57_0798", E::U8, 8,
      [](const Game& g, Index i) -> Value {
          return i < 2 ? byte_at(g.controls.special_actions, i) : g.controls.special_tail[i - 2].raw();
