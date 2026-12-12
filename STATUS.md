@@ -76,7 +76,7 @@ the rows above is the working reference frontend, not the product.
 |---|---|---|
 | 1 | Audit against the reconstruction: a generated inventory of mechanics, player actions, modes, inspection, statistics, tutorial and educational content, notifications and decisions, persistence, Experimental tools and presentation-dependent simulation behaviour, each classed 1-4 with its implementation and verification state; gaps resolved | `audit` running |
 | 2 | Presentation-independent interface of `core/`; the whole game playable without SDL; tests that frontend, cadence, resolution and layout cannot change results | `semantic-api` running |
-| 3 | The player's tasks, information needs and decisions, studied independently of the original's windows | `ux-research` running |
+| 3 | The player's tasks, information needs and decisions, studied independently of the original's windows | Done: [docs/design/player-experience.md](docs/design/player-experience.md), written by an independent agent: tasks mapped to all 132 commands, ten principles checkable on a screenshot, four directions (Ant Farm, Six Legs, Backyard, Observatory) each for mouse and touch, 31 screens as moments of real play |
 | 4 | Several substantially different design directions as functional prototypes with real data and assets; presentation technology evaluated | prototype kit (`design-kit`) running; directions follow phase 3 |
 | 5 | Screenshots of every state at several resolutions; independent visual review; iteration; selection on results | after the prototypes |
 | 6 | The selected design implemented (high-DPI, resizable, fullscreen, world zoom and UI scale independent), all functionality verified through it | after selection |
@@ -193,3 +193,23 @@ uncommitted; the supervising session reviews, verifies and publishes.
    state with the reference scheduling; the renderer is passive; rules and historical
    artifacts are kept apart in the implementation; the interface design is not
    constrained by it.
+
+5. **Is a touch tablet a release target, or only a design constraint?** Every direction is
+   specified for touch. If a tablet release is intended, the directions that put controls
+   on the world (Six Legs, Backyard) are the stronger bases and the instrument desk
+   (Observatory) the weakest. Recommendation: judge the prototypes on desktop first and
+   treat touch as pass or fail. Not blocking.
+6. **Ant chatter on by default?** The speech balloons carry much of the game's humour; the
+   original ships with the "Silly" option off, and the option changes which random draws
+   a game takes (original behaviour either way). Recommendation: offer it on the new-game
+   screen, default on. Not blocking.
+
+Product choices from the research taken as ordinary design decisions (say if you disagree):
+the 56 tutorial lessons keep their sequence, goals and completion conditions, and their
+wording is adapted to the new controls in the original's voice; eating, the spider's and
+ant lion's defeat, transfers and notices become ambient and logged, while the player's
+death, a forced colony choice and the end of a game stay short interruptions (the
+original's "Events" option keeps every picture for players who want it); the typed cheats
+stay typed secrets and are listed on one page of the encyclopedia that also triggers them;
+saves are named, unlimited and resumable in our own format, with original `.ANT` files
+still loadable.
