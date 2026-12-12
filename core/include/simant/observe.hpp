@@ -54,6 +54,12 @@ struct AllocationStatus {
 };
 AllocationStatus allocation(const Game&, AllocationKind);
 
+struct AllocationDetails {
+    Array<i16, 3> counts; // last black census, in share order
+    Array<Array<u16, 3>, 3> presets; // values the three preset commands will select
+};
+AllocationDetails allocation_details(const Game&, AllocationKind);
+
 enum class Series { black_population, red_population, black_food, red_food,
                     black_health, red_health, surface_food, black_eaten, black_expired, black_killed };
 enum class Unit { ants, food, percent };
@@ -66,6 +72,9 @@ struct HistorySeries {
     bool shown;
 };
 HistorySeries history_series(const Game&, Series);
+// Compare consecutive passes to date new readings, including after the
+// history fills. The token can repeat and is local to the current patch.
+i16 history_revision(const Game&);
 struct Standing {
     Score score;
     Text rating;
@@ -118,6 +127,9 @@ struct CellAction {
 };
 std::vector<CellAction> cell_actions(const Game&, i16 plane, i16 x, i16 y);
 
+// Also preview cells a larger physical camera can see before a logical scroll.
+std::vector<CellAction> cell_actions(const Game&, i16 plane, i16 x, i16 y, TargetView);
+
 struct ToolStatus {
     bool experimental, exchanging, targeting;
     i16 tool;
@@ -152,6 +164,8 @@ struct Information {
     std::vector<ArticleLink> links;
 };
 Information information(const Game&, bool introduction = false);
+// All cards indexed by link destination, independent of the current logical view.
+std::map<i16, Information> information_cards(const Game&);
 std::optional<Command> glossary_link(std::string word);
 
 struct Notifications {

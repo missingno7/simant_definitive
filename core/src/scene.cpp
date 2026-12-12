@@ -219,4 +219,9 @@ std::optional<Entry> edit_ribbon(const Game& g, Rect cells) {
                  text(g.view, g.view.edit_message)};
 }
 
+// recon: DoCalcTile (src/ui/edit_view.c)
+DrawList untinted_world(const Game& g, i16 plane, Rect cells) {
+    return local(g, plane, cells, false, false);
+}
+
 }  // namespace simant::scene

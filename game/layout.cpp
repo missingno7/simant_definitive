@@ -1,4 +1,4 @@
-#include "play.hpp"
+#include "builder.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -6,13 +6,9 @@
 namespace play {
 using namespace simant;
 namespace {
-constexpr auto night=rgb(0x14110e), panel=rgb(0x1f1b16), raised=rgb(0x2b261f), bone=rgb(0xefe7d6),
-    muted=rgb(0xc4baa8), dim=rgb(0x968d7e), amber=rgb(0xffc21a), red=rgb(0xf2553d),
-    rule=rgb(0x4d4538), green=rgb(0x62c94f), blue=rgb(0x62b8ea);
-
-int scale_for(View v) {
+int scale_for(const View& v) {
     const auto resolution=v.height>=2000 ? 200 : v.height>=1700 ? 150 : v.height>=1300 ? 125 : 100;
-    const auto preferred=std::max(resolution,static_cast<int>(std::lround(100*v.display_scale)));
+    const auto preferred=v.interface_scale ? v.interface_scale : std::max(resolution,static_cast<int>(std::lround(100*v.display_scale)));
     for (int n : {200,150,125})
         if (n<=preferred && v.width*100>=1280*n && v.height*100>=720*n) return n;
     return 100;
@@ -57,60 +53,7 @@ std::string load(scene::Load l) {
     throw Fault("Unknown carried item");
 }
 
-struct Builder {
-    Type& type;
-    const Session& session;
-    const Game& g;
-    View view;
-    Layout& out;
-    bool tight;
-    int px(int n) const { return out.px(n); }
-
-    Item& box(Box b, Pixel bg=clear, Pixel edge=clear, int r=0) {
-        return out.items.emplace_back(Item{b,bg,edge,px(r)});
-    }
-    Item& label(Box b, std::string_view s, Pixel color=bone, int size=14,
-                Face face=Face::medium, bool left=false) {
-        Font f{px(size),face};
-        while (f.pixels>px(12) && type.width(f,s)>b.w) --f.pixels;
-        auto mask=type.raster(f,s);
-        if (mask.width>b.w || mask.height>b.h)
-            throw Fault("Play label exceeds slot: "+std::string(s)+" ("+std::to_string(mask.width)+"x"+
-                std::to_string(mask.height)+" in "+std::to_string(b.w)+"x"+std::to_string(b.h)+")");
-        if (left) b.w=mask.width;
-        auto& i=box(b);
-        i.label=std::move(mask);
-        i.ink=color;
-        return i;
-    }
-    void icon(Box b, Icon shape, Pixel color) {
-        auto& i=box(b);
-        i.icon=shape;
-        i.ink=color;
-    }
-    void button(Box b, const std::string& s, Action action, std::string key={},
-                bool on=false, bool enabled=true, Icon symbol=Icon::none, bool flat=false) {
-        const auto color=!enabled ? dim : on ? night : bone;
-        const bool hover=enabled && b.contains(view.mouse_x,view.mouse_y);
-        auto& item=box(b,on ? bone : hover ? rgb(0x453c31) : flat ? clear : night,
-                       flat || on ? clear : rule,4);
-        if (enabled) {
-            item.action=action;
-            item.key=std::move(key);
-        }
-        if (symbol!=Icon::none) {
-            const int gap=s.empty() ? b.w : px(24);
-            icon({b.x+(s.empty() ? 0 : px(4)),b.y,gap,b.h},symbol,color);
-            b.x+=gap;
-            b.w-=gap;
-        }
-        if (!s.empty()) label(b,s,color,14,on ? Face::bold : Face::medium);
-    }
-    void top();
-    void strip(const PlayerStatus&);
-    void colony(int left);
-    void pointer();
-};
+} // namespace
 
 void Builder::top() {
     const auto state=progress(g);
@@ -118,7 +61,7 @@ void Builder::top() {
     const int mid=out.top.cy();
     auto row=[&](int x,int w) { return Box{x,mid-px(14),px(w),px(28)}; };
     const int menu=tight ? 68 : 84;
-    button(row(0,menu),"Menu",{}, {},false,false,Icon::menu,true);
+    button(row(0,menu),"Menu",Panel::pause,{},view.panel==Panel::pause,true,Icon::menu,true);
     box({px(menu),0,1,out.top.h},rule);
     int left=px(menu+10);
     label({left,mid-px(17),px(169),px(18)},state.name.text,bone,15,Face::bold,true);
@@ -132,7 +75,7 @@ void Builder::top() {
     const bool audible=v.sound_effects || v.music;
     button(take(tight ? 76 : 102),audible ? "Sound on" : "Sound off",
            Local::sound,"M",false,true,tight ? Icon::none : Icon::sound,true);
-    button(take(tight ? 52 : 80),"Guide",{}, {},false,false,tight ? Icon::none : Icon::guide,true);
+    button(take(tight ? 52 : 80),"Guide",Panel::guide,"G",view.panel==Panel::guide,true,tight ? Icon::none : Icon::guide,true);
     right-=px(6);
     const char* speeds[]={"Slow","Normal","Fast","Ultra"};
     for (int n=3; n>=0; --n)
@@ -149,8 +92,8 @@ void Builder::top() {
                "F"+std::to_string(i),!out.yard && v.plane.raw()==i);
     }
     right-=px(12);
-    button(take(tight ? 68 : 93),"Records",{}, {},false,false,tight ? Icon::none : Icon::records,true);
-    button(take(tight ? 80 : 109),"Messages",{}, {},false,false,tight ? Icon::none : Icon::messages,true);
+    button(take(tight ? 68 : 93),"Records",Panel::records,"R",view.panel==Panel::records,true,tight ? Icon::none : Icon::records,true);
+    button(take(tight ? 80 : 109),"Messages",Panel::messages,"L",view.panel==Panel::messages,true,tight ? Icon::none : Icon::messages,true);
     const auto warning=session.warning();
     const int width=right-left-px(6);
     if (!warning) {
@@ -194,7 +137,9 @@ void Builder::colony(int left) {
     const bool wide=right-left>=px(510);
     const int w=std::min(right-left,px(wide ? 592 : 316));
     int x=right-w;
-    box({x,y-px(22),w,px(44)},raised,rule,6);
+    const Box summary{x,y-px(22),w,px(44)};
+    box(summary,raised,rule,6).action=Panel::colony;
+    if (summary.contains(view.mouse_x,view.mouse_y)) out.hint="Tab    Change behavior and caste targets or compare both colonies.";
     x+=px(10);
     for (auto side : {Side::black,Side::red}) {
         const bool black=side==Side::black;
@@ -233,7 +178,7 @@ void Builder::colony(int left) {
               activity ? green : bone,14,Face::bold,true);
         if (wide) x+=section;
     }
-    label({end,y-px(12),right-end,px(24)},"Colony",dim,15,Face::bold);
+    button({end,y-px(15),right-end-px(3),px(30)},"Colony",Panel::colony,"Tab",view.panel==Panel::colony);
 }
 
 void Builder::strip(const PlayerStatus& p) {
@@ -245,15 +190,20 @@ void Builder::strip(const PlayerStatus& p) {
         return b;
     };
     if (p.control==PlayerStatus::Control::experimental) {
-        label(take(200,24),"Experimental",blue,16,Face::bold);
-        colony(x);
+        experiment();
         return;
     }
     const int card=tight ? 312 : 356;
-    const auto accent=p.health<=20 ? red : amber;
-    auto& home=box({0,out.strip.y,px(card),out.strip.h},p.hungry ? rgb(0x3a2c08) : rgb(0x26211a));
+    const bool critical=p.health<p.critical_warning;
+    const bool danger=p.health<=p.warning || critical || p.hungry;
+    const auto accent=critical || p.health<p.warning ? red : amber;
+    auto& home=box({0,out.strip.y,px(card),out.strip.h},critical || p.health<p.warning ? rgb(0x451a13) : danger ? rgb(0x49310a) : rgb(0x26211a));
     home.action=Command{K::focus_player};
     home.key="Home";
+    if (home.box.contains(view.mouse_x,view.mouse_y)) out.hint="Home    Find your ant and follow its position.";
+    if (danger && p.control==PlayerStatus::Control::ant) {
+        out.danger=accent;
+    }
     box({0,out.strip.y,px(card),px(3)},accent);
     x+=px(10);
     out.portrait=take(tight ? 40 : 46,tight ? 40 : 46);
@@ -279,17 +229,20 @@ void Builder::strip(const PlayerStatus& p) {
     if (fill.w) box(fill,accent,clear,1);
     const int threshold=x+span*p.warning.raw()/100;
     box({threshold-1,bar.y-px(3),px(2),bar.h+px(6)},bone);
-    const auto note=p.hungry ? std::string("Eats what it picks up") : "Eats at "+std::to_string(p.warning.raw())+" or less";
-    label({x,mid+px(9),span,px(17)},note,p.hungry ? amber : muted,14,Face::regular);
+    const auto note=critical ? std::string("Critical   /   Eat now") : p.hungry ? std::string("Eats food on pickup") :
+        "Eats at "+std::to_string(std::max(p.warning.raw(),(p.critical_warning-1).raw()))+" or less";
+    label({x,mid+px(9),span,px(17)},note,danger ? accent : muted,14,Face::regular);
     x=px(card+(tight ? 8 : 14));
     const auto fol=take(tight ? 110 : 130,28);
     box(fol,p.followers ? amber : clear,rule,14);
+    if (fol.contains(view.mouse_x,view.mouse_y)) out.hint="Recruits following your ant across the surface and both nests.";
     const auto fc=p.followers ? night : muted;
     icon({fol.x+px(4),fol.y,px(22),fol.h},Icon::brackets,fc);
     label({fol.x+px(24),fol.y,fol.w-px(27),fol.h},
           std::to_string(p.followers.raw())+(p.followers==1 ? " follower" : " followers"),fc,14,Face::bold);
     auto order=[&](int w,std::string title_,std::string key,Command cmd,bool on=false,bool enable=true) {
-        const bool enabled=enable && availability(g,cmd).allowed();
+        const auto admission=availability(g,cmd);
+        const bool enabled=enable && admission.allowed();
         auto b=take(w+(tight ? 0 : 12),26,-8);
         const bool hover=enabled && b.contains(view.mouse_x,view.mouse_y);
         auto& item=box(b,on ? amber : !enabled ? clear : hover ? rgb(0x493f31) : raised,rule,4);
@@ -297,6 +250,18 @@ void Builder::strip(const PlayerStatus& p) {
         label(b,title_,!enabled ? dim : on ? night : bone,14,Face::bold);
         const int kw=std::max(px(18),type.width({px(12)},key)+px(7));
         const Box cap{b.cx()-kw/2,b.bottom()+px(2),kw,px(16)};
+        if (Box{b.x,b.y,b.w,cap.bottom()-b.y}.contains(view.mouse_x,view.mouse_y)) {
+            if (!admission.allowed()) out.hint=std::string(admission.reason);
+            else if (!enable) out.hint=cmd.kind==K::release ? "No followers to release. Recruit ants first." :
+                                                             "Alarm scent can only be laid on the surface.";
+            else if (cmd.kind==K::recruit)
+                out.hint=cmd.value==1000 ? "Recruit all available black ants." : "Recruit "+std::to_string(cmd.value.raw())+" nearby ants to follow you.";
+            else if (cmd.kind==K::release)
+                out.hint=cmd.value ? "Send all your followers back to work." : "Send half your followers back to work.";
+            else if (cmd.kind==K::alarm_toggle) out.hint=on ? "Stop laying alarm scent." : "Lay an alarm trail as you walk.";
+            else out.hint=on ? "Cancel the exchange." : "Choose another ant to exchange lives with.";
+            out.hint=key+"    "+out.hint;
+        }
         box(cap,night,rule,3);
         label(cap,key,enabled ? muted : dim,12);
         x+=px(tight ? 4 : 6);
@@ -317,17 +282,33 @@ void Builder::strip(const PlayerStatus& p) {
 }
 
 void Builder::pointer() {
-    if (out.yard || !out.world.contains(view.mouse_x,view.mouse_y)) return;
+    if (out.yard || !out.world.contains(view.mouse_x,view.mouse_y) || out.dock.contains(view.mouse_x,view.mouse_y)) return;
+    if (out.variants.contains(view.mouse_x,view.mouse_y) || out.inspection.contains(view.mouse_x,view.mouse_y)) return;
+    if (out.previews.contains(view.mouse_x,view.mouse_y) || out.overview.contains(view.mouse_x,view.mouse_y)) return;
+    for (const auto& item:out.items)
+        if (item.box.contains(view.mouse_x,view.mouse_y) && (std::holds_alternative<Command>(item.action) ||
+            std::holds_alternative<Select>(item.action))) return;
+    const int edge=out.right_edge();
     const int x=(view.mouse_x-out.left)/(16*out.zoom);
     const int y=(view.mouse_y-out.top_pixel)/(16*out.zoom);
+    if (out.inspection.w && view.inspection) return;
     const auto t=target(g,x,y);
     out.pointed=out.cell(x,y);
     out.verbs=t.verbs;
+    if (tools(g).experimental && out.verbs.empty()) {
+        out.hint="Select Inspect or switch to the surface to use this tool.";
+        return;
+    }
     int w=std::max(px(162),type.width({px(15),Face::bold},t.name)+px(28));
-    for (auto& v:t.verbs) w=std::max(w,type.width({px(14),Face::bold},v.label)+px(78));
+    for (auto& v:t.verbs) w=std::max(w,type.width({px(14),Face::bold},v.label)+px(105));
     const int h=px(32)+px(29)*static_cast<int>(t.verbs.size());
-    const int left=view.mouse_x+px(18)+w>view.width-px(8) ? view.mouse_x-w-px(8) : view.mouse_x+px(18);
-    const int top=view.mouse_y+px(20)+h>out.world.bottom()-px(8) ? view.mouse_y-h-px(8) : view.mouse_y+px(20);
+    int left=view.mouse_x+px(18)+w>edge-px(8) ? view.mouse_x-w-px(8) : view.mouse_x+px(18);
+    int top=view.mouse_y+px(20)+h>out.world.bottom()-px(8) ? view.mouse_y-h-px(8) : view.mouse_y+px(20);
+    if (out.variants.w && top+h>=out.variants.y && left<out.variants.right())
+        top=std::min(top,out.variants.y-px(6)-h);
+    for (auto avoid:{out.previews,out.overview})
+        if (avoid.w && left+w>avoid.x && top<avoid.bottom() && top+h>avoid.y)
+            left=std::min(view.mouse_x-px(8),avoid.x-px(6))-w;
     const Box menu{left,top,w,h};
     out.menu=menu;
     box(menu,rgb(0x1f1b16,248),rule,8).shadow=px(9);
@@ -341,14 +322,14 @@ void Builder::pointer() {
         const auto color=first ? night : bone;
         if (first) icon({left+px(6),row,px(24),px(29)},Icon::mouse,color);
         const int offset=first ? px(34) : px(12);
-        label({left+offset,row,w-offset-px(40),px(29)},verb.label,color,14,Face::bold,true);
-        Box key{menu.right()-px(32),row+px(5),px(22),px(19)};
+        label({left+offset,row,w-offset-px(62),px(29)},verb.label,color,14,Face::bold,true);
+        const int key_width=px(verb.key.size()>1 ? 46 : 22);
+        Box key{menu.right()-px(10)-key_width,row+px(5),key_width,px(19)};
         box(key,clear,first ? night : rule,3);
         label(key,verb.key,color,13,Face::bold);
         row+=px(29);
     }
 }
-} // namespace
 
 Box Layout::cell(int x,int y) const {
     const int size=16*zoom;
@@ -356,40 +337,77 @@ Box Layout::cell(int x,int y) const {
 }
 
 Action Layout::click(int x,int y) const {
-    for (auto it=items.rbegin();it!=items.rend();++it)
-        if (it->box.contains(x,y) && (std::holds_alternative<Command>(it->action) || std::get<Local>(it->action)!=Local::none)) return it->action;
+    auto hit=[&](const std::vector<Item>& list)->Action {
+        for (auto it=list.rbegin();it!=list.rend();++it) {
+            const auto* local=std::get_if<Local>(&it->action);
+            if ((!local || *local!=Local::none) && it->box.contains(x,y)) return it->action;
+        }
+        return {};
+    };
+    if (viewport.contains(x,y)) {
+        for (int i=0;i<2;++i) {
+            if (auto c=drag(i,x,y)) return *c;
+        }
+        return hit(body);
+    }
+    const auto a=hit(items);
+    const auto* local=std::get_if<Local>(&a);
+    if (!local || *local!=Local::none || dock.contains(x,y)) return a;
+    if (inspection.contains(x,y) || variants.contains(x,y)) return {};
+    if (map.contains(x,y)) return Select{Select::locate,(x-map.x)*128/map.w+((y-map.y)*64/map.h)*128};
     if (world.contains(x,y) && !verbs.empty() && !menu.contains(x,y)) return verbs.front().command;
     return {};
 }
 
 Action Layout::shortcut(std::string_view key) const {
+    if (key=="S" && !yard && !title) return Local::cycle_scent;
+    if (key=="0" && !title) return Select{Select::article,139};
     for (const auto& v:verbs) if (key==v.key) return v.command;
     for (const auto& i:items) if (!i.key.empty() && key==i.key) return i.action;
     return {};
 }
 
-Layout layout(Type& type,const Session& session,View view) {
+Layout layout(Type& type,const Session& session,const View& view) {
     const auto& g=session.game();
     Layout l{};
-    const auto p=player_status(g);
-    const auto v=logical_view(g);
     l.screen={0,0,view.width,view.height};
     l.scale=scale_for(view);
     const bool tight=view.width<l.px(1680) || view.height<l.px(800);
+    if (session.choosing() || session.ended()) {
+        l.title=true;
+        l.world=l.screen;
+        l.zoom=view.zoom ? view.zoom : std::clamp((view.width+220)/440,2,6);
+        Builder builder{type,session,g,view,l,tight};
+        if (session.choosing()) builder.title_screen();
+        else builder.result_screen();
+        return l;
+    }
+    const auto p=player_status(g);
+    const auto v=logical_view(g);
     l.top={0,0,view.width,l.px(tight ? 40 : 44)};
     l.strip={0,view.height-l.px(tight ? 56 : 64),view.width,l.px(tight ? 56 : 64)};
     l.world={0,l.top.h,view.width,l.strip.y-l.top.h};
     l.yard=in_yard(g);
+    l.scent=view.scent;
+    if (view.scent && !l.yard) l.field.emplace(g,view.scent);
+    if (view.panel!=Panel::closed) {
+        const int dock_width=l.px(tight ? 590 : 652);
+        l.dock={view.width-dock_width,l.world.y,dock_width,l.world.h};
+    }
     const int width=v.plane==1 ? 128 : 64;
     const int min_zoom=std::max((view.width+width*16-1)/(width*16),(l.world.h+1023)/1024);
     l.zoom=std::max(min_zoom,view.zoom ? view.zoom : std::clamp((view.width+220)/440,2,6));
-    auto offset=[&](int center,int count,int size) {
+    auto offset=[&](int center,int count,int size,int reserved=0) {
         const int unit=16*l.zoom;
-        return std::clamp(size/2-center*unit-unit/2,size-count*unit,0);
+        return std::clamp((size-reserved)/2-center*unit-unit/2,size-count*unit,0);
     };
     const bool follow=v.autotrack && p.plane==v.plane && p.control!=PlayerStatus::Control::experimental;
-    l.left=offset(follow ? p.x.raw() : v.origin[0].raw()+v.columns.raw()/2,width,view.width);
+    l.left=offset(follow ? p.x.raw() : v.origin[0].raw()+v.columns.raw()/2,width,view.width,l.dock.w);
     l.top_pixel=l.world.y+offset(follow ? p.y.raw() : v.origin[1].raw()+v.rows.raw()/2,64,l.world.h);
+    if (view.location && view.location->plane==v.plane) {
+        l.left=offset(view.location->x.raw(),width,view.width,l.dock.w);
+        l.top_pixel=l.world.y+offset(view.location->y.raw(),64,l.world.h);
+    }
     Builder b{type,session,g,view,l,tight};
     b.box(l.top,panel);
     b.box(l.strip,panel);
@@ -405,7 +423,7 @@ Layout layout(Type& type,const Session& session,View view) {
         Box back;
         if (p.control!=PlayerStatus::Control::experimental) {
             const auto cell=l.cell(p.x.raw(),p.y.raw());
-            if (p.plane==v.plane && l.world.contains(cell)) {
+            if (p.plane==v.plane && l.world.contains(cell) && (!l.dock.w || cell.right()<=l.dock.x)) {
                 b.icon(cell,Icon::brackets,amber);
                 const int w=l.px(48), h=l.px(21);
                 const int top=cell.y-h-l.px(4);
@@ -417,8 +435,19 @@ Layout layout(Type& type,const Session& session,View view) {
                 b.button(back,"Back to my ant   Home",Command{K::focus_player});
             }
         }
+        b.cards();
+        if (view.inspection) b.inspect_card();
         if (!zoom.contains(view.mouse_x,view.mouse_y) && !back.contains(view.mouse_x,view.mouse_y)) b.pointer();
     }
+    if (!l.hint.empty()) {
+        const int room=l.right_edge()-l.px(20)-(l.overview.w ? l.overview.w+l.px(12) : 0);
+        const int w=std::min(room,type.width({l.px(15)},l.hint)+l.px(26));
+        const int left=std::clamp(view.mouse_x-w/2,l.px(10),room-w+l.px(10));
+        const Box tip{left,l.world.bottom()-l.px(84),w,l.px(34)};
+        b.box(tip,bone,night,6).shadow=l.px(6);
+        b.label(tip.inset(l.px(5)),l.hint,night,15);
+    }
+    if (l.dock.w) b.panel_view();
     return l;
 }
 } // namespace play

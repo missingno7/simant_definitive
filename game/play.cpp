@@ -10,7 +10,23 @@ Assets::Assets(const std::filesystem::path& dir)
     : graphics(resources::read_database(dir,"HCEGANT")), shared(resources::read_database(dir,"SHARED")),
       first(resources::read_font(dir,1)), second(resources::read_font(dir,2)),
       third(resources::read_font(dir,3)), fourth(resources::read_font(dir,4)),
-      bios(resources::read_bios_font(dir)), renderer(graphics,shared,first,second,third,fourth,bios) {}
+      bios(resources::read_bios_font(dir)), renderer(graphics,shared,first,second,third,fourth,bios) {
+    // Match the prototype's overview palette using the caller's own terrain art.
+    for (unsigned i=0;i<2;++i) {
+        const auto& tiles=std::get<resources::Tiles>(graphics.at(9,static_cast<resources::SignedWord>(10-i)).value);
+        for (const auto& tile:tiles.tiles) {
+            unsigned r=0,g=0,b=0;
+            for (auto color:tile.pixels) {
+                const auto p=renderer.colour(color);
+                r+=p.r;
+                g+=p.g;
+                b+=p.b;
+            }
+            if (tile.pixels.size()!=256) throw Fault("Overview requires 16x16 terrain tiles");
+            soil[i].push_back({Byte(r/256),Byte(g/256),Byte(b/256)});
+        }
+    }
+}
 
 int mode_number(std::string_view mode) {
     if (mode=="tutorial") return game_type::tutorial.raw();
@@ -21,30 +37,36 @@ int mode_number(std::string_view mode) {
 }
 
 Session::Session(const Assets& assets, int mode, unsigned seed)
-    : storage(std::make_unique<Game>()) {
+    : storage(std::make_unique<Game>()), art(assets) {
     resources::prepare_session(*storage,assets.shared,assets.graphics);
+    articles=information_cards(game());
+    for (const auto& entry:articles)
+        for (const auto& link:entry.second.links)
+            if (link.definition) terms.emplace(link.command.value.raw(),link.definition->text);
     connect_session(*storage,*this);
     const auto request = pending_request(game());
     if (!request || request->kind!=RequestKind::choose_game) throw Fault("Missing game chooser");
-    for (auto response : request->choices) {
-        if (response.meaning!=Answer::new_game || response.command.value.raw()!=mode) continue;
-        SessionSeeds seeds{u16::wrap(seed),u32::wrap(seed),{}};
-        seeds.startup_ticks[0]=2;
-        seeds.startup_ticks[1]=3;
-        seeds.startup_ticks[2]=4;
-        response.command.startup=seeds;
-        submit(*storage,response.command);
-        return;
-    }
-    throw Fault("Game mode unavailable");
+    startup=SessionSeeds{u16::wrap(seed),u32::wrap(seed),{}};
+    startup->startup_ticks[0]=2;
+    startup->startup_ticks[1]=3;
+    startup->startup_ticks[2]=4;
+    if (mode>=0) replace_game(mode,false);
 }
 
-u16 Session::notice(const Request& r) { return r.ticks; }
+u16 Session::notice(const Request& r) {
+    if (r.kind==RequestKind::victory || r.kind==RequestKind::defeat) conclusion=r;
+    return r.ticks;
+}
 Command Session::relocate(const Game&, const Request&) {
     throw Fault("Mandatory relocation requires the Property panel");
 }
 void Session::posted(const Notification& n) {
     if (n.content.ref.topic==Topic::advice) advice=n;
+    // A warning may be refreshed every simulation pass while it remains
+    // true. Keep one row per uninterrupted run, with the most recent anchor.
+    if (!log.empty() && log.back().content.ref==n.content.ref && n.content.ref.topic==Topic::advice &&
+        (n.tick-log.back().tick)<120) log.back()=n;
+    else log.push_back(n);
 }
 
 std::optional<Notification> Session::warning() const {
@@ -61,10 +83,33 @@ bool in_yard(const Game& g) {
     return !views.empty() && views.front()==Window::yard;
 }
 
+const scene::DrawList& Session::plane_scene(int plane) const {
+    auto& entries=planes.at(static_cast<std::size_t>(plane-1));
+    if (!entries) entries=scene::untinted_world(game(),i16::wrap(plane),{0,0,i16::wrap(plane==1 ? 128 : 64),64});
+    return *entries;
+}
+
 void Session::issue(Command c) {
+    planes={};
     auto& g=*storage;
+    if (c.kind==K::end_game_continue) {
+        submit(g,c);
+        end_chooser=true;
+        return;
+    }
+    if (c.kind>=K::behavior_automatic && c.kind<=K::caste_display_toggle) {
+        const auto window=c.kind<K::caste_automatic ? Window::behavior : Window::caste;
+        const auto open=logical_view(g).open_views;
+        const bool present=std::ranges::find(open,window)!=open.end();
+        const auto previous=open.front();
+        submit(g,{K::open_view,0,0,window});
+        submit(g,c);
+        if (present) submit(g,{K::window_focus_or_dismiss,0,0,previous});
+        else submit(g,{K::window_close});
+        return;
+    }
     if (c.kind==K::plane || c.kind==K::focus_player || c.kind==K::focus_black_queen ||
-        c.kind==K::focus_spider) {
+        c.kind==K::focus_spider || c.kind==K::focus_red_queen) {
         if (in_yard(g)) submit(g,{K::return_patch});
         const auto open=logical_view(g).open_views;
         if (open.empty() || open.front()!=Window::edit) submit(g,{K::open_view,0,0,Window::edit});
@@ -82,10 +127,17 @@ void Session::issue(Command c) {
 }
 
 bool Session::pass() {
+    planes={};
     if (pending_request(game())) return false;
+    const auto previous=history_revision(game());
     begin_pass(*storage);
     if (pending_request(game())) return false;
     finish_pass(*storage);
+    if (history_revision(game())!=previous) {
+        const auto count=history_series(game(),Series::black_population).count.raw();
+        readings.push_back(progress(game()).logical_ticks);
+        if (readings.size()>static_cast<std::size_t>(count)) readings.erase(readings.begin(),readings.end()-count);
+    }
     return true;
 }
 
@@ -149,13 +201,20 @@ void script(Session& s, int passes) {
 namespace {
 std::string name(const Cell& c) {
     if (c.occupant && c.occupant->player) return "Your ant";
-    if (c.description && c.occupant)
-        return (c.occupant->colony==Side::red ? "Red " : "Black ")+c.description->identity.text;
+    if (c.description && c.occupant) {
+        const auto& actor=*c.occupant;
+        if (actor.caste==scene::Caste::brood) return actor.phase<=2 ? "Egg" : actor.phase<=5 ? "Larva" : "Pupa";
+        auto identity=c.description->identity.text;
+        if (!identity.empty() && identity.front()>='A' && identity.front()<='Z')
+            identity.front()=static_cast<char>(identity.front()-'A'+'a');
+        return (actor.colony==Side::red ? "Red " : "Black ")+identity;
+    }
     if (c.creature) {
         if (c.creature->species==scene::Species::antlion) return "Antlion";
         if (c.creature->species==scene::Species::sowbug) return "Sowbug";
         if (c.creature->species==scene::Species::caterpillar) return "Caterpillar";
     }
+    if (c.passage && c.plane!=1) return "Way out";
     if (c.passage) return c.passage->nest==Side::red ? "Red nest entrance" : "Black nest entrance";
     if (c.ground.food) return "Food";
     if (c.ground.pebble) return "Pebble";
@@ -168,27 +227,37 @@ std::string name(const Cell& c) {
 }
 
 Target target(const Game& g, int x, int y) {
-    const auto p=player_status(g);
+    using V=CellVerb;
     const auto plane=logical_view(g).plane;
     const auto c=inspect_cell(g,plane,i16::wrap(x),i16::wrap(y));
     Target result{name(c),{}};
-    auto add=[&](K kind, std::string label, std::string key) {
-        Command cmd{kind,c.x,c.y};
-        cmd.plane=plane;
-        if (availability(g,cmd,TargetView::after_scroll).allowed())
-            result.verbs.push_back({std::move(label),std::move(key),cmd});
+    const auto actions=cell_actions(g,plane,c.x,c.y,TargetView::after_scroll);
+    auto add=[&](V verb,const char* label,const char* key) {
+        for (const auto& a:actions) if (a.verb==verb) result.verbs.push_back({label,key,a.command});
     };
-    add(K::exchange,"Exchange lives","X");
-    add(K::attack,"Attack","F");
-    add(K::request_food,"Ask for food","E");
-    add(K::dig,"Dig","D");
-    if (p.body.load==scene::Load::none && c.liftable)
-        add(K::pick_up,c.ground.food && p.hungry ? "Eat" : "Pick up","E");
-    add(K::spider_target,"Target","F");
-    add(K::spider_walk,"Walk here","W");
-    add(K::experiment_inspect,"Inspect","I");
-    add(K::walk,c.passage ? (plane==1 ? "Enter the nest" : "Leave the nest") : "Walk here","W");
-    if (p.body.load!=scene::Load::none) add(K::drop,"Drop","D");
+    add(V::exchange,"Exchange lives","X");
+    add(V::attack,"Attack","F");
+    add(V::request_food,"Ask for food","E");
+    add(V::dig,"Dig","D");
+    add(V::eat,"Eat","E");
+    add(V::pick_up,"Pick up","Space");
+    add(V::enter_nest,"Enter the nest","W");
+    add(V::spider_target,"Target","F");
+    add(V::spider_walk,"Walk here","W");
+    add(V::walk,c.passage && plane!=1 ? "Leave the nest" : "Walk here","W");
+    add(V::drop,"Drop","Space");
+    add(V::inspect,"Inspect","I");
+    const auto editor=tools(g);
+    if (result.verbs.empty() && editor.experimental) {
+        const K kinds[]={K::experiment_inspect,K::experiment_wall,K::experiment_dig,K::experiment_add_ant,
+                         K::experiment_add_food,K::experiment_scent,K::experiment_kill};
+        const char* names[]={"Inspect","Draw wall","Dig or fill","Add ant","Add food","Lay scent","Kill"};
+        const int tool=editor.tool.raw();
+        if (tool>=0 && tool<7) {
+            Command cmd{kinds[tool],c.x,c.y,Window::other,plane};
+            if (availability(g,cmd,TargetView::after_scroll).allowed()) result.verbs.push_back({names[tool],"Space",cmd});
+        }
+    }
     return result;
 }
 } // namespace play

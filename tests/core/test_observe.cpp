@@ -43,6 +43,52 @@ int main() {
     CHECK(!confirm_changes(g, false));
     CHECK(!tutorial(g) && !tools(g).experimental && !standing(g).rating.text.empty());
     CHECK(!information(g, true).links.empty());
+    const auto cards = information_cards(g);
+    CHECK(cards.at(128).title.ref == information(g, true).title.ref);
+    CHECK(!cards.at(139).paragraphs.empty() && !cards.at(139).illustrations.empty());
+    for (const auto& link : cards.at(128).links)
+        if (link.command.kind == K::info_follow_link)
+            CHECK(cards.at(link.command.value).title.text == link.label);
+    for (auto kind : {AllocationKind::behavior, AllocationKind::caste}) {
+        auto copy = std::make_unique<Game>(g);
+        const bool jobs = kind == AllocationKind::behavior;
+        submit(*copy, {K::open_view, 0, 0, jobs ? Window::behavior : Window::caste});
+        auto& control = jobs ? copy->controls.activity : copy->controls.caste;
+        control.presets[control.preset].fill(0);
+        const auto details = allocation_details(*copy, kind);
+        for (i16 i = 0; i < 3; ++i) {
+            submit(*copy, {jobs ? K::behavior_preset : K::caste_preset, i});
+            CHECK(allocation(*copy, kind).shares == details.presets[i]);
+        }
+        auto& colony = copy->black;
+        colony.castes[3] = 4;
+        colony.castes[4] = 3;
+        for (i16 i = 0; i < 3; ++i) {
+            colony.activity_counts[i] = i + 2;
+            colony.castes[i] = i + 9;
+        }
+        const auto now = allocation_details(*copy, kind).counts;
+        CHECK(now[0].raw() == (jobs ? 2 : 7) && now[1].raw() == (jobs ? 3 : 10) && now[2].raw() == (jobs ? 4 : 11));
+    }
+    {
+        auto copy = std::make_unique<Game>(g);
+        copy->view.scent_layer = 0;
+        copy->surface.alarm[5][4] = 128;
+        const scene::Rect cells{10, 8, 1, 1};
+        const auto plain = scene::untinted_world(*copy, 1, cells);
+        CHECK(scene::world(*copy, 1, cells).front().ground->intensity == 128);
+        CHECK(!plain.front().ground->intensity);
+        CHECK(std::get<scene::Resource>(plain.front().content).index == copy->surface.terrain[10][8]);
+    }
+    {
+        const auto v = logical_view(g);
+        const i16 x = v.origin[0] ? v.origin[0] - 1 : v.columns;
+        CHECK(cell_actions(g, v.plane, x, v.origin[1]).empty());
+        const auto actions = cell_actions(g, v.plane, x, v.origin[1], TargetView::after_scroll);
+        CHECK(!actions.empty());
+        for (const auto& action : actions)
+            CHECK(availability(g, action.command, TargetView::after_scroll).allowed());
+    }
     const auto tick = g.schedule.clock.tick;
     CHECK_FAULT(submit(g, {K::experiment_inspect, 0, 0}));
     CHECK(g.schedule.clock.tick == tick && !g.schedule.inspection);
@@ -144,6 +190,10 @@ int main() {
     const auto health = history_series(g, Series::red_health);
     CHECK(health.unit == Unit::percent && health.count == 2 && !health.label.text.empty());
     CHECK(health.samples[62] == 24 && health.samples[63] == 75);
+    const auto revision = history_revision(g);
+    CHECK(revision == history_revision(g));
+    history_update(g);
+    CHECK(revision != history_revision(g));
 
     g.player.mode = 1;
     g.creatures.spider.x = 53;

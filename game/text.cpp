@@ -69,8 +69,23 @@ struct Type::Impl {
     Line shape(Font font, std::string_view text) {
         Line line;
         int x = 0;
-        for (char c : text) {
-            const auto& g = glyph(font,static_cast<unsigned char>(c));
+        for (std::size_t i=0;i<text.size();++i) {
+            // SDL text input and filesystem display names use UTF-8. Retain
+            // single-byte glyphs for the game's original text.
+            const auto lead=static_cast<unsigned char>(text[i]);
+            unsigned code=lead;
+            const unsigned extra=lead>=0xf0 ? 3 : lead>=0xe0 ? 2 : lead>=0xc2 ? 1 : 0;
+            if (extra && i+extra<text.size()) {
+                unsigned value=lead & (0x7fu>>(extra+1));
+                unsigned j=0;
+                for (;j<extra;++j) {
+                    const auto ch=static_cast<unsigned char>(text[i+1+j]);
+                    if ((ch&0xc0)!=0x80) break;
+                    value=(value<<6)|(ch&0x3f);
+                }
+                if (j==extra) { code=value; i+=extra; }
+            }
+            const auto& g = glyph(font,code);
             line.glyphs.emplace_back(x+g.left,&g);
             line.left = std::min(line.left,x+g.left);
             line.right = std::max(line.right,x+g.left+g.width);

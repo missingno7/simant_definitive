@@ -99,6 +99,8 @@ DrawList edit(const Game&, i16 plane, Rect cells, bool include_scent = true);
 // spider as a single actor at its actual position without art-specific
 // leg/palp strokes. No random variant is required or synthesized.
 DrawList world(const Game&, i16 plane, Rect cells);
+// Same actor observations with original ground tiles for custom scent rendering.
+DrawList untinted_world(const Game&, i16 plane, Rect cells);
 // The Edit message can remain visible when Yard occupies the play area.
 std::optional<Entry> edit_ribbon(const Game&, Rect cells);
 // Modes 1..3 as above, 4..8 black home/trail, red home/trail, alarm.

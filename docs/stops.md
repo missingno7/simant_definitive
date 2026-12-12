@@ -2,12 +2,12 @@
 <!-- Pinned exclusion set: af934a8b07c8427a717b846e643d164650b7d06ca7d59134395306b9d8d75cc0 -->
 # Core stops
 
-168 sites, counting the shared throw in `detail::fault` and its call sites separately.
+169 sites, counting the shared throw in `detail::fault` and its call sites separately.
 Messages show the source expression so variable parts stay visible.
 
 | Class | Sites |
 |---|---:|
-| [Invalid input](#invalid-input) | 147 |
+| [Invalid input](#invalid-input) | 148 |
 | [Excluded by the reconstruction](#excluded-by-the-reconstruction) | 14 |
 | [Not implemented](#not-implemented) | 3 |
 | [Host value](#host-value) | 4 |
@@ -62,10 +62,11 @@ Includes malformed state, missing resources or call inputs, and commands outside
 | [core/src/new_game.cpp:149](../core/src/new_game.cpp#L149) | `goto_my_ant` | `"GotoMyAnt: unsupported player plane"` |
 | [core/src/new_game.cpp:178](../core/src/new_game.cpp#L178) | `edit_changed` | `"win_EditChanged: missing Edit object extent"` |
 | [core/src/new_game.cpp:207](../core/src/new_game.cpp#L207) | `prepare_new_game` | `"NewGame: unsupported scenario"` |
-| [core/src/observe.cpp:163](../core/src/observe.cpp#L163) | `inspect_cell` | `"Cell outside the requested world plane"` |
-| [core/src/observe.cpp:292](../core/src/observe.cpp#L292) | `information` | `"Missing encyclopedia content"` |
-| [core/src/observe.cpp:297](../core/src/observe.cpp#L297) | `information::card` | `"Missing encyclopedia card " + std::to_string(id.raw())` |
-| [core/src/observe.cpp:303](../core/src/observe.cpp#L303) | `information::paragraph` | `"Missing encyclopedia text " + std::to_string(id.raw())` |
+| [core/src/observe.cpp:166](../core/src/observe.cpp#L166) | `inspect_cell` | `"Cell outside the requested world plane"` |
+| [core/src/observe.cpp:300](../core/src/observe.cpp#L300) | `information_card` | `"Missing encyclopedia content"` |
+| [core/src/observe.cpp:305](../core/src/observe.cpp#L305) | `information_card::card` | `"Missing encyclopedia card " + std::to_string(id.raw())` |
+| [core/src/observe.cpp:311](../core/src/observe.cpp#L311) | `information_card::paragraph` | `"Missing encyclopedia text " + std::to_string(id.raw())` |
+| [core/src/observe.cpp:354](../core/src/observe.cpp#L354) | `information_cards` | `"Missing encyclopedia content"` |
 | [core/src/persistence.cpp:112](../core/src/persistence.cpp#L112) | `width` | `"SaveRec: unknown binding type"` |
 | [core/src/persistence.cpp:157](../core/src/persistence.cpp#L157) | `rebuild` | `std::string("DoLoadInitializations: ListIndex") + list` |
 | [core/src/persistence.cpp:166](../core/src/persistence.cpp#L166) | `rebuild` | `std::string("DoLoadInitializations: ") + list + (bad_x ? "listX[" : "listY[") + std::to_string(i.raw()) + "]"` |

@@ -107,6 +107,9 @@ HistorySeries history_series(const Game& g, Series series) {
             g.history.count, plot.values, g.history.shown[index] != 0};
 }
 
+// recon: HistUpdate (src/ui/history_window.c)
+i16 history_revision(const Game& g) { return g.history.start; }
+
 // recon: EndGameDialog, ScoreDialog (src/ui/scenario_dialogs.c)
 Standing standing(const Game& g) {
     const auto score = score_dialog(g);
@@ -196,14 +199,14 @@ Cell inspect_cell(const Game& g, i16 plane, i16 x, i16 y) {
 // recon: processEdit, processSpider (src/ui/yellow_commands.c)
 // recon: DoAntMoveY (src/simulation/yellow_ant.c)
 // recon: TryMyDropOrLift, PickupMyObject, PickupMyEgg, PickupMyRock, PickupMyFood (src/simulation/life_tiles.c)
-std::vector<CellAction> cell_actions(const Game& g, i16 plane, i16 x, i16 y) {
+std::vector<CellAction> cell_actions(const Game& g, i16 plane, i16 x, i16 y, TargetView visibility) {
     using K = Command::Kind;
     using V = CellVerb;
     std::vector<CellAction> result;
     auto command = [&](K kind) { return Command{kind, x, y, Window::other, plane}; };
     auto offer = [&](V verb, K kind) {
         const auto cmd = command(kind);
-        if (availability(g, cmd).allowed()) result.push_back({verb, cmd});
+        if (availability(g, cmd, visibility).allowed()) result.push_back({verb, cmd});
     };
     if (plane != g.view.plane || plane < 0 || plane > 3 || !valid_location(plane, x, y)) return result;
     if (get_life(g, plane, x, y) >= 0) offer(V::inspect, K::experiment_inspect);
@@ -218,11 +221,11 @@ std::vector<CellAction> cell_actions(const Game& g, i16 plane, i16 x, i16 y) {
         offer(V::spider_target, K::spider_target);
         return result;
     }
-    if (availability(g, command(K::walk)).allowed() && !is_player_at(g, p.plane, x, y)) {
+    if (availability(g, command(K::walk), visibility).allowed() && !is_player_at(g, p.plane, x, y)) {
         const bool enter = plane <= 1 && is_hole_at(g, 1, x, y);
         result.push_back({enter ? V::enter_nest : V::walk, command(K::walk)});
     }
-    if (!availability(g, command(K::interact)).allowed()) return result;
+    if (!availability(g, command(K::interact), visibility).allowed()) return result;
     const auto goal = tile_action(g, plane, x, y);
     if (goal.command == 3) offer(V::attack, K::attack);
     else if (goal.command == 4) offer(V::request_food, K::request_food);
@@ -245,6 +248,11 @@ std::vector<CellAction> cell_actions(const Game& g, i16 plane, i16 x, i16 y) {
             offer(V::dig, K::interact);
     }
     return result;
+}
+
+// recon: processEdit, processSpider (src/ui/yellow_commands.c)
+std::vector<CellAction> cell_actions(const Game& g, i16 plane, i16 x, i16 y) {
+    return cell_actions(g, plane, x, y, TargetView::current);
 }
 
 // recon: DoExpMenu (src/ui/experiment_menu.c)
@@ -285,7 +293,7 @@ std::optional<Command> glossary_link(std::string word) {
 }
 
 // recon: DisplayCard, ProcInfoEvent and PopUpInfoWindow (src/ui/info_cards.c)
-Information information(const Game& g, bool introduction) {
+static Information information_card(const Game& g, i16 selected) {
     using K = Command::Kind;
     if (!g.content)
         // stop: invalid
@@ -303,8 +311,7 @@ Information information(const Game& g, bool introduction) {
             throw Fault("Missing encyclopedia text " + std::to_string(id.raw()));
         return {{topic, u32(id)}, data.paragraphs.at(id)};
     };
-    i16 id = g.view.info_card;
-    if (introduction) id = 128;
+    const i16 id = selected;
     const auto& source = card(id);
     Information result{{{Topic::article, u32(id)}, source.title}, {}, {}, {}};
     for (auto picture : source.illustrations)
@@ -331,6 +338,24 @@ Information information(const Game& g, bool introduction) {
                     result.links.push_back({*cmd, word, paragraph(Topic::definition, cmd->value)});
     }
     return result;
+}
+
+// recon: DisplayCard, ProcInfoEvent and PopUpInfoWindow (src/ui/info_cards.c)
+Information information(const Game& g, bool introduction) {
+    i16 id = g.view.info_card;
+    if (introduction) id = 128;
+    return information_card(g, id);
+}
+
+// recon: DisplayCard (src/ui/info_cards.c)
+std::map<i16, Information> information_cards(const Game& g) {
+    if (!g.content)
+        // stop: invalid
+        throw Fault("Missing encyclopedia content");
+    std::map<i16, Information> cards;
+    for (const auto& entry : g.content->articles)
+        cards.emplace(entry.first, information_card(g, entry.first));
+    return cards;
 }
 
 // recon: EditMessage, MapMessage (src/ui/ribbon_messages.c), DrawBalloons (src/ui/edit_view.c)
@@ -360,6 +385,21 @@ Notifications notifications(const Game& g) {
     if (v.map_message) result.overview = message(v.map_message);
     if (v.balloon_shown) result.speech = message(v.balloons.tokens[0]);
     if (g.yard.boy_message) result.human = content_text(g, Topic::speech, 1200, g.yard.boy_message_offset);
+    return result;
+}
+
+// recon: TallyModePop (src/simulation/surface_ants.c), CountAnts (src/simulation/ant_lists.c)
+// recon: ProcModeEvent, ProcCasteEvent (src/ui/colony_controls.c)
+AllocationDetails allocation_details(const Game& g, AllocationKind group) {
+    const bool jobs = group == AllocationKind::behavior;
+    const auto& a = jobs ? g.controls.activity : g.controls.caste;
+    AllocationDetails result;
+    for (i16 i = 0; i < 3; ++i) {
+        result.counts[i] = jobs ? g.black.activity_counts[i] : g.black.castes[i];
+        // Selecting a preset first writes the live levels into the active slot.
+        result.presets[i] = i == a.preset ? a.levels : a.presets[i];
+    }
+    if (!jobs) result.counts[0] = g.black.castes[3] + g.black.castes[4];
     return result;
 }
 

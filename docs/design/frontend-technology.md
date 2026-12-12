@@ -63,22 +63,30 @@ SDL3_ttf.dll and EXPORTS listing the seven names from the probe. Put the
 DLL directory on PATH for the trial only. Use dummy SDL video and audio.
 Neither trial dependency is part of the application.
 
-## Running and reviewing the first screen
+## Running and reviewing the native interface
 
 The `simant_game` target takes an assets directory, an optional game type
 (`quick`, `full`, `tutorial`, `experimental`), a seed and an optional frame
-limit. It requires SDL3, the SOUND bank, and the same FreeType and fonts
+limit. With just the assets directory, it opens the game chooser. Passing a
+game type starts that game directly. It requires SDL3, the SOUND bank, and the same FreeType and fonts
 as the screenshot target. Use `python tools/game_shots.py` for review.
 This only runs `game_shots`, which has no SDL dependency. It writes five
-PNGs per session in `build/game-shots`. Select a different build with
-`--build-dir`, a script with `--mode`, and inputs with `--seed` and
-`--passes`. The seed initializes both random streams after game creation.
+PNGs per view in `build/game-shots`. Select a different build with
+`--build-dir`, a script with `--mode`, one named capture with `--view`,
+and inputs with `--seed` and `--passes`. The seed initializes both random streams after game creation.
 The startup clock samples are 2, 3 and 4 as in the reference frontend.
 
 The default Quick script grows the colony, orders a walk onto the surface,
 calls ten recruits, looks for the nearest available food and orders a
 return walk. All positions, followers, loads and warnings are live. Other
 seeds can produce different results or reach a decision before capture.
+With the default inputs, a second trip recruits the rest of the colony
+and heads into red territory. Captures wait for a live red soldier, hunger,
+a fight and brood. The ending scripts run separate Quick Games at Ultra
+speed until the core requests a result. They use seed 1 for victory and
+12345 for defeat. The chooser and Pause captures share a real save in
+the temporary capture directory. The Experimental script examines the
+first available surface ant.
 
 The minimum play area is 1280 by 720 pixels. The two bars use 40 and 56
 interface pixels on compact screens, 44 and 64 otherwise. A physical
@@ -92,7 +100,23 @@ commands. The host drains the session's audio queue separately.
 Left click uses the highlighted verb. Right click pins the menu so another
 row can be clicked. Keyboard hints work while pointing. F1 through F4
 select views, arrows scroll, Home finds the player, P pauses, M toggles
-sound, the wheel zooms and F11 toggles fullscreen. The Yard tab requires
-Full Game. Dim panel labels have no actions yet. Timed notices expire on
-their logical schedule. Play stops at a pending decision, including the
-result screen. Mandatory relocation needs the future Property panel.
+sound and F11 toggles fullscreen. The wheel scrolls over a panel and zooms
+over the world. Tab opens Colony, R Records, L Messages, G the Guide and
+0 the caste article. Dragging a triangle previews a split and sends one
+direct command on release. S cycles the five scent layers and Off.
+Experimental tools use 1 to 8. Choose a variant above the strip. Hold
+Shift when starting a stroke to remove walls or food, reverse digging or
+reduce scent. Inspect an ant to see its behavior and load.
+
+Saves use SDL's per-user preference directory for `SimAnt Definitive`
+and `Saves`. On Windows this is `%APPDATA%/SimAnt Definitive/Saves`.
+The original-format `.ANT` file can be used on its own. A companion
+`.ANT.meta` file stores a fingerprint, the name and summary, and a
+96 by 64 RGBA thumbnail. Copy original saves into the same directory
+and open the Pause panel to refresh the list. Continue uses the most
+recently modified file. File times are displayed in UTC.
+
+The Yard tab requires Full Game. The Property controls and lesson dock
+are still pending. Timed notices expire on their logical schedule.
+The result screen offers replay and game selection. Other blocking
+requests still stop play, including mandatory relocation.
