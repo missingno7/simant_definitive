@@ -30,8 +30,8 @@ Includes malformed state, missing resources or call inputs, and commands outside
 | [core/src/audio.cpp:89](../core/src/audio.cpp#L89) | `Playback::dispatch` | `"unknown configured effect " + std::to_string(id.raw())` |
 | [core/src/audio.cpp:96](../core/src/audio.cpp#L96) | `Playback::dispatch` | `"missing SONG " + std::to_string(id.raw())` |
 | [core/src/audio.cpp:166](../core/src/audio.cpp#L166) | `Playback::frames` | `"audio tick interval exceeds one pass"` |
-| [core/src/availability.cpp:129](../core/src/availability.cpp#L129) | `queue_relocation` | `"relocation requires a running Full Game and a different patch"` |
-| [core/src/availability.cpp:301](../core/src/availability.cpp#L301) | `submit` | `std::string(admission.reason)` |
+| [core/src/availability.cpp:132](../core/src/availability.cpp#L132) | `queue_relocation` | `"relocation requires a running Full Game and a different patch"` |
+| [core/src/availability.cpp:311](../core/src/availability.cpp#L311) | `submit` | `std::string(admission.reason)` |
 | [core/src/binding.cpp:1346](../core/src/binding.cpp#L1346) | `lambda at line 1344` | `"missing sine_quadrant_resource sample"` |
 | [core/src/binding.cpp:1681](../core/src/binding.cpp#L1681) | `check_index` | `"binding index outside " + std::string(entry.name)` |
 | [core/src/binding.cpp:1708](../core/src/binding.cpp#L1708) | `binding` | `"unbound global: " + std::string(name)` |
@@ -65,10 +65,10 @@ Includes malformed state, missing resources or call inputs, and commands outside
 | [core/src/new_game.cpp:149](../core/src/new_game.cpp#L149) | `goto_my_ant` | `"GotoMyAnt: unsupported player plane"` |
 | [core/src/new_game.cpp:178](../core/src/new_game.cpp#L178) | `edit_changed` | `"win_EditChanged: missing Edit object extent"` |
 | [core/src/new_game.cpp:207](../core/src/new_game.cpp#L207) | `prepare_new_game` | `"NewGame: unsupported scenario"` |
-| [core/src/observe.cpp:158](../core/src/observe.cpp#L158) | `inspect_cell` | `"Cell outside the requested world plane"` |
-| [core/src/observe.cpp:228](../core/src/observe.cpp#L228) | `information` | `"Missing encyclopedia content"` |
-| [core/src/observe.cpp:233](../core/src/observe.cpp#L233) | `information::card` | `"Missing encyclopedia card " + std::to_string(id.raw())` |
-| [core/src/observe.cpp:239](../core/src/observe.cpp#L239) | `information::paragraph` | `"Missing encyclopedia text " + std::to_string(id.raw())` |
+| [core/src/observe.cpp:163](../core/src/observe.cpp#L163) | `inspect_cell` | `"Cell outside the requested world plane"` |
+| [core/src/observe.cpp:292](../core/src/observe.cpp#L292) | `information` | `"Missing encyclopedia content"` |
+| [core/src/observe.cpp:297](../core/src/observe.cpp#L297) | `information::card` | `"Missing encyclopedia card " + std::to_string(id.raw())` |
+| [core/src/observe.cpp:303](../core/src/observe.cpp#L303) | `information::paragraph` | `"Missing encyclopedia text " + std::to_string(id.raw())` |
 | [core/src/persistence.cpp:112](../core/src/persistence.cpp#L112) | `width` | `"SaveRec: unknown binding type"` |
 | [core/src/persistence.cpp:157](../core/src/persistence.cpp#L157) | `rebuild` | `std::string("DoLoadInitializations: ListIndex") + list` |
 | [core/src/persistence.cpp:162](../core/src/persistence.cpp#L162) | `rebuild` | `std::string("DoLoadInitializations: ") + list + (y >= 64 ? "listY[" : "listX[") + std::to_string(i.raw()) + "]"` |

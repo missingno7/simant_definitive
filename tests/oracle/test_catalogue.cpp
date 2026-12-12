@@ -1,5 +1,7 @@
 #include "simant/catalogue.hpp"
+#include "simant/content.hpp"
 #include "simant/oracle/json.hpp"
+#include "simant/session_resources.hpp"
 
 #include <cstdlib>
 #include <iostream>
@@ -13,6 +15,35 @@ using std::string;
 
 string field_ref(std::string_view field) {
     return "evidence/semantic/game-model/fields.json#" + string(field);
+}
+
+// Compare the loader's ordered content to the independent DisplayCard scan.
+// A declared picture can be unreachable, and a requested one can lack artwork.
+void check_cards(const Json& document, const char* assets) {
+    Game g;
+    resources::prepare_session(g, assets);
+    std::size_t count = 0;
+    for (const auto& [key, item] : document.at("items").object()) {
+        const auto* chunks = item.find("chunks");
+        if (!chunks) continue;
+        const auto& record = item.at("records").array().at(0);
+        const auto& card = g.content->articles.at(i16::wrap(record.at("id").integer()));
+        std::vector<i16> pictures, targets, frames;
+        for (const auto& chunk : chunks->array()) {
+            if (const auto* picture = chunk.find("picture")) {
+                if (!chunk.at("requested").boolean()) continue;
+                pictures.push_back(i16::wrap(picture->integer()));
+                for (const auto& link : chunk.at("links").array()) targets.push_back(i16::wrap(link.integer()));
+            } else {
+                for (const auto& frame : chunk.at("frames").array()) frames.push_back(i16::wrap(frame.integer()));
+            }
+        }
+        if (card.illustrations != pictures || card.targets != targets || card.frames != frames)
+            throw std::runtime_error(key + ": DisplayCard content differs");
+        ++count;
+    }
+    if (count != g.content->articles.size()) throw std::runtime_error("card count differs");
+    std::cout << count << " cards checked\n";
 }
 
 void check_domains(const CommandMapping& mapping, const Json& row) {
@@ -82,6 +113,8 @@ int main() try {
     }
     if (!entries.empty()) throw std::runtime_error("absent from catalogue: " + string(entries.begin()->first));
     std::cout << command_catalogue().size() << " mapped, " << excluded_commands().size() << " excluded\n";
+    if (const auto* assets = std::getenv("SIMANT_ASSETS"); assets && *assets)
+        check_cards(read_json(file.parent_path() / "content.json"), assets);
     return 0;
 } catch (const std::exception& e) {
     std::cerr << "catalogue: " << e.what() << '\n';

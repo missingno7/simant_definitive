@@ -28,10 +28,11 @@ struct PlayerStatus {
     bool hungry, moving, dropping_alarm, nest_started;
     i16 goal_plane, goal_x, goal_y;
     scene::Actor body;
-    // Target-free actions. Query availability with a particular cell for goals.
+    // Target-free actions. See cell_actions for goals.
     std::vector<Command> actions;
     i16 followers{}; // live black recruits in all three planes
     i16 counted_followers{}; // last TallyModePop, used by lessons
+    i16 critical_warning{}; // Feedback checks health strictly below this or warning
 };
 PlayerStatus player_status(const Game&);
 
@@ -41,6 +42,7 @@ struct ColonyStatus {
     i16 food, health, stored_queens, flight_remaining;
     // The census counts all brood together. The age breakdown is live.
     i16 census_brood, eggs{}, larvae{}, pupae{};
+    std::optional<i16> warning{}; // Feedback warns below this for the black colony only
 };
 ColonyStatus colony_status(const Game&, Side);
 
@@ -105,11 +107,23 @@ struct Cell {
 };
 Cell inspect_cell(const Game&, i16 plane, i16 x, i16 y);
 
+// Current pointer actions with the exact command to submit. Eating uses the
+// pickup gesture, and entering a nest uses a walk. These are attempts based
+// on the current cell. Movement, hunger and occupancy can change en route.
+enum class CellVerb { walk, enter_nest, pick_up, drop, eat, dig, attack, request_food,
+                      inspect, exchange, spider_walk, spider_target };
+struct CellAction {
+    CellVerb verb;
+    Command command;
+};
+std::vector<CellAction> cell_actions(const Game&, i16 plane, i16 x, i16 y);
+
 struct ToolStatus {
     bool experimental, exchanging, targeting;
     i16 tool;
     Array<i8, 8> subtypes;
     Point last_cell;
+    bool automatic_queen_release;
 };
 ToolStatus tools(const Game&);
 

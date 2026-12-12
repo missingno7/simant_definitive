@@ -95,7 +95,7 @@ struct Command {
 
 struct Availability {
     std::string_view reason{};
-    bool feedback{}; // an interactive attempt has original feedback even when refused
+    bool feedback{}; // the original handler has effects even when refused
     constexpr bool allowed() const { return reason.empty(); }
 };
 
@@ -190,7 +190,7 @@ i16 player_help_picture(const Game&);
 // If EndGameDialog is open after simulation, apply end_game_continue and
 // the chooser result before finish_pass. The original waits inside DoAntSim.
 // Frontend command interface. submit checks admission and throws Fault on
-// refusal before applying any effects. Use availability for previews.
+// refusal, after any original refusal effects. Use availability for pure previews.
 void submit(Game&, const Command&);
 // Interactive input can first bring the logical view forward or scroll to
 // reveal an explicit target. Replay sends those steps separately.

@@ -98,7 +98,12 @@ int main() {
     CHECK(lesson_goal(43) == LessonGoal::map_help && lesson_goal(46) == LessonGoal::inspect_population);
     CHECK(lesson_goal(52) == LessonGoal::forty_one_followers && lesson_goal(36) == LessonGoal::view_house);
     CHECK_FAULT(inspect_cell(g, 2, 64, 0));
-    CHECK_FAULT(inspect_cell(g, 0, 0, 0));
+    CHECK_FAULT(inspect_cell(g, -1, 0, 0));
+    g.surface.life[65][12] = 16;
+    const auto yard = inspect_cell(g, 0, 65, 12);
+    CHECK(!yard.plane && yard.passage->nest == Side::red && yard.occupant);
+    CHECK(yard.description && !yard.description->activity);
+    CHECK(inspect_cell(g, 1, 65, 12).description->activity);
     for (const auto& action : player_status(g).actions) CHECK(availability(g, action).allowed());
     for (const auto& mapping : command_catalogue()) {
         CHECK(!mapping.purpose().empty());
@@ -120,6 +125,18 @@ int main() {
     nest.mode[0] = nest.mode[3] = 6;
     nest.mode[1] = nest.mode[2] = 0;
     CHECK(player_status(g).followers == 1);
+    g.black.activity_counts[5] = 15;
+    g.red.nest.ants.end = g.surface.ants.end = 1;
+    g.red.nest.ants.type[0] = g.surface.ants.type[0] = 0x30;
+    g.red.nest.ants.mode[0] = g.surface.ants.mode[0] = 6;
+    CHECK(player_status(g).followers == 3 && player_status(g).counted_followers == 15);
+    g.surface.ants.type[0] = 0;
+    CHECK(player_status(g).followers == 2);
+    g.player.warn_health = 7;
+    g.warn_black_health = 52;
+    CHECK(player_status(g).warning == 7 && player_status(g).critical_warning == 10);
+    CHECK(colony_status(g, Side::black).warning == i16{52});
+    CHECK(!colony_status(g, Side::red).warning);
     g.history.start = 1;
     g.history.count = 2;
     g.history.red_health[63] = 24;

@@ -4,6 +4,7 @@
 #include "check.hpp"
 #include "simant/experiment_commands.hpp"
 #include "simant/life_tiles.hpp"
+#include "simant/observe.hpp"
 #include "simant/session.hpp"
 
 using namespace simant;
@@ -24,6 +25,170 @@ static Game world() {
     g.controls.tool = game_tool::normal;
     set_player_life(g, 1, 10, 10, 16, 2, 255);
     return g;
+}
+
+static void admission() {
+    auto g = world();
+    auto& p = g.player;
+    auto& a = g.surface.ants;
+    a.end = 1;
+    a.x[0] = 11;
+    a.y[0] = 10;
+    g.surface.life[11][10] = a.type[0] = 16;
+    p.mode = 1;
+    CHECK(!availability(g, {Kind::recruit, 5}).allowed());
+    CHECK(!availability(g, {Kind::recruit, 10}).allowed());
+    CHECK(availability(g, {Kind::recruit, 1000}).allowed());
+    submit(g, {Kind::recruit, 1000});
+    CHECK(a.mode[0] == 6 && player_status(g).followers == 1);
+    p.mode = 2;
+    CHECK(!availability(g, {Kind::recruit, 1000}).allowed());
+    p.mode = 0;
+    CHECK(!availability(g, {Kind::drop, 12, 10}).allowed());
+    p.type = 24;
+    CHECK(!availability(g, {Kind::pick_up, 12, 10}).allowed());
+    CHECK(availability(g, {Kind::drop, 12, 10}).allowed());
+    g.view.plane = 0;
+    CHECK(availability(g, {Kind::walk, 12, 10}).allowed());
+    CHECK(availability(g, {Kind::request_food, 11, 10}).allowed());
+    CHECK(availability(g, {Kind::experiment_inspect, 11, 10}).allowed());
+    CHECK(!availability(g, {Kind::experiment_inspect, 10, 10}).allowed());
+    submit(g, {Kind::walk, 12, 10});
+    CHECK(p.goal_plane == 1 && p.goal_x == 12 && !p.command);
+    submit(g, {Kind::request_food, 11, 10});
+    CHECK(p.target_plane == 1 && p.goal_plane == 1 && p.command == 4);
+    p.mode = 1;
+    CHECK(availability(g, {Kind::spider_walk, 12, 10}).allowed());
+    CHECK(availability(g, {Kind::spider_target, 11, 10}).allowed());
+    submit(g, {Kind::spider_walk, 12, 10});
+    CHECK(g.creatures.spider.user_x == 12);
+    submit(g, {Kind::spider_target, 11, 10});
+    CHECK(g.creatures.spider.target == 0 && g.creatures.spider.mode == 2);
+    g.view.plane = 2;
+    p.mode = 0;
+    g.schedule.windows = {Window::map};
+    CHECK(availability(g, {Kind::interact, 53, 54}).allowed());
+    g.black.nest.terrain[53][54] = 0x20;
+    CHECK(availability(g, {Kind::dig, 53, 54}).allowed());
+    g.schedule.started = true;
+    Command action{Kind::interact, 53, 54};
+    action.plane = g.view.plane;
+    CHECK(dispatch(g, std::span(&action, 1)).allowed());
+    CHECK(p.command == 2 && p.goal_x == 53 && p.goal_y == 54);
+    CHECK(!g.view.origin[0] && !g.view.origin[1]);
+    g.schedule.windows = {Window::edit};
+    CHECK(!availability(g, {Kind::interact, 53, 54}).allowed());
+    g.type = game_type::experimental;
+    g.view.plane = 0;
+    CHECK(!availability(g, {Kind::experiment_inspect, 11, 10}).allowed());
+    const Command focus{Kind::focus_player};
+    g.lesson_temp = 0;
+    g.audio.requests.clear();
+    const auto refusal = availability(g, focus);
+    CHECK(!refusal.allowed() && refusal.feedback && !g.lesson_temp);
+    CHECK_FAULT(submit(g, focus));
+    CHECK(g.lesson_temp == 1 && g.audio.requests.size() == 1 && g.audio.requests.back().args[0] == 1);
+    g.lesson_temp = 0;
+    CHECK(dispatch(g, std::span(&focus, 1)).allowed());
+    CHECK(g.lesson_temp == 1 && g.audio.requests.back().args[0] == 1);
+    g.schedule.windows = {Window::map, Window::edit};
+    g.lesson_temp = 0;
+    CHECK_FAULT(submit(g, focus));
+    CHECK(g.lesson_temp == 1 && g.schedule.windows.front() == Window::map);
+    g.type = game_type::quick;
+    CHECK(availability(g, focus).allowed());
+    g.creatures.spider.enabled = 0;
+    g.audio.requests.clear();
+    CHECK_FAULT(submit(g, {Kind::focus_spider}));
+    CHECK(g.audio.requests.size() == 1 && g.audio.requests.back().args[0] == 1);
+    g.creatures.spider.enabled = 1;
+    CHECK(availability(g, {Kind::focus_spider}).allowed());
+    g.schedule.windows = {Window::yard, Window::edit};
+    g.black.castes[3] = 1;
+    g.black.fly_away = 72;
+    for (i16 type = 0; type <= 3; ++type) {
+        g.type = type;
+        g.black.stored_queens = 1;
+        CHECK(availability(g, {Kind::yard_mating_flight}).allowed() == (type == game_type::full));
+        CHECK(availability(g, {Kind::yard_select_patch, 11, 15}).allowed());
+        CHECK(availability(g, {Kind::yard_queen_placement_mode, 1}).allowed());
+        CHECK(availability(g, {Kind::yard_place_queen, 0, 0}).allowed());
+        CHECK(!availability(g, {Kind::yard_place_queen, 4, 0}).allowed());
+        submit(g, {Kind::yard_select_patch, 11, 15});
+        CHECK(g.view.yard[0] == 11 && g.view.yard[1] == 15);
+        submit(g, {Kind::yard_queen_placement_mode, 1});
+        CHECK(tools(g).automatic_queen_release);
+        submit(g, {Kind::yard_place_queen, 0, 0});
+        CHECK(!tools(g).automatic_queen_release && !g.black.stored_queens && g.yard.black[0][0] == type + 1);
+        CHECK(availability(g, {Kind::yard_place_queen, -1, 0}).reason == "No stored queen");
+        if (type == game_type::full) {
+            submit(g, {Kind::yard_mating_flight});
+            CHECK(g.black.fly_away == 200);
+            p.type = 0x40;
+            CHECK(!availability(g, {Kind::yard_mating_flight}).allowed());
+        } else CHECK(!availability(g, {Kind::yard_transfer_patch, 2, 4}).allowed());
+    }
+}
+
+static void pointer_actions() {
+    using V = CellVerb;
+    auto g = world();
+    auto& p = g.player;
+    p.health = 60;
+    auto has = [&](V verb, i16 x = 11) {
+        bool found = false;
+        for (const auto& action : cell_actions(g, g.view.plane, x, 10)) {
+            CHECK(availability(g, action.command).allowed());
+            CHECK(action.command.value == x && action.command.y == 10 && action.command.plane == g.view.plane);
+            if (action.verb == verb) found = true;
+        }
+        return found;
+    };
+    const auto rng = g.sim;
+    const auto tick = g.schedule.clock.tick;
+    CHECK(has(V::walk) && !has(V::pick_up) && !has(V::drop));
+    auto& tile = g.surface.terrain[11][10];
+    tile = 0x48;
+    CHECK(has(V::pick_up) && !has(V::eat));
+    p.wants_food = 1;
+    CHECK(has(V::eat) && !has(V::pick_up));
+    auto& life = g.surface.life[11][10];
+    life = 3;
+    CHECK(has(V::pick_up) && !has(V::eat)); // egg before food, independent of hunger latch
+    p.health = 9;
+    p.wants_food = 0;
+    CHECK(has(V::eat) && !has(V::pick_up));
+    life = 0;
+    tile = 0x51;
+    g.view.plane = 0;
+    CHECK(has(V::pick_up));
+    p.type = 24;
+    CHECK(has(V::drop) && !has(V::pick_up));
+    tile = 0x50;
+    CHECK(has(V::enter_nest) && !has(V::walk));
+    auto& a = g.surface.ants;
+    a.end = 1;
+    a.x[0] = 11;
+    a.y[0] = 10;
+    life = a.type[0] = 0x90;
+    CHECK(has(V::attack) && !has(V::drop) && has(V::inspect));
+    life = 16;
+    CHECK(!has(V::request_food) && !has(V::drop)); // no matching list slot
+    a.type[0] = life;
+    CHECK(has(V::request_food) && !has(V::attack));
+    g.view.plane = 2;
+    g.black.nest.terrain[11][10] = 0x20;
+    CHECK(has(V::dig) && !has(V::drop)); // diggable even when loaded
+    g.view.plane = 1;
+    p.type = 0x40;
+    p.nest_started = 0;
+    CHECK(has(V::dig, 10) && !has(V::walk, 10));
+    p.nest_started = 1;
+    CHECK(!has(V::dig, 10));
+    CHECK(g.sim == rng && g.schedule.clock.tick == tick && !p.move && !g.schedule.inspection);
+    CHECK(cell_actions(g, 3, 11, 10).empty() && cell_actions(g, 1, -1, 10).empty());
+    g.schedule.prompt = Prompt::yes_no;
+    CHECK(cell_actions(g, 1, 11, 10).empty());
 }
 
 static void tiles() {
@@ -82,11 +247,37 @@ static void deferred_drop() {
         g.clocks.paused = 1;
         Command drop{Kind::drop, 11, 10};
         drop.retain_load = retain;
-        apply_command(g, drop);
+        submit(g, drop);
         CHECK(!g.surface.food && g.player.move);
         CHECK(begin_pass(g));
         CHECK(g.surface.food == 1 && g.surface.terrain[11][10] == 0x48);
         CHECK(((g.player.type & 8) != 0) == retain && !g.schedule.retain_load);
+        finish_pass(g);
+    }
+}
+
+static void deferred_actions() {
+    for (auto verb : {CellVerb::pick_up, CellVerb::eat, CellVerb::enter_nest}) {
+        auto g = world();
+        g.water_table = 64;
+        g.clocks.paused = 1;
+        g.player.warn_health = 30;
+        set_player_health(g, verb == CellVerb::eat ? i16{20} : i16{90});
+        g.surface.terrain[11][10] = verb == CellVerb::enter_nest ? u8{0x50} : u8{0x48};
+        g.surface.food = 1;
+        const auto actions = cell_actions(g, 1, 11, 10);
+        bool submitted = false;
+        for (const auto& action : actions) {
+            if (action.verb != verb) continue;
+            submit(g, action.command);
+            submitted = true;
+            break;
+        }
+        CHECK(submitted && g.player.move);
+        CHECK(begin_pass(g));
+        if (verb == CellVerb::enter_nest) CHECK(g.player.plane == 2 && g.player.x == 10);
+        else if (verb == CellVerb::eat) CHECK(!g.surface.food && g.player.health == 100 && g.player.type == 16);
+        else CHECK(!g.surface.food && g.player.type == 24);
         finish_pass(g);
     }
 }
@@ -107,17 +298,17 @@ static void feedback() {
     } feedback;
     auto g = world();
     g.effects = &feedback;
-    apply_command(g, {Kind::experiment_inspect, 12, 11});
+    submit(g, {Kind::experiment_inspect, 12, 11});
     CHECK(g.player.move && g.player.goal_x == 12 && !feedback.labels);
     g.surface.life[12][12] = 3;
-    apply_command(g, {Kind::experiment_inspect, 12, 12});
+    submit(g, {Kind::experiment_inspect, 12, 12});
     CHECK(feedback.labels == 3 && g.player.goal_y == 11 && g.schedule.clock.tick == 12);
     apply_command(g, {Kind::yard_mode, 3});
     CHECK(!g.view.plane && g.schedule.windows.front() == Window::yard);
-    apply_command(g, {Kind::experiment_inspect, 12, 12});
+    submit(g, {Kind::experiment_inspect, 12, 12});
     CHECK(feedback.labels == 5 && g.player.goal_y == 11 && g.schedule.clock.tick == 12);
     apply_command(g, {Kind::open_view, 0, 0, Window::edit});
-    apply_command(g, {Kind::experiment_inspect, 12, 12});
+    submit(g, {Kind::experiment_inspect, 12, 12});
     CHECK(feedback.labels == 7 && g.player.goal_y == 11 && g.schedule.clock.tick == 18);
     auto yard = experiment::inspect(g, 12, 12, 0);
     CHECK(yard.life == 3 && !yard.activity);
@@ -391,8 +582,11 @@ static void experiment_tools() {
 }
 
 int main() {
+    admission();
+    pointer_actions();
     tiles();
     deferred_drop();
+    deferred_actions();
     feedback();
     actions();
     queen();

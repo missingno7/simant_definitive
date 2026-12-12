@@ -191,15 +191,26 @@ static void controls(Game& g, const render::Renderer& renderer, bool report) {
     CHECK(glossary);
     apply_command(g,{Kind::info_back});
     CHECK(g.view.info_card == 128);
-    for (i16 card = 128; card <= 179; ++card) {
+    for (i16 card = 127; card <= 179; ++card) {
         apply_command(g,{Kind::info_follow_link,card});
         show(Page::info);
         const auto article = information(g);
         CHECK(!article.title.text.empty());
-        if (card == 129) CHECK(!availability(g,{Kind::info_follow_link,2}).allowed());
+        if (card == 129) {
+            CHECK(!availability(g,{Kind::info_follow_link,2}).allowed());
+            CHECK(std::ranges::any_of(article.links, [](const ArticleLink& option) {
+                return option.command.kind == Kind::info_follow_link && option.command.value == 2 &&
+                       option.label == "Missing encyclopedia card 2";
+            }));
+        }
+        if (card == 160) {
+            CHECK(article.illustrations.size() == 1 && article.illustrations.front().key == 21004);
+            CHECK(article.paragraphs.size() == 1 && article.paragraphs.front().ref.key == 212);
+        }
         std::vector<i16> popups;
         for (const auto& b : panel.buttons) {
             const auto& choice = b.choice.command;
+            if (choice.kind == Kind::info_follow_link) CHECK(availability(g,choice).allowed());
             if (choice.kind == Kind::info_popup) popups.push_back(choice.value);
             if (choice.kind == Kind::window_close) continue;
             if (!std::ranges::any_of(article.links, [&](const ArticleLink& option) {

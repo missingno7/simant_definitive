@@ -444,6 +444,7 @@ Canvas card(Panel& page, const Renderer& r, const Game& g) {
     const auto& data = std::get<resources::Card>(r.ui(17,id));
     const auto article = information(g, page.page == Page::help);
     std::size_t next_link = 0;
+    std::size_t next_picture = 0;
     const auto close = art.frame(c,article.title.text,0);
     const auto area = art.box(2);
     // Clip even pictures with negative origins to OBJ_INFO_CONTENT.
@@ -463,18 +464,22 @@ Canvas card(Panel& page, const Renderer& r, const Game& g) {
     };
     for (const auto& chunk : data.chunks) {
         if (const auto* pic = std::get_if<resources::CardPicture>(&chunk.body)) {
+            // DisplayCard can finish during text compaction, before the last picture.
+            if (next_picture == article.illustrations.size()) break;
+            ++next_picture;
             try {
                 r.picture(view,pic->rect[1],pic->rect[0],pic->bitmap);
             } catch (const resources::Error&) {
                 // win_DrawBitMap returns 0 for absent art. Only these references
                 // are missing from the shipped HCEGANT and SHARED databases.
                 const int n = pic->bitmap;
-                if (n != 151 && (n < 161 || n > 169) && n != 171 && n != 211 && n != 212 &&
+                if (n != 151 && (n < 161 || n > 169) && n != 171 && n != 211 &&
                     n != 430 && n != 570 && n != 860 && n != 875 && n != 877) throw;
             }
             for (const auto& link : pic->links) {
                 const auto& a = link.rect;
                 const auto cmd = article.links.at(next_link++).command;
+                if (cmd.kind == Kind::info_follow_link && !availability(g,cmd).allowed()) continue;
                 page.bind({area.x+a[1],area.y+a[0],a[3]-a[1],a[2]-a[0]},{Page::play,cmd});
             }
         } else {

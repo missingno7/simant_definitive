@@ -466,14 +466,14 @@ void process(Game& g, i16 x, i16 y, std::span<const Point> held, bool reverse, A
 // recon: processEdit (src/ui/yellow_commands.c)
 void experiment_command(Game& g, Command c, ActionInput& input) {
     using Kind = Command::Kind;
-    if (c.kind == Kind::experiment_inspect &&
-        (input.front == Window::edit || input.front == Window::map || input.front == Window::yard))
-        g.schedule.inspection.reset();
+    // MapAreaEvent forwards processEdit even with Edit closed. An open Edit
+    // can also receive a click behind another view. Only the wait needs focus.
+    const bool tile = c.kind >= Kind::experiment_inspect && c.kind <= Kind::experiment_kill;
+    if (tile && !input.edit.open && input.front != Window::map) return;
+    if (c.kind == Kind::experiment_inspect) g.schedule.inspection.reset();
     if (c.kind == Kind::experiment_inspect && g.type != game_type::experimental) {
-        // The Yard menu can leave Edit behind Yard. Only a front Edit
-        // waits for a double click. A held click on the player belongs to AntMenu.
-        const bool yard = !g.view.plane && input.front == Window::yard;
-        if (!input.edit.open || (!yard && input.front != Window::edit) || g.controls.tool != game_tool::normal ||
+        // A held click on the player belongs to AntMenu.
+        if (g.controls.tool != game_tool::normal ||
             (c.plane && *c.plane != g.view.plane) ||
             is_player_at(g, g.player.plane, c.value, c.y) == 1) return;
         // On an empty tile MagnifyMenu returns -1 and the single click proceeds.
@@ -486,7 +486,7 @@ void experiment_command(Game& g, Command c, ActionInput& input) {
         experiment::magnify(g, c.value, c.y, g.view.plane);
         return;
     }
-    if (input.front != Window::edit && input.front != Window::map) return;
+    if (!tile && input.front != Window::edit && input.front != Window::map) return;
     if (c.kind == Kind::experiment_enter) {
         if (g.type == game_type::quick) experiment::tools_menu(g, 0, {});
         return;

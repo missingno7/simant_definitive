@@ -110,6 +110,20 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
     YardInput yard_input{input, &payoff};
     i16 x = -123, y = -124, type = -125, mode = -126, status = -127;
     using Kind = Command::Kind;
+    // Refusals with original feedback must run through the checked boundary.
+    auto refused_focus = [&](Kind kind) {
+        g.schedule.windows = {Window::edit};
+        const Command focus{kind};
+        const auto refusal = availability(g, focus);
+        if (refusal.allowed() || !refusal.feedback) throw Fault("wrong focus admission");
+        try {
+            submit(g, focus);
+        } catch (const Fault& fault) {
+            if (refusal.reason != fault.what()) throw;
+            return;
+        }
+        throw Fault("expected focus refusal");
+    };
     if (fn == "LoadGame") {
         g.schedule.clock.tick = edit.ticks.front();
         g.schedule.windows = {Window::edit, Window::map, Window::behavior, Window::caste};
@@ -145,7 +159,10 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
         std::cout << scroll_view(g, a(0), a(1), edit).raw();
     } else if (fn == "GotoMapPoint") {
         goto_point(g, a(0), a(1), a(2), edit);
-    } else if (fn == "GotoSpider") view_command(g, {Kind::focus_spider}, input);
+    } else if (fn == "GotoSpider") {
+        if (g.creatures.spider.enabled) view_command(g, {Kind::focus_spider}, input);
+        else refused_focus(Kind::focus_spider);
+    }
     else if (fn == "GotoBQueen") view_command(g, {Kind::focus_black_queen}, input);
     else if (fn == "GotoRQueen") view_command(g, {Kind::focus_red_queen}, input);
     else if (fn == "EditScentMenu") {
@@ -232,10 +249,16 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
     else if (fn == "MapAreaEvent") {
         g.schedule.windows = {Window::map};
         if (input.edit.open) g.schedule.windows.push_back(Window::edit);
-        apply_command(g, {a(2) ? Command::Kind::dig : Command::Kind::walk, a(0), a(1)});
+        submit(g, {a(2) ? Kind::interact : Kind::walk, a(0), a(1)});
     } else if (fn == "processEdit") {
         if (args.size() == 4 && a(3)) {
-            experiment_command(g, {Command::Kind::experiment_inspect, a(0), a(1)}, input);
+            // Keep the sampled TickCount stream for the held click.
+            g.schedule.windows = {input.front};
+            if (input.edit.open && input.front != Window::edit) g.schedule.windows.push_back(Window::edit);
+            const Command inspect{Kind::experiment_inspect, a(0), a(1)};
+            const bool excluded = g.type == game_type::experimental && !g.view.plane;
+            if (availability(g, inspect).allowed() == excluded) throw Fault("wrong held processEdit admission");
+            experiment_command(g, inspect, input);
         } else if (!other_edit_selection(g, a(0), a(1), a(2) != 0, input)) {
             g.schedule.windows = {input.front, Window::edit};
             apply_command(g, {a(2) ? Command::Kind::dig : Command::Kind::walk, a(0), a(1)});
@@ -280,7 +303,11 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
             {Kind::alarm_toggle}, {Kind::queen_drop_or_lift}, {Kind::queen_become_worker},
             {Kind::spider_target_begin_or_cancel}, {Kind::spider_hunt_toggle},
             {Kind::spider_laser_toggle}}};
-        yellow_command(g, commands.at((a(0) - 1).raw()), input);
+        const auto& cmd = commands.at((a(0) - 1).raw());
+        if (cmd.kind == Kind::recruit && cmd.value == 1000 && g.player.mode <= 1) {
+            g.schedule.windows = {Window::edit};
+            submit(g, cmd);
+        } else yellow_command(g, cmd, input);
     }
     else if (fn == "YellowBirth") yellow_birth(g, a(0), a(1), a(2), a(3), a(4), input);
     else if (fn == "SetAlarmDropState") set_alarm_drop_state(g, a(0), a(1));
@@ -410,7 +437,10 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
     else if (fn == "ClearMyLife") clear_player_life(g, a(0), a(1), a(2), a(3), a(4));
     else if (fn == "MoveMyLife") move_player_life(g, a(0), a(1), a(2), a(3), a(4));
     else if (fn == "DoEditAndMapUpdateDraw") edit_and_map_update_draw(g, edit);
-    else if (fn == "GotoMyAnt") goto_my_ant(g, edit);
+    else if (fn == "GotoMyAnt") {
+        if (g.type == game_type::experimental) refused_focus(Kind::focus_player);
+        else goto_my_ant(g, edit);
+    }
     else if (fn == "TargetAnt") target_ant(g);
     else if (fn == "EndTargetMode") end_target_mode(g);
     else if (fn == "StartLifeTransfer") start_life_transfer(g);
@@ -585,13 +615,19 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
     else if (fn == "EndMigrate") end_migrate(g, a(0), a(1));
     else if (fn == "XferPatch") xfer_patch(g, payoff);
     else if (fn == "YardArea") {
-        yard_command(g, {a(2) ? Command::Kind::yard_transfer_patch : Command::Kind::yard_select_patch,
-                         a(0), a(1)}, input);
+        const Command cmd{a(2) ? Kind::yard_transfer_patch : Kind::yard_select_patch, a(0), a(1)};
+        if (!a(2) && a(0) >= 0 && a(0) < 12 && a(1) >= 0 && a(1) < 16) {
+            g.schedule.windows = {input.front};
+            submit(g, cmd);
+        } else yard_command(g, cmd, input);
     } else if (fn == "ProcYardEvent") {
         using Kind = Command::Kind;
         if (a(0) == 0x190b) yard_command(g, {Kind::yard_mating_flight}, input);
         else if (a(0) == 0x1910) yard_command(g, {Kind::yard_place_queen, a(1), a(2)}, input);
-        else yard_command(g, {Kind::yard_queen_placement_mode, a(0) == 0x190d ? i16{1} : i16{0}}, input);
+        else {
+            g.schedule.windows = {input.front};
+            submit(g, {Kind::yard_queen_placement_mode, a(0) == 0x190d ? i16{1} : i16{0}});
+        }
     } else if (fn == "SpecialXfer" || fn == "PlaceQueenInYard") {
         auto view = payoff;
         if (fn == "SpecialXfer") {

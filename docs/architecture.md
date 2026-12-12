@@ -70,8 +70,11 @@ application initialization is needed.
    purpose, command template, parameter domains and native argument usage.
    `availability(game, command)` checks the current boundary and returns a reason
    on refusal. For explicit scheduling, call `submit` for checked execution.
-   `dispatch` also handles interactive focus, revealing cells by scrolling and
-   original feedback for unsuccessful attempts. These are logical inputs. A
+   A refusal with `feedback` runs the original handler before `submit` throws.
+   For example, focusing the player in Experimental marks the lesson and sounds
+   a warning. Only `availability` is a preview. Interactive `dispatch` also
+   handles focus and reveals cells by scrolling. Modified orders on the front
+   Map bypass the local viewport and do not scroll it. These are logical inputs. A
    physical camera move by itself must never dispatch a command. An admitted
    attempt can still fail, for example when exchanging lives.
 4. Drive `begin_pass` and `finish_pass` as described below. `SessionInput` receives
@@ -97,6 +100,12 @@ application initialization is needed.
    scene message references. See [logical view effects](view-effects.md) for
    the schedule sites, their classification and the original evidence.
 
+`cell_actions` returns the pointer verbs and matching commands at the current
+logical boundary. Use the supplied command even when its name differs from the
+verb. Eating uses a pickup, entering a nest uses a walk, and digging a new
+surface hole uses an interaction. Occupancy, load and hunger can change before
+arrival. Yard plane zero uses surface cells, with no activity label on inspection.
+
 `standing` calculates score and resolves the rating without storing anything.
 The score command still records the result. `player_status` distinguishes live
 followers from the last count used by the tutorial. `tutorial` reports the
@@ -109,7 +118,10 @@ column means ExitNest would first have to make a hole.
 The simulation's date is elapsed `GameTime` in calls to `DoAntSim`, including
 the step that ends the game. Logical ticks can advance while that count is
 stationary. Player `health` is the original nutrition reserve (`MeHealth`).
-`hungry` is the feeding latch. The starvation counter counts consecutive active
+`hungry` is the feeding latch. Feedback checks for player health below
+`critical_warning` or `warning` in ant control, then black colony health below
+its own `warning`. The red colony has no warning setting.
+The starvation counter counts consecutive active
 passes at zero health. These differ from the colony nutrition series. Population
 by caste comes from the last census. Live brood counts separate eggs, larvae
 and pupae by maturation stage and colony membership across all three planes.

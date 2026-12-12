@@ -2444,8 +2444,9 @@ def player_commands(run):
         run("processEdit", 20, 20, 0, opened=True, **(p | dict(LifeA={1300: life},
             edit_view_columns_tiles=32, edit_view_rows_tiles=32)))
     for plane, letter in enumerate("ABR", 1):
-        run("processEdit", 7, 9, 0, 1, opened=True, front=1,
-            **(p | slots(letter, (16,)) | {"MapPlane": plane, "Life" + letter: {457: 16}}))
+        for front in (1, 2, 3):
+            run("processEdit", 7, 9, 0, 1, opened=True, front=front,
+                **(p | slots(letter, (16,)) | {"MapPlane": plane, "Life" + letter: {457: 16}}))
     for mode, tool, plane in ((1, -1, 1), (0, 10, 0), (1, 11, 1), (1, -1, 2), (0, 0, 1)):
         run("processEdit", 7, 9, 0, opened=True, front=1,
             **(p | dict(CurGameTool=tool, MeMode=mode, MapPlane=plane, LifeA={457: 0})))
@@ -2498,6 +2499,12 @@ def yard_commands(run):
     for x, y in ((-1, 0), (0, -1), (12, 0), (0, 16), (0, 0), (11, 15), (11, 8), (2, 4)):
         run("YardArea", x, y, 0, front=6, **state)
     run("YardArea", 11, 8, 1, front=6, **state)
+    for game in (0, 1, 3):
+        other = state | dict(CurGameType=game)
+        run("YardArea", 2, 4, 0, front=6, **other)
+        run("ProcYardEvent", 0x190d, front=6, LayDownQueenMode=0, **other)
+        run("ProcYardEvent", 0x1910, 11, 8, front=6, LayDownQueenMode=1, **other)
+    run("ProcYardEvent", 0x190b, front=6, FlyAwayB=72, CastePopB={3: 1, 4: 0}, **state)
     for seed, black, red in ((0x75af, 8, 0), (0x1234, 4, 6)):
         run("RandWorld", seed, black, red, 2, 4, **state)
     for change in (dict(CurGameType=1), dict(ColonyTotalBlack=1), {}, dict(YMapPopB={36: 8}),

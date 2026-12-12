@@ -145,12 +145,14 @@ class Inventory(unittest.TestCase):
     def test_application_script_does_not_cover_both_lesson_55_outcomes(self):
         topics = {"info.start": {"records": [{"kind": 17, "id": 128}]},
                   "info.navigation": {"records": [{"kind": 17, "id": 127}]},
+                  "info.outside": {"records": [{"kind": 17, "id": 126}]},
                   "strings.tutorial_entered_red_nest": {"records": [{"id": 11108}]},
                   "strings.tutorial_attack_failed": {"records": [{"id": 11110}]},
                   "strings.tutorial_end": {"records": [{"id": 11112}]}}
         checked = inv.application_content(topics)
         self.assertIn("info.start", checked)
-        self.assertNotIn("info.navigation", checked)
+        self.assertIn("info.navigation", checked)
+        self.assertNotIn("info.outside", checked)
         self.assertIn("strings.tutorial_entered_red_nest", checked)
         self.assertNotIn("strings.tutorial_attack_failed", checked)
         self.assertIn("strings.tutorial_end", checked)

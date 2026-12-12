@@ -59,6 +59,8 @@ void query(const Game& g, std::minstd_rand& random) {
             const auto y = i16::wrap(random() % 64);
             const auto p = i16::wrap(plane);
             if (inspect_cell(g, p, x, y).plane != p) throw Fault("missing cell");
+            for (const auto& action : cell_actions(g, p, x, y))
+                if (!availability(g, action.command).allowed()) throw Fault("unavailable cell action");
         });
         tasks.emplace_back([&, plane] {
             const auto viewport = camera(plane);

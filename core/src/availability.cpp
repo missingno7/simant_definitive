@@ -21,25 +21,19 @@ Availability cell(const Game& g, const Command& c, TargetView visibility) {
     const auto& v = g.view;
     const auto& p = g.player;
     const i16 plane = v.plane;
-    if (plane < 1 || plane > 3 || (c.plane && plane != *c.plane)) return {"Select the target plane"};
+    if (plane < 0 || plane > 3 || (c.plane && plane != *c.plane)) return {"Select the target plane"};
     if (!valid_location(plane, c.value, c.y)) return {"Cell outside this plane"};
     // recon: MapAreaEvent (src/ui/minimap.c)
-    const bool forwarded = c.kind == Kind::walk && !g.schedule.windows.empty() &&
-                           g.schedule.windows.front() == Window::map;
+    const bool forwarded = !g.schedule.windows.empty() && g.schedule.windows.front() == Window::map;
     if (!forwarded && !g.schedule.open(Window::edit)) return {"Open the local view"};
     if (!forwarded && visibility == TargetView::current && (c.value < v.origin[0] ||
         c.value >= v.origin[0] + v.columns || c.y < v.origin[1] || c.y >= v.origin[1] + v.rows))
         return {"Reveal the cell in the logical view"};
     const auto& a = g.controls;
-    i16 tool = game_tool::normal;
-    if (c.kind == Kind::exchange) tool = game_tool::life_transfer;
-    if (c.kind == Kind::spider_target) tool = game_tool::spider_target;
-    if (a.tool != tool)
-        return {"Wrong exchange or targeting state", c.kind == Kind::spider_target &&
-                a.tool == game_tool::normal && p.mode == 1 && plane == 1 && g.type != game_type::experimental};
-    if (c.kind >= Kind::experiment_inspect && c.kind <= Kind::experiment_kill) {
-        if (g.schedule.windows.front() != Window::edit) return {"Focus the local view"};
-        if (g.type != game_type::experimental) return {"Requires Experimental"};
+    // processEdit delegates to processExp before checking CurGameTool.
+    if (g.type == game_type::experimental) {
+        if (c.kind < Kind::experiment_inspect || c.kind > Kind::experiment_kill) return {"Requires a player"};
+        if (!plane) return {"Experimental tools require a local plane"};
         if (a.experimental_tool != i16::wrap(static_cast<int>(c.kind) - static_cast<int>(Kind::experiment_inspect)))
             return {"Select the corresponding tool first"};
         if ((c.kind == Kind::experiment_wall || c.kind == Kind::experiment_scent) && plane != 1)
@@ -48,9 +42,18 @@ Availability cell(const Game& g, const Command& c, TargetView visibility) {
             if (!valid_location(plane, next[0], next[1])) return {"Stroke outside this plane"};
         return {};
     }
-    if (g.type == game_type::experimental) return {"Requires a player"};
+    if (c.kind > Kind::experiment_inspect && c.kind <= Kind::experiment_kill) return {"Requires Experimental"};
+    const bool targeting = c.kind == Kind::spider_target && a.tool == game_tool::spider_target;
+    if (!targeting && a.tool != (c.kind == Kind::exchange ? game_tool::life_transfer : game_tool::normal))
+        return {"Wrong exchange or targeting state"};
+    if (c.kind == Kind::experiment_inspect) {
+        if (!valid_location(p.plane, c.value, c.y)) return {"Outside the controlled ant's plane"};
+        if (is_player_at(g, p.plane, c.value, c.y)) return {"This opens the player menu"};
+        // An empty held click falls through to the ordinary single click.
+        return {};
+    }
     if (c.kind == Kind::spider_walk || c.kind == Kind::spider_target) {
-        if (p.mode != 1 || plane != 1) return {"Requires spider control on the surface"};
+        if (p.mode != 1 || plane > 1) return {"Requires spider control on the surface"};
         if (c.kind == Kind::spider_target) {
             const i16 life = g.surface.life[c.value][c.y];
             if (!life || find_ant_index(g, 1, c.value, c.y, life) < 0) return {"Select an ant", true};
@@ -72,6 +75,9 @@ Availability cell(const Game& g, const Command& c, TargetView visibility) {
     if (c.kind == Kind::request_food && goal.command != 4) return {"Choose a friendly ant"};
     if ((c.kind == Kind::pick_up || c.kind == Kind::drop) && goal.command != 1)
         return {"This cell selects a different action"};
+    // recon: TryMyDropOrLift (src/simulation/life_tiles.c)
+    if (c.kind == Kind::pick_up && (p.type & 8)) return {"Already carrying an object"};
+    if (c.kind == Kind::drop && !(p.type & 8)) return {"Nothing to drop"};
     return {};
 }
 
@@ -79,12 +85,8 @@ Availability cell(const Game& g, const Command& c, TargetView visibility) {
 // recon: PlaceQueenInYard, XferPatch (src/ui/view_commands.c)
 Availability yard(const Game& g, const Command& c, Window front) {
     if (front != Window::yard) return {"Focus the yard overview"};
-    if (g.type != game_type::full)
-        return {"Requires Full Game", c.kind == Kind::yard_mating_flight ||
-                (patch(c.value, c.y) && (c.kind == Kind::yard_select_patch ||
-                 c.kind == Kind::yard_transfer_patch || c.kind == Kind::yard_place_queen))};
     if (c.kind == Kind::yard_mating_flight) {
-        if (g.black.fly_away) return {"Mating flight already active"};
+        if (g.type != game_type::full) return {"Requires Full Game", true};
         i16 n = g.black.castes[3] + g.black.castes[4];
         if (g.player.type == 0x40 || g.player.type == 0x20) --n;
         if (n <= 0) return {"Produce males or new queens first", true};
@@ -95,17 +97,18 @@ Availability yard(const Game& g, const Command& c, Window front) {
         return {};
     }
     const auto x = c.value, y = c.y;
-    if (!patch(x, y)) return {"Patch outside the yard"};
     const auto& here = g.yard.patch;
     if (c.kind == Kind::yard_place_queen) {
         if (g.black.stored_queens <= 0) return {"No stored queen", true};
-        if (x < here[0]-3 || x > here[0]+3 || y < here[1]-3 || y > here[1]+3)
+        // The handler validates subsequent held positions as it reaches them,
+        // stopping as soon as the stock runs out.
+        if (!patch(x, y) || x < here[0]-3 || x > here[0]+3 || y < here[1]-3 || y > here[1]+3)
             return {"Queen placement is limited to three patches on each axis", true};
-        for (const auto& next : c.held_tiles)
-            if (!patch(next[0], next[1])) return {"Placement outside the yard"};
     }
+    if (!patch(x, y)) return {"Patch outside the yard"};
     if (c.kind == Kind::yard_transfer_patch || c.kind == Kind::yard_relocate_after_death) {
         if (x == here[0] && y == here[1]) return {"Select another patch", c.kind == Kind::yard_transfer_patch};
+        if (g.type != game_type::full) return {"Requires Full Game", c.kind == Kind::yard_transfer_patch};
         if (c.kind == Kind::yard_relocate_after_death) {
             if (!g.schedule.relocating) return {"No relocation pending"};
             if (!g.yard.black[x][y]) return {"Select a black colony"};
@@ -221,7 +224,7 @@ Availability availability(const Game& g, const Command& c, TargetView visibility
         break;
     case Kind::recruit:
         if (n != 1000 && (queen || (n != 5 && n != 10))) return {"Choose an available recruitment count"};
-        if (p.mode) return {"Requires ant control"};
+        if (p.mode > 1 || (p.mode == 1 && n != 1000)) return {"Requires ant control"};
         break;
     case Kind::exchange_begin_or_cancel: if (p.mode > 1) return {"Requires a player"}; break;
     case Kind::release: case Kind::alarm_toggle: case Kind::center: case Kind::stop:
@@ -243,12 +246,17 @@ Availability availability(const Game& g, const Command& c, TargetView visibility
         if (c.subtype && (!n || *c.subtype < 0 || *c.subtype > (n == 5 ? i16{4} : i16{1})))
             return {"Invalid subtype for this tool"};
         return range(0, 6);
-    case Kind::focus_spider: // absent spider still triggers the original sound
+    // recon: GotoSpider, GotoMyAnt (src/ui/view_commands.c)
+    // YellowCommandKey also reaches GotoMyAnt without focusing Edit.
+    case Kind::focus_spider:
+        if (!g.creatures.spider.enabled) return {"No spider to focus", true};
         break;
-    case Kind::focus_player: case Kind::minimap: case Kind::edit_scent: case Kind::window_zoom:
+    case Kind::focus_player:
+        if (g.type == game_type::experimental) return {"Requires a player", true};
+        break;
+    case Kind::minimap: case Kind::edit_scent: case Kind::window_zoom:
     case Kind::window_resize: case Kind::health_warning: case Kind::colony_health_warning:
         if (front != Window::edit) return {"Focus the local view"};
-        if (k == Kind::focus_player && g.type == game_type::experimental) return {"Requires a player"};
         if (k == Kind::edit_scent) return range(-1, 4);
         if (k == Kind::health_warning || k == Kind::colony_health_warning) return range(1, 100);
         break;
@@ -297,8 +305,11 @@ Availability availability(const Game& g, const Command& c, TargetView visibility
 // recon: DoEvent (src/ui/game_events.c)
 void submit(Game& g, const Command& command) {
     const auto admission = availability(g, command);
-    // stop: invalid
-    if (!admission.allowed()) throw Fault(std::string(admission.reason));
+    if (!admission.allowed()) {
+        if (admission.feedback) apply_command(g, command);
+        // stop: invalid
+        throw Fault(std::string(admission.reason));
+    }
     apply_command(g, command);
 }
 
@@ -350,7 +361,8 @@ Availability dispatch(Game& g, std::span<const Command> queue) {
         // processEdit admits only visible targets. Reveal extra tiles using
         // normal scroll commands, accounting for earlier input in this batch.
         const auto& v = g.view;
-        if (cmd.kind != Kind::center_tile && cmd.plane == v.plane) {
+        if (cmd.kind != Kind::center_tile && cmd.plane == v.plane &&
+            (g.schedule.windows.empty() || g.schedule.windows.front() != Window::map)) {
             const i16 dx = cmd.value - v.origin[0], dy = cmd.y - v.origin[1];
             if (dx < 0 || dx >= v.columns) apply_command(g, {Kind::scroll, dx-v.columns/2});
             if (dy < 0 || dy >= v.rows) apply_command(g, {Kind::scroll, 0, dy-v.rows/2});

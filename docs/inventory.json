@@ -3144,12 +3144,13 @@
         "core/src/view_commands2.cpp",
         "core/src/availability.cpp"
       ],
-      "state": "partial",
+      "state": "implemented",
       "verified": [
         "live:GotoMyAnt",
-        "application:view.focus_player"
+        "application:view.focus_player",
+        "observe:view.focus_player"
       ],
-      "note": "In ordinary play goto_my_ant marks LessonTemp and centers the player. Experimental admission refuses the command without feedback, bypassing the original marker write and rejection sound."
+      "note": "GotoMyAnt marks LessonTemp before checking game type. Experimental refusal preserves that write and plays the rejection sound."
     },
     {
       "id": "view.focus_spider",
@@ -3169,7 +3170,7 @@
         "live:GotoSpider",
         "application:view.focus_spider"
       ],
-      "note": "Seek the spider on the surface or play rejection when disabled."
+      "note": "Seek the spider on the surface. If it is absent, checked admission reports the refusal and the attempt plays the rejection sound."
     },
     {
       "id": "view.focus_black_queen",
@@ -3600,9 +3601,10 @@
         "core/src/session.cpp#set_goals",
         "core/src/player_commands.cpp#other_edit_selection",
         "core/src/yellow_ant.cpp",
-        "core/src/availability.cpp#cell"
+        "core/src/availability.cpp#cell",
+        "core/src/observe.cpp#cell_actions"
       ],
-      "state": "partial",
+      "state": "implemented",
       "verified": [
         "vector:DoAntMoveY",
         "live:processEdit",
@@ -3611,7 +3613,7 @@
         "scenario:quick-tiles:processEdit",
         "headless:quick-tiles:processEdit"
       ],
-      "note": "In local planes a walk sets a goal after self-click handling. Map can forward a walk beyond Edit bounds. Nest goals in the top two rows clamp the column to 1 through 62. cell rejects the original Yard-to-surface path."
+      "note": "The self click takes precedence. Yard goals map to surface and nest goals in the top two rows clamp the column to 1 through 62. A walk to a surface hole offers Enter the nest."
     },
     {
       "id": "player.dig",
@@ -3632,7 +3634,8 @@
         "core/src/yellow_ant.cpp",
         "core/src/player_commands.cpp#tile_action",
         "core/src/availability.cpp#cell",
-        "core/src/life_tiles.cpp"
+        "core/src/life_tiles.cpp",
+        "core/src/observe.cpp#cell_actions"
       ],
       "state": "implemented",
       "verified": [
@@ -3645,7 +3648,7 @@
         "scenario:tutorial-digging:processEdit",
         "headless:tutorial-digging:processEdit"
       ],
-      "note": "Explicit dig requires a nest goal chosen by tile_action. On the surface an interaction can dig after a failed pickup on the player tile with special actions or an unnested reproductive."
+      "note": "Explicit dig requires a nest goal chosen by tile_action. cell_actions also offers the surface interaction that tries a new hole after a failed pickup on the player tile with special actions or an unnested reproductive."
     },
     {
       "id": "player.pick_up",
@@ -3668,9 +3671,10 @@
         "core/src/player_commands.cpp#other_edit_selection",
         "core/src/life_tiles.cpp#try_player_drop_or_lift",
         "core/src/player_commands.cpp#tile_action",
-        "core/src/availability.cpp#cell"
+        "core/src/availability.cpp#cell",
+        "core/src/observe.cpp#cell_actions"
       ],
-      "state": "partial",
+      "state": "implemented",
       "verified": [
         "vector:TryMyDropOrLift",
         "vector:PickupMyObject",
@@ -3685,9 +3689,10 @@
         "live:PickupMyFood",
         "application:player.pick_up",
         "scenario:player-food-carry:processEdit",
-        "headless:player-food-carry:processEdit"
+        "headless:player-food-carry:processEdit",
+        "observe:player.pick_up"
       ],
-      "note": "An unloaded ant tries eggs, rocks and food in order. cell checks for the shared lift/drop goal but accepts Pick up while loaded, when TryMyDropOrLift attempts a drop instead."
+      "note": "An unloaded ant with a lift goal tries egg, rock and food in order. cell_actions distinguishes eating an egg below 10 health or food when hungry from carrying the object."
     },
     {
       "id": "player.drop",
@@ -3711,9 +3716,10 @@
         "core/src/life_tiles.cpp#try_player_drop_or_lift",
         "app/view.cpp",
         "core/src/player_commands.cpp#tile_action",
-        "core/src/availability.cpp#cell"
+        "core/src/availability.cpp#cell",
+        "core/src/observe.cpp#cell_actions"
       ],
-      "state": "partial",
+      "state": "implemented",
       "verified": [
         "vector:TryMyDropOrLift",
         "vector:DropMyObject",
@@ -3728,9 +3734,10 @@
         "live:DropMyRock",
         "application:player.drop",
         "scenario:player-food-and-rock:processEdit",
-        "headless:player-food-and-rock:processEdit"
+        "headless:player-food-and-rock:processEdit",
+        "observe:player.drop"
       ],
-      "note": "The carrying caste selects egg, food or rock placement and retain_load requests repeated drops. cell also admits Drop when unloaded, so the handler can attempt a pickup."
+      "note": "A drop requires a load and a lift/drop goal. The carrying caste selects egg, food or rock placement and retain_load requests repeated drops."
     },
     {
       "id": "player.attack",
@@ -3860,7 +3867,7 @@
         "core/src/availability.cpp#availability",
         "core/src/player_commands.cpp#player_command"
       ],
-      "state": "partial",
+      "state": "implemented",
       "verified": [
         "vector:Recruit",
         "live:YellowCommand",
@@ -3874,7 +3881,7 @@
         "independence:player_status",
         "panel-test:player.recruit"
       ],
-      "note": "Ant control admits 5 or 10 outside the founding queen menu, and 1000 even for that queen. The original mass-recruit shortcut also reaches YellowCommand in spider mode, which availability rejects. player_status separates live followers from the last tutorial tally."
+      "note": "The shortcut recruits up to 1000 in ant and spider control, including a founding queen. The 5 and 10 choices require the ordinary ant menu. player_status separates live followers from the last tutorial tally."
     },
     {
       "id": "player.release",
@@ -4093,7 +4100,7 @@
         "core/src/availability.cpp#cell",
         "core/src/player_commands.cpp#other_edit_selection"
       ],
-      "state": "partial",
+      "state": "implemented",
       "verified": [
         "live:processSpider",
         "application:spider.walk",
@@ -4101,7 +4108,7 @@
         "headless:spider-commands:processSpider",
         "live:processEdit"
       ],
-      "note": "Surface selections set a spider destination and actions without prey can fall back to movement. cell rejects the original plane-zero path through processEdit."
+      "note": "In surface and Yard views, an ordinary click sets the spider destination. An action click without indexed prey falls back to movement."
     },
     {
       "id": "spider.target_begin_or_cancel",
@@ -4150,7 +4157,7 @@
         "scenario:spider-commands:processSpider",
         "headless:spider-commands:processSpider"
       ],
-      "note": "A surface target must resolve to an ant index. Target mode reports invalid prey and stays active. Interactive dispatch also supports a direct attempt outside target mode."
+      "note": "Surface and Yard both accept an action click on indexed prey or a target-tool selection. Invalid prey in target mode sounds a warning and leaves the tool active."
     },
     {
       "id": "spider.hunt_toggle",
@@ -4211,12 +4218,13 @@
         "core/src/availability.cpp#yard",
         "core/src/observe.cpp"
       ],
-      "state": "partial",
+      "state": "implemented",
       "verified": [
         "live:YardArea",
-        "application:yard.select_patch"
+        "application:yard.select_patch",
+        "observe:yard.select_patch"
       ],
-      "note": "overview marks the selected patch. YardArea accepts any bounded patch. Outside Full, submit refuses even a single selection although interactive dispatch can still move the cursor."
+      "note": "With Yard in front, all game types accept bounded patch selections. A double click selects before checking transfer eligibility."
     },
     {
       "id": "yard.transfer_patch",
@@ -4284,14 +4292,15 @@
         "core/src/yard_commands.cpp#mating_flight",
         "core/src/availability.cpp#yard"
       ],
-      "state": "partial",
+      "state": "implemented",
       "verified": [
         "live:ProcYardEvent",
         "application:yard.mating_flight",
         "scenario:full-founding-flight:ProcYardEvent",
-        "headless:full-founding-flight:ProcYardEvent"
+        "headless:full-founding-flight:ProcYardEvent",
+        "observe:yard.mating_flight"
       ],
-      "note": "In Full, eligible reproductives can start a 200-count departure. Admission blocks a second request while fly_away is nonzero. ProcYardEvent would reset it to 200 if still eligible."
+      "note": "In Full, eligible reproductives start or reset the departure count to 200. A player of type 0x40 or 0x20 is excluded from the count."
     },
     {
       "id": "yard.queen_placement_mode",
@@ -4305,14 +4314,16 @@
       "here": [
         "core/src/yard_commands.cpp#yard_command",
         "core/src/availability.cpp#yard",
-        "app/view.cpp"
+        "app/view.cpp",
+        "core/src/observe.cpp#tools"
       ],
-      "state": "partial",
+      "state": "implemented",
       "verified": [
         "live:ProcYardEvent",
-        "application:yard.queen_placement_mode"
+        "application:yard.queen_placement_mode",
+        "observe:yard.queen_placement_mode"
       ],
-      "note": "Front Yard in Full admits manual placement (0) or automatic release (1). ProcYardEvent has no Full-only guard for this switch. Reading the selection still requires the raw lay_down_queen flag."
+      "note": "All game types accept manual placement (0) or automatic release (1) with Yard in front. tools reports the selection."
     },
     {
       "id": "yard.place_queen",
@@ -4327,7 +4338,7 @@
         "core/src/yard_commands.cpp#place_queen_in_yard",
         "core/src/availability.cpp#yard"
       ],
-      "state": "partial",
+      "state": "implemented",
       "verified": [
         "live:PlaceQueenInYard",
         "scene:PlaceQueenInYard",
@@ -4335,7 +4346,7 @@
         "scenario:full-yard-controls:PlaceQueenInYard",
         "headless:full-yard-controls:PlaceQueenInYard"
       ],
-      "note": "The handler spends one stored queen per placement within three cells on both axes, including the current patch. Admission also requires Full. Outside Full, dispatch can still reach the stock check via feedback."
+      "note": "Stock is checked before the clipped three-patch limit on each axis. A stored queen can be placed even on the current patch in any game type."
     },
     {
       "id": "experiment.enter",
@@ -5938,7 +5949,7 @@
         "live:ProcMenu",
         "observe:availability"
       ],
-      "note": "command_catalogue lists templates, parameter domains and exclusions. availability returns the reason for a refusal and flags attempts with feedback. submit checks admission before execution. An admitted goal can still fail."
+      "note": "availability previews admission without effects. For a refusal marked feedback, submit runs the original handler before reporting the refusal. An admitted goal can still fail."
     },
     {
       "id": "tile-intent",
@@ -5954,14 +5965,16 @@
         "core/src/player_commands.cpp#tile_action",
         "core/src/session.cpp#select_tile",
         "core/src/session.cpp#set_goals",
-        "app/view.cpp"
+        "app/view.cpp",
+        "core/src/observe.cpp#cell_actions"
       ],
       "state": "partial",
       "verified": [
         "live:processEdit",
-        "observe:tile-intent"
+        "observe:tile-intent",
+        "independence:cell_actions"
       ],
-      "note": "cell uses tile_action to distinguish digging, combat, food requests and a shared lift/drop attempt. Pick up and Drop both pass for command 1 regardless of load. The SDL context menu still offers every action."
+      "note": "cell_actions returns applicable pointer verbs and checked command templates in the current logical view. The reference SDL shortcut menu still lists every action."
     },
     {
       "id": "body-menu",
@@ -6171,7 +6184,7 @@
         "observe:normal-inspect",
         "independence:inspect_cell"
       ],
-      "note": "inspect_cell resolves occupied tiles outside Experimental. The original held action and empty-tile walk exist in experiment_command, but cell rejects experiment_inspect outside Experimental and SDL has no ordinary magnifier."
+      "note": "Checked held clicks inspect occupied tiles outside Experimental, defer to the player menu on self and continue as ordinary clicks on empty tiles. The reference SDL interface lacks the held gesture."
     },
     {
       "id": "yard-inspect",
@@ -6187,11 +6200,12 @@
         "core/src/observe.cpp#inspect_cell",
         "core/src/availability.cpp"
       ],
-      "state": "partial",
+      "state": "implemented",
       "verified": [
-        "live:MagnifyMenu"
+        "live:MagnifyMenu",
+        "observe:yard-inspect"
       ],
-      "note": "experiment::inspect reads surface Life at plane zero with no activity, as required by the loader-dependent contract. inspect_cell and command admission reject plane zero, leaving this path outside the public interface."
+      "note": "At plane zero both held inspection and inspect_cell read surface Life without an activity label. Experimental tools exclude plane zero."
     },
     {
       "id": "identity",
@@ -6235,12 +6249,13 @@
         "core/src/observe.cpp",
         "core/include/simant/observe.hpp"
       ],
-      "state": "partial",
+      "state": "implemented",
       "verified": [
         "independence:colony_status",
-        "independence:player_status"
+        "independence:player_status",
+        "observe:gauges"
       ],
-      "note": "player_status exposes health and the personal warning threshold. colony_status reports health for both sides. The black warning marker still requires the raw warn_black_health field."
+      "note": "player_status exposes the personal warning setting and the critical threshold of 10. colony_status exposes the black warning setting. Feedback compares health strictly below each threshold."
     },
     {
       "id": "bars",
@@ -8055,9 +8070,9 @@
       ],
       "state": "implemented",
       "verified": [
-        "none"
+        "app-content:info.navigation"
       ],
-      "note": "Card 127 is available by direct link command. information exposes targets 1, 2, 129 and 128. It flags missing card 2. The app test starts at 128."
+      "note": "Card 127 is available by direct link command. information exposes targets 1, 2, 129 and 128. The panel omits the missing destination 2 from its active links."
     },
     {
       "id": "info.start",
@@ -8101,7 +8116,7 @@
         "app-content:info.index",
         "panel-test:info.index"
       ],
-      "note": "information exposes targets 1, 2, 129 and 128. It flags missing card 2 and admission refuses that target. The SDL panel still binds it."
+      "note": "information reports the missing card 2 among targets 1, 2, 129 and 128. Admission refuses that destination and the panel leaves it unbound."
     },
     {
       "id": "info.anatomy",
@@ -8748,11 +8763,12 @@
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
-      "state": "partial",
+      "state": "implemented",
       "verified": [
-        "app-content:info.mouth"
+        "app-content:info.mouth",
+        "panel-test:info.mouth"
       ],
-      "note": "information exposes picture targets 131, 1, 128. The loader includes the declared picture 212 that DisplayCard skips after text compaction."
+      "note": "DisplayCard resumes at offset 301 after compacting text 212. The loader and panel retain picture 21004 and its links to 131, 1 and 128, and skip the later picture 212."
     },
     {
       "id": "info.individual_cycle",
@@ -14108,9 +14124,10 @@
       "state": "partial",
       "verified": [
         "live:MapAreaEvent",
-        "live:processEdit"
+        "live:processEdit",
+        "observe:map-action"
       ],
-      "note": "MapAreaEvent also forwards modified actions. Only walk bypasses the logical Edit bounds in cell. dispatch may scroll first and SDL sends center_tile from Map."
+      "note": "Map forwards both modified intents beyond Edit bounds without scrolling, including when Edit is closed. The reference SDL interface sends center_tile from Map."
     },
     {
       "id": "map-drag",
@@ -14380,7 +14397,7 @@
         "live:MapAreaEvent",
         "live:processEdit"
       ],
-      "note": "With Map in front, submit accepts walk beyond Edit bounds subject to the controlled plane check. Screen::click only centers or opens Edit from the map."
+      "note": "The gate accepts movement and action orders across the front Map. The reference SDL interface only centers or opens Edit from Map."
     },
     {
       "id": "swarm-release",
@@ -14429,7 +14446,6 @@
   "priorities": [
     "launch-seed",
     "tile-intent",
-    "player.recruit",
     "normal-inspect",
     "background-views",
     "stroke",

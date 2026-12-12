@@ -204,7 +204,7 @@ def assertions(source, checks):
 def panel_tests():
     """Specific assertions beyond enumerating the command bindings."""
     source = test_source("app_input.cpp")
-    missing_card = "if (card == 129) CHECK(!availability(g,{Kind::info_follow_link,2}).allowed())"
+    missing_card = "if (card == 129) { CHECK(!availability(g,{Kind::info_follow_link,2}).allowed())"
     checks = {
         "body-menu": ("CHECK(button(screen,Kind::queen_drop_or_lift).y < button(screen,Kind::queen_become_worker).y)",
                       "CHECK(modified({false,true,false}).kind == Kind::spider_laser_toggle)"),
@@ -225,7 +225,10 @@ def panel_tests():
         "info.back": ("Kind::info_back", "CHECK(g.view.info_card == 128)"),
         "info.popup": ("draw(Page::popup)", "r.ui(10,910)"),
         "guide": ("article = information(g)", "CHECK(!article.title.text.empty())", missing_card),
-        "info.index": (missing_card,),
+        "info.index": (missing_card, 'option.label == "Missing encyclopedia card 2"',
+                       "if (choice.kind == Kind::info_follow_link) CHECK(availability(g,choice).allowed())"),
+        "info.mouth": ("if (card == 160) { CHECK(article.illustrations.size() == 1 && article.illustrations.front().key == 21004)",
+                       "CHECK(article.paragraphs.size() == 1 && article.paragraphs.front().ref.key == 212)"),
         "glossary-links": ("CHECK(glossary)", "if (!std::ranges::any_of(article.links,",
                            "option.command.kind == choice.kind && option.command.value == choice.value",
                            "choice.kind != Kind::info_popup || (option.definition && !option.definition->text.empty())"),
@@ -269,15 +272,18 @@ def observation_tests():
                                  "CHECK(question.kind == RequestKind::save_changes && !question.content.text.empty())",
                                  "CHECK(question.meaning(cancel) == Answer::cancel && availability(g,cancel).allowed())",
                                  "submit(g,cancel); CHECK(!pending_request(g) && progress(g).dirty)"),
-        "normal-inspect": ("CHECK_FAULT(submit(g,{K::experiment_inspect,0,0}))",
-                           "CHECK(g.schedule.clock.tick == tick && !g.schedule.inspection)"),
+        "yard-inspect": ("yard = inspect_cell(g,0,65,12)", "CHECK(yard.description && !yard.description->activity)"),
+        "gauges": ("CHECK(player_status(g).warning == 7 && player_status(g).critical_warning == 10)",
+                   "CHECK(colony_status(g,Side::black).warning == i16{52})",
+                   "CHECK(!colony_status(g,Side::red).warning)"),
         "redraw-geometry": ("CHECK(logical_view(g).columns == 22 && logical_view(g).rows == 21)",),
         "guide": (introduction,),
         "info.start": (introduction,),
         "player-cross": ("left = inspect_cell(g,1,64,12).passage.value()", "left.surface_exit_x.value() == 53",
                          "CHECK(inspect_cell(g,2,12,0).passage->surface_exit_x.value() == 53)",
                          "CHECK(!inspect_cell(g,1,64,12).passage->surface_exit_x)"),
-        "player.recruit": ("CHECK(player_status(g).followers == 1)",),
+        "player.recruit": ("CHECK(player_status(g).followers == 1)",
+                           "CHECK(player_status(g).followers == 3 && player_status(g).counted_followers == 15)"),
         "census": ("black = colony_status(g,Side::black)",
                    "CHECK(black.eggs == 1 && black.larvae == 1 && black.pupae == 1)",
                    "CHECK(colony_status(g,Side::red).larvae == 1)"),
@@ -313,6 +319,16 @@ def observation_tests():
                          "CHECK(g.schedule.windows.front() == front)"),
     }))
     checked.update(assertions(test_source("core/test_player_commands.cpp"), {
+        "normal-inspect": ("submit(g,{Kind::experiment_inspect,12,11})", "CHECK(g.player.move && g.player.goal_x == 12 && !feedback.labels)",
+                           "submit(g,{Kind::experiment_inspect,12,12})", "CHECK(feedback.labels == 3 &&"),
+        "view.focus_player": ("CHECK(!refusal.allowed() && refusal.feedback && !g.lesson_temp)",
+                              "CHECK_FAULT(submit(g,focus))", "CHECK(g.lesson_temp == 1 && g.audio.requests.size() == 1 &&"),
+        "yard.queen_placement_mode": ("submit(g,{Kind::yard_queen_placement_mode,1})", "CHECK(tools(g).automatic_queen_release)"),
+        "yard.select_patch": ("submit(g,{Kind::yard_select_patch,11,15})", "CHECK(g.view.yard[0] == 11 && g.view.yard[1] == 15)"),
+        "yard.mating_flight": ("g.black.fly_away = 72", "submit(g,{Kind::yard_mating_flight})", "CHECK(g.black.fly_away == 200)"),
+        "map-action": ("CHECK(dispatch(g,std::span(&action,1)).allowed())", "CHECK(!g.view.origin[0] && !g.view.origin[1])"),
+        "player.pick_up": ("CHECK(has(V::pick_up) && !has(V::eat))", "CHECK(has(V::eat) && !has(V::pick_up))"),
+        "player.drop": ("CHECK(has(V::drop) && !has(V::pick_up))", "CHECK(!availability(g,{Kind::drop,12,10}).allowed())"),
         "relocation": ("CHECK(request.kind == RequestKind::relocate && request.choices.size() == 1)",
                        "CHECK(request.choices.front().command.value == 2 && request.choices.front().command.y == 4)",
                        "CHECK(input.calls == 2 && !live->schedule.relocating)"),
@@ -345,6 +361,7 @@ QUERIES = {
     "scene::map": {"map", "redraw-geometry"},
     "scene::yard_overview": {"board", "redraw-geometry", "yard-actors"},
     "inspect_cell": {"normal-inspect", "identity", "landscape", "player-cross"},
+    "cell_actions": {"tile-intent"},
     "last_inspection": {"identity"},
     "overview": {"board", "yard-counts"},
     "allocation": {"estimates"},

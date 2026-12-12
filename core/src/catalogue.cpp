@@ -264,14 +264,15 @@ std::string_view CommandMapping::arguments() const {
     case Kind::cheat: return parameters.empty() ? "" : "value = red (0) or black (1)";
     case Kind::dialog_save_decision: return "value = discard, save, cancel (0..2)";
     case Kind::dialog_choose: return "value = offered choice (0..1 or 0..2)";
-    case Kind::recruit: return "value = 5, 10 or 1000 (all)";
+    case Kind::recruit: return "value = 5, 10 or 1000 (all, including the spider shortcut)";
     case Kind::release: return "value = some (0) or all (1)";
     case Kind::center_tile: case Kind::walk: case Kind::dig: case Kind::pick_up: case Kind::drop:
     case Kind::attack: case Kind::request_food: case Kind::exchange: case Kind::spider_walk:
     case Kind::spider_target: case Kind::experiment_inspect: case Kind::experiment_wall:
     case Kind::experiment_dig: case Kind::experiment_add_ant: case Kind::experiment_add_food:
     case Kind::experiment_scent: case Kind::experiment_kill:
-        return "plane 1..3, value = column 0..127 (nest 0..63), y = row 0..63. "
+        return "Current plane, value = column 0..127 (nest 0..63), y = row 0..63. "
+               "Ordinary Edit also accepts Yard (0) as surface. Inspect is a held click outside Experimental. "
                "Tools use the selected subtype, reverse and held_tiles. Drop can retain_load.";
     default: return parameters.empty() ? "" : "value = first parameter, true = 1";
     }

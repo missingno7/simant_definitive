@@ -4,6 +4,7 @@
 #include "session_view.hpp"
 #include "simant/experiment_commands.hpp"
 #include "simant/life_tiles.hpp"
+#include "simant/player_commands.hpp"
 #include "simant/tutorial.hpp"
 #include "table.hpp"
 
@@ -29,6 +30,8 @@ PlayerStatus player_status(const Game& g) {
     PlayerStatus result{control, p.plane, p.x, p.y, p.health, p.warn_health, p.health_countdown,
                         p.wants_food != 0, p.move != 0, p.drop_alarm != 0, p.nest_started != 0,
                         p.goal_plane, p.goal_x, p.goal_y, scene::ant(g, 0xff, {}), {}};
+    // recon: Feedback (src/simulation/tutorial.c)
+    result.critical_warning = 10;
     // recon: Recruit, UnRecruit (src/simulation/strategy.c)
     // recon: TallyModePop (src/simulation/surface_ants.c)
     result.counted_followers = g.black.activity_counts[5];
@@ -68,6 +71,8 @@ ColonyStatus colony_status(const Game& g, Side side) {
     const auto& a = c.castes;
     ColonyStatus result{side, c.adults, a[1], a[2], a[3], a[4], a[5], c.food, c.health,
                         c.stored_queens, c.fly_away, a[0]};
+    // recon: Feedback (src/simulation/tutorial.c)
+    if (side == Side::black) result.warning = g.warn_black_health;
     auto count = [&](i16 type) {
         if (!is_this_egg(type) || ((type & 0x80) != 0) != (side == Side::red)) return;
         const i16 age = type & 7;
@@ -153,10 +158,13 @@ std::optional<InspectionText> last_inspection(const Game& g) {
 
 // recon: MagnifyMenu (src/ui/editor_menus.c), IsLiftable (src/simulation/life_tiles.c)
 Cell inspect_cell(const Game& g, i16 plane, i16 x, i16 y) {
-    if (plane < 1 || plane > 3 || !valid_location(plane, x, y))
+    if (plane < 0 || plane > 3 || !valid_location(plane, x, y))
         // stop: invalid
         throw Fault("Cell outside the requested world plane");
-    Cell c{plane, x, y, scene::ground_at(g, plane, x, y),
+    // Yard uses surface terrain and Life, but MagnifyMenu does no list lookup there.
+    const i16 requested = plane;
+    if (!plane) plane = 1;
+    Cell c{requested, x, y, scene::ground_at(g, plane, x, y),
            is_diggable(g, plane, x, y) != 0, is_liftable(g, plane, x, y) != 0};
     c.creature = scene::creature_at(g, plane, x, y);
     // recon: EnterNest, ExitNest (src/simulation/yellow_ant.c)
@@ -176,7 +184,7 @@ Cell inspect_cell(const Game& g, i16 plane, i16 x, i16 y) {
         c.red_home = g.red.home_scent[sx][sy];
         c.red_trail = g.red.trail_scent[sx][sy];
     }
-    const auto [life, mode] = experiment::inspect(g, x, y, plane);
+    const auto [life, mode] = experiment::inspect(g, x, y, requested);
     if (life >= 0) {
         c.occupant = scene::ant(g, life, mode);
         const i16 caste = (life & 0x78) >> 3;
@@ -185,11 +193,67 @@ Cell inspect_cell(const Game& g, i16 plane, i16 x, i16 y) {
     return c;
 }
 
+// recon: processEdit, processSpider (src/ui/yellow_commands.c)
+// recon: DoAntMoveY (src/simulation/yellow_ant.c)
+// recon: TryMyDropOrLift, PickupMyObject, PickupMyEgg, PickupMyRock, PickupMyFood (src/simulation/life_tiles.c)
+std::vector<CellAction> cell_actions(const Game& g, i16 plane, i16 x, i16 y) {
+    using K = Command::Kind;
+    using V = CellVerb;
+    std::vector<CellAction> result;
+    auto command = [&](K kind) { return Command{kind, x, y, Window::other, plane}; };
+    auto offer = [&](V verb, K kind) {
+        const auto cmd = command(kind);
+        if (availability(g, cmd).allowed()) result.push_back({verb, cmd});
+    };
+    if (plane != g.view.plane || plane < 0 || plane > 3 || !valid_location(plane, x, y)) return result;
+    if (get_life(g, plane, x, y) >= 0) offer(V::inspect, K::experiment_inspect);
+    if (g.type == game_type::experimental) return result;
+    const auto& p = g.player;
+    if (g.controls.tool == game_tool::life_transfer) {
+        offer(V::exchange, K::exchange);
+        return result;
+    }
+    if (p.mode == 1) {
+        if (plane <= 1 && !is_player_at(g, p.plane, x, y)) offer(V::spider_walk, K::spider_walk);
+        offer(V::spider_target, K::spider_target);
+        return result;
+    }
+    if (availability(g, command(K::walk)).allowed() && !is_player_at(g, p.plane, x, y)) {
+        const bool enter = plane <= 1 && is_hole_at(g, 1, x, y);
+        result.push_back({enter ? V::enter_nest : V::walk, command(K::walk)});
+    }
+    if (!availability(g, command(K::interact)).allowed()) return result;
+    const auto goal = tile_action(g, plane, x, y);
+    if (goal.command == 3) offer(V::attack, K::attack);
+    else if (goal.command == 4) offer(V::request_food, K::request_food);
+    else if (goal.command == 2) offer(V::dig, K::dig);
+    else if (p.type & 8) offer(V::drop, K::drop);
+    else {
+        // SetGoalsY maps Yard to surface before the pickup helpers run.
+        constexpr i16 surface = 1;
+        const i16 destination = plane ? plane : surface;
+        const bool carrier = p.type == 0x10 || p.type == 0x30;
+        i16 index;
+        if ((p.type == 0x10 || p.health < 10) && find_egg_at(g, index, destination, x, y) >= 0)
+            offer(p.health < 10 ? V::eat : V::pick_up, K::pick_up);
+        else if (carrier && is_this_pebble(destination, get_map(g, destination, x, y)))
+            offer(V::pick_up, K::pick_up);
+        else if (is_food_at(g, destination, x, y) && (p.wants_food || carrier))
+            offer(p.wants_food ? V::eat : V::pick_up, K::pick_up);
+        else if ((g.controls.special_actions || (p.type == 0x40 && !p.nest_started)) &&
+                 destination == 1 && p.plane == 1 && p.x == x && p.y == y)
+            offer(V::dig, K::interact);
+    }
+    return result;
+}
+
 // recon: DoExpMenu (src/ui/experiment_menu.c)
+// recon: ProcYardEvent (src/ui/yard_window.c)
 ToolStatus tools(const Game& g) {
     const auto& a = g.controls;
     return {g.type == game_type::experimental, a.tool == game_tool::life_transfer,
-            a.tool == game_tool::spider_target, a.experimental_tool, a.experiment_subtypes, a.experiment_last};
+            a.tool == game_tool::spider_target, a.experimental_tool, a.experiment_subtypes, a.experiment_last,
+            a.lay_down_queen == 1};
 }
 
 // recon: GiveLesson (src/simulation/tutorial.c)
