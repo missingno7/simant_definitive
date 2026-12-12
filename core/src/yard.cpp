@@ -27,8 +27,9 @@ void do_sim_yard(Game& g, YardInput& input) {
 // recon: SendBoyMsg (src/simulation/yard.c)
 void send_boy_msg(Game& g, YardInput& input, i16 message) {
     auto& yard = g.yard;
+    if (g.effects) return effect(g, "SendBoyMsg", {message});
     if (message <= 22) {
-        yard.boy_message_count = mac_tick(input.action.edit) + i32{300};
+        yard.boy_message_count = sample_mac_tick(g, input.action.edit) + i32{300};
         yard.boy_message = 1;
         yard.boy_message_offset = message;
     }
@@ -413,7 +414,13 @@ void sim_kid_inside(Game& g, YardInput& input) {
     yard.boy_x = x;
     yard.boy_y = y;
     yard.boy_frame = frame;
-    // The four door frames only call myBeginSound in graphical yard/house views.
+    if (g.view.mode == 0 && g.view.yard_mode < 2) {
+        if ((yard.node_count == 3 && yard.node_number == 20 && frame == 900) ||
+            (yard.node_count == 1 && yard.node_number == 21 && frame == 903) ||
+            (yard.node_count == 6 && yard.node_number == 20 && frame == 6) ||
+            (yard.node_count == 3 && yard.node_number == 21 && frame == 1))
+            effect(g, "myBeginSound", {0x18, 0, 0});
+    }
     yard.boy_patch_y = (yard.boy_y - 38) / 10;
     yard.boy_patch_x = (yard.boy_x + yard.boy_y - 200) / 28;
     yard.foot_here = 0;
@@ -442,7 +449,7 @@ void sim_kid_inside(Game& g, YardInput& input) {
             yard.foot_x -= 6;
     }
     foot_fall(g, yard.foot_x, yard.foot_y, input.action);
-    // myBeginSound(9, 0, 0x7e)
+    effect(g, "myBeginSound", {9, 0, 0x7e});
     for (x = 0; x < (g.black.adults + g.red.adults) << 3; x++) {
         i = g.sim.rand128();
         frame = g.sim.rand64();
@@ -492,12 +499,12 @@ void sim_bird(Game& g) {
         if (g.black.swarm_count > 0) g.black.swarm_count -= (g.black.swarm_count + 7) >> 3;
         if (g.black.stored_queens > 0) {
             g.black.stored_queens -= (g.black.stored_queens + 7) >> 3;
-            // InvalQueenStorageDisp()
+            effect(g, "InvalQueenStorageDisp");
         }
         if (g.red.swarm_count > 0) g.red.swarm_count -= (g.red.swarm_count + 7) >> 3;
         if (g.red.stored_queens > 0) g.red.stored_queens -= (g.red.stored_queens + 7) >> 3;
         if (g.view.mode == 0 && g.view.yard_mode < 2) {
-            g.sim.rand2();  // zero gates myBeginSound
+            if (g.sim.rand2() == 0) effect(g, "myBeginSound", {7, 0, 6});
         }
         yard.bird_on = 2;
     } else if (g.clocks.iteration > yard.bird_delay) {
@@ -542,7 +549,7 @@ void sim_cat(Game& g, YardInput& input) {
                 yard.cat_frame = 1;
             }
             if (g.view.mode == 0 && g.view.yard_mode < 2 && g.sim.rand64() == 0) {
-                // myBeginSound(0xd, 0, 5)
+                effect(g, "myBeginSound", {0xd, 0, 5});
                 return;
             }
             if (g.sim.rand16() == 0 && yard.cat_cycle > 100 && yard.dog_direction == 2 &&
@@ -556,7 +563,8 @@ void sim_cat(Game& g, YardInput& input) {
                 if (u32(get_dis(yard.cat_x, yard.cat_y, yard.dog_x, yard.dog_y)) <= 0x960) {
                     yard.cat_on = 3;
                     yard.cat_frame = 20;
-                    // myBeginSound on graphical yard/house only.
+                    if (g.view.mode == 0 && g.view.yard_mode < 2)
+                        effect(g, "myBeginSound", {0xe, 0, 5});
                 }
             }
         } else if (yard.cat_on == 2) {
@@ -570,11 +578,11 @@ void sim_cat(Game& g, YardInput& input) {
             if (++yard.cat_frame >= 30) {
                 yard.cat_frame = 0;
                 yard.cat_on = 0;
-                yard.cat_delay = mac_tick(input.action.edit) + i32{600};
+                yard.cat_delay = sample_mac_tick(g, input.action.edit) + i32{600};
             }
         }
-    } else if (mac_tick(input.action.edit) > yard.cat_delay) {
-        yard.cat_delay = mac_tick(input.action.edit) + i32{200};
+    } else if (sample_mac_tick(g, input.action.edit) > yard.cat_delay) {
+        yard.cat_delay = sample_mac_tick(g, input.action.edit) + i32{200};
         if (g.sim.rand16() == 0 || g.controls.global_key == 0x8d) {
             yard.cat_on = 1;
             yard.cat_x = 0xfc;
@@ -664,11 +672,18 @@ i16 follow_cat_dir(const Game& g) {
 }
 
 // recon: MakeBark (src/simulation/yard.c)
-void make_bark(Game& g, YardInput& input, i16 /*kind*/, i16 /*level*/) {
+void make_bark(Game& g, YardInput& input, i16 kind, i16 level) {
     auto& yard = g.yard;
-    if (g.view.mode == 0 && g.view.yard_mode < 2 && mac_tick(input.action.edit) > yard.dog_bark_delay) {
-        // myBeginSound chooses a bark by kind and level.
-        yard.dog_bark_delay = mac_tick(input.action.edit) + g.sim.below(30) + 60;
+    if (g.view.mode == 0 && g.view.yard_mode < 2 &&
+        sample_mac_tick(g, input.action.edit) > yard.dog_bark_delay) {
+        switch (kind.raw()) {
+        case 0:
+        case 2: effect(g, "myBeginSound", {0x17, 0, level}); break;
+        case 1: effect(g, "myBeginSound", {0x15, 0, level}); break;
+        case 3: effect(g, "myBeginSound", {0x16, 0, level}); break;
+        }
+        const i32 now = sample_mac_tick(g, input.action.edit);
+        yard.dog_bark_delay = now + g.sim.below(30) + 60;
     }
 }
 
@@ -677,7 +692,7 @@ void foot_fall(Game& g, i16 x, i16 y, ActionInput& action) {
     auto& yard = g.yard;
     i16 i, j, a, x2, y2;
 
-    // myBeginSound(0x23, 0, 0x14)
+    effect(g, "myBeginSound", {0x23, 0, 0x14});
     if (yard.boy_direction & 1) {
         x2 = x + 16;
         y2 = y + 6;
@@ -688,9 +703,11 @@ void foot_fall(Game& g, i16 x, i16 y, ActionInput& action) {
     for (i = x; i < x2; i++) {
         for (j = y; j < y2; j++) {
             if (i >= 0 && i <= 127 && j >= 0 && j <= 127) {
-                // DOS accepts rows past the declared height. No alias is established.
-                if (j >= 64) throw Fault("FootFall: LifeA row 64..127");
-                if ((a = g.surface.life[i][j]) != 0) {
+                // DOS tests y through 127 but addresses LifeA at 64*i+j.
+                // Only the read carries into the next column. FindInAList
+                // still compares the original coordinates.
+                if (i == 127 && j >= 64) throw Fault("FootFall: read beyond LifeA");
+                if ((a = g.surface.life[i + (j >> 6)][j & 63]) != 0) {
                     if (is_yellow_ant(a) == 0) {
                         a = find_surface_ant(g, i, j);
                         if (a >= 0) {
@@ -841,9 +858,9 @@ void sim_colonies(Game& g, const YardViewInput* payoff) {
     }
     if (g.type != game_type::full) return;
     if (yard.red_colonies == 0 && g.red.previous_colonies != 0) {
-        // myBeginSong(SONG_REDS_ELIMINATED, 0x7e)
-        // PictStrnDialog(0, STR_REDS_ELIMINATED_FROM_YARD, 1)
-        // PictStrnDialog(STR_TAKE_HOUSE_TO_WIN) before eviction.
+        effect(g, "myBeginSong", {0x4e22, 0x7e});
+        effect(g, "PictStrnDialog", {0, 10052, 1});
+        if (!yard.for_sale) effect(g, "PictStrnDialog", {0, 10055, 1});
     }
     g.black.previous_colonies = yard.black_colonies;
     g.red.previous_colonies = yard.red_colonies;
@@ -852,13 +869,13 @@ void sim_colonies(Game& g, const YardViewInput* payoff) {
         yard.node_number = 0;
         yard.boy_here = 0;
         yard.boy_frame = -1;
-        // myBeginSong(SONG_HUMANS_LEAVE_AND_PAYOFF_BASE, 0x7e)
-        // PictStrnDialog(0, STR_HUMANS_DRIVEN_OUT, 1)
-        // PictStrnDialog(STR_ELIMINATE_REDS_TO_WIN) if red remains.
+        effect(g, "myBeginSong", {0x4e23, 0x7e});
+        effect(g, "PictStrnDialog", {0, 10054, 1});
+        if (yard.red_colonies) effect(g, "PictStrnDialog", {0, 10053, 1});
     }
     if (yard.for_sale != 0 && yard.red_colonies == 0) {
-        // myBeginSong(SONG_FULL_GAME_WIN, 0x7e)
-        // PictStrnDialog(0, STR_FULL_GAME_WON, 1)
+        effect(g, "myBeginSong", {0x4e25, 0x7e});
+        effect(g, "PictStrnDialog", {0, 10057, 1});
         g.over = 1;
         g.black_won = 1;
         draw_sim_payoff(g, payoff);
@@ -868,7 +885,7 @@ void sim_colonies(Game& g, const YardViewInput* payoff) {
         g.black.castes[3] == 0 && g.black.castes[4] == 0) {
         g.over = 1;
         g.black_won = 0;
-        // PictStrnDialog(0, STR_NO_BLACK_BREEDERS, 1)
+        effect(g, "PictStrnDialog", {0, 10056, 1});
     }
 }
 
@@ -919,9 +936,13 @@ void start_migrate(Game& g, i16 x, i16 y) {
     yard.migrate_x = (x + y - 0xee) / 28;
     if (yard.migrate_x < 0 || yard.migrate_y < 0 || yard.migrate_x > 11 || yard.migrate_y > 15)
         yard.migrate_x = -1;
-    // DOS still indexes the grid after invalidating the source.
-    if (yard.migrate_x == -1) throw Fault("StartMigrate: YMapPopB source column -1");
-    if (yard.black[yard.migrate_x][yard.migrate_y] == 0) yard.migrate_x = -1;
+    // DOS still reads column -1. For a valid row this is UnCarryCaste
+    // (tables.c, offsets 0x94 and 0xa4 in the same segment).
+    if (yard.migrate_y < 0 || yard.migrate_y > 15)
+        throw Fault("StartMigrate: source row outside the column preceding YMapPopB");
+    const u8 population = yard.migrate_x == -1 ? u8(g.tables.uncarry[yard.migrate_y])
+                                              : yard.black[yard.migrate_x][yard.migrate_y];
+    if (population == 0) yard.migrate_x = -1;
 }
 
 // recon: EndMigrate (src/simulation/yard.c)

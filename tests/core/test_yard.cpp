@@ -174,14 +174,26 @@ static void logical_inputs() {
     CHECK(g.sim == draws);
 }
 
-// yard-model/fields.json open uncertainties. Retain the original tests
-// but never read outside the declared tables in core.
+// Reads inside known storage are modelled explicitly. Unresolved
+// addresses beyond that storage still fault.
 static void bounds() {
     ActionInput action{};
     Game g;
+    start_migrate(g, 90, 106); // column -1 reads the preceding caste table
+    CHECK(g.yard.migrate_x == -1 && g.yard.migrate_y == 4);
     CHECK_FAULT(start_migrate(g, 0, 0));
     CHECK(g.yard.migrate_x == -1);
-    CHECK_FAULT(foot_fall(g, 0, 63, action));
+    // FootFall reads LifeA[0][64] as LifeA[1][0]. A player marker
+    // triggers YellowDeath, while an ordinary ant needs an exact list match.
+    g.type = game_type::quick;
+    g.player.plane = 1;
+    g.player.mode = 2;
+    g.surface.life[1][0] = 0xff;
+    const i16 draws[] = {0, 0}; // death dialog and UpdateEverything
+    action.modal_edit_draws = draws;
+    foot_fall(g, 0, 63, action);
+    CHECK(g.over && g.black.killed == 1);
+    CHECK_FAULT(foot_fall(g, 127, 63, action)); // beyond the entire LifeA grid
     g.creatures.lions.end = 1;
     g.creatures.lions.mode[0] = 1;
     CHECK_FAULT(do_ant_lions(g, action));

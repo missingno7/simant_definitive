@@ -14,22 +14,22 @@ Last update: 2026-12-12.
 | `simant_recon` gate (`python tools/validate.py`) at `042a144e` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (7 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 14 topics, 1,734 functions, 978 globals |
 | `simant_definitive` `python tools/check.py` | 15 of 15 tests pass under GCC 12.2 and MSVC 19.50, with the original game files and the vector package |
-| Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 3,392 calls of 296 functions, all 521 bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
-| Recorded original calls (`test_vectors`, package 1.1) | 1,318 calls of 193 functions pass; 168 functions of the package have no adapter yet |
+| Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 3,410 calls of 299 functions, all 526 bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
+| Recorded original calls (`test_vectors`, package 1.1) | all 2,593 calls of all 361 functions pass; three one-constant mutations detected |
 
 ## Implementation (simant_definitive)
 
-445 original functions are implemented, each marked with its canonical name.
+449 original functions are implemented, each marked with its canonical name.
 
 | Subsystem | Implemented | Verified against the original |
 |---|---|---|
 | 16-bit integer model (`simant/num.hpp`) | yes | 89,217 results of 1,134 probes compiled by the original compiler agree; 18,608 excluded inputs raise `Fault` (`tests/core/num_compiler.md`) |
 | S and R random generators | yes | every recorded draw of the function vectors (request and result) through the functions that draw |
 | Resource reader (`resources/`) | yes | all 840 records of the three databases, the four fonts and the configuration file equal the reconstruction's independent decoder (decoded form, digest per record); three records without a known schema are kept opaque |
-| State model and binding table (`simant/game.hpp`, `simant/binding.hpp`) | 521 canonical names bound | every element readable and writable through its binding (`test_binding`) |
+| State model and binding table (`simant/game.hpp`, `simant/binding.hpp`) | 526 canonical names bound | every element readable and writable through its binding (`test_binding`) |
 | World generation: `NewGame` for the four game types, `RandYard`, `RandWorld` and their call trees | yes | 61 calls executed side by side with the original machine code from the same state: all 270 bindings and both generator states equal afterwards (`tests/oracle/worldgen_compare.py`; a one-constant mutation is detected) |
 | Simulation functions: life tiles, ant lists, digging, counts, pheromones, both nests, surface ants and the red initiator, strategy, yard, yard creatures, the player ant, spider, tutorial, and the logical side of the presentation calls they make (pause, messages, dialogs with waits, redraw draws) | every function of the 17 simulation files, with real callees throughout; presentation and platform services are inputs supplied by the caller | side by side with the original machine code from the same state: 3,392 calls of 296 functions, 6,236 of 6,275 original basic blocks executed; the 39 not executed are listed per function with the condition that excludes them |
-| Vector runner (`oracle/`) | adapters for 193 functions | 1,318 recorded calls pass; its first run found two defects the live comparison had missed (calls with y = -1 that address the preceding column), fixed with regression tests |
+| Vector runner (`oracle/`) | adapters for all 361 functions of the package | 2,593 recorded calls pass. The recorded calls found defects the live comparison had missed: `StartMigrate` and `FootFall` reading past a table into its neighbour, an unbound table in the red nest fight, three startup functions that were missing (`AddRedAnts`, `GrabMap`, `GenerateTutorial`), and presentation calls dropped or nested wrongly in some thirty places; earlier, its first run found two defects the live comparison had missed (calls with y = -1 that address the preceding column), fixed with regression tests |
 | The game loop (`MainLoop` order, logical clock, speed settings), commands, save and load, presentation, audio, UI, the application | no | - |
 
 Conditions where the code stops with `Fault` because the source does not settle the
@@ -65,7 +65,6 @@ Published since the reimplementation started, each with a verifier in the gate:
    `recon.lock.json` pin this repository will keep.
 
 **Next in this repository**
-4. Vector adapters for the 168 functions without one.
 5. The game loop: `MainLoop` and `DoAntSim` scheduling under the `logical-v2` profile,
    with the clock inputs that are now scattered over call parameters consolidated into
    game state; whole-game comparison with the scenario captures, first divergence

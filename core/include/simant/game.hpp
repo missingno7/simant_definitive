@@ -278,6 +278,8 @@ struct Tables {
     Array<u8, 16> combat_level, combat_odds;
     Array<u8, 4> food_dx, food_dy;
     Array<u8, 8> hole_border, sow;
+    Array<u8, 16> nest_fight_mode;
+    Array<i8, 30> tutorial_x, tutorial_y, tutorial_black, tutorial_red;
     Array<u8, 8> lion_ring;
     Array<u8, 25> knob;
     Array<u8, 9> penny, clip;

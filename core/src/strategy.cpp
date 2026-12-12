@@ -153,7 +153,8 @@ i16 gstr_r(Game& g, EditInput& edit) {
 // recon: StartAttack (src/simulation/strategy.c)
 void start_attack(Game& g, EditInput& edit) {
     g.forced_attacks = g.sim.below(100) + 30;
-    // myBeginSong(SONG_START_ATTACK, 0x3f)
+    effect(g, "myBeginSong", {0x2b0a, 0x3f});
+    if (g.effects) return effect(g, "EditMessage", {EffectArg("AdviceStrs", 5), 120, 0});
     timed_message(g, message_token(g.view.advice, 5), 120, 0, edit);
 }
 

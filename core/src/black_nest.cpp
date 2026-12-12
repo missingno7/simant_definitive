@@ -200,7 +200,7 @@ void do_rest_b(Game& g, i16 x, i16 y, i16 attacker, ActionInput& action) {
         return;
     }
     if (g.controls.silly == 1)
-        report_balloon(g.view, g.view.balloons.rest, x, y, 2);
+        request_balloon(g, "RestBalloons", g.view.balloons.rest, x, y, 2);
 }
 
 // recon: DoDrownB (src/simulation/black_nest.c)
@@ -262,7 +262,7 @@ void do_nest_fight_b(Game& g, i16 x, i16 y) {
             ants.mode[g.ant_index] =
                 get_new_mode(g, (ants.type[g.ant_index] & 0x78) >> 3, ants.type[g.ant_index]);
     } else if (g.controls.silly == 1)
-        report_balloon(g.view, g.view.balloons.fight, x, y, 2);
+        request_balloon(g, "FightBalloons", g.view.balloons.fight, x, y, 2);
 }
 
 // recon: CheckNestFightB (src/simulation/black_nest.c)
@@ -343,7 +343,7 @@ void sim_egg_b(Game& g, i16 x, i16 y) {
         }
     }
     if (g.controls.silly != 0 && mode < 0)
-        report_balloon(g.view, g.view.balloons.egg, x, y, 2);
+        request_balloon(g, "EggBalloons", g.view.balloons.egg, x, y, 2);
     nest.life[x][y] = attr;
     ants.type[g.ant_index] = attr;
     ants.status[g.ant_index] = 0;
@@ -362,7 +362,7 @@ void sim_queen_b(Game& g, i16 x, i16 y, i16 caste, i16 attr, ActionInput& action
             if (g.black.health == 0) {
                 ants.type[g.ant_index] = 0;
                 nest.life[x][y] = ants.type[g.ant_index];
-                // PictStrnDialog(0, STR_BLACK_QUEEN_STARVED, 1);
+                effect(g, "PictStrnDialog", {0, 10015, 1});
                 return;
             }
             if (queen_move_b(g, x, y, attr, action) != 0) return;
@@ -375,7 +375,7 @@ void sim_queen_b(Game& g, i16 x, i16 y, i16 caste, i16 attr, ActionInput& action
         }
         nest.life[x][y] = t;
         if (g.controls.silly != 0)
-            report_balloon(g.view, g.view.balloons.queen, x, y, 2);
+            request_balloon(g, "QueenBalloons", g.view.balloons.queen, x, y, 2);
     } else if (caste == 13) {
         t = ants.type[g.ant_index];
         nest.life[x][y] = t;
@@ -760,7 +760,7 @@ void do_dig_in_b(Game& g, i16 x, i16 y, i16 attr, i16 caste, ActionInput& action
         if (dig_tile_them(g, Side::black, nx, ny)) {
             ants.type[g.ant_index] += 0x18;
             ants.mode[g.ant_index] = 5;
-            // myBeginSound(0x11, 0, 0);
+            effect(g, "myBeginSound", {0x11, 0, 0});
         } else {
             ants.mode[g.ant_index] = get_new_mode_b(g, caste);
             return;

@@ -37,13 +37,14 @@ sine=next(struct.unpack('>64h',a.payload) for a in formats.database((r/'assets/S
 private = {}
 for module in b.modules.load_manifest()["modules"].values():
  path = module["source"]
- if path not in ("src/simulation/map_patches.c", "src/simulation/yard_creatures.c"):
+ if path not in ("src/simulation/map_patches.c", "src/simulation/yard_creatures.c",
+                 "src/simulation/red_nest.c", "src/simulation/world_generation.c"):
   continue
  slot = module["placements"]["_DATA"]
  base = slot["seg"] * 16 + slot["off"]
  source = (r / path).read_text(encoding="latin1")
  pos = 0
- for name, dims in re.findall(r"^static unsigned char (\w+)((?:\[\d+\])+)", source, re.M):
+ for name, dims in re.findall(r"^static (?:unsigned )?char (?:near )?(\w+)((?:\[\d+\])+)", source, re.M):
   size = 1
   for dim in re.findall(r"\d+", dims):
    size *= int(dim)

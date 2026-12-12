@@ -94,7 +94,7 @@ void do_ant_move_y(Game& g, ActionInput& input) {
     if (p.plane == 1) {
         if (is_surface_hole(g, p.x, p.y) == 0) goto done;
         if (p.goal_plane > 1 || (p.goal_plane == p.plane && p.goal_x == p.x && p.goal_y == p.y)) {
-            edit_update_draw(g, input.edit); // DoMapUpdateDraw is empty
+            edit_and_map_update_draw(g, input.edit);
             oldplane = p.plane;
             enter_nest(g, input.edit);
             if (p.goal_plane != oldplane || p.goal_x != x || p.goal_y != y ||
@@ -106,7 +106,7 @@ void do_ant_move_y(Game& g, ActionInput& input) {
         goto done;
     }
     if (p.y == 0) {
-        edit_update_draw(g, input.edit); // DoMapUpdateDraw is empty
+        edit_and_map_update_draw(g, input.edit);
         oldplane = p.plane;
         exit_nest(g, input.edit);
         if (p.goal_plane != oldplane || p.goal_x != x || p.goal_y != y || p.plane == g.view.plane)
@@ -122,9 +122,12 @@ void do_ant_move_y(Game& g, ActionInput& input) {
     else
         p.plane = 2;
     set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0xff);
-    // myBeginSound(SND_REJECT, 0, 0x7e);
+    effect(g, "myBeginSound", {1, 0, 0x7e});
     goto_my_ant(g, input.edit);
-    if (p.plane == 3) timed_message(g, message_token(g.view.prompts, 4), 360, 0, input.edit);
+    if (p.plane == 3) {
+        if (g.effects) effect(g, "EditMessage", {EffectArg("WindPromptStrs", 4), 360, 0});
+        else timed_message(g, message_token(g.view.prompts, 4), 360, 0, input.edit);
+    }
 moved:
     result = -1;
 done:
@@ -134,7 +137,7 @@ done:
         result = -1;
     if (result == 0) return;
     if (result == -2) {
-        // myBeginSound(SND_REJECT, 0, 0x7e);
+        effect(g, "myBeginSound", {1, 0, 0x7e});
         goto_my_ant(g, input.edit);
     } else if (p.command == 3) {
         p.started_fight = 1;
@@ -501,6 +504,7 @@ i16 get_my_dir(Game& g, i16 p1, i16 x1, i16 y1, i16 p2, i16 x2, i16 y2) {
 // recon: AnimYellowFight (src/simulation/yellow_ant.c)
 void anim_yellow_fight(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, i16 kind,
                        ActionInput& input) {
+    if (g.effects) return effect(g, "AnimYellowFight", {plane, x, y, dir, type, kind});
     auto& p = g.player;
     set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0xff);
     edit_update_draw(g, input.edit);
@@ -551,6 +555,7 @@ void anim_yellow_fight(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, i16 
 
 // recon: AnimYellowInsane (src/simulation/yellow_ant.c)
 void anim_yellow_insane(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, ActionInput& input) {
+    if (g.effects) return effect(g, "AnimYellowInsane", {plane, x, y, dir, type});
     auto& p = g.player;
     // WinPrintf
     set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0xff);

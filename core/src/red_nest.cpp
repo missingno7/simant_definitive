@@ -8,7 +8,6 @@
 #include "simant/strategy.hpp"
 #include "simant/surface_ants.hpp"
 #include "simant/yellow_ant.hpp"
-#include "table.hpp"
 
 namespace simant {
 
@@ -227,7 +226,7 @@ void do_rest_r(Game& g, i16 x, i16 y, i16 attacker, ActionInput& action) {
         return;
     }
     if (g.controls.silly != 0)
-        report_balloon(g.view, g.view.balloons.rest, x, y, 3);
+        request_balloon(g, "RestBalloons", g.view.balloons.rest, x, y, 3);
 }
 
 // recon: DoDrownR (src/simulation/red_nest.c)
@@ -264,7 +263,6 @@ void do_rand_r(Game& g, i16 x, i16 y, i16 attr, i16 mode_arg, ActionInput& actio
 void do_nest_fight_r(Game& g, i16 x, i16 y) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
-    constexpr auto fight_mode = table<u8>({1, 1, 1, 3, 0, 5, 2, 3, 0, 5, 0, 0, 9, 9, 10, 0});
     ants.type[g.ant_index] = (ants.type[g.ant_index] & 0xf8) + g.sim.below(7);
     nest.life[x][y] = ants.type[g.ant_index];
     if (g.sim.rand16() == 0) {
@@ -274,9 +272,9 @@ void do_nest_fight_r(Game& g, i16 x, i16 y) {
         if (!(ants.type[g.ant_index] & 0x80))
             ants.mode[g.ant_index] = 7;
         else
-            ants.mode[g.ant_index] = fight_mode[(ants.type[g.ant_index] & 0x78) >> 3];
+            ants.mode[g.ant_index] = g.tables.nest_fight_mode[(ants.type[g.ant_index] & 0x78) >> 3];
     } else if (g.controls.silly != 0)
-        report_balloon(g.view, g.view.balloons.fight, x, y, 3);
+        request_balloon(g, "FightBalloons", g.view.balloons.fight, x, y, 3);
 }
 
 // recon: CheckNestFightR (src/simulation/red_nest.c)
@@ -350,7 +348,7 @@ void sim_egg_r(Game& g, i16 x, i16 y) {
         }
     }
     if (g.controls.silly != 0 && mode < 0)
-        report_balloon(g.view, g.view.balloons.egg, x, y, 3);
+        request_balloon(g, "EggBalloons", g.view.balloons.egg, x, y, 3);
     nest.life[x][y] = attr;
     ants.type[g.ant_index] = attr;
     ants.status[g.ant_index] = 0;
@@ -368,7 +366,7 @@ void sim_queen_r(Game& g, i16 x, i16 y, i16 caste, i16 attr) {
         if (g.sim.rand64() == 0) {
             if (g.red.health == 0) {
                 nest.life[x][y] = ants.type[g.ant_index] = 0;
-                // PictStrnDialog(0, STR_RED_QUEEN_STARVED, 1);
+                effect(g, "PictStrnDialog", {0, 10016, 1});
                 return;
             }
             if (queen_move_r(g, x, y, attr)) return;
@@ -381,7 +379,7 @@ void sim_queen_r(Game& g, i16 x, i16 y, i16 caste, i16 attr) {
         }
         nest.life[x][y] = type;
         if (g.controls.silly != 0)
-            report_balloon(g.view, g.view.balloons.queen, x, y, 3);
+            request_balloon(g, "QueenBalloons", g.view.balloons.queen, x, y, 3);
     } else if (caste == 13) {
         type = ants.type[g.ant_index];
         nest.life[x][y] = type;
@@ -702,7 +700,7 @@ void do_dig_in_r(Game& g, i16 x, i16 y, i16 attr, i16 caste, ActionInput& action
         if (dig_tile_them(g, Side::red, nx, ny)) {
             ants.type[g.ant_index] += 0x18;
             ants.mode[g.ant_index] = 5;
-            // myBeginSound(SND_NEST_ENTRANCE, 0, 0);
+            effect(g, "myBeginSound", {0x12, 0, 0});
         } else {
             ants.mode[g.ant_index] = 0;
             return;

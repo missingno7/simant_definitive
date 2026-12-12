@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "simant/ant_lists.hpp"
+#include "simant/black_nest.hpp"
 #include "simant/creatures.hpp"
 #include "simant/digging.hpp"
 #include "simant/food_water_counts.hpp"
@@ -12,9 +13,12 @@
 #include "simant/map_patches.hpp"
 #include "simant/pheromones.hpp"
 #include "simant/random.hpp"
-#include "simant/surface_ants.hpp"
+#include "simant/red_nest.hpp"
 #include "simant/spider.hpp"
+#include "simant/strategy.hpp"
+#include "simant/surface_ants.hpp"
 #include "simant/world_generation.hpp"
+#include "simant/yard.hpp"
 #include "simant/yellow_ant.hpp"
 
 namespace simant::oracle {
@@ -44,15 +48,22 @@ T argument(Call& c, std::size_t i) {
     }
 }
 
-// Bind Game, colony or side first. The remaining C++ parameters specify
-// the exact positional input types, including writable reference homes.
-template<class R, class... A, class... Prefix>
+// Game, colony or side come first. ActionInput, when needed, comes last.
+// The parameters in between give the exact positional input types,
+// including writable reference homes.
+template<bool WithAction = false, class R, class... A, class... Prefix>
 Result invoke(Call& c, R (*fn)(A...), Prefix&&... prefix) {
-    constexpr auto count = sizeof...(A) - sizeof...(Prefix);
+    constexpr auto count = sizeof...(A) - sizeof...(Prefix) - (WithAction ? 1 : 0);
     c.arity(count);
     auto run = [&]<std::size_t... I>(std::index_sequence<I...>) -> R {
-        return fn(prefix..., argument<std::tuple_element_t<sizeof...(Prefix) + I,
-                                                          std::tuple<A...>>>(c, I)...);
+        auto call = [&](auto&... suffix) -> R {
+            return fn(prefix..., argument<std::tuple_element_t<sizeof...(Prefix) + I,
+                                                              std::tuple<A...>>>(c, I)..., suffix...);
+        };
+        if constexpr (WithAction) {
+            ActionInput input{c.modifiers, {}};
+            return call(input);
+        } else return call();
     };
     if constexpr (std::is_void_v<R>) {
         run(std::make_index_sequence<count>{});
@@ -61,8 +72,14 @@ Result invoke(Call& c, R (*fn)(A...), Prefix&&... prefix) {
 }
 
 template<auto fn> Result game(Call& c) { return invoke(c, fn, c.game); }
-template<auto fn> Result action(Call& c) {
-    ActionInput input{c.modifiers, {}};
+template<auto fn> Result action(Call& c) { return invoke<true>(c, fn, c.game); }
+template<auto fn> Result edit(Call& c) {
+    EditInput input{};
+    return invoke(c, fn, c.game, input);
+}
+template<auto fn> Result yard(Call& c) {
+    ActionInput action_input{c.modifiers, {}};
+    YardInput input{action_input};
     return invoke(c, fn, c.game, input);
 }
 template<auto fn> Result plain(Call& c) { return invoke(c, fn); }
@@ -149,6 +166,10 @@ constexpr Entry registry[] = {
     {"InitYelloAnt", game<init_yellow_ant>},
     {"fracSIN", game<frac_sin>},
     {"fracCOS", game<frac_cos>},
+    {"AddBlackAnts", game<add_black_ants>},
+    {"AddRedAnts", game<add_red_ants>},
+    {"GrabMap", game<grab_map>},
+    {"GenerateTutorial", action<generate_tutorial>},
     {"AddFood", game<add_food>},
     {"InitSpider", game<init_spider>},
     {"InitAntLions", game<init_ant_lions>},
@@ -297,12 +318,7 @@ constexpr Entry registry[] = {
     {"EndTargetMode", game<end_target_mode>},
     {"StartLifeTransfer", game<start_life_transfer>},
     {"EndLifeTransferMode", game<end_life_transfer_mode>},
-    {"ExchangeLives", [](Call& c) -> Result {
-        c.arity(3);
-        ActionInput input{c.modifiers, {}};
-        exchange_lives(c.game, c.word(0), c.word(1), c.word(2), input);
-        return {};
-    }},
+    {"ExchangeLives", action<exchange_lives>},
     {"DoLifeExchange", [](Call& c) -> Result {
         c.arity(3);
         return do_life_exchange(c.game, c.word(0), c.word(1), c.word(2), c.modifiers);
@@ -311,12 +327,7 @@ constexpr Entry registry[] = {
     {"PickupMyRock", game<pickup_player_rock>},
     {"FindEggAt", game<find_egg_at>},
     {"FindLifeAt", game<find_life_at>},
-    {"EatMyFood", [](Call& c) -> Result {
-        c.arity(1);
-        ActionInput input{c.modifiers, {}};
-        eat_player_food(c.game, c.word(0), input);
-        return {};
-    }},
+    {"EatMyFood", action<eat_player_food>},
     {"PickupMyEgg", game<pickup_player_egg>},
     {"TileCanBeMovedOn", game<tile_can_be_moved_on>},
     {"IsNotBarrier", game<is_not_barrier>},
@@ -333,16 +344,201 @@ constexpr Entry registry[] = {
     {"DropMyObject", drop<drop_player_object>},
     {"PickupMyObject", game<pickup_player_object>},
     {"IsLiftable", game<is_liftable>},
-    {"TryMyDropOrLift", [](Call& c) -> Result {
-        c.arity(3);
-        ActionInput input{c.modifiers, {}};
-        return try_player_drop_or_lift(c.game, c.word(0), c.word(1), c.word(2), input);
-    }},
+    {"TryMyDropOrLift", action<try_player_drop_or_lift>},
     {"IsItAHole", game<is_hole_at>},
-    {"EnterNest", [](Call& c) -> Result {
-        EditInput edit{};
-        return invoke(c, enter_nest, c.game, edit);
+    {"EnterNest", edit<enter_nest>},
+
+    // Surface ants
+    {"DoAntSim", [](Call& c) -> Result {
+        c.arity(0);
+        ActionInput input{c.modifiers, {}};
+        YardInput yard_input{input};
+        do_ant_sim(c.game, yard_input);
+        return {};
     }},
+    {"DoSmells", action<do_smells>},
+    {"ClrModePop", game<clear_mode_pop>},
+    {"TallyModePop", game<tally_mode_pop>},
+    {"FeedAnts", game<feed_ants>},
+    {"DoAntSimA", action<do_ant_sim_a>},
+    {"SimEggA", game<sim_egg_a>},
+    {"SimQueenA", game<sim_queen_a>},
+    {"LostHeadA", game<lost_head_a>},
+    {"DoRestAnt", game<do_rest_ant>},
+    {"DoRepoLoit", action<do_repo_loit>},
+    {"DoRepoExit", action<do_repo_exit>},
+    {"DoRepoFly", game<do_repo_fly>},
+    {"DoDefendNest", action<do_defend_nest>},
+    {"DoRandAntA", action<do_rand_ant_a>},
+    {"DoRandAntAA", action<do_rand_ant_aa>},
+    {"DoDigOutAntA", game<do_dig_out_ant_a>},
+    {"DoToNestAnt", action<do_to_nest_ant>},
+    {"DoToAlarm", action<do_to_alarm>},
+    {"DoReturnFoodAnt", game<do_return_food_ant>},
+    {"DoForageAnt", action<do_forage_ant>},
+    {"DoRecruitAnt", action<do_recruit_ant>},
+    {"GoInNest", game<go_in_nest>},
+    {"StartFightA", game<start_fight_a>},
+    {"GetWinner", game<get_winner>},
+    {"DoFightA", game<do_fight_a>},
+    {"DeadAntHere", game<dead_ant_here>},
+    {"RandTurn", game<rand_turn>},
+    {"DoAttackAnt", action<do_attack_ant>},
+
+    // Black nest
+    {"DoAntSimB", action<do_ant_sim_b>},
+    {"DoNestAntB", action<do_nest_ant_b>},
+    {"RaidInB", action<raid_in_b>},
+    {"RaidOutB", action<raid_out_b>},
+    {"DoRestB", action<do_rest_b>},
+    {"DoDrownB", game<do_drown_b>},
+    {"DoRandB", action<do_rand_b>},
+    {"DoRecruitN", action<do_recruit_n>},
+    {"DoNestFightB", game<do_nest_fight_b>},
+    {"CheckNestFightB", action<check_nest_fight_b>},
+    {"DropFoodB", game<drop_food_b>},
+    {"SimEggB", game<sim_egg_b>},
+    {"SimQueenB", action<sim_queen_b>},
+    {"GetBestDir", game<get_best_dir>},
+    {"QueenMoveB", action<queen_move_b>},
+    {"MakeNewTailB", game<make_new_tail_b>},
+    {"KillTailB", game<kill_tail_b>},
+    {"LostHeadB", game<lost_head_b>},
+    {"LostTailB", game<lost_tail_b>},
+    {"TryMoveDirB", action<try_move_dir_b>},
+    {"DoNestingB", action<do_nesting_b>},
+    {"TryEatFoodB", game<try_eat_food_b>},
+    {"EatFoodB", game<eat_food_b>},
+    {"StealFoodB", game<steal_food_b>},
+    {"DecEatB", game<dec_eat_b>},
+    {"DoFoodInB", action<do_food_in_b>},
+    {"DoDigInB", action<do_dig_in_b>},
+    {"DoDigOutB", action<do_dig_out_b>},
+    {"LeaveNestB", game<leave_nest_b>},
+    {"GetOutB", action<get_out_b>},
+
+    // Red nest
+    {"DoAntSimR", action<do_ant_sim_r>},
+    {"DoNestAntR", action<do_nest_ant_r>},
+    {"RaidInR", game<raid_in_r>},
+    {"StayInR", game<stay_in_r>},
+    {"RaidOutR", game<raid_out_r>},
+    {"DoRestR", action<do_rest_r>},
+    {"DoDrownR", game<do_drown_r>},
+    {"DoRandR", action<do_rand_r>},
+    {"DoNestFightR", game<do_nest_fight_r>},
+    {"CheckNestFightR", action<check_nest_fight_r>},
+    {"DropFoodR", game<drop_food_r>},
+    {"SimEggR", game<sim_egg_r>},
+    {"SimQueenR", game<sim_queen_r>},
+    {"QueenMoveR", game<queen_move_r>},
+    {"MakeNewTailR", game<make_new_tail_r>},
+    {"KillTailR", game<kill_tail_r>},
+    {"LostHeadR", game<lost_head_r>},
+    {"LostTailR", game<lost_tail_r>},
+    {"TryMoveDirR", game<try_move_dir_r>},
+    {"DoNestingR", game<do_nesting_r>},
+    {"TryEatFoodR", game<try_eat_food_r>},
+    {"EatFoodR", game<eat_food_r>},
+    {"StealFoodR", game<steal_food_r>},
+    {"DecEatR", game<dec_eat_r>},
+    {"DoFoodInR", action<do_food_in_r>},
+    {"DoDigInR", action<do_dig_in_r>},
+    {"DoDigOutR", action<do_dig_out_r>},
+    {"GetOutR", game<get_out_r>},
+
+    // Strategy
+    {"GetStrategy", edit<get_strategy>},
+    {"GstrB", game<gstr_b>},
+    {"SetCasteProd", game<set_caste_prod>},
+    {"SetModeProd", game<set_mode_prod>},
+    {"GstrR", edit<gstr_r>},
+    {"StartAttack", edit<start_attack>},
+    {"ForceModeA", game<force_mode_a>},
+    {"ForceModeB", game<force_mode_b>},
+    {"Recruit", game<recruit>},
+    {"UnRecruit", game<unrecruit>},
+    {"RecruitRed", game<recruit_red>},
+    {"UnRecruitRed", game<unrecruit_red>},
+    {"GetNewMode", game<get_new_mode>},
+    {"GetNewModeB", game<get_new_mode_b>},
+    {"GetNewModeR", game<get_new_mode_r>},
+    {"GetForageDir", game<get_forage_dir>},
+    {"GetNestDir", game<get_nest_dir>},
+    {"GetAlarmDir", game<get_alarm_dir>},
+    {"GetRandDir", game<get_rand_dir>},
+    {"GetDefendDir", game<get_defend_dir>},
+    {"GetRedDefendDir", game<get_red_defend_dir>},
+    {"Bounce", game<bounce>},
+
+    // Yard
+    {"DoSimYard", yard<do_sim_yard>},
+    {"SimRain", yard<sim_rain>},
+    {"SimKidOutside", yard<sim_kid_outside>},
+    {"GetMowDir", yard<get_mow_dir>},
+    {"NotMowed", game<not_mowed>},
+    {"IsValidYard", plain<is_valid_yard>},
+    {"InitGrassMap", game<init_grass_map>},
+    {"SimKidInside", yard<sim_kid_inside>},
+    {"SimBird", game<sim_bird>},
+    {"SimCat", yard<sim_cat>},
+    {"SimDog", yard<sim_dog>},
+    {"FollowBoyDir", yard<follow_boy_dir>},
+    {"FollowCatDir", game<follow_cat_dir>},
+    {"MakeBark", yard<make_bark>},
+    {"FootFall", action<foot_fall>},
+    {"MowerFall", action<mower_fall>},
+    {"MaintainSwarm", game<maintain_swarm>},
+    {"SimColonies", [](Call& c) -> Result {
+        c.arity(0);
+        sim_colonies(c.game);
+        return {};
+    }},
+    {"GetNearbyPatches", game<get_nearby_patches>},
+    {"Reproduce", game<reproduce>},
+    {"StartMigrate", game<start_migrate>},
+    {"EndMigrate", game<end_migrate>},
+
+    // Yard creatures
+    {"DoSow", game<do_sow>},
+    {"DoAntLions", action<do_ant_lions>},
+    {"SetAntLion", game<set_ant_lion>},
+    {"FindInLionList", game<find_in_lion_list>},
+    {"KillAntLion", game<kill_ant_lion>},
+    {"DoPillar", game<do_pillar>},
+    {"StorePillarMap", game<store_pillar_map>},
+    {"ReplacePillarMap", game<replace_pillar_map>},
+    {"MakeAPill", game<make_a_pill>},
+    {"PlacePillTile", game<place_pill_tile>},
+    {"PillGetLife", game<pill_get_life>},
+    {"IsPillDead", game<is_pill_dead>},
+    {"MakePillFood", game<make_pill_food>},
+    {"PillFoodTile", game<pill_food_tile>},
+
+    // Spider
+    {"MoveSpider", action<move_spider>},
+    {"ScanForAnts", game<scan_for_ants>},
+    {"KillSpider", game<kill_spider>},
+    {"SFoundAnt", game<spider_found_ant>},
+    {"SpiderScan", action<spider_scan>},
+    {"SGetDis", plain<spider_distance>},
+
+    // Yellow ant
+    {"DoAntMoveY", action<do_ant_move_y>},
+    {"DoAntSimY", action<do_ant_sim_y>},
+    {"ExitNest", edit<exit_nest>},
+    {"GetMyDis", game<get_my_dis>},
+    {"GetMyBestDirs", game<get_my_best_dirs>},
+    {"GetMyRandDirs", game<get_my_rand_dirs>},
+    {"CheckMyBestDirs", game<check_my_best_dirs>},
+    {"GetMyNextRandDirs", game<get_my_next_rand_dirs>},
+    {"GetMyInitialRandDir", game<get_my_initial_rand_dir>},
+    {"GetMyBestDir", game<get_my_best_dir>},
+    {"GetMyDir", game<get_my_dir>},
+    {"YellowFight", action<yellow_fight>},
+
+    // Player commands
+    {"YellowDeath", action<yellow_death>},
 };
 
 }  // namespace

@@ -156,11 +156,11 @@ void do_ant_lions(Game& g, ActionInput& input) {
                         nx = x + g.tables.dx[d] * 2;
                         if (is_clear_tile(g, 1, nx, ny = y + g.tables.dy[d] * 2) == 1) {
                             set_map(g, 1, nx, ny, tile);
-                            // myBeginSound(SND_ROCK_ACTION, 0, 10);
+                            effect(g, "myBeginSound", {30, 0, 10});
                             break;
                         }
                     }
-                    // snd_antlion_effect_noop(0x26, 0, 0, 0, 6000L, 10);
+                    effect(g, "snd_antlion_effect_noop");
                     lions.hold[i] = 0x19;
                     lions.mode[i] = 1;
                     lions.frame[i] = 1;
@@ -181,7 +181,7 @@ void do_ant_lions(Game& g, ActionInput& input) {
                                      g.player.direction);
                     yellow_death(g, 2, input);
                 } else {
-                    g.sim.rand8(); // snd_antlion_effect_noop on zero
+                    if (g.sim.rand8() == 0) effect(g, "snd_antlion_effect_noop");
                     j = find_surface_ant(g, nx, ny);
                     if (j >= 0) remove_surface_ant(g, j);
                     if ((tile & 0x80) == 0)
@@ -203,8 +203,7 @@ void do_ant_lions(Game& g, ActionInput& input) {
                     0)
                     count++;
             if (count >= 7) {
-                if (g.controls.picture_dialogs)
-                    modal_draws(g, input); // PictStrnDialog(STR_ANT_LION_KILLED)
+                picture_dialog(g, input, 0, 10050, 0);
                 kill_ant_lion(g, i);
                 continue;
             }

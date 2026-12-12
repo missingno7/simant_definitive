@@ -131,7 +131,7 @@ void feed_ants(Game& g) {
         return;
     if (g.surface.food >= g.surface.next_feed)
         return;
-    add_food(g, 0x96); // myBeginSound(SND_ADD_FOOD) only plays.
+    add_food(g, 0x96, 1);
     g.surface.next_feed = g.sim.below(0x32) + 1;
 }
 
@@ -288,7 +288,7 @@ void do_rest_ant(Game& g, i16 index) {
     else if (g.sim.rand4() == 0)
         ants.mode[index] = ant_ids::forage_mode;
     else if (g.controls.silly == 1)
-        report_balloon(g.view, g.view.balloons.rest, x, y, 1);
+        request_balloon(g, "RestBalloons", g.view.balloons.rest, x, y, 1);
 }
 
 // recon: DoRepoLoit (src/simulation/surface_ants.c)
@@ -347,7 +347,7 @@ void do_repo_fly(Game& g, i16 index) {
                 if (g.sim.rand16() == 0) {
                     if (red == 0) {
                         g.black.stored_queens++;
-                        // InvalQueenStorageDisp is empty.
+                        effect(g, "InvalQueenStorageDisp");
                     } else
                         g.red.stored_queens++;
                 }
@@ -1007,7 +1007,7 @@ void do_fight_a(Game& g, i16 index) {
         ants.status[index] = 0;
         dead_ant_here(g, x, y, ants.type[index] & 0x80);
     } else if (g.controls.silly == 1)
-        report_balloon(g.view, g.view.balloons.fight, x, y, 1);
+        request_balloon(g, "FightBalloons", g.view.balloons.fight, x, y, 1);
 }
 
 // recon: DeadAntHere (src/simulation/surface_ants.c)

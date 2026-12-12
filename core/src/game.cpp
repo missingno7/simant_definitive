@@ -155,7 +155,20 @@ Game::Game() {
     tables.food_dx = table<u8>({0, 1, 0, 255});
     tables.food_dy = table<u8>({255, 0, 1, 0});
     tables.hole_border = table<u8>({0x19, 0x1a, 0x1c, 0x1f, 0x1e, 0x1d, 0x1b, 0x18});
-    // File-local arrays in yard_creatures.c and map_patches.c.
+    // File-local arrays in red_nest.c, world_generation.c, yard_creatures.c and map_patches.c.
+    tables.nest_fight_mode = table<u8>({1, 1, 1, 3, 0, 5, 2, 3, 0, 5, 0, 0, 9, 9, 10, 0});
+    tables.tutorial_black = table<i8>({
+        2, 4, 6, 5, 7, 4, 2, 2, 3, 6, 1, 7, 4, 5, 3,
+        1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0});
+    tables.tutorial_red = table<i8>({
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 4, 6, 3, 4, 6, 5, 6, 3, 0, 4, 3, 2, 5});
+    tables.tutorial_x = table<i8>({
+        0, 1, 2, 5, 7, 2, 2, 7, 8, 6, 3, 7, 7, 10, 11,
+        6, 8, 10, 11, 9, 10, 11, 9, 10, 11, 9, 10, 10, 10, 11});
+    tables.tutorial_y = table<i8>({
+        0, 0, 0, 0, 0, 1, 2, 2, 2, 3, 4, 4, 5, 5, 5,
+        6, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 10, 11, 11});
     tables.lion_ring = table<u8>({1, 2, 4, 7, 6, 5, 3, 0});
     tables.knob = table<u8>({0x40, 0x41, 0x41, 0x41, 0x42, 0x43, 0x4e, 0x4e, 0x4e, 0x44,
                               0x43, 0x4e, 0x4c, 0x4e, 0x44, 0x43, 0x4e, 0x4e, 0x4e, 0x44,

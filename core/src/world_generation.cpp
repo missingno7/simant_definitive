@@ -594,9 +594,15 @@ void rand_yard(Game& g) {
     }
 }
 
+namespace {
+
 // recon: AddBlackAnts (src/simulation/world_generation.c)
-void add_black_ants(Game& g, i16 count) {
-    for (i16 x = 0; x < 64; ++x) {
+// recon: AddRedAnts (src/simulation/world_generation.c)
+void add_ants(Game& g, Side side, i16 count) {
+    const bool red = side == Side::red;
+    const i16 start = red ? i16{127} : i16{0};
+    const i16 step = red ? i16{-1} : i16{1};
+    for (i16 x = start; red ? x >= 64 : x < 64; x += step) {
         for (i16 y = 16; y < 48; ++y) {
             if (g.surface.terrain[x][y] < 0x50 && !g.surface.life[x][y]) {
                 i16 base, kind;
@@ -607,7 +613,7 @@ void add_black_ants(Game& g, i16 count) {
                     base = 0x10;
                     kind = 4;
                 }
-                const i16 type = g.sim.rand8() + base;
+                const i16 type = g.sim.rand8() + base + (red ? i16{0x80} : i16{0});
                 g.surface.life[x][y] = type;
                 add_surface_ant(g, x, y, type, kind, 0);
                 if (--count <= 0) return;
@@ -615,6 +621,23 @@ void add_black_ants(Game& g, i16 count) {
             }
         }
     }
+}
+
+}  // namespace
+
+// recon: AddBlackAnts (src/simulation/world_generation.c)
+void add_black_ants(Game& g, i16 count) { add_ants(g, Side::black, count); }
+
+// recon: AddRedAnts (src/simulation/world_generation.c)
+void add_red_ants(Game& g, i16 count) { add_ants(g, Side::red, count); }
+
+// recon: GrabMap (src/simulation/world_generation.c)
+i16 grab_map(const Game& g, i16 x, i16 y) {
+    if (x > 127) x = 0;
+    else if (x < 0) x = 127;
+    if (y > 63) y = 0;
+    else if (y < 0) y = 63;
+    return g.surface.terrain[x][y];
 }
 
 }  // namespace simant

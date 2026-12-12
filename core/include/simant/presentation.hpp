@@ -37,6 +37,7 @@ struct EffectSink {
 
 void effect(const Game& g, std::string_view callee, std::initializer_list<EffectArg> args = {});
 std::int64_t reply(const Game& g, std::string_view callee);
+std::int64_t reply(const Game& g, std::string_view callee, std::initializer_list<EffectArg> args);
 void wait_for_sound(const Game& g);
 
 // Logical command inputs. No host keyboard, audio device or clock in core.
@@ -107,6 +108,7 @@ i16 absolute(i16 value);
 // Consume a logical sample. No RNG.
 i32 next_tick(EditInput& input);
 i32 mac_tick(EditInput& input);
+i32 sample_mac_tick(const Game& g, EditInput& input);
 
 // recon: SetAlarmDropState (src/ui/yellow_commands.c)
 // Sets drop mode and the scent layer. Quiet affects sound only. No RNG.
@@ -123,6 +125,9 @@ void laser_fire(Game& g, const ActionInput& input);
 // recon: UpdateEverything (src/ui/view_dialog_helpers.c)
 // Only admitted Edit draws change speech, ribbon, dirty flags and S.
 void modal_draws(Game& g, ActionInput& input);
+// recon: PictStrnDialog (src/ui/scenario_dialogs.c)
+// A forced picture bypasses the events option.
+void picture_dialog(Game& g, ActionInput& input, i16 picture, i16 text, i16 force);
 
 // recon: SpiderDialog (src/ui/scenario_dialogs.c)
 // Takes S(2) for the text variant before the forced dialog.
@@ -156,6 +161,7 @@ bool song_done(ActionInput& input);
 // Retain a visible speech target or replace its pending point and plane.
 // No draws here. DrawCurBalloons makes the choices on an admitted redraw.
 void report_balloon(const View& view, SpeechTarget& target, i16 x, i16 y, i16 plane);
+void request_balloon(Game& g, std::string_view name, SpeechTarget& target, i16 x, i16 y, i16 plane);
 
 // recon: HistUpdate (src/ui/history_window.c)
 // Record the ten series in the history ring and advance its cursor. No draws.

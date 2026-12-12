@@ -14,8 +14,12 @@ void effect(const Game& g, std::string_view callee, std::initializer_list<Effect
 }
 
 std::int64_t reply(const Game& g, std::string_view callee) {
+    return reply(g, callee, {});
+}
+
+std::int64_t reply(const Game& g, std::string_view callee, std::initializer_list<EffectArg> args) {
     if (g.effects) {
-        auto result = g.effects->call(callee, {}).result;
+        auto result = g.effects->call(callee, args).result;
         if (result) return *result;
     }
     throw Fault("missing reply for " + std::string(callee));
@@ -113,6 +117,12 @@ i32 next_tick(EditInput& input) {
 // recon: MacTickCount (src/ui/view_dialog_helpers.c)
 i32 mac_tick(EditInput& input) { return next_tick(input) * 3; }
 
+// recon: MacTickCount (src/ui/view_dialog_helpers.c)
+// At a presentation boundary the reply is already in Mac ticks.
+i32 sample_mac_tick(const Game& g, EditInput& input) {
+    return g.effects ? i32::wrap(reply(g, "MacTickCount")) : mac_tick(input);
+}
+
 // recon: SetAlarmDropState (src/ui/yellow_commands.c)
 void set_alarm_drop_state(Game& g, i16 state, i16 quiet) {
     if (state) {
@@ -137,6 +147,12 @@ void laser_fire(Game& g, const ActionInput& input) {
     if (g.view.plane != 1) return;
     if (input.edit.open && input.edit_clip) edit_changed(g);
     if (input.map_open) g.view.map_pending = 1;
+}
+
+// recon: PictStrnDialog (src/ui/scenario_dialogs.c)
+void picture_dialog(Game& g, ActionInput& input, i16 picture, i16 text, i16 force) {
+    if (g.effects) return effect(g, "PictStrnDialog", {picture, text, force});
+    if (force || g.controls.picture_dialogs) modal_draws(g, input);
 }
 
 // recon: PictStrnDialog (src/ui/scenario_dialogs.c)
@@ -174,6 +190,7 @@ bool dialog_abort(ActionInput& input) {
 // YellowDeath has checked the events option. The picture and sound changes
 // are external, but every frame deadline advances the shared clock stream.
 void lion_dialog(Game& g, ActionInput& input) {
+    if (g.effects) return effect(g, "LionDialog");
     wait_for_sound(g);
     const i32 end = mac_tick(input.edit) + 300;
     i32 next_frame = mac_tick(input.edit) + 30;
@@ -193,6 +210,7 @@ void lion_dialog(Game& g, ActionInput& input) {
 
 // recon: SpiderDialog (src/ui/scenario_dialogs.c)
 void spider_dialog(Game& g, ActionInput& input) {
+    if (g.effects) return effect(g, "SpiderDialog");
     // win_Open, myBeginSound. The logical schedule supplies dismissal
     // observations after DialogWaitInit, with redraws before the text roll.
     i16 frame = 0;
@@ -393,6 +411,12 @@ void report_balloon(const View& view, SpeechTarget& target, i16 x, i16 y, i16 pl
     target.pending_plane = plane;
 }
 
+// recon: EggBalloons, FightBalloons, QueenBalloons, RestBalloons (src/ui/edit_view.c)
+void request_balloon(Game& g, std::string_view name, SpeechTarget& target, i16 x, i16 y, i16 plane) {
+    if (g.effects) return effect(g, name, {x, y, plane});
+    report_balloon(g.view, target, x, y, plane);
+}
+
 // recon: HistUpdate (src/ui/history_window.c)
 void history_update(Game& g) {
     auto& h = g.history;
@@ -408,7 +432,11 @@ void history_update(Game& g) {
     h.killed[h.start] = i16(g.black.killed);
     if (h.count < 0x3f) h.count++;
     h.start = (h.start + 1) & 0x3f;
-    // win_DrawHistoryWindow only draws when open.
+    if (g.effects && reply(g, "win_IsWinOpen", {0x1500})) {
+        effect(g, "clip_SetWin", {0x1500});
+        effect(g, "win_DrawHistoryWindow", {3});
+        effect(g, "clip_Off");
+    }
 }
 
 // recon: DoTroph (src/ui/yellow_commands.c)
@@ -422,6 +450,7 @@ void do_troph(Game& g, i16 x, i16 y, i16 dir, ActionInput& input) {
 
 // recon: EndGameDialog (src/ui/scenario_dialogs.c)
 void end_game_dialog(Game& g, std::optional<EndGameInput> input) {
+    if (g.effects) return effect(g, "EndGameDialog");
     if (!input) throw Fault("EndGameDialog: missing song completion and scenario choice");
     // myBeginSong, CalcScore and rating text have no persistent effects.
     if (input->song_completed) g.sim.rand2();
@@ -569,6 +598,7 @@ void draw_transfer_map(Game& g, YardViewInput input) {
 // recon: DrawSimPayoff (src/ui/intro_credits.c)
 // recon: SetYardMode (src/ui/view_commands.c)
 void draw_sim_payoff(Game& g, const YardViewInput* input) {
+    if (g.effects) return effect(g, "DrawSimPayoff");
     if (!input) throw Fault("DrawSimPayoff: missing window state and redraw ticks");
     auto samples = *input;
     map_to_yard(g, samples);
@@ -600,6 +630,9 @@ bool song_done(ActionInput& input) {
 
 // recon: YellowBirth (src/ui/yellow_commands.c)
 void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionInput& input) {
+    auto event = [&] { return g.effects ? reply(g, "win_Events") != 0 : next_event(input); };
+    auto done = [&] { return g.effects ? reply(g, "mySongIsDone") != 0 : song_done(input); };
+    auto tick = [&] { return g.effects ? i32::wrap(reply(g, "TickCount")) : next_tick(input.edit); };
     auto& p = g.player;
     const i16 save = g.controls.effects;
     const i16 old_type = p.type;
@@ -613,26 +646,27 @@ void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionIn
         set_player_life(g, p.plane, p.x, p.y, 0x60, p.direction, 0xff);
     }
     if (!mode) goto_my_ant(g, input.edit);
-    edit_update_draw(g, input.edit); // DoMapUpdateDraw is empty
+    edit_and_map_update_draw(g, input.edit);
     if (mode) {
-        // myBeginSong(SONG_YELLOW_BIRTH_INITIAL)
-        const i32 t = next_tick(input.edit) + 300;
-        while (!song_done(input)) {
-            if (next_tick(input.edit) >= t || next_event(input)) break;
-            // myDelay(1)
+        effect(g, "myBeginSong", {0x4e20, 0x7e});
+        const i32 t = tick() + 300;
+        while (!done()) {
+            if (tick() >= t || event()) break;
+            effect(g, "myDelay", {1});
         }
         set_life(g, plane, x, y, 1);
-        edit_update_draw(g, input.edit);
+        edit_and_map_update_draw(g, input.edit);
     }
-    // win_FlushEvents. Input holds only samples after each flush.
+    effect(g, "win_FlushEvents");
     g.controls.effects = save;
-    // myBeginSound(SND_EGG_ACTION), myDelay(45)
+    effect(g, "myBeginSound", {28, 0, 0x7e});
+    effect(g, "myDelay", {45});
     reset_yellow_vars(g, p.plane, p.x, p.y);
     p.nest_started = 1;
     set_player_health(g, 100);
     if (!mode) p.direction = old_type == 0x60 ? i16{2} : i16{6};
     for (i16 i = 2; i <= 7; ++i) {
-        const i32 t = mac_tick(input.edit) + 10;
+        const i32 t = sample_mac_tick(g, input.edit) + 10;
         if (!mode) {
             p.egg = i;
             set_player_life(g, p.plane, p.x, p.y, 0, p.direction, 0xff);
@@ -640,13 +674,13 @@ void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionIn
             set_life(g, p.plane, x, y, i);
         }
         edit_update_draw(g, input.edit);
-        while (mac_tick(input.edit) < t && !next_event(input)) {} // myDelay(1)
+        while (sample_mac_tick(g, input.edit) < t && !event()) effect(g, "myDelay", {1});
     }
-    // win_FlushEvents
+    effect(g, "win_FlushEvents");
     if (mode) {
-        while (!song_done(input)) {} // myDelay(5)
+        while (!done()) effect(g, "myDelay", {5});
     }
-    // myBeginSound(SND_BIRTH_OR_FIGHT)
+    effect(g, "myBeginSound", {49, 0, 0x7e});
     if (!mode) {
         set_player_life(g, p.plane, p.x, p.y, type, p.direction, 0xff);
     } else {
@@ -661,14 +695,17 @@ void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionIn
         ++colony.adults;
     }
     edit_update_draw(g, input.edit);
-    // mySoundIsDone is always true. myBeginSong, SetSimCursor.
-    if (g.controls.picture_dialogs) modal_draws(g, input); // YellowDialog
+    wait_for_sound(g);
+    effect(g, "myBeginSong", {mode ? 0x4e21 : 0x2afd, 0x7e});
+    effect(g, "SetSimCursor");
+    if (g.effects) effect(g, "YellowDialog", {9101, mode + 1});
+    else if (g.controls.picture_dialogs) modal_draws(g, input);
 }
 
 // recon: YellowDeath (src/ui/yellow_commands.c)
 void yellow_death(Game& g, i16 cause, ActionInput& input) {
     auto& p = g.player;
-    // SetSimCursor
+    effect(g, "SetSimCursor");
     set_default_prompt(g);
     if (!p.mode && (p.type & 8)) {
         const i16 save = g.controls.effects;
@@ -678,57 +715,76 @@ void yellow_death(Game& g, i16 cause, ActionInput& input) {
         g.controls.effects = save;
     }
     goto_my_ant(g, input.edit);
-    edit_update_draw(g, input.edit); // DoMapUpdateDraw is empty
+    edit_and_map_update_draw(g, input.edit);
     if (cause >= 7 && cause < 10)
         anim_yellow_insane(g, p.plane, p.x, p.y, p.direction, p.type, input);
-    // SetSimCursor. All S(5) calls select myBeginSong variants.
-    const bool dialogs = g.controls.picture_dialogs != 0;
+    effect(g, "SetSimCursor");
+    auto song = [&] { effect(g, "myBeginSong", {g.sim.below(5) + 0x4e27, 0x7e}); };
+    auto dialog = [&](i16 picture, i16 text) {
+        if (g.controls.picture_dialogs) picture_dialog(g, input, picture, text, 1);
+    };
     switch (cause.raw()) {
     case 0:
-        g.sim.below(5);
-        // MeStartedFight changes only the PictStrnDialog text.
-        if (dialogs) modal_draws(g, input);
+        song();
+        dialog(9156, p.started_fight ? i16{10030} : i16{10032});
         break;
     case 1:
     case 2:
-        if (dialogs) {
+        if (g.controls.picture_dialogs) {
             if (cause == 1)
                 spider_dialog(g, input);
             else
                 lion_dialog(g, input);
         }
         ++g.black.eaten;
-        g.sim.below(5);
+        song();
         anim_yellow_fight(g, p.plane, p.x, p.y, p.direction, p.type, cause, input);
         break;
     case 3:
     case 4:
-        // myBeginSound(SND_REJECT)
-        if (dialogs) modal_draws(g, input); // PictStrnDialog
+        effect(g, "myBeginSound", {1, 0, 0x7e});
+        dialog(0, cause == 3 ? i16{10026} : i16{10028});
         ++g.black.killed;
         break;
     case 5:
+        song();
+        dialog(9155, 10034);
+        ++g.black.killed;
+        break;
     case 6:
+        song();
+        dialog(9152, 10036);
+        ++g.black.killed;
+        break;
     case 7:
+        song();
+        dialog(9150, 10038);
+        ++g.black.killed;
+        break;
     case 8:
+        song();
+        dialog(9154, 10040);
+        ++g.black.expired;
+        break;
     case 9:
-        g.sim.below(5);
-        if (dialogs) modal_draws(g, input); // PictStrnDialog
-        if (cause == 8)
-            ++g.black.expired;
-        else
-            ++g.black.killed;
+        song();
+        dialog(9151, 10042);
+        ++g.black.killed;
         break;
     case 10:
         ++g.black.killed;
         anim_yellow_fight(g, p.plane, p.x, p.y, p.direction, p.type, 10, input);
-        if (dialogs) modal_draws(g, input); // PictStrnDialog
+        dialog(9156, 10045);
         break;
     }
-    if (cause >= 1 && cause <= 2 && dialogs) modal_draws(g, input); // YellowDialog
-    modal_draws(g, input); // UpdateEverything
+    if (cause >= 1 && cause <= 2) {
+        if (g.effects) effect(g, "YellowDialog", {9100, 0});
+        else if (g.controls.picture_dialogs) modal_draws(g, input);
+    }
+    if (g.effects) effect(g, "UpdateEverything");
+    else modal_draws(g, input);
     if (!p.mode) clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
-    // SetSimCursor
+    effect(g, "SetSimCursor");
     unrecruit(g, 1);
     if (p.drop_alarm) set_alarm_drop_state(g, 0, 1);
     i16 found = 0;
@@ -763,9 +819,9 @@ void yellow_death(Game& g, i16 cause, ActionInput& input) {
             if (g.yard.black_colonies < 2) {
                 g.over = 1;
                 g.black_won = 0;
-                modal_draws(g, input); // PictStrnDialog(STR_NO_BLACK_BREEDERS)
+                picture_dialog(g, input, 0, 10056, 1);
             } else {
-                modal_draws(g, input); // PictStrnDialog(STR_SELECT_ANOTHER_COLONY)
+                picture_dialog(g, input, 0, 10058, 1);
                 special_transfer(g);
             }
             return;
@@ -782,8 +838,8 @@ void yellow_death(Game& g, i16 cause, ActionInput& input) {
         reset_yellow_vars(g, p.plane, p.reborn_x, p.reborn_y);
         set_player_health(g, 100);
         goto_my_ant(g, input.edit);
-        edit_update_draw(g, input.edit);
-        modal_draws(g, input); // PictStrnDialog(STR_TRANSFERRED_TO_EXISTING_ANT)
+        edit_and_map_update_draw(g, input.edit);
+        picture_dialog(g, input, 0, 10059, 1);
     }
 }
 

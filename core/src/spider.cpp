@@ -102,8 +102,7 @@ void move_spider(Game& g, ActionInput& input) {
         if (r > 8) {
             kill_spider(g);
             if (p.mode != 1) {
-                if (g.controls.picture_dialogs)
-                    modal_draws(g, input); // PictStrnDialog(STR_SPIDER_KILLED)
+                picture_dialog(g, input, 0, 10046, 0);
                 if (spider.revenge < 5) spider.revenge++;
                 if (spider.revenge < 3) return;
                 if (spider.revenge >= 5)
@@ -203,7 +202,7 @@ void move_spider(Game& g, ActionInput& input) {
         else
             d = get_dir(x, y, ants.x[spider.target], ants.y[spider.target]);
         spider.direction = g.tables.turn[spider.direction][d - 1];
-        // myBeginSound(SND_SPIDER_MOVE), volume depends on target.
+        effect(g, "myBeginSound", {47, 0, spider.target < 0 ? 0x7e : -5});
         if (spider.reverse) {
             spider.x -= 5 * g.tables.spider_x[spider.direction];
             spider.y -= 5 * g.tables.spider_y[spider.direction];
@@ -260,12 +259,12 @@ void move_spider(Game& g, ActionInput& input) {
         if (spider.eat_count > 0) {
             spider.eat_count--;
             if (spider.eat_count % 10 == 0 && g.sim.rand2())
-                g.sim.rand256(); // myBeginSound(SND_EAT) pitch
+                effect(g, "myBeginSound", {44, (g.sim.rand256() << 3) + 0x2777, -5});
             break;
         }
         if (--spider.burp_count == 0) {
             spider.burp_count = 10;
-            if (g.controls.silly) g.sim.rand2(); // myBeginSound on zero
+            if (g.controls.silly && !g.sim.rand2()) effect(g, "myBeginSound", {10, 0, 10});
         }
         dead_ant_here(g, d, r, spider.corpse_base);
     done:
@@ -407,7 +406,10 @@ i16 spider_scan(Game& g, const ActionInput& input) {
             y = i16(frac_sin(g, a) * i32(r) / i32{32767}) + sy;
             if (x >= 0 && x <= 127 && y >= 0 && y <= 63 && (life = g.surface.life[x][y]) != 0 &&
                 (found = find_ant_index(g, 1, x, y, life)) >= 0) {
-                laser_fire(g, input);
+                if (g.effects)
+                    effect(g, "DoLaserFire", {spider.x, spider.y, (x << 4) + 7, (y << 4) + 7});
+                else
+                    laser_fire(g, input);
                 if (g.sim.rand4()) {
                     g.surface.life[x][y] = 0;
                     ants.type[found] = 0;

@@ -150,6 +150,9 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
     else if (fn == "MakePillFood") make_pill_food(g);
     else if (fn == "PillFoodTile") pill_food_tile(g, a(0), a(1));
     else if (fn == "AddBlackAnts") add_black_ants(g, a(0));
+    else if (fn == "AddRedAnts") add_red_ants(g, a(0));
+    else if (fn == "GrabMap") std::cout << grab_map(g, a(0), a(1)).raw();
+    else if (fn == "GenerateTutorial") generate_tutorial(g, input);
     else if (fn == "GiveLesson") give_lesson(g, a(0), input);
     else if (fn == "LessonDone") std::cout << lesson_done(g, a(0), input).raw();
     else if (fn == "RunTutor") run_tutor(g, input);

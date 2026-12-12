@@ -42,7 +42,8 @@ messages = message_lists()
 coverage = read(r / "build/current/handoff/vectors/coverage.json")["functions"]
 reporters = {"EggBalloons", "FightBalloons", "QueenBalloons", "RestBalloons"}
 hooks = reporters | {"GotoMyAnt", "HistUpdate", "DoTroph", "EndGameDialog", "XferPatch",
-         "YellowBirth", "YellowDeath", "AddBlackAnts", "SpiderDialog", "DoLaserFire",
+         "AddBlackAnts", "AddRedAnts", "GrabMap", "GenerateTutorial",
+         "YellowBirth", "YellowDeath", "SpiderDialog", "DoLaserFire",
          "win_EditChanged", "SetAlarmDropState", "MacTickCount", "ABS"}
 
 
@@ -182,11 +183,14 @@ class Original(b.Machine):
         if end[1] >= 0:
             self.outcome(callbacks, *end)
             callbacks.update(terrain_services())
-        if name == "XferPatch":
-            if map_open:
+        if name in ("XferPatch", "GenerateTutorial"):
+            if name == "XferPatch" and map_open:
                 self.transfer_map(callbacks)
             callbacks.update(terrain_services())
             callbacks["gr_BitMapSize"] = b.Callback(0, lambda *_: 0)
+        if name == "GenerateTutorial":
+            for key in ("win_ModeControlChanged", "win_CasteControlChanged", "UpdateEdit"):
+                callbacks[key] = b.Callback(0, lambda *_: 0)
         if name in ("SimColonies", "DoSimYard") and struct.unpack("<h", state["CurGameType"])[0] == 2:
             self.payoff(callbacks, map_open)
         argv = list(args)
@@ -814,6 +818,14 @@ def tutorial(run):
     for count, end in ((0, 0), (10, 0), (80, 999), (2, 1000)):
         run("AddBlackAnts", count, ListIndexA=end, MapA={16: 80}, LifeA={17: 16})
     run("AddBlackAnts", 4, MapA=bytes([80])*8192)
+    for count, end in ((0, 1), (32, 1), (1, 1000), (10, 999), (100, 0)):
+        run("AddRedAnts", count, ListIndexA=end)
+    # Distinguish both axes and the single-step edge rule from modulo.
+    terrain = bytes((17 * i + i // 64) % 256 for i in range(8192))
+    for x, y in ((-5, -1), (0, 0), (127, 63), (99, 64), (128, 32), (20, 21), (4096, -100)):
+        run("GrabMap", x, y, MapA=terrain)
+    for seed in (424242, 1234):
+        run("GenerateTutorial", runtime_lcg=seed)
     for x in (11, 92):
         run("TryMyDropOrLift", 1, x, 12, MePlane=1, MeType=64, MeNestStarted=0, MeLocX=x,
             MeLocY=12, TERRAINset=0, LifeA=bytes(8192), MapA=bytes(8192), MeDropAlarm=1)
@@ -1820,6 +1832,11 @@ def yard_cases(run):
             MeMode=d, ListIndexA=1, AlistT={0: 16}, AlistX={0: 7}, AlistY={0: 9})
     # No player marker underfoot to end spider control before KillSpider.
     run("FootFall", 6, 6, BoyDir=1, LifeA=bytes(8192), SuserX=8, SuserY=8, MeMode=1)
+    # FootFall tests rows through 127. The LifeA read carries to the
+    # next column, but FindInAList keeps the original row.
+    for marker in (16, 255):
+        run("FootFall", 0, 63, BoyDir=0, LifeA=bytes(64) + bytes([marker]) + bytes(8127),
+            MeMode=2, ListIndexA=1, AlistT={0: 16}, AlistX={0: 1}, AlistY={0: 0})
     run("MowerFall", 1, 2, CurGameType=0)
     for seed, mode, plane, spider in ((0, 0, 1, 1), (16385, 1, 1, 1), (1, 2, 1, 0), (0, 0, 2, 0)):
         run("MowerFall", 90, 50, CurGameType=1, MeMode=mode, MePlane=plane, SpidOn=spider,
@@ -1887,6 +1904,9 @@ def colony_cases(run):
     run("GetNearbyPatches", 0, 0, YMapPopR={16: 3})
     for count in (0, 17):
         run("StartMigrate", 172, 66, YMapPopB={0: count})
+    # Invalid column, valid row reads the preceding UnCarryCaste table.
+    for value in (0, 4):
+        run("StartMigrate", 90, 106, UnCarryCaste={4: value})
     run("EndMigrate", 172, 66, MigrateX=-1)
     for x, y in ((0, 66), (220, 0), (508, 66), (160, 230), (172, 66), (200, 66), (190, 76)):
         run("EndMigrate", x, y, MigrateX=0, MigrateY=0, YMapPopB={0: 19, 16: 246, 17: 3})

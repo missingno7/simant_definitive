@@ -377,6 +377,7 @@ void move_player_life(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 dir) {
 
 // recon: DoEditAndMapUpdateDraw (src/simulation/life_tiles.c)
 void edit_and_map_update_draw(Game& g, EditInput& input) {
+    if (g.effects) return effect(g, "DoEditAndMapUpdateDraw");
     // DoMapUpdateDraw is empty.
     edit_update_draw(g, input);
 }

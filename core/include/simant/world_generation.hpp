@@ -1,6 +1,7 @@
 #pragma once
 
 #include "simant/digging.hpp"
+#include "simant/presentation.hpp"
 
 namespace simant {
 
@@ -20,6 +21,9 @@ void init_controls(Game& g);
 void init_yellow_ant(Game& g);
 void make_queen(Game& g, Side side, i16 x, i16 y, i16 dir);
 void add_black_ants(Game& g, i16 count);
+void add_red_ants(Game& g, i16 count);
+void generate_tutorial(Game& g, ActionInput& action);
+i16 grab_map(const Game& g, i16 x, i16 y);
 void place_black_queen(Game& g);
 void place_red_queen(Game& g);
 i16 frac_sin(const Game& g, i16 angle);

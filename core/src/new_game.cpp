@@ -1,6 +1,7 @@
 #include "simant/world_generation.hpp"
 #include "simant/presentation.hpp"
 #include "simant/life_tiles.hpp"
+#include "simant/food_water_counts.hpp"
 
 namespace simant {
 namespace {
@@ -66,17 +67,40 @@ void center_edit(View& view, i16 x, i16 y) {
 
 // recon: SetMapPlane (src/ui/view_commands.c)
 // recon: SetMapPlaneLocation (src/ui/view_commands.c)
-// Only the two starting player planes are reachable from NewGame.
+// recon: SetMapModeAnt (src/ui/view_commands.c)
+// recon: SetEditMode (src/ui/view_commands.c)
+// Only surface and black nest are reachable from NewGame and GenerateTutorial.
 void set_start_plane(Game& g) {
     auto& view = g.view;
+    effect(g, "InvalEuMap", {0, 0, view.edit_columns, view.edit_rows});
     view.plane = g.player.plane;
     view.scroll_max_x = (view.plane == 1 ? i16{128} : i16{64}) - view.edit_columns;
     view.edit_mode = g.tables.edit_modes[view.plane];
     const Point& p = view.plane == 1 ? view.surface : view.black;
-    center_edit(view, p[0], p[1]);
-    view.mode = view.plane;
-    center_edit(view, p[0], p[1]);
-    view.mode = view.plane;
+    auto center = [&] {
+        if (g.effects) effect(g, "CenterEdit", {p[0], p[1]});
+        else center_edit(view, p[0], p[1]);
+    };
+    auto select_mode = [&] {
+        view.mode = view.plane;
+        effect(g, "SetMapTitle");
+        effect(g, "win_MakeGroupUnselected", {0x100, 2});
+    };
+    effect(g, "InvalEuMap", {0, 0, view.edit_columns, view.edit_rows});
+    center();
+    effect(g, "UpdateEdit");
+    effect(g, "edit_post_update_noop");
+    select_mode();
+    effect(g, "clip_SetWin", {0});
+    effect(g, "win_MakeObjSelected", {view.plane + 7});
+    effect(g, "clip_Off");
+    effect(g, "clip_SetWin", {0x100});
+    effect(g, "win_MakeObjSelected", {view.plane + 0x105});
+    effect(g, "win_MakeGroupUnselected", {0x100, 2});
+    effect(g, "clip_Off");
+    center();
+    select_mode();
+    effect(g, "UpdateEdit");
 }
 
 }  // namespace
@@ -120,6 +144,22 @@ void edit_changed(Game& g) {
     // edit_invalidate_life_cache
     v.edit_dirty = 1;
     bound_edit_position(v);
+}
+
+// recon: GenerateTutorial (src/simulation/world_generation.c)
+void generate_tutorial(Game& g, ActionInput& action) {
+    g.type = game_type::quick;
+    rand_yard(g);
+    add_black_ants(g, 32);
+    add_red_ants(g, 32);
+    full_count(g, action);
+    g.type = game_type::full;
+    set_start_plane(g);
+    for (i16 i = 0; i < 30; ++i) {
+        const i16 x = g.tables.tutorial_x[i], y = g.tables.tutorial_y[i];
+        g.yard.black[x][y] = g.tables.tutorial_black[i] << 5;
+        g.yard.red[x][y] = g.tables.tutorial_red[i] << 5;
+    }
 }
 
 // recon: NewGame (src/startup/game_session.c)
