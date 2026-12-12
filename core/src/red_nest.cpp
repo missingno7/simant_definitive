@@ -13,7 +13,7 @@
 namespace simant {
 
 // recon: DoAntSimR (src/simulation/red_nest.c)
-void do_ant_sim_r(Game& g) {
+void do_ant_sim_r(Game& g, ActionInput& action) {
     auto& ants = g.red.nest.ants;
     i16 x;
     i16 y;
@@ -26,12 +26,12 @@ void do_ant_sim_r(Game& g) {
         y = ants.y[g.ant_index];
         attr = ants.type[g.ant_index];
         if (attr != 0)
-            do_nest_ant_r(g, x, y, attr);
+            do_nest_ant_r(g, x, y, attr, action);
     }
 }
 
 // recon: DoNestAntR (src/simulation/red_nest.c)
-void do_nest_ant_r(Game& g, i16 x, i16 y, i16 attr) {
+void do_nest_ant_r(Game& g, i16 x, i16 y, i16 attr, ActionInput& action) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 caste;
@@ -51,24 +51,24 @@ void do_nest_ant_r(Game& g, i16 x, i16 y, i16 attr) {
         }
         switch (t.raw()) {
         case 0:  // random
-            do_rand_r(g, x, y, attr, caste);
+            do_rand_r(g, x, y, attr, caste, action);
             break;
         case 1:  // nest
             do_nesting_r(g, x, y, attr, caste);
             break;
         case 2:  // forage
-            do_dig_out_r(g, x, y, attr);
+            do_dig_out_r(g, x, y, attr, action);
             break;
         case 3:  // return food
-            do_food_in_r(g, x, y, attr);
+            do_food_in_r(g, x, y, attr, action);
             break;
         case 4:  // dig in
-            do_dig_in_r(g, x, y, attr, caste);
+            do_dig_in_r(g, x, y, attr, caste, action);
             break;
         case 5:  // dig out
         case 6:  // recruit
         case 7:  // attack
-            do_dig_out_r(g, x, y, attr);
+            do_dig_out_r(g, x, y, attr, action);
             break;
         case 8:  // egg
             sim_egg_r(g, x, y);
@@ -81,27 +81,27 @@ void do_nest_ant_r(Game& g, i16 x, i16 y, i16 attr) {
             break;
         case 11:  // alarm
         case 12:  // defend
-            do_dig_out_r(g, x, y, attr);
+            do_dig_out_r(g, x, y, attr, action);
             break;
         case 13:  // rest
-            do_rest_r(g, x, y, attr);
+            do_rest_r(g, x, y, attr, action);
             break;
         case 14:  // reproductive loiter
-            do_rand_r(g, x, y, attr, caste);
+            do_rand_r(g, x, y, attr, caste, action);
             if (g.red.fly_away > 100)
                 ants.mode[g.ant_index] = 15;
             break;
         case 15:  // reproductive exit
-            do_dig_out_r(g, x, y, attr);
+            do_dig_out_r(g, x, y, attr, action);
             break;
         case 16:  // reproductive fly
-            do_dig_out_r(g, x, y, attr);
+            do_dig_out_r(g, x, y, attr, action);
             break;
         case 17:  // drown
             do_drown_r(g, x, y, attr);
             break;
         default:
-            do_rand_r(g, x, y, attr, caste);
+            do_rand_r(g, x, y, attr, caste, action);
             break;
         }
     } else {
@@ -214,12 +214,12 @@ void raid_out_r(Game& g, i16 x, i16 y, i16 /*attr*/) {
 }
 
 // recon: DoRestR (src/simulation/red_nest.c)
-void do_rest_r(Game& g, i16 x, i16 y, i16 attacker) {
+void do_rest_r(Game& g, i16 x, i16 y, i16 attacker, ActionInput& action) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 type;
 
-    if (check_nest_fight_r(g, x, y, attacker)) return;
+    if (check_nest_fight_r(g, x, y, attacker, action)) return;
     nest.life[x][y] = ants.type[g.ant_index];
     if (g.sim.below(20) == 0) {
         type = ants.type[g.ant_index];
@@ -251,11 +251,11 @@ void do_drown_r(Game& g, i16 x, i16 y, i16 attr) {
 }
 
 // recon: DoRandR (src/simulation/red_nest.c)
-void do_rand_r(Game& g, i16 x, i16 y, i16 attr, i16 mode_arg) {
+void do_rand_r(Game& g, i16 x, i16 y, i16 attr, i16 mode_arg, ActionInput& action) {
     auto& ants = g.red.nest.ants;
     if (g.sim.rand32() == 0)
         ants.mode[g.ant_index] = get_new_mode_r(g, mode_arg);
-    if (check_nest_fight_r(g, x, y, attr)) return;
+    if (check_nest_fight_r(g, x, y, attr, action)) return;
     if (try_move_dir_r(g, x, y, attr & 7)) return;
     try_move_dir_r(g, x, y, g.sim.rand8());
 }
@@ -280,7 +280,7 @@ void do_nest_fight_r(Game& g, i16 x, i16 y) {
 }
 
 // recon: CheckNestFightR (src/simulation/red_nest.c)
-i16 check_nest_fight_r(Game& g, i16 x, i16 y, i16 attacker) {
+i16 check_nest_fight_r(Game& g, i16 x, i16 y, i16 attacker, ActionInput& action) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 ant;
@@ -299,7 +299,7 @@ i16 check_nest_fight_r(Game& g, i16 x, i16 y, i16 attacker) {
             return 1;
         }
     } else if (is_yellow_ant(ant) && g.player.color == 0) {
-        yellow_fight(g, 3, g.ant_index);
+        yellow_fight(g, 3, g.ant_index, action);
         return 1;
     }
     return 0;
@@ -344,7 +344,7 @@ void sim_egg_r(Game& g, i16 x, i16 y) {
     if (!(g.clocks.cycle & mask)) {
         attr++;
         if ((attr & 0xf) == 8) {
-            mode = g.tables.red_hatch_castes[((g.red_strategy % 7) << 3) + g.sim.rand8()];
+            mode = g.tables.red_hatch_castes[((g.red.strategy % 7) << 3) + g.sim.rand8()];
             attr = (mode << 3) + 0x82;
             ants.mode[g.ant_index] = get_new_mode_r(g, mode);
         }
@@ -631,7 +631,7 @@ void dec_eat_r(Game& g) {
 }
 
 // recon: DoFoodInR (src/simulation/red_nest.c)
-void do_food_in_r(Game& g, i16 x, i16 y, i16 attr) {
+void do_food_in_r(Game& g, i16 x, i16 y, i16 attr, ActionInput& action) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 dir;
@@ -659,7 +659,7 @@ void do_food_in_r(Game& g, i16 x, i16 y, i16 attr) {
     }
     if (nest.terrain[nx][ny] >= 0x30) return;
     nest.life[x][y] = 0;
-    if (check_nest_fight_r(g, nx, ny, newattr)) return;
+    if (check_nest_fight_r(g, nx, ny, newattr, action)) return;
     newattr = (ants.type[g.ant_index] & 0xf8) | dir;
     ants.type[g.ant_index] = newattr;
     nest.life[nx][ny] = newattr;
@@ -668,7 +668,7 @@ void do_food_in_r(Game& g, i16 x, i16 y, i16 attr) {
 }
 
 // recon: DoDigInR (src/simulation/red_nest.c)
-void do_dig_in_r(Game& g, i16 x, i16 y, i16 attr, i16 caste) {
+void do_dig_in_r(Game& g, i16 x, i16 y, i16 attr, i16 caste, ActionInput& action) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 dir;
@@ -709,7 +709,7 @@ void do_dig_in_r(Game& g, i16 x, i16 y, i16 attr, i16 caste) {
         }
     }
     nest.life[x][y] = 0;
-    if (check_nest_fight_r(g, nx, ny, newattr)) return;
+    if (check_nest_fight_r(g, nx, ny, newattr, action)) return;
     newattr = (ants.type[g.ant_index] & 0xf8) | dir;
     ants.type[g.ant_index] = newattr;
     nest.life[nx][ny] = newattr;
@@ -729,7 +729,7 @@ void do_dig_in_r(Game& g, i16 x, i16 y, i16 attr, i16 caste) {
 }
 
 // recon: DoDigOutR (src/simulation/red_nest.c)
-void do_dig_out_r(Game& g, i16 x, i16 y, i16 attr) {
+void do_dig_out_r(Game& g, i16 x, i16 y, i16 attr, ActionInput& action) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 dir;
@@ -767,7 +767,7 @@ void do_dig_out_r(Game& g, i16 x, i16 y, i16 attr) {
     }
     if (is_dirt(nest.terrain[nx][ny])) return;
     nest.life[x][y] = 0;
-    if (check_nest_fight_r(g, nx, ny, newattr)) return;
+    if (check_nest_fight_r(g, nx, ny, newattr, action)) return;
     ants.type[g.ant_index] = nest.life[nx][ny] = (ants.type[g.ant_index] & 0xf8) | dir;
     ants.x[g.ant_index] = nx;
     ants.y[g.ant_index] = ny;

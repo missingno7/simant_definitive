@@ -5,106 +5,103 @@ Covers both repositories: `simant_recon` (reconstruction, specification, oracle)
 verified work lands. Counts for the reconstruction are not repeated here: its generated
 pages are authoritative (`simant_recon/docs/status.md`, `docs/progress.md`).
 
-Last update: 2026-12-11.
+Last update: 2026-12-12.
 
 ## Verified today
 
 | Check | Result |
 |---|---|
-| `simant_recon` gate (`python tools/validate.py`) at `d886f4d2` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (7 skipped: opt-in live DOS runs) |
-| Semantic export (`python tools/export.py`) | 10 topics, 1,734 functions, 978 globals; 129 missing facts (110 function purposes: 90 runtime library members and 20 empty entries; 12 global meanings; 7 global types) |
-| `simant_definitive` `python tools/check.py` | 12 of 12 tests pass under GCC 12.2 and MSVC 19.50, with the original game files |
+| `simant_recon` gate (`python tools/validate.py`) at `042a144e` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (7 skipped: opt-in live DOS runs) |
+| Semantic export (`python tools/export.py`) | 14 topics, 1,734 functions, 978 globals |
+| `simant_definitive` `python tools/check.py` | 15 of 15 tests pass under GCC 12.2 and MSVC 19.50, with the original game files and the vector package |
+| Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 3,392 calls of 296 functions, all 521 bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
+| Recorded original calls (`test_vectors`, package 1.1) | 1,318 calls of 193 functions pass; 168 functions of the package have no adapter yet |
 
 ## Implementation (simant_definitive)
+
+445 original functions are implemented, each marked with its canonical name.
 
 | Subsystem | Implemented | Verified against the original |
 |---|---|---|
 | 16-bit integer model (`simant/num.hpp`) | yes | 89,217 results of 1,134 probes compiled by the original compiler agree; 18,608 excluded inputs raise `Fault` (`tests/core/num_compiler.md`) |
-| S and R random generators | yes | cycle structure and published MSC sequence only; original vectors pending |
+| S and R random generators | yes | every recorded draw of the function vectors (request and result) through the functions that draw |
 | Resource reader (`resources/`) | yes | all 840 records of the three databases, the four fonts and the configuration file equal the reconstruction's independent decoder (decoded form, digest per record); three records without a known schema are kept opaque |
-| State model and binding table (`simant/game.hpp`, `simant/binding.hpp`) | 270 canonical names bound | every element readable and writable through its binding (`test_binding`) |
+| State model and binding table (`simant/game.hpp`, `simant/binding.hpp`) | 521 canonical names bound | every element readable and writable through its binding (`test_binding`) |
 | World generation: `NewGame` for the four game types, `RandYard`, `RandWorld` and their call trees | yes | 61 calls executed side by side with the original machine code from the same state: all 270 bindings and both generator states equal afterwards (`tests/oracle/worldgen_compare.py`; a one-constant mutation is detected) |
-| Simulation base layer: life tiles, ant lists, digging, food and water counts, pheromones, random helpers, and the logical side of the presentation calls they make (224 original functions implemented in total) | yes, except four calls into files not written yet (`IsItFood`, `IsItHole`, `EnterNest`, `Feedback`) | 739 calls of 94 functions side by side with the original machine code, 347 bindings equal, 97.4% of those functions' original basic blocks executed (`tests/oracle/sim_compare.py`; a one-constant mutation is detected). `CountUpdate` and `FullCount` are unverified until `Feedback` exists |
-| Nest behaviour of both colonies (`black_nest.c`, `red_nest.c`: 58 functions; 286 original functions implemented in total) | yes; calls into surface ants, strategy and the player ant are declared and undefined until those land | 479 calls side by side with the original machine code, 357 bindings equal, 1,078 of 1,082 original basic blocks executed (the four missing are bounds checks their callers exclude); the whole comparison now stands at 1,262 calls of 156 functions with no difference |
-| Vector runner (`oracle/`, `tests/oracle/vectors.cpp`): runs the recorded single calls of the original from the handoff package against the core, comparing draws, external calls, returns, every listed write, all other bindings and both final seeds | yes for 193 functions; the nest functions and everything later still need adapters | 1,227 recorded calls pass, 32 non-portable ones are skipped, 167 functions of the package are not implemented or not adapted yet; a one-constant mutation fails 5 cases. The first run found two defects the live comparison had missed (`SmoothEdgesB/R` and `FillMap` with y = -1 address the preceding column in the original), now fixed with regression tests |
-| everything else | no | - |
+| Simulation functions: life tiles, ant lists, digging, counts, pheromones, both nests, surface ants and the red initiator, strategy, yard, yard creatures, the player ant, spider, tutorial, and the logical side of the presentation calls they make (pause, messages, dialogs with waits, redraw draws) | every function of the 17 simulation files, with real callees throughout; presentation and platform services are inputs supplied by the caller | side by side with the original machine code from the same state: 3,392 calls of 296 functions, 6,236 of 6,275 original basic blocks executed; the 39 not executed are listed per function with the condition that excludes them |
+| Vector runner (`oracle/`) | adapters for 193 functions | 1,318 recorded calls pass; its first run found two defects the live comparison had missed (calls with y = -1 that address the preceding column), fixed with regression tests |
+| The game loop (`MainLoop` order, logical clock, speed settings), commands, save and load, presentation, audio, UI, the application | no | - |
 
-## Reconstruction (simant_recon), as audited
+Conditions where the code stops with `Fault` because the source does not settle the
+original's behaviour are listed under "Questions with the reconstruction".
 
-Established and not repeated: 1,639 of 1,644 game functions byte-exact; every function
-classified with a reimplementation disposition; data model registries for ants, world,
-yard and game; execution model; 27 presentation effect families specified as logical
-operations; reference scheduling profile matching the original on 3,200-step runs;
-DOS/Win16/Macintosh rule comparison; file formats with an independent decoder.
+## Reconstruction (simant_recon)
 
-What the audit found thin for an independent implementation:
+Published since the reimplementation started, each with a verifier in the gate:
 
-* Exact function-level comparison exists for six decisions (27 cases) and the 27
-  presentation families (256 cases). Most of the roughly 420 simulation functions have no
-  original-derived vector.
-* No coverage matrix: nothing states which rules, branches and transitions any test
-  exercises.
-* The checkpoint is exact only as a machine transfer into the original. A portable
-  checkpoint (logical window, animation, event and input state) is not defined.
-* Commands: the schema covers what the replays needed, not everything a player can do.
-* Scenarios cover Quick Game and parts of Full Game. Tutorial, Experimental tools,
-  victory, defeat, scoring and most rare situations have no directed scenario.
+| Artifact | Content |
+|---|---|
+| Function vectors (`python -m oracle vectors`) | 2,593 single calls of 361 functions recorded from the original, 6,871 of 6,909 basic blocks |
+| Coverage matrix (`python tools/coverage.py`) | 2,080 behaviour rows: 581 exact at scenario level, 18 at function level, 1,478 not executed by any game-level scenario |
+| Game-level profile `logical-v2` | one logical clock, explicit seeds, commands at pass boundaries; eight scenarios whose 3,700 snapshots are identical on the original, a repeat and the canonical DOS build |
+| Command catalogue | 132 operations, 107 parameters with cited bounds |
+| Portable state | every snapshot element classified; a checkpoint draft that is deliberately not resumable yet |
+| Content catalogue | 552 logical items for all 840 resource records |
+| Audio model | 181 request sites, 56 effects, 33 songs; the song state the simulation reads |
+| Integer views | 21 of 349 conflicting declaration views carry behaviour, each with a case |
+| Event queue, Experimental tools, yard tables, `DoCalcTile`, `DrawBalloons` | closed or classified |
 
 ## Work queue
 
-Ordered within each group. Owner names are worker streams.
+**Running**
+1. `recon-edges`: settle the `Fault` conditions below on the original (excluded,
+   reachable with defined behaviour, or unresolved), and every way the simulation
+   generator can become zero.
+2. `recon-scenarios`: directed logical-v2 scenarios for the 1,478 behaviour rows no
+   scenario executes (rain, mower, spider, mating flight, colony loss, house, full game,
+   Experimental tools, tutorial, player death and rebirth, save and load).
+3. `recon-handoff`: `tools/handoff.py` builds and verifies one versioned package (export,
+   vectors, scenario captures, schemas) with stale detection, and defines the
+   `recon.lock.json` pin this repository will keep.
 
-**Missing behavioural verification**
-1. Function vectors from the original for every simulation function, with original
-   basic-block coverage per function (`recon-vectors`).
-2. Coverage matrix derived from registries and executed evidence (`recon-coverage`).
-3. Directed scenarios: game modes, tools, victory and defeat, rare states
-   (`recon-scenarios`, after 2).
+**Next in this repository**
+4. Vector adapters for the 168 functions without one.
+5. The game loop: `MainLoop` and `DoAntSim` scheduling under the `logical-v2` profile,
+   with the clock inputs that are now scattered over call parameters consolidated into
+   game state; whole-game comparison with the scenario captures, first divergence
+   reported by step and element.
+6. Commands from the catalogue as semantic inputs.
+7. Save and load of the original format, including the unsaved list slot rule.
+8. Presentation operations, renderer, audio, UI and the SDL3 application.
 
-**Missing knowledge about the original game**
-4. Player command catalogue: every action, preconditions, effects, RNG, admission
-   (`recon-commands`). First delivery reviewed: 132 operations with a verifier; returned
-   to the worker because parameter domains contradicted the source on eight commands.
-5. Remaining semantic uncertainty: event queue fields, Experimental tool selection, yard
-   animation table bounds, `DoCalcTile`, `DrawBalloons`, 18 unresolved adjacency findings
-   (`recon-uncertainty`).
-5a. Format reference: where the resource reader had to choose between `docs/formats.md`,
-   `tools/formats.py` and the game's own readers (font height limit, zero-length
-   compressed records, signedness of counts, records without a schema: SHARED kind 9
-   id 1001 and kind 11 ids 0 and 1). None affects a shipped record; to be settled in the
-   reconstruction's format reference.
-
-5b. Integer and representation views that carry behaviour among the 390 incompatible
-   declaration views; one logical type per object (`recon-intviews`).
-5c. Logical audio model: requests, arbitration, effects of audio on state, RNG and timing
-   (`recon-audio`).
-
-5e. Three conditions the base layer stops at with `Fault` because the source does not
-   settle them: `IsItYellow` with the player on a plane outside 0..3 reads an
-   uninitialized local; `YellowDialog` for eating with picture dialogs enabled (which
-   events and redraws are admitted during its waits, and in which RNG order);
-   `DrawBalloons` with a hidden queue prefix (the stale-queue condition recorded as an
-   original bug in the reconstruction).
-5d. A canonical name for the C runtime generator state (`DGROUP:7BBE`), which the
-   semantic export's globals do not carry; the snapshot schema calls it `runtime_lcg`.
-
-**Missing modern abstractions**
-6. Portable checkpoint: logical content of window, animation, control, text and event
-   objects; pending operations (`recon-state`).
-7. Logical content catalogue: what each resource record is in the game, value-to-tile
-   mappings, text and window roles (`recon-content`).
-
-**Missing implementation**
-8. State model and world generation: done. The comparison harness is interim and is
-   replaced by the vector runner (10).
-9. Resource loading from the original files: done.
-10. Vector runner, snapshot export, first-divergence report (`definitive-oracle`, after 1
-    fixes the vector format).
-11. Simulation step by subsystem, commands, schedule, persistence, presentation, audio, UI.
+**Next in the reconstruction**
+9. Resumable portable checkpoint: independent reconstruction of the non-portable objects
+   and a clock restart at an arbitrary phase.
+10. Format reference discrepancies found by the resource reader (font height limit,
+    zero-length compressed records, signedness of counts).
+11. A canonical name for the C runtime generator state (`DGROUP:7BBE`).
+12. Adjacency findings E01-E04 and whether ordinary input can store an invalid tool.
 
 **Historical debt not needed here**
 Five non-exact functions as byte matches, 11 steering constructs, storage owners, layout,
-the linker. Only the behaviour of `DoCalcTile` and `DrawBalloons` matters (item 5).
+the linker.
+
+## Questions with the reconstruction
+
+Conditions where the core raises `Fault`; `recon-edges` is settling them.
+
+* Table accesses outside the object: `StartMigrate` with an invalid projection
+  (`YMapPopB[-1][..]`), `FootFall` rows 64..127, `DoAntLions` with a pit on the map
+  border, `MoveSpider` leaving the map with the house terrain, `DoAntSimA` with a mode
+  above 19, `SimKidInside` nodes without frame entries, `DoPillar` with a heading outside
+  0..3.
+* Uninitialized locals: `IsItYellow` with the player's plane outside 0..3; `YellowDeath`
+  in an Experimental game with no replacement ant.
+* Modal presentation: the eating dialog with picture dialogs enabled; the transfer to
+  another colony after the player's death (`SpecialXfer`), which needs a logical
+  "selected patch" input; `DrawBalloons` with a hidden queue prefix.
+* The simulation generator at zero (see the owner question below).
+* Loading: what the unsaved slot 1000 of the surface ant list holds after a load.
 
 ## Worker environment
 

@@ -174,8 +174,10 @@ static void logical_inputs() {
     CHECK(g.view.edit_deadline == 107 && g.view.map_deadline == 110);
     edit_message(g, 7, 9, 0, 111, 112);
     CHECK(g.view.edit_message == 4 && g.view.map_deadline == 110);
-    CHECK_FAULT(edit_and_map_update_draw(g, {true, {}}));
-    CHECK_FAULT(eating_dialog(g));
+    EditInput empty{true, {}};
+    CHECK_FAULT(edit_and_map_update_draw(g, empty));
+    ActionInput input{};
+    CHECK_FAULT(eating_dialog(g, input));
     binding("fd_3D57_0798").set(g, 1, 0x80);
     CHECK(u16(g.controls.special_actions) == 0x8000);
 }

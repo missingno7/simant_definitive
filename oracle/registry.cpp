@@ -13,6 +13,7 @@
 #include "simant/pheromones.hpp"
 #include "simant/random.hpp"
 #include "simant/surface_ants.hpp"
+#include "simant/spider.hpp"
 #include "simant/world_generation.hpp"
 #include "simant/yellow_ant.hpp"
 
@@ -60,6 +61,10 @@ Result invoke(Call& c, R (*fn)(A...), Prefix&&... prefix) {
 }
 
 template<auto fn> Result game(Call& c) { return invoke(c, fn, c.game); }
+template<auto fn> Result action(Call& c) {
+    ActionInput input{c.modifiers, {}};
+    return invoke(c, fn, c.game, input);
+}
 template<auto fn> Result plain(Call& c) { return invoke(c, fn); }
 template<auto fn, Side side> Result sided(Call& c) { return invoke(c, fn, c.game, side); }
 template<auto fn, Side side> Result nest(Call& c) {
@@ -238,8 +243,8 @@ constexpr Entry registry[] = {
     {"GetExitDirR", with_nest<get_exit_dir, R>},
     {"GetEnterDirB", with_nest<get_enter_dir, B>},
     {"GetEnterDirR", with_nest<get_enter_dir, R>},
-    {"FullCount", game<full_count>},
-    {"CountUpdate", game<count_update>},
+    {"FullCount", action<full_count>},
+    {"CountUpdate", action<count_update>},
 
     // Pheromones
     {"FillHolesBN", [](Call& c) { return invoke(c, fill_holes, c.game, c.game.black); }},
@@ -294,7 +299,8 @@ constexpr Entry registry[] = {
     {"EndLifeTransferMode", game<end_life_transfer_mode>},
     {"ExchangeLives", [](Call& c) -> Result {
         c.arity(3);
-        exchange_lives(c.game, c.word(0), c.word(1), c.word(2), {c.modifiers, {}, {}, {}});
+        ActionInput input{c.modifiers, {}};
+        exchange_lives(c.game, c.word(0), c.word(1), c.word(2), input);
         return {};
     }},
     {"DoLifeExchange", [](Call& c) -> Result {
@@ -307,7 +313,8 @@ constexpr Entry registry[] = {
     {"FindLifeAt", game<find_life_at>},
     {"EatMyFood", [](Call& c) -> Result {
         c.arity(1);
-        eat_player_food(c.game, c.word(0), {c.modifiers, {}, {}, {}});
+        ActionInput input{c.modifiers, {}};
+        eat_player_food(c.game, c.word(0), input);
         return {};
     }},
     {"PickupMyEgg", game<pickup_player_egg>},
@@ -328,11 +335,14 @@ constexpr Entry registry[] = {
     {"IsLiftable", game<is_liftable>},
     {"TryMyDropOrLift", [](Call& c) -> Result {
         c.arity(3);
-        return try_player_drop_or_lift(c.game, c.word(0), c.word(1), c.word(2),
-                                       {c.modifiers, {}, {}, {}});
+        ActionInput input{c.modifiers, {}};
+        return try_player_drop_or_lift(c.game, c.word(0), c.word(1), c.word(2), input);
     }},
     {"IsItAHole", game<is_hole_at>},
-    {"EnterNest", game<enter_nest>},
+    {"EnterNest", [](Call& c) -> Result {
+        EditInput edit{};
+        return invoke(c, enter_nest, c.game, edit);
+    }},
 };
 
 }  // namespace

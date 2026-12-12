@@ -1,11 +1,8 @@
 #pragma once
 
-#include "simant/game.hpp"
+#include "simant/digging.hpp"
 
 namespace simant {
-
-enum class Side;
-void make_queen(Game& g, Side side, i16 x, i16 y, i16 dir);
 
 // Startup defaults are applied by Game's constructor. Supply the decoded
 // sine words before generating any world with automatic food.
@@ -21,6 +18,8 @@ void clear_arrays(Game& g);
 void clear_history(Game& g, i16 new_game);
 void init_controls(Game& g);
 void init_yellow_ant(Game& g);
+void make_queen(Game& g, Side side, i16 x, i16 y, i16 dir);
+void add_black_ants(Game& g, i16 count);
 void place_black_queen(Game& g);
 void place_red_queen(Game& g);
 i16 frac_sin(const Game& g, i16 angle);

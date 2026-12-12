@@ -9,64 +9,23 @@
 #include "simant/ant_lists.hpp"
 #include "simant/binding.hpp"
 #include "simant/black_nest.hpp"
+#include "simant/creatures.hpp"
 #include "simant/food_water_counts.hpp"
 #include "simant/life_tiles.hpp"
 #include "simant/pheromones.hpp"
 #include "simant/random.hpp"
+#include "simant/red_initiator.hpp"
 #include "simant/red_nest.hpp"
+#include "simant/spider.hpp"
 #include "simant/strategy.hpp"
 #include "simant/surface_ants.hpp"
+#include "simant/tutorial.hpp"
+#include "simant/view_commands.hpp"
 #include "simant/world_generation.hpp"
+#include "simant/yard.hpp"
 #include "simant/yellow_ant.hpp"
-#include "simant/yellow_commands.hpp"
 
 using namespace simant;
-
-// GNU ld --wrap guards for the oracle executable only. No replacement results.
-// The core archive keeps the original undefined references for the owners.
-extern "C" i16 GUARD_IS_SURFACE_FOOD(const Game&, i16) {
-    throw Fault("test reached unimplemented IsItFood");
-}
-extern "C" i16 GUARD_IS_SURFACE_HOLE(const Game&, i16, i16) {
-    throw Fault("test reached unimplemented IsItHole");
-}
-extern "C" void GUARD_ENTER_NEST(Game&) {
-    throw Fault("test reached unimplemented EnterNest");
-}
-
-// Nest-only doubles, mirrored by sim_compare.py. Check the sequence and all
-// argument words as well as the final state, even for calls returning void.
-static std::ostringstream calls;
-
-static void record(const char* name, std::initializer_list<i16> args) {
-    calls << ' ' << name;
-    for (auto arg : args) calls << ',' << u16(arg).raw();
-}
-
-namespace simant {
-i16 get_winner(Game&, i16 a, i16 b) {
-    record("GetWinner", {a, b});
-    return b;
-}
-i16 rand_turn(Game&, i16 dir) {
-    record("RandTurn", {dir});
-    return dir;
-}
-i16 get_new_mode(Game&, i16 caste, i16 type) {
-    record("GetNewMode", {caste, type});
-    return caste;
-}
-i16 get_new_mode_b(Game&, i16 caste) {
-    record("GetNewModeB", {caste});
-    return caste;
-}
-i16 get_new_mode_r(Game&, i16 caste) {
-    record("GetNewModeR", {caste});
-    return caste;
-}
-void yellow_fight(Game&, i16 list, i16 index) { record("YellowFight", {list, index}); }
-void do_troph(Game&, i16 x, i16 y, i16 index) { record("DoTroph", {x, y, index}); }
-}  // namespace simant
 
 static int width(ElementType t) { return 1 << (static_cast<int>(t) / 2); }
 
@@ -107,11 +66,17 @@ static void load(Game& g, const std::string& bytes) {
 }
 
 static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
-                 const ActionInput& input) {
+                 ActionInput input, std::optional<EndGameInput> end) {
     auto a = [&](std::size_t i) { return args.at(i); };
     auto& black = g.black.nest;
     auto& red = g.red.nest;
-    const auto& [keys, edit, tick, sample] = input;
+    auto& edit = input.edit;
+    auto keys = input.modifiers;
+    const auto ticks_before = edit.ticks.size();
+    // Neither win_Swap triggers an additional window draw in these cases.
+    const std::array<i16, 2> swaps{0, 0};
+    const YardViewInput payoff{!input.map_open, input.map_open, false, input, swaps};
+    YardInput yard_input{input, &payoff};
     i16 x = -123, y = -124, type = -125, mode = -126, status = -127;
     if (fn == "GetAntIndex") {
         auto result = get_ant_index(g, a(0), a(1), x, y, type, mode, status);
@@ -121,7 +86,77 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
         auto find = fn == "FindEggAt" ? find_egg_at : find_life_at;
         auto result = find(g, x, a(0), a(1), a(2));
         std::cout << result.raw() << ' ' << x.raw();
-    } else if (fn == "CompactListA") compact_surface_list(g);
+    } else if (fn == "GetMyRandDirs" || fn == "GetMyInitialRandDir") {
+        x = a(0);
+        y = a(1);
+        auto result = fn == "GetMyRandDirs"
+                          ? get_my_rand_dirs(g, x, y, a(2), a(3), a(4), a(5), a(6))
+                          : get_my_initial_rand_dir(g, x, y, a(2), a(3), a(4), a(5), a(6));
+        std::cout << result.raw() << ' ' << x.raw() << ' ' << y.raw();
+    } else if (fn == "CheckMyBestDirs") {
+        auto result = check_my_best_dirs(g, x, a(0), a(1), a(2), a(3), a(4));
+        std::cout << result.raw() << ' ' << x.raw();
+    } else if (fn == "GetMyBestDirs")
+        std::cout << get_my_best_dirs(g, a(0), a(1), a(2), a(3), a(4)).raw();
+    else if (fn == "GetMyNextRandDirs")
+        std::cout << get_my_next_rand_dirs(g, a(0), a(1), a(2), a(3), a(4)).raw();
+    else if (fn == "GetMyBestDir")
+        std::cout << get_my_best_dir(g, a(0), a(1), a(2), a(3), a(4)).raw();
+    else if (fn == "GetMyDir")
+        std::cout << get_my_dir(g, a(0), a(1), a(2), a(3), a(4), a(5)).raw();
+    else if (fn == "GetMyDis")
+        std::cout << get_my_dis(g, a(0), a(1), a(2), a(3), a(4), a(5)).raw();
+    else if (fn == "EnterNest") enter_nest(g, edit);
+    else if (fn == "ExitNest") exit_nest(g, edit);
+    else if (fn == "DoAntSimY") do_ant_sim_y(g, input);
+    else if (fn == "DoAntMoveY") do_ant_move_y(g, input);
+    else if (fn == "YellowFight") yellow_fight(g, a(0), a(1), input);
+    else if (fn == "AnimYellowFight")
+        anim_yellow_fight(g, a(0), a(1), a(2), a(3), a(4), a(5), input);
+    else if (fn == "AnimYellowInsane")
+        anim_yellow_insane(g, a(0), a(1), a(2), a(3), a(4), input);
+    else if (fn == "YellowDeath") yellow_death(g, a(0), input);
+    else if (fn == "YellowBirth") yellow_birth(g, a(0), a(1), a(2), a(3), a(4), input);
+    else if (fn == "SetAlarmDropState") set_alarm_drop_state(g, a(0), a(1));
+    else if (fn == "win_EditChanged") edit_changed(g);
+    else if (fn == "DoLaserFire") laser_fire(g, input);
+    else if (fn == "SpiderDialog") spider_dialog(g, input);
+    else if (fn == "ABS") std::cout << absolute(a(0)).raw();
+    else if (fn == "MacTickCount") std::cout << mac_tick(edit).raw();
+    else if (fn == "InitSpider") init_spider(g);
+    else if (fn == "MoveSpider") move_spider(g, input);
+    else if (fn == "KillSpider") kill_spider(g);
+    else if (fn == "ScanForAnts") std::cout << scan_for_ants(g).raw();
+    else if (fn == "SFoundAnt") std::cout << spider_found_ant(g).raw();
+    else if (fn == "SpiderScan") std::cout << spider_scan(g, input).raw();
+    else if (fn == "SGetDis") std::cout << spider_distance(a(0), a(1), a(2), a(3)).raw();
+    else if (fn == "InitSow") init_sow(g);
+    else if (fn == "InitPillar") init_pillar(g);
+    else if (fn == "InitAntLions") init_ant_lions(g, a(0));
+    else if (fn == "AddRandAntLion") add_rand_ant_lion(g);
+    else if (fn == "AddAntLion") add_ant_lion(g, a(0), a(1));
+    else if (fn == "DoSow") do_sow(g);
+    else if (fn == "DoAntLions") do_ant_lions(g, input);
+    else if (fn == "SetAntLion") set_ant_lion(g, a(0));
+    else if (fn == "KillAntLion") kill_ant_lion(g, a(0));
+    else if (fn == "FindInLionList") std::cout << find_in_lion_list(g, a(0), a(1)).raw();
+    else if (fn == "DoPillar") do_pillar(g);
+    else if (fn == "StorePillarMap") store_pillar_map(g, a(0), a(1));
+    else if (fn == "ReplacePillarMap") replace_pillar_map(g, a(0), a(1));
+    else if (fn == "MakeAPill") make_a_pill(g);
+    else if (fn == "PlacePillTile") place_pill_tile(g, a(0), a(1), a(2));
+    else if (fn == "PillGetLife") std::cout << pill_get_life(g, a(0), a(1)).raw();
+    else if (fn == "IsPillDead") std::cout << is_pill_dead(g).raw();
+    else if (fn == "MakePillFood") make_pill_food(g);
+    else if (fn == "PillFoodTile") pill_food_tile(g, a(0), a(1));
+    else if (fn == "AddBlackAnts") add_black_ants(g, a(0));
+    else if (fn == "GiveLesson") give_lesson(g, a(0), input);
+    else if (fn == "LessonDone") std::cout << lesson_done(g, a(0), input).raw();
+    else if (fn == "RunTutor") run_tutor(g, input);
+    else if (fn == "Feedback") feedback(g, input);
+    else if (fn == "FullCount") full_count(g, input);
+    else if (fn == "CountUpdate") count_update(g, input);
+    else if (fn == "CompactListA") compact_surface_list(g);
     else if (fn == "CompactListB") compact_nest_list(black);
     else if (fn == "CompactListR") compact_nest_list(red);
     else if (fn == "RemoveFromAList") remove_surface_ant(g, a(0));
@@ -155,9 +190,12 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
     else if (fn == "GetExitDirR") std::cout << get_exit_dir(g, red, a(0), a(1), a(2)).raw();
     else if (fn == "GetEnterDirB") std::cout << get_enter_dir(g, black, a(0), a(1), a(2)).raw();
     else if (fn == "GetEnterDirR") std::cout << get_enter_dir(g, red, a(0), a(1), a(2)).raw();
-    else if (fn == "TryAntTheme") try_ant_theme(g, tick, sample);
-    else if (fn == "SeedSRand") seed_sim(g, tick);
-    else if (fn == "SeedRRand") seed_runtime(g, tick, sample);
+    else if (fn == "TryAntTheme") try_ant_theme(g, edit);
+    else if (fn == "SeedSRand") seed_sim(g, next_tick(edit));
+    else if (fn == "SeedRRand") {
+        const auto first = next_tick(edit);
+        seed_runtime(g, first, next_tick(edit));
+    }
     else if (fn == "FillHolesBN") fill_holes(g, g.black);
     else if (fn == "FillHolesRN") fill_holes(g, g.red);
     else if (fn == "ColonySmellBN") decay_home_scent(g.black);
@@ -220,46 +258,46 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
     else if (fn == "IsItYellow") std::cout << is_player_at(g, a(0), a(1), a(2)).raw();
     else if (fn == "IsLessThanHole") std::cout << is_less_than_hole(g, a(0)).raw();
     else if (fn == "IsSamePlane") std::cout << is_same_plane(g, a(0)).raw();
-    else if (fn == "DoAntSimB") do_ant_sim_b(g);
-    else if (fn == "DoNestAntB") do_nest_ant_b(g, a(0), a(1), a(2));
-    else if (fn == "RaidInB") raid_in_b(g, a(0), a(1), a(2));
-    else if (fn == "RaidOutB") raid_out_b(g, a(0), a(1), a(2));
-    else if (fn == "DoRestB") do_rest_b(g, a(0), a(1), a(2));
+    else if (fn == "DoAntSimB") do_ant_sim_b(g, input);
+    else if (fn == "DoNestAntB") do_nest_ant_b(g, a(0), a(1), a(2), input);
+    else if (fn == "RaidInB") raid_in_b(g, a(0), a(1), a(2), input);
+    else if (fn == "RaidOutB") raid_out_b(g, a(0), a(1), a(2), input);
+    else if (fn == "DoRestB") do_rest_b(g, a(0), a(1), a(2), input);
     else if (fn == "DoDrownB") do_drown_b(g, a(0), a(1), a(2));
-    else if (fn == "DoRandB") do_rand_b(g, a(0), a(1), a(2), a(3));
-    else if (fn == "DoRecruitN") do_recruit_n(g, a(0), a(1), a(2));
+    else if (fn == "DoRandB") do_rand_b(g, a(0), a(1), a(2), a(3), input);
+    else if (fn == "DoRecruitN") do_recruit_n(g, a(0), a(1), a(2), input);
     else if (fn == "DoNestFightB") do_nest_fight_b(g, a(0), a(1));
-    else if (fn == "CheckNestFightB") std::cout << check_nest_fight_b(g, a(0), a(1), a(2)).raw();
+    else if (fn == "CheckNestFightB") std::cout << check_nest_fight_b(g, a(0), a(1), a(2), input).raw();
     else if (fn == "DropFoodB") std::cout << drop_food_b(g, a(0), a(1)).raw();
     else if (fn == "SimEggB") sim_egg_b(g, a(0), a(1));
-    else if (fn == "SimQueenB") sim_queen_b(g, a(0), a(1), a(2), a(3));
+    else if (fn == "SimQueenB") sim_queen_b(g, a(0), a(1), a(2), a(3), input);
     else if (fn == "GetBestDir") std::cout << get_best_dir(g, a(0), a(1), a(2), a(3), a(4)).raw();
-    else if (fn == "QueenMoveB") std::cout << queen_move_b(g, a(0), a(1), a(2)).raw();
+    else if (fn == "QueenMoveB") std::cout << queen_move_b(g, a(0), a(1), a(2), input).raw();
     else if (fn == "MakeNewTailB") make_new_tail_b(g, a(0));
     else if (fn == "KillTailB") kill_tail_b(g, a(0));
     else if (fn == "LostHeadB") std::cout << lost_head_b(g, a(0), a(1), a(2)).raw();
     else if (fn == "LostTailB") std::cout << lost_tail_b(g, a(0), a(1), a(2)).raw();
-    else if (fn == "TryMoveDirB") std::cout << try_move_dir_b(g, a(0), a(1), a(2)).raw();
-    else if (fn == "DoNestingB") do_nesting_b(g, a(0), a(1), a(2), a(3));
+    else if (fn == "TryMoveDirB") std::cout << try_move_dir_b(g, a(0), a(1), a(2), input).raw();
+    else if (fn == "DoNestingB") do_nesting_b(g, a(0), a(1), a(2), a(3), input);
     else if (fn == "TryEatFoodB") try_eat_food_b(g, a(0), a(1));
     else if (fn == "EatFoodB") eat_food_b(g, a(0), a(1));
     else if (fn == "StealFoodB") steal_food_b(g, a(0), a(1));
     else if (fn == "DecEatB") dec_eat_b(g);
-    else if (fn == "DoFoodInB") do_food_in_b(g, a(0), a(1), a(2));
-    else if (fn == "DoDigInB") do_dig_in_b(g, a(0), a(1), a(2), a(3));
-    else if (fn == "DoDigOutB") do_dig_out_b(g, a(0), a(1), a(2));
+    else if (fn == "DoFoodInB") do_food_in_b(g, a(0), a(1), a(2), input);
+    else if (fn == "DoDigInB") do_dig_in_b(g, a(0), a(1), a(2), a(3), input);
+    else if (fn == "DoDigOutB") do_dig_out_b(g, a(0), a(1), a(2), input);
     else if (fn == "LeaveNestB") std::cout << leave_nest_b(g, a(0), a(1)).raw();
-    else if (fn == "GetOutB") std::cout << get_out_b(g, a(0)).raw();
-    else if (fn == "DoAntSimR") do_ant_sim_r(g);
-    else if (fn == "DoNestAntR") do_nest_ant_r(g, a(0), a(1), a(2));
+    else if (fn == "GetOutB") std::cout << get_out_b(g, a(0), input).raw();
+    else if (fn == "DoAntSimR") do_ant_sim_r(g, input);
+    else if (fn == "DoNestAntR") do_nest_ant_r(g, a(0), a(1), a(2), input);
     else if (fn == "RaidInR") raid_in_r(g, a(0), a(1), a(2));
     else if (fn == "StayInR") stay_in_r(g, a(0), a(1), a(2));
     else if (fn == "RaidOutR") raid_out_r(g, a(0), a(1), a(2));
-    else if (fn == "DoRestR") do_rest_r(g, a(0), a(1), a(2));
+    else if (fn == "DoRestR") do_rest_r(g, a(0), a(1), a(2), input);
     else if (fn == "DoDrownR") do_drown_r(g, a(0), a(1), a(2));
-    else if (fn == "DoRandR") do_rand_r(g, a(0), a(1), a(2), a(3));
+    else if (fn == "DoRandR") do_rand_r(g, a(0), a(1), a(2), a(3), input);
     else if (fn == "DoNestFightR") do_nest_fight_r(g, a(0), a(1));
-    else if (fn == "CheckNestFightR") std::cout << check_nest_fight_r(g, a(0), a(1), a(2)).raw();
+    else if (fn == "CheckNestFightR") std::cout << check_nest_fight_r(g, a(0), a(1), a(2), input).raw();
     else if (fn == "DropFoodR") std::cout << drop_food_r(g, a(0), a(1)).raw();
     else if (fn == "SimEggR") sim_egg_r(g, a(0), a(1));
     else if (fn == "SimQueenR") sim_queen_r(g, a(0), a(1), a(2), a(3));
@@ -274,9 +312,9 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
     else if (fn == "EatFoodR") eat_food_r(g, a(0), a(1));
     else if (fn == "StealFoodR") steal_food_r(g, a(0), a(1));
     else if (fn == "DecEatR") dec_eat_r(g);
-    else if (fn == "DoFoodInR") do_food_in_r(g, a(0), a(1), a(2));
-    else if (fn == "DoDigInR") do_dig_in_r(g, a(0), a(1), a(2), a(3));
-    else if (fn == "DoDigOutR") do_dig_out_r(g, a(0), a(1), a(2));
+    else if (fn == "DoFoodInR") do_food_in_r(g, a(0), a(1), a(2), input);
+    else if (fn == "DoDigInR") do_dig_in_r(g, a(0), a(1), a(2), a(3), input);
+    else if (fn == "DoDigOutR") do_dig_out_r(g, a(0), a(1), a(2), input);
     else if (fn == "GetOutR") std::cout << get_out_r(g, a(0)).raw();
     else if (fn == "FightBalloons")
         report_balloon(g.view, g.view.balloons.fight, a(0), a(1), a(2));
@@ -286,9 +324,94 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
         report_balloon(g.view, g.view.balloons.queen, a(0), a(1), a(2));
     else if (fn == "EggBalloons")
         report_balloon(g.view, g.view.balloons.egg, a(0), a(1), a(2));
+    else if (fn == "DoAntSim") do_ant_sim(g, yard_input, end);
+    else if (fn == "DoSmells") do_smells(g, input);
+    else if (fn == "ClrModePop") clear_mode_pop(g);
+    else if (fn == "TallyModePop") tally_mode_pop(g);
+    else if (fn == "FeedAnts") feed_ants(g);
+    else if (fn == "DoAntSimA") do_ant_sim_a(g, input);
+    else if (fn == "SimEggA") sim_egg_a(g, a(0));
+    else if (fn == "SimQueenA") sim_queen_a(g, a(0));
+    else if (fn == "LostHeadA") std::cout << lost_head_a(g, a(0), a(1), a(2)).raw();
+    else if (fn == "DoRestAnt") do_rest_ant(g, a(0));
+    else if (fn == "DoRepoLoit") do_repo_loit(g, a(0), input);
+    else if (fn == "DoRepoExit") do_repo_exit(g, a(0), input);
+    else if (fn == "DoRepoFly") do_repo_fly(g, a(0));
+    else if (fn == "DoDefendNest") do_defend_nest(g, a(0), input);
+    else if (fn == "DoRandAntA") do_rand_ant_a(g, a(0), input);
+    else if (fn == "DoRandAntAA") do_rand_ant_aa(g, a(0), input);
+    else if (fn == "DoDigOutAntA") do_dig_out_ant_a(g, a(0));
+    else if (fn == "DoToNestAnt") do_to_nest_ant(g, a(0), input);
+    else if (fn == "DoToAlarm") do_to_alarm(g, a(0), input);
+    else if (fn == "DoReturnFoodAnt") do_return_food_ant(g, a(0));
+    else if (fn == "DoForageAnt") do_forage_ant(g, a(0), input);
+    else if (fn == "DoRecruitAnt") do_recruit_ant(g, a(0), input);
+    else if (fn == "GoInNest") go_in_nest(g, a(0), a(1), a(2));
+    else if (fn == "StartFightA") start_fight_a(g, a(0), a(1), a(2), a(3), a(4));
+    else if (fn == "GetWinner") std::cout << get_winner(g, a(0), a(1)).raw();
+    else if (fn == "DoFightA") do_fight_a(g, a(0));
+    else if (fn == "DeadAntHere") dead_ant_here(g, a(0), a(1), a(2));
+    else if (fn == "RandTurn") std::cout << rand_turn(g, a(0)).raw();
+    else if (fn == "DoAttackAnt") do_attack_ant(g, a(0), input);
+    else if (fn == "IsItHole") std::cout << is_surface_hole(g, a(0), a(1)).raw();
+    else if (fn == "IsItFood") std::cout << is_surface_food(g, a(0)).raw();
+    else if (fn == "MakeRedInitiator") make_red_initiator(g);
+    else if (fn == "DoRedInitiator") do_red_initiator(g, a(0), input);
+    else if (fn == "GetNewRedTask") get_new_red_task(g);
+    else if (fn == "GetRedBestDirs")
+        std::cout << get_red_best_dirs(g, a(0), a(1), a(2), a(3), a(4)).raw();
+    else if (fn == "EndGameDialog") end_game_dialog(g, end);
+    else if (fn == "HistUpdate") history_update(g);
+    else if (fn == "DoTroph") do_troph(g, a(0), a(1), a(2), input);
+    else if (fn == "DoSimYard") do_sim_yard(g, yard_input);
+    else if (fn == "SendBoyMsg") send_boy_msg(g, yard_input, a(0));
+    else if (fn == "SimRain") sim_rain(g, yard_input);
+    else if (fn == "SimKidOutside") sim_kid_outside(g, yard_input);
+    else if (fn == "GetMowDir") std::cout << get_mow_dir(g, yard_input, a(0), a(1)).raw();
+    else if (fn == "NotMowed") std::cout << not_mowed(g, a(0), a(1)).raw();
+    else if (fn == "IsValidYard") std::cout << is_valid_yard(a(0), a(1)).raw();
+    else if (fn == "InitGrassMap") init_grass_map(g);
+    else if (fn == "SimKidInside") sim_kid_inside(g, yard_input);
+    else if (fn == "SimBird") sim_bird(g);
+    else if (fn == "SimCat") sim_cat(g, yard_input);
+    else if (fn == "SimDog") sim_dog(g, yard_input);
+    else if (fn == "FollowBoyDir") std::cout << follow_boy_dir(g, yard_input).raw();
+    else if (fn == "FollowCatDir") std::cout << follow_cat_dir(g).raw();
+    else if (fn == "MakeBark") make_bark(g, yard_input, a(0), a(1));
+    else if (fn == "FootFall") foot_fall(g, a(0), a(1), input);
+    else if (fn == "MowerFall") mower_fall(g, a(0), a(1), input);
+    else if (fn == "MaintainSwarm") maintain_swarm(g);
+    else if (fn == "SimColonies") sim_colonies(g, &payoff);
+    else if (fn == "GetNearbyPatches") std::cout << get_nearby_patches(g, a(0), a(1)).raw();
+    else if (fn == "Reproduce") reproduce(g, a(0), a(1), a(2));
+    else if (fn == "StartMigrate") start_migrate(g, a(0), a(1));
+    else if (fn == "EndMigrate") end_migrate(g, a(0), a(1));
+    else if (fn == "XferPatch") xfer_patch(g, payoff);
+    else if (fn == "GetStrategy") get_strategy(g, edit);
+    else if (fn == "GstrB") std::cout << gstr_b(g).raw();
+    else if (fn == "SetCasteProd") set_caste_prod(g);
+    else if (fn == "SetModeProd") set_mode_prod(g);
+    else if (fn == "GstrR") std::cout << gstr_r(g, edit).raw();
+    else if (fn == "StartAttack") start_attack(g, edit);
+    else if (fn == "ForceModeA") force_mode_a(g, a(0), a(1), a(2));
+    else if (fn == "ForceModeB") force_mode_b(g, a(0), a(1), a(2));
+    else if (fn == "Recruit") recruit(g, a(0));
+    else if (fn == "UnRecruit") unrecruit(g, a(0));
+    else if (fn == "RecruitRed") recruit_red(g, a(0));
+    else if (fn == "UnRecruitRed") unrecruit_red(g);
+    else if (fn == "GetNewMode") std::cout << get_new_mode(g, a(0), a(1)).raw();
+    else if (fn == "GetNewModeB") std::cout << get_new_mode_b(g, a(0)).raw();
+    else if (fn == "GetNewModeR") std::cout << get_new_mode_r(g, a(0)).raw();
+    else if (fn == "GetForageDir") std::cout << get_forage_dir(g, a(0), a(1), a(2), a(3)).raw();
+    else if (fn == "GetNestDir") std::cout << get_nest_dir(g, a(0), a(1), a(2), a(3)).raw();
+    else if (fn == "GetAlarmDir") std::cout << get_alarm_dir(g, a(0), a(1), a(2)).raw();
+    else if (fn == "GetRandDir") std::cout << get_rand_dir(g, a(0), a(1), a(2)).raw();
+    else if (fn == "GetDefendDir") std::cout << get_defend_dir(g, a(0), a(1), a(2)).raw();
+    else if (fn == "GetRedDefendDir") std::cout << get_red_defend_dir(g, a(0), a(1), a(2)).raw();
+    else if (fn == "Bounce") std::cout << bounce(g, a(0), a(1)).raw();
     else throw Fault("unknown simulation function " + fn);
-    std::cout << " |" << calls.str() << '\n';
-    calls.str("");
+    // A missed read can shift the next encounter without changing this call's state.
+    std::cout << ' ' << (ticks_before - edit.ticks.size()) << '\n';
 }
 
 int main() try {
@@ -297,7 +420,7 @@ int main() try {
         std::cout << b.name << ' ' << static_cast<int>(b.type) << ' ' << b.count << '\n';
     std::cout << "-" << std::endl;
     std::string line, bytes;
-    std::array<int, 7> lengths;
+    std::array<int, 8> lengths;
     if (!std::getline(std::cin, line)) throw Fault("missing list metadata");
     std::istringstream sizes(line);
     for (auto& length : lengths)
@@ -307,7 +430,7 @@ int main() try {
         auto& b = g.view.balloons;
         std::size_t next = 0;
         for (auto* list : {&g.view.prompts, &b.spider.messages, &b.black.messages, &b.red.messages,
-                           &b.eggs.messages, &b.queens.messages, &b.resting.messages}) {
+                           &b.eggs.messages, &b.queens.messages, &b.resting.messages, &g.view.advice}) {
             list->length = i16::wrap(lengths.at(next++));
         }
         std::istringstream in(line);
@@ -328,15 +451,29 @@ int main() try {
             int keys, v, open;
             std::int64_t tick, sample;
             if (!(in >> keys >> tick >> sample >> open)) throw Fault("missing command inputs");
-            std::array<i32, 32> ticks;
+            int front, complete, map_open, song, scenario, dismiss;
+            if (!(in >> front >> complete >> map_open >> song >> scenario >> dismiss))
+                throw Fault("missing presentation inputs");
+            std::optional<EndGameInput> end;
+            if (scenario >= 0) end = EndGameInput{song != 0, i16::wrap(scenario)};
+            std::array<i32, 1024> ticks;
+            std::array<bool, 512> songs{}, events{}, animation_open{};
+            animation_open.fill(open != 0);
+            for (int i = 0; i < 512; ++i) songs[i] = i >= complete;
+            std::array<bool, 512> abort{};
+            abort.at(dismiss) = true;
+            if (name == "SpiderDialog" && front) events[0] = true;
+            std::array<i16, 16> modal{};
             for (std::size_t i = 0; i < ticks.size(); ++i)
                 ticks[i] = i32::wrap(tick) + i32::wrap(i);
+            ticks[1] = i32::wrap(sample);
             std::vector<i16> args;
             while (in >> v) args.push_back(i16::wrap(v));
             if (!std::getline(std::cin, bytes)) throw Fault("missing initial state");
             load(g, bytes);
-            call(g, name, args, {u8::wrap(keys), {open != 0, ticks}, i32::wrap(tick),
-                                 i32::wrap(sample)});
+            call(g, name, args, {u8::wrap(keys), {open != 0, ticks},
+                                 static_cast<Window>(front), songs, events,
+                                 modal, map_open != 0, front != 0, abort, animation_open}, end);
         }
         dump(g);
     }

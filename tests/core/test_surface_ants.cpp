@@ -1,0 +1,153 @@
+#include "check.hpp"
+#include "simant/ant_lists.hpp"
+#include "simant/binding.hpp"
+#include "simant/red_initiator.hpp"
+#include "simant/surface_ants.hpp"
+
+using namespace simant;
+
+// world-model/fields.json: yard and house tile families have different ranges.
+static void terrain() {
+    Game g;
+    for (i16 kind = 0; kind <= 1; ++kind) {
+        g.surface.terrain_set = kind;
+        for (i16 tile = 0; tile < 256; ++tile) {
+            g.surface.terrain[127][63] = tile;
+            const bool hole = kind ? tile >= 128 && tile <= 143 : tile == 80;
+            const bool food = kind ? tile >= 24 && tile <= 39 : tile >= 72 && tile <= 75;
+            CHECK(bool(is_surface_hole(g, 127, 63)) == hole);
+            CHECK(bool(is_surface_food(g, tile)) == food);
+        }
+        CHECK(!is_surface_hole(g, 128, 63));
+        CHECK(!is_surface_hole(g, 0, -1));
+    }
+}
+
+// ant-model/fields.json: the latch aliases the high word of NextFeed.
+// Conversion selects the last red slot and leaves the Life marker alone.
+static void initiator() {
+    Game g;
+    const auto& feed = binding("NextFeed");
+    const auto& latch = binding("RedInitOn");
+    feed.set(g, 2, 0x34);
+    feed.set(g, 3, 0x12);
+    CHECK(latch.get(g, 0) == 0x1234);
+    latch.set(g, 0, -2);
+    CHECK(feed.get(g, 2) == 254 && feed.get(g, 3) == 255);
+    CHECK(g.surface.next_feed == 40);
+    add_surface_ant(g, 87, 2, 0x91, 6, 32);
+    add_surface_ant(g, 88, 2, 0xe8, 9, 55);
+    add_surface_ant(g, 89, 2, 0x10, 2, 8);
+    auto& a = g.surface.ants;
+    g.black.adults = 29;
+    make_red_initiator(g);
+    CHECK(!g.initiator.active && a.type[1] == 0xe8);
+    g.black.adults = 30;
+    g.initiator.task = 2;
+    make_red_initiator(g);
+    CHECK(g.initiator.active == 1 && g.initiator.task == 0);
+    CHECK(a.type[0] == 0x91 && a.type[1] == 0xb0 && a.type[2] == 0x10);
+    CHECK(a.mode[1] == 19 && a.status[1] == 0);
+    CHECK(g.surface.life[88][2] == 0xe8 && g.surface.next_feed == 40);
+}
+
+// ant-model/fields.json: invincibility bypasses R and ordinary loss counts.
+// The defender's scratch byte preserves the winner through the fight.
+static void combat() {
+    Game g;
+    g.controls.invincible = 1;
+    const auto before = g.runtime;
+    add_surface_ant(g, 12, 12, 0x12, 2, 0);
+    add_surface_ant(g, 13, 12, 0xb6, 7, 0);
+    start_fight_a(g, 0, 12, 12, 13, 12);
+    const auto& a = g.surface.ants;
+    CHECK(a.end == 2 && !a.type[0] && !g.surface.life[12][12]);
+    CHECK(a.type[1] == 0x70 && a.mode[1] == 10 && a.status[1] == 0x12);
+    CHECK(g.surface.life[13][12] == 0x70 && g.surface.alarm[6][6] == 40);
+    CHECK(g.red.killed == 1 && !g.red.lost && !g.black.lost && g.runtime == before);
+}
+
+// The corpse ring advances before eviction. Surface deaths of either colour
+// increment the black expiration count. Mortality precedes the mode tally.
+static void mortality() {
+    ActionInput action{};
+    Game g;
+    g.surface.dead_index = 99;
+    g.surface.dead_x[0] = 4;
+    g.surface.dead_y[0] = 7;
+    g.surface.terrain[4][7] = 0x14;
+    g.sim = SimRng(0x4000); // S(256) = 0, S(32) > 0
+    add_surface_ant(g, 9, 11, 0x91, 2, 0);
+    do_ant_sim_a(g, action);
+    CHECK(!g.surface.ants.type[0] && !g.surface.life[9][11]);
+    CHECK(g.black.expired == 1 && !g.red.expired && !g.red.mode_counts[2]);
+    CHECK(g.surface.dead_index == 0 && g.surface.terrain[4][7] < 16);
+    CHECK(g.surface.dead_x[0] == 9 && g.surface.dead_y[0] == 11);
+    CHECK((g.surface.terrain[9][11] & 0xfc) == 0x14);
+}
+
+// ant-model/state-machines.json: x chooses the nest, colony bit survives.
+// A full destination leaves both the surface slot and occupancy intact.
+static void transfer() {
+    Game g;
+    auto& dest = g.red.nest.ants;
+    dest.type.fill(0x90);
+    dest.end = ant_ids::nest_limit;
+    add_surface_ant(g, 64, 13, 0x1a, 3, 197);
+    go_in_nest(g, 64, 13, 0);
+    CHECK(g.surface.ants.type[0] == 0x1a && g.surface.life[64][13] == 0x1a);
+    dest.type[3] = 0;
+    go_in_nest(g, 64, 13, 0);
+    CHECK(!g.surface.ants.type[0] && !g.surface.life[64][13]);
+    CHECK(dest.end == 500 && dest.x[499] == 13 && dest.y[499] == 1);
+    CHECK(dest.type[499] == 0x1c && dest.mode[499] == 3 && dest.status[499] == 197);
+}
+
+// ant-model/fields.json: the six activity buckets aggregate raw modes.
+// The surface tally precedes dispatch, even if a forager rests this step.
+static void activities() {
+    ActionInput action{};
+    Game g;
+    add_surface_ant(g, 9, 8, 0x92, 2, 0);
+    do_ant_sim_a(g, action); // zero seed admits rest
+    CHECK(g.red.mode_counts[2] == 1 && g.surface.ants.mode[0] == 13);
+    g.red.mode_counts[3] = 4;
+    g.red.mode_counts[4] = 5;
+    g.red.mode_counts[5] = 3;
+    g.red.mode_counts[1] = 6;
+    g.red.mode_counts[7] = 7;
+    g.red.mode_counts[12] = 2;
+    g.red.mode_counts[6] = 9;
+    tally_mode_pop(g);
+    const auto& counts = g.red.activity_counts;
+    CHECK(counts[0] == 5 && counts[1] == 8 && counts[2] == 6);
+    CHECK(counts[3] == 7 && counts[4] == 2 && counts[5] == 9);
+}
+
+// world-model/fields.json and DoReturnFoodAnt: trail intensity is a maximum
+// at half resolution, using the remaining strength after the move.
+static void return_trail() {
+    Game g;
+    add_surface_ant(g, 10, 11, 0x9a, 3, 200);
+    g.surface.life[11][11] = 0x10;
+    g.red.trail_scent[6][5] = 210;
+    // The strongest neighbouring home scent is east of both starting tiles.
+    g.red.home_scent[5][5] = 1;
+    g.red.home_scent[6][5] = 2;
+    do_return_food_ant(g, 0);
+    CHECK(g.surface.life[11][11] == 0x9a && !g.surface.life[10][11]);
+    CHECK(g.red.trail_scent[5][5] == 199 && !g.black.trail_scent[5][5]);
+    do_return_food_ant(g, 0);
+    CHECK(g.surface.ants.status[0] == 198 && g.red.trail_scent[6][5] == 210);
+}
+
+int main() {
+    terrain();
+    initiator();
+    combat();
+    mortality();
+    transfer();
+    activities();
+    return_trail();
+    return simant_test::result();
+}

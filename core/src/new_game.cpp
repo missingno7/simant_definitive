@@ -1,5 +1,6 @@
 #include "simant/world_generation.hpp"
 #include "simant/presentation.hpp"
+#include "simant/life_tiles.hpp"
 
 namespace simant {
 namespace {
@@ -83,7 +84,7 @@ void set_start_plane(Game& g) {
 // recon: GotoMyAnt (src/ui/view_commands.c)
 // recon: GotoMapPoint (src/ui/view_commands.c)
 // Only the non-yard player planes. Reuse CenterEdit's exact fractional scroll.
-void goto_my_ant(Game& g, EditInput input) {
+void goto_my_ant(Game& g, EditInput& input) {
     if (g.effects) return effect(g, "GotoMyAnt");
     g.lesson_temp = 1;
     if (g.type == game_type::experimental) return; // myBeginSound(SND_REJECT)
@@ -108,20 +109,32 @@ void goto_my_ant(Game& g, EditInput input) {
     }
 }
 
+// recon: win_EditChanged (src/ui/edit_view.c)
+void edit_changed(Game& g) {
+    auto& v = g.view;
+    // win_GetObjRect supplies the logical Edit object, in pixels.
+    if (v.edit_rect[2] <= v.edit_rect[0] || v.edit_rect[3] <= v.edit_rect[1])
+        throw Fault("win_EditChanged: missing Edit object extent");
+    v.columns = (v.edit_rect[2] - v.edit_rect[0]) / v.tile_width;
+    v.rows = (v.edit_rect[3] - v.edit_rect[1]) / v.tile_height + 1;
+    // edit_invalidate_life_cache
+    v.edit_dirty = 1;
+    bound_edit_position(v);
+}
+
 // recon: NewGame (src/startup/game_session.c)
-// Fresh scenario choice only. Windows, prompt strings and drawing are external.
+// Fresh scenario choice only. Window operations and pixels are external.
 void new_game(Game& g, i16 type) {
     if (type < game_type::tutorial || type > game_type::experimental)
         throw Fault("NewGame: unsupported scenario");
 
     g.dirty = 0;
     g.type = type;
-    if (g.controls.tool == game_tool::life_transfer ||
-        g.controls.tool == game_tool::spider_target) {
-        // EndLifeTransferMode / EndTargetMode restore the previous pause.
-        g.controls.tool = game_tool::normal;
-        g.clocks.paused = g.controls.saved_pause;
-    }
+    if (g.controls.tool == game_tool::life_transfer)
+        end_life_transfer_mode(g);
+    else if (g.controls.tool == game_tool::spider_target)
+        end_target_mode(g);
+    set_default_prompt(g);
     g.just_transferred = 1;
     g.black.stored_queens = 0;
     rand_yard(g);

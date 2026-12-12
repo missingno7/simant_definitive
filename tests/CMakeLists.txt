@@ -23,8 +23,17 @@ target_link_libraries(test_world_generation PRIVATE simant_core)
 simant_test(test_sim_base core/test_sim_base.cpp)
 target_link_libraries(test_sim_base PRIVATE simant_core)
 
+simant_test(test_creatures core/test_creatures.cpp)
+target_link_libraries(test_creatures PRIVATE simant_core)
+
 simant_test(test_nests core/test_nests.cpp)
 target_link_libraries(test_nests PRIVATE simant_core)
+
+simant_test(test_surface_ants core/test_surface_ants.cpp)
+target_link_libraries(test_surface_ants PRIVATE simant_core)
+
+simant_test(test_yard core/test_yard.cpp)
+target_link_libraries(test_yard PRIVATE simant_core)
 
 simant_test(test_json oracle/test_json.cpp)
 target_link_libraries(test_json PRIVATE simant_oracle)

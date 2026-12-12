@@ -1,9 +1,10 @@
-"""Differential simulation vectors. Run from the repository root after tools/check.py.
+"""Differential simulation tests. Run from the repository root after tools/check.py.
 
 python tests/oracle/sim_compare.py build/check/core/libsimant_core.a [function ...]
 
 Use the locked DOS image under recon's behavior.Machine. Generate two worlds,
 then advance one with original routines before taking the input snapshot.
+Compare all bindings, returns, pointer outputs and TickCount call counts.
 Directed mutations are inputs to both sides. No return, effect or draw from
 the measured DOS invocation is available to the native implementation.
 """
@@ -19,7 +20,8 @@ import types
 
 from capstone import Cs, CS_ARCH_X86, CS_MODE_16
 
-from worldgen_compare import address, b, e, formats, g as globals_by_name, r, read, sine
+from worldgen_compare import (address, b, e, formats, g as globals_by_name, private, r, read,
+                              sine, terrain_services)
 
 
 def message_lists():
@@ -29,51 +31,67 @@ def message_lists():
     records = formats.database((r / "assets/SHARED.NDX").read_bytes(),
                                (r / "assets/SHARED.DAT").read_bytes())
     counts = {a.id: a.payload[1] for a in records if a.kind == 4}  # LoadStringAnt
-    names = "WindPromptStrs SpiderMsgs BFightMsgs RFightMsgs EggMsgs QueenMsgs RestMsgs"
-    ids = (1010, 1210, 1220, 1230, 1240, 1250, 1260)
+    names = "WindPromptStrs SpiderMsgs BFightMsgs RFightMsgs EggMsgs QueenMsgs RestMsgs AdviceStrs"
+    ids = (1010, 1210, 1220, 1230, 1240, 1250, 1260, 1020)
     return {name: (0x9300 + i * 0x10, counts[ids[i]]) for i, name in enumerate(names.split())}
 
 
 messages = message_lists()
-nest_sources = {"src/simulation/black_nest.c", "src/simulation/red_nest.c"}
+
+
+coverage = read(r / "build/current/handoff/vectors/coverage.json")["functions"]
 reporters = {"EggBalloons", "FightBalloons", "QueenBalloons", "RestBalloons"}
+hooks = reporters | {"GotoMyAnt", "HistUpdate", "DoTroph", "EndGameDialog", "XferPatch",
+         "YellowBirth", "YellowDeath", "AddBlackAnts", "SpiderDialog", "DoLaserFire",
+         "win_EditChanged", "SetAlarmDropState", "MacTickCount", "ABS"}
 
 
 def inventory():
     files = "ant_lists digging life_tiles maps_lists food_water_counts pheromones random".split()
-    paths = {f"src/simulation/{name}.c" for name in files} | nest_sources
+    files += "black_nest red_nest surface_ants red_initiator yard strategy".split()
+    files += "yellow_ant tutorial spider yard_creatures".split()
+    paths = {f"src/simulation/{name}.c" for name in files}
     actions = {"reimplement_behaviour", "preserve_algorithm", "extract_side_effects"}
     for f in read(e / "functions.json")["functions"]:
         decl = f["signature"].get("declaration", {})
         if ((decl.get("path") in paths and f["disposition"] in actions)
-                or f["name"] in ("GotoMyAnt", "DoAntSim") or f["name"] in reporters):
+                or f["name"] in hooks):
             yield f["name"], f["signature"]
 
 
 def leaders(name):
     """Static DOS basic blocks within this function only, split also at calls.
 
-    Count a fall-through into a branch target even if Unicorn merged it into
-    a larger translation. The nest partitions include switch destinations.
+    Use the code from the owning overlay and skip embedded jump tables. Count a fall-through
+    into a branch target even if Unicorn merged it into a larger translation.
     """
     f = b.functions.get(name)
     base, start = f["seg"] * 16, f["off"]
-    if name in nest_functions:
-        # Use the handoff's static partition (including the two inline
-        # switch tables and the S25 overlay). Hits come only from this run.
-        info = nest_blocks[name]
-        assert len(info["starts"]) == info["blocks_total"]
-        return {base + int(pc.split(":")[-1], 16) for pc in info["starts"]}
+    if name in coverage:
+        row = coverage[name]
+        assert len(row["starts"]) == row["blocks_total"]
+        return {base + int(pc.split(":")[-1], 16) for pc in row["starts"]}
     pos = base + start
-    code = b.exe.load().image[pos:pos + f["size"]]
+    exe = b.exe.load()
+    origin, data = (0, exe.image) if f["unit"] == "root" else exe.unit_bytes(f["unit"])
     result = {start}
-    instructions = list(Cs(CS_ARCH_X86, CS_MODE_16).disasm(code, start))
-    assert instructions[-1].address + instructions[-1].size == start + len(code), name
+    dis = Cs(CS_ARCH_X86, CS_MODE_16)
+    instructions = []
+    cursor = pos
+    for table in sorted(f.get("jump_tables", []), key=lambda x: x["table"]):
+        at, count = table["table"], table["count"]
+        instructions.extend(dis.disasm(data[cursor-origin:at-origin], cursor-base))
+        result.update(struct.unpack_from(f"<{count}H", data, at-origin))
+        cursor = at + count * 2
+    instructions.extend(dis.disasm(data[cursor-origin:pos+f["size"]-origin], cursor-base))
+    assert instructions[-1].address + instructions[-1].size == start + f["size"], name
     for ins in instructions:
         op = ins.mnemonic
         branch = op.startswith(("j", "loop"))
-        if branch:
+        if branch and ins.op_str[0].isdigit():
             result.add(int(ins.op_str, 0))
+        elif branch:
+            assert base + ins.address in {t["site"] for t in f["jump_tables"]}, name
         if (branch and op != "jmp") or op in ("lcall", "call"):
             result.add(ins.address + ins.size)
     assert result <= {i.address for i in instructions}, name
@@ -82,31 +100,34 @@ def leaders(name):
 
 class Original(b.Machine):
     def _on_block(self, cpu, pc, size, userdata):
-        if self.first <= pc < self.last and (self.unit == "root" or self.unit in self.loaded_units):
-            self.ranges.add((pc, size))
-        # A callback in another overlay can share an address with live
-        # black-nest code. Only intercept its vector or its loaded body.
         if pc in self.callback_addresses:
             name, _ = self.callback_addresses[pc]
             unit = b.symbol(name).get("unit", "root")
+            # A different overlay may occupy the same physical address.
             if pc == address(name) and unit != "root" and unit not in self.loaded_units:
-                saved = self.callback_addresses.pop(pc)
+                entry = self.callback_addresses.pop(pc)
                 try:
                     return super()._on_block(cpu, pc, size, userdata)
                 finally:
-                    self.callback_addresses[pc] = saved
+                    self.callback_addresses[pc] = entry
+        if self.first <= pc < self.last and (self.unit == "root" or self.unit in self.loaded_units):
+            self.ranges.add((pc, size))
         super()._on_block(cpu, pc, size, userdata)
 
-    def invoke(self, name, args, state, keys=0, ticks=(1000, 1001), opened=False, repeat=1):
+    def invoke(self, name, args, state, keys=0, ticks=(1000, 1001), opened=False, repeat=1,
+               front=0, complete=0, map_open=False, end=(0, -1), dismiss=0):
         f = b.functions.get(name)
-        self.first = address(name)
         self.unit = f["unit"]
-        self.calls = []
+        self.first = address(name)
         self.last = self.first + f["size"]
         self.ranges = set()
         # Install the full snapshot outside the undo log after undoing the
         # previous call. No unbound bytes from that call survive the reset.
         self._reset()
+        if self.unit != "root" and self.unit not in self.loaded_units:
+            self.loaded_units.clear()
+            self._load_overlay(self.unit)
+        self.cpu.mem_write(address("clip_window_z_order"), b.words((-1, 0, 256, 4608, 4864)[front]))
         for key, data in state.items():
             self.cpu.mem_write(address(key), data)
         self.cpu.mem_write(b.symbol_address("sine_quadrant_resource"), b.words(0, 0x9000))
@@ -115,39 +136,70 @@ class Original(b.Machine):
             tokens = [seg * 65536 + i for i in range(count)]
             self.cpu.mem_write(seg * 16, struct.pack(f"<{count+1}I", *tokens, 0))
         self.cpu.mem_write(0x417, bytes([keys]))
-        tick_stream = iter(range(ticks[0], ticks[0] + 32) if opened else ticks)
+        tick_stream = itertools.chain(ticks, range(ticks[0] + len(ticks), ticks[0] + 1024))
+
+        self.tick_count = 0
 
         def clock(vm, argv):
+            self.tick_count += 1
             tick = next(tick_stream)
             return tick & 65535, tick >> 16
 
-        # No input events. Run the real DOS sound-completion probe.
+        # Hardware and window observations only. DOS runs the simulation callees.
         callbacks = {key: b.Callback(0, lambda *_: 0) for key in (
             "ZapEuMapAt myBeginSound myBeginSong clip_SetWin clip_Off "
             "win_SetObjSelectedState SetMenuEntries edit_invalidate_life_cache"
         ).split()}
         callbacks["win_IsWinOpen"] = b.Callback(0, lambda *_: int(opened))
-        if opened or name == "GotoMyAnt":
+        if repeat == 1:
             self.graphics(callbacks)
+            # Empty modal redraw/event schedule. Keep the actual clock checks,
+            # fight/death algorithms, direction and sound-variant draws.
+            for key in ("PictureDialog SetSimCursor win_redraw_current_clip "
+                        "myDelay win_Events win_FlushEvents kbd_poll_bios_key win_PrintfAtObj "
+                        "win_LockWin win_UnlockWin win_Open win_Close win_SetObjBitmap "
+                        "DialogWaitInit clip_SubInclude free db_PurgeObject").split():
+                callbacks[key] = b.Callback(0, lambda *_: 0)
+            # PictStrnDialog counts a synthetic one-line list before calling
+            # the picture window. No text or pixels enter the simulation.
+            self.cpu.mem_write(0x98000, b.words(8, 0x9800, 0, 0, 0))
+            callbacks["LoadStringAnt"] = b.Callback(0, lambda *_: (0, 0x9800))
+            callbacks["win_GetObjRect"] = b.Callback(0, lambda *_: 0, pop=4)
+            callbacks["win_DrawBitMap"] = b.Callback(0, lambda *_: 0)
+            abort_polls = itertools.count()
+            callbacks["DialogAbortOrCont"] = b.Callback(
+                0, lambda *_: int(next(abort_polls) >= dismiss))
+            if name == "SpiderDialog" and front:
+                callbacks["win_Events"] = b.Callback(0, lambda *_: 1)
+            polls = itertools.count()
+            callbacks["mySongIsDone"] = b.Callback(0, lambda *_: int(next(polls) >= complete))
+            callbacks["win_IsWinOpen"] = b.Callback(
+                0, lambda vm, _: int(map_open if vm.reg("ax") == 256 else opened))
+            self.cpu.mem_write(address("clip_active_list_offset"), b.words(0, 0x9700))
+            self.cpu.mem_write(0x97000, b.words(0, 0 if front else 0x8000, 100, 100))
         callbacks["TickCount"] = b.Callback(0, clock)
-        if name in nest_functions:
-            def double(key):
-                def invoke(vm, words):
-                    self.calls.append(",".join([key, *map(str, words)]))
-                    if key in ("YellowFight", "DoTroph"):
-                        return None
-                    return words[1] if key == "GetWinner" else words[0]
-                return invoke
-
-            for key, count in (("GetWinner", 2), ("RandTurn", 1), ("GetNewMode", 2),
-                               ("GetNewModeB", 1), ("GetNewModeR", 1),
-                               ("YellowFight", 2), ("DoTroph", 3)):
-                callbacks[key] = b.Callback(count, double(key))
-            callbacks["PictStrnDialog"] = b.Callback(0, lambda *_: 0)
+        callbacks["win_DrawHistoryWindow"] = b.Callback(0, lambda *_: 0)
+        if end[1] >= 0:
+            self.outcome(callbacks, *end)
+            callbacks.update(terrain_services())
+        if name == "XferPatch":
+            if map_open:
+                self.transfer_map(callbacks)
+            callbacks.update(terrain_services())
+            callbacks["gr_BitMapSize"] = b.Callback(0, lambda *_: 0)
+        if name in ("SimColonies", "DoSimYard") and struct.unpack("<h", state["CurGameType"])[0] == 2:
+            self.payoff(callbacks, map_open)
         argv = list(args)
         outputs = 5 if name == "GetAntIndex" else 1 if name in ("FindLifeAt", "FindEggAt") else 0
+        if name == "CheckMyBestDirs":
+            outputs = 1
+        if name in ("GetMyRandDirs", "GetMyInitialRandDir"):
+            outputs = 2
+            initial, argv = argv[:2], argv[2:]
+        else:
+            initial = range(-123, -123 - outputs, -1)
         if outputs:
-            self.cpu.mem_write(0x92000, b.words(*range(-123, -123 - outputs, -1)))
+            self.cpu.mem_write(0x92000, b.words(*initial))
             pointers = [v for i in range(outputs) for v in (2 * i, 0x9200)]
             argv = argv + pointers if outputs == 5 else pointers + argv
         kind = {"void": "void", "signed int": "s16", "signed long": "s32",
@@ -162,6 +214,60 @@ class Original(b.Machine):
         post = {key: self.read(address(key), len(data)) for key, data in state.items()}
         return values, post
 
+    def transfer_map(self, callbacks):
+        # Open Map only. Pixel buffers and graphics hooks have no simulation effects.
+        callbacks["win_IsWinOpen"] = b.Callback(0, lambda vm, _: int(vm.reg("ax") == 0x100))
+        for key in ("map_generate_surface_colours map_generate_nest_colours map_dispatch_scaled_bitmap "
+                    "EraseMapCursor DrawMapCursor DrawMapSpider win_DrawBitMap win_PrintfAtObj "
+                    "win_DrawHBar clip_SubInclude").split():
+            callbacks[key] = b.Callback(0, lambda *_: 0)
+        target = b.symbol("ed_MoveTo")
+        for key in ("gfx_fill_rect_hook", "gfx_put_picture_hook"):
+            self.cpu.mem_write(address(key), b.words(target["off"], target["seg"]))
+        for key in ("mapXsize", "mapYsize"):
+            self.cpu.mem_write(address(key), b.words(4))
+
+    def payoff(self, callbacks, map_open):
+        # Execute explicit DrawYard calls, with no extra window-manager
+        # draw hooks. The caller schedules payoff dismissal.
+        def swap(vm, args):
+            nonlocal map_open
+            map_open = False
+            return 0
+
+        callbacks["win_Swap"] = b.Callback(0, swap)
+        callbacks["win_IsWinOpen"] = b.Callback(
+            0, lambda vm, _: int(vm.reg("ax") == (0x100 if map_open else 0x1900)))
+        callbacks["win_GetObjRect"] = b.Callback(0, lambda *_: 0, pop=4)
+        callbacks["hanim_MakeAnimSet"] = b.Callback(0, lambda *_: (1, 0))
+        for key in ("win_LockWin win_UnlockWin win_Open win_Close win_SetObjBitmap "
+                    "win_MakeObjVisible win_MakeObjInvisible win_DrawObjectNum win_MakeObjSelected "
+                    "win_MakeGroupUnselected win_YardClosed SetMapTitle clip_Push clip_Pop WinPrintf "
+                    "hanim_AddAnimObject hanim_SetObjectPos hanim_RemoveAnimObject hanim_RenderAnimSet "
+                    "win_ObjFormatPrint EraseYardCursor DrawYardCursor win_SetColorNum "
+                    "myDelay DialogWaitInit font_SetFont mem_Free font_make_display_bitmap").split():
+            callbacks[key] = b.Callback(0, lambda *_: 0)
+
+    def outcome(self, callbacks, completed, scenario):
+        # The completed case spans two polls to exercise the one-shot latch.
+        # The other dismisses immediately. Both poll on dismissal too.
+        # Run the real NewGame with a fresh choice, as in worldgen_compare.
+        for key in ("win_Open win_Close font_SetFont win_PrintfAtObj DialogWaitInit "
+                    "SetEditWinTitle OpenCasteWindow OpenModeWindow OpenEditWindow "
+                    "SetMapTitle WinPrintf win_MakeGroupUnselected "
+                    "win_MakeObjSelected UpdateEdit gr_BitMapSize win_ModeControlChanged "
+                    "win_CasteControlChanged InvalEuMap").split():
+            callbacks[key] = b.Callback(0, lambda *_: 0)
+        callbacks["win_GetObjRect"] = b.Callback(0, lambda *_: 0, pop=4)
+        checks = iter((1, 1, 0) if completed else (1, 0))
+        events = iter((0, 1) if completed else (1,))
+        callbacks["win_IsWinOpen"] = b.Callback(0, lambda *_: next(checks, 1))
+        callbacks["win_Events"] = b.Callback(0, lambda *_: next(events))
+        callbacks["DialogAbortOrCont"] = b.Callback(0, lambda *_: 0)
+        callbacks["mySongIsDone"] = b.Callback(0, lambda *_: completed)
+        callbacks["DoScenario"] = b.Callback(0, lambda *_: 0x200 + (6, 2, 3, 4)[scenario])
+        callbacks["win_is_zoomed"] = b.Callback(0, lambda *_: 1)
+
     def graphics(self, callbacks):
         # Supply pixel-only services, leaving all admission, random selection,
         # queue production, consumption and ribbon logic in the original code.
@@ -175,7 +281,8 @@ class Original(b.Machine):
             callbacks[key] = b.Callback(0, lambda *_: 0)
         target = b.symbol("ed_MoveTo")
         for key in ("gfx_scratch_to_buffer_hook", "gfx_set_attributes_hook",
-                    "gfx_mask_to_buffer_hook", "gfx_buffer_intersection_hook"):
+                    "gfx_mask_to_buffer_hook", "gfx_buffer_intersection_hook",
+                    "gfx_draw_line_hook", "gfx_fill_rect_hook"):
             self.cpu.mem_write(address(key), b.words(target["off"], target["seg"]))
         self.cpu.mem_write(address("edit_tile_renderer_kind"), b.words(1))
         # Synthetic 16x16 balloon bitmap and a separate composition buffer.
@@ -190,11 +297,11 @@ class Compare:
         self.process = process
         self.only = only
         self.counts = collections.Counter()
+        self.world_index = collections.Counter()
         self.blocks = {}
         self.hit = collections.defaultdict(set)
-        self.doubles = collections.defaultdict(list)
         self.vm = Original(types.SimpleNamespace(
-            function=b.functions.get("DoAntSimB"),  # preload S25 for direct nest entries
+            function=b.functions.get("GetDir"),
             vectors={b.exe.MANAGER_SEG * 16 + v.offset: v for v in b.exe.load().vectors}))
         self.schema = {}
         while (line := self.line()) != "-":
@@ -206,10 +313,14 @@ class Compare:
             self.schema[key] = (fmt, size)
         self.send(" ".join(str(length) for _, length in messages.values()))
         self.fresh = self.world(0x75af)
-        for key in ("UnCarryCaste", "absSearchDirs", "food_walk_dx", "food_walk_dy",
+        for key in (*private, "IsCarryCaste", "NextFeed", "CasteTabC", "BxTab", "ByTab",
+                    "CasteTabB", "ModeTabB", "CasteModeTabB", "ModeTabWB", "ModeTabSB",
+                    "MakeMe", "ModeMe", "ColonyUpdateFlag",
+                    "SpX", "SpY", "SeatX", "SeatY", "TurnTab", "Dx9", "Dy9", "OptionStates",
+                    "MusicAndEffectsOptions", "TutorCnt", "UnCarryCaste", "absSearchDirs", "food_walk_dx", "food_walk_dy",
                     "fd_3D57_0798", "MeFoodInType", "AdviceFeedbackEnabled", "PictureDialogsEnabled",
                     "SillySoundsOptionStorage", "spider_message_variant", "gfx_display_mode",
-                    "tileWidth", "tileHeight", "edit_message_dirty", "CasteTabC", "MakeMe"):
+                    "tileWidth", "tileHeight", "edit_message_dirty"):
             data = self.fresh[key]
             assert self.vm.read(address(key), len(data)) == data, key
         state = self.world(0xba61)
@@ -247,11 +358,12 @@ class Compare:
             state[key] = b.words(0, seg)
         return state
 
-    def run(self, fn, *args, base=None, keys=0, ticks=(1000, 1001), opened=False, **changes):
+    def run(self, fn, *args, base=None, keys=0, ticks=(1000, 1001), opened=False,
+            front=0, complete=0, map_open=False, end=(0, -1), dismiss=0, **changes):
         if self.only and fn not in self.only:
             return
         if base is None:
-            base = self.advanced if self.counts[fn] % 2 else self.fresh
+            base = self.advanced if self.world_index[fn] % 2 else self.fresh
         state = base.copy()
         for key, value in changes.items():
             fmt, size = self.schema[key]
@@ -266,28 +378,29 @@ class Compare:
             state[key] = value
         label = f"{fn} #{self.counts[fn] + 1} {args} keys={keys} ticks={ticks} opened={opened}"
         try:
-            self.send(" ".join(map(str, (fn, keys, *ticks, int(opened), *args))) + "\n" +
+            self.send(" ".join(map(str, (fn, keys, *ticks, int(opened), front, complete, int(map_open), *end, dismiss, *args))) + "\n" +
                       b"".join(state.values()).hex())
-            result, calls = self.line().split("|")
-            native_return = list(map(int, result.split()))
+            native_return = list(map(int, self.line().split()))
             native = self.state()
-            expected, original = self.vm.invoke(fn, args, state, keys, ticks, opened)
+            expected, original = self.vm.invoke(fn, args, state, keys, ticks, opened, front=front,
+                                                complete=complete, map_open=map_open, end=end,
+                                                dismiss=dismiss)
             for key, data in original.items():
                 if data != native[key]:
                     i = next(i for i, v in enumerate(data) if v != native[key][i])
                     raise AssertionError(f"{key} byte {i}: DOS {data[i]}, C++ {native[key][i]}")
+            consumed = native_return.pop()
+            if consumed != self.vm.tick_count:
+                raise AssertionError(f"TickCount calls: DOS {self.vm.tick_count}, C++ {consumed}")
             if native_return != expected:
                 raise AssertionError(f"return/out: DOS {expected}, C++ {native_return}")
-            if calls.split() != self.vm.calls:
-                raise AssertionError(f"calls: DOS {self.vm.calls}, C++ {calls}")
-            for key in {call.split(",")[0] for call in self.vm.calls}:
-                self.doubles[fn, key].append(self.counts[fn] + 1)
         except Exception:
             print(label, "advanced" if base is self.advanced else "fresh",
                   "changes", {k: v if not isinstance(v, bytes) else f"{len(v)} bytes"
                               for k, v in changes.items()}, file=sys.stderr)
             raise
         self.counts[fn] += 1
+        self.world_index[fn] += 1
         if fn not in self.blocks:
             self.blocks[fn] = leaders(fn)
         for pc, length in self.vm.ranges:
@@ -312,26 +425,9 @@ class Compare:
             missed = " ".join(f"{p-base:04X}" for p in sorted(self.blocks[fn] - self.hit[fn]))
             print(f"| {fn} | {self.counts[fn]} | {covered}/{total} | {covered/total:.1%} | {missed} |")
         print(f"\n{sum(self.counts.values())} cases on {len(self.counts)} functions, zero differences.")
-        if self.doubles:
-            print("\n| Function | Double | Cases (1-based) |\n|---|---|---|")
-            for (fn, key), cases in sorted(self.doubles.items()):
-                print(f"| {fn} | {key} | {', '.join(map(str, cases))} |")
-        if not self.only:
-            print("\nPending external simulation definitions, all blocks untested.\n")
-            print("| Function | Cases | DOS blocks | Share | Required definition(s) |")
-            print("|---|---:|---:|---:|---|")
-            for fn, required in sorted(pending.items()):
-                print(f"| {fn} | 0 | 0/{len(leaders(fn))} | 0% | {required} |")
 
 
 signatures = dict(inventory())
-nest_functions = {name for name, sig in signatures.items()
-                  if sig["declaration"]["path"] in nest_sources}
-nest_blocks = read(r / "build/current/handoff/vectors/coverage.json")["functions"]
-
-pending = {
-    "CountUpdate": "Feedback", "FullCount": "Feedback",
-}
 
 
 def slots(letter, types=(16, 0, 0x92, 3, 0, 0x60)):
@@ -578,8 +674,6 @@ def exchange(run):
 
 
 def nest_actions(run):
-    # IsItFood and IsItHole only classify surface terrain. Exercise the
-    # independent underground branches and the early exits before those calls.
     for tile in (0, 0x10, 0x13, 0x14):
         run("IsThisFood", 2, tile)
     run("IsItFoodAt", 1, -1, 0)
@@ -626,6 +720,24 @@ def nest_actions(run):
     for x, y in ((0, 0), (1, 0), (0, 1)):
         run("TryMyDropOrLift", 1, -1, 0, MeType=64, MeNestStarted=0, MePlane=1,
             MeLocX=x-1, MeLocY=y)
+    # Exercise both results using real surface tiles.
+    for food in (0, 1):
+        tile = 0x48 if food else 0
+        state = dict(TERRAINset=0, MapA={457: tile}, LifeA=bytes(8192))
+        run("IsThisFood", 1, tile, **state)
+        run("IsItFoodAt", 1, 7, 9, **state)
+        run("IsLiftable", 1, 7, 9, **state)
+        for eat in (0, 1):
+            run("PickupMyFood", 1, 7, 9, MeWantFood=eat, MeType=16, **state)
+            run("PickupMyObject", 1, 7, 9, MeWantFood=eat, MeType=16, **state)
+        run("DropMyFood", 1, 6, 9, 7, 9, MeType=24, **state)
+        run("DropMyObject", 1, 6, 9, 7, 9, MeType=24, **state)
+    for x, black, red, hole in ((7, 7, 80, 1), (7, 8, 80, 1), (71, 7, 71, 1), (7, 7, 70, 0)):
+        state = dict(MapA={x*64+9: 0x50 if hole else 0},
+                     HoleMapB={9: black}, HoleMapR={9: red}, LifeA=bytes(8192))
+        run("IsItAHole", 1, x, 9, **state)
+        run("DropPebble", 1, x, 9, **state)
+        run("DropMyRock", 1, x-1, 9, x, 9, MeType=40, **state)
 
 
 def redraw(run):
@@ -657,6 +769,413 @@ def redraw(run):
     run("ExchangeLives", 1, 7, 9, MeType=16, MePlane=1, MeMode=0, MeLocX=3, MeLocY=3,
         LifeA={457: 96, 458: 104}, ListIndexA=2, AlistT={0: 96, 1: 104},
         AlistX={0: 7, 1: 7}, AlistY={0: 9, 1: 10}, **kwargs)
+
+
+
+def tutorial(run):
+    for fn in ("CountUpdate", "FullCount", "Feedback"):
+        run(fn, AdviceFeedbackEnabled=0)
+        run(fn, MeHealth=9, MeMode=0)
+        run(fn, CurGameType=0, TutorCnt=7, TutLesson=14, TutGiven=0, MeMode=0)
+        run(fn, CurGameType=0, TutorCnt=1024, TutLesson=49, TutGiven=0)
+    for extra in (dict(MeHealth=12), dict(MeWarnHealth=9, MeHealth=9), dict(HealthB=10),
+                  dict(MeMode=1, HealthB=10), dict(TilesDugB=0, BpopT=1, MeNestStarted=0),
+                  dict(TilesDugB=0, BpopT=1, MeNestStarted=1), dict(TilesDugB=1, BpopT=2),
+                  dict(TilesDugB=0, BpopT=1, MeMode=1), dict(GamePaused=1, CurGameTool=-1),
+                  dict(editMessage=5, edit_message_deadline=1001), dict(MeHealth=30)):
+        run("Feedback", **(dict(MeMode=0, MeHealth=100, HealthB=100, BpopT=0) | extra))
+    for lesson in range(58):
+        run("GiveLesson", lesson, LessonTemp=0, MeHealth=98, TilesDugB=32767,
+            PherMapA=bytes([19])*2048, modeLevels={0: 0xffff, 1: 0x9000})
+        for passed in (0, 1):
+            window = {10: 2, 12: 1, 32: 2, 39: 3, 42: 2, 47: 4, 49: 1}.get(lesson, 0)
+            plane = 2 if lesson in (18, 54) else 1
+            caste = {16: 24, 21: 40}.get(lesson, 16)
+            run("LessonDone", lesson, front=passed * window, MePlane=plane if passed else 1,
+                MeType=caste if passed else 8, MeMoveMe=1-passed, MeHealth=90+passed,
+                MeLocX=7, MeLocY=9, MeDropAlarm=passed, MeDis=1-passed, MapA={457: 71+passed},
+                MapPnt=b.words(7, 9), ModePopB={5: 41*passed}, TilesDugB=3001, TimeTemp=3000-passed,
+                LessonTemp=passed, modeLevels={0: 0, 1: 0}, YardMode=passed, ELayerMode=3,
+                MapPlane=passed if lesson == 38 else 1-passed)
+    run("LessonDone", 7, MeDis=0, LessonTemp=-1, TimeTemp=70000)
+    run("LessonDone", 9, MapPnt=b.words(0, 0), LessonTemp=0, TimeTemp=70000)
+    run("GiveLesson", 55, LessonTemp=1)
+    run("LessonDone", 54, MePlane=3)
+    run("LessonDone", 13, MePlane=2)
+    for lesson in (3, 4, 7, 9, 26, 27):
+        for marker, time in ((16, 3000), (16, 2999), (0, 3000)):
+            run("LessonDone", lesson, TilesDugB=3000, MeMoveMe=0, MeLocX=7, MeLocY=9,
+                MeDis=0, MeDropAlarm=0, MapPnt=b.words(7, 9), LessonTemp=marker, TimeTemp=time)
+    for counter, given, lesson, age, time in ((0, 0, 1, 0, 0), (7, 0, 7, 9, 0),
+            (1023, 1, 56, 20, 0), (1024, 0, 57, 0, 0), (15, 1, 57, 14, 0),
+            (15, 1, 57, 15, 2999), (15, 1, 57, 15, 3000), (7, 1, 9, 18, 3001)):
+        run("RunTutor", TutorCnt=counter, TutGiven=given, TutLesson=lesson, TutHowLong=age,
+            TimeTemp=time, MapPnt=b.words(5, 6), LessonTemp=11)
+    for count, end in ((0, 0), (10, 0), (80, 999), (2, 1000)):
+        run("AddBlackAnts", count, ListIndexA=end, MapA={16: 80}, LifeA={17: 16})
+    run("AddBlackAnts", 4, MapA=bytes([80])*8192)
+    for x in (11, 92):
+        run("TryMyDropOrLift", 1, x, 12, MePlane=1, MeType=64, MeNestStarted=0, MeLocX=x,
+            MeLocY=12, TERRAINset=0, LifeA=bytes(8192), MapA=bytes(8192), MeDropAlarm=1)
+
+
+
+def yard_creatures(run):
+    for terrain in (0, 1):
+        run("InitPillar", TERRAINset=terrain, simulation_lfsr_state=0xba61)
+    run("InitSow", MapA=bytes(8192), simulation_lfsr_state=0xba61)
+    run("InitSow", MapA=bytes([16, 0])*4096, simulation_lfsr_state=0xba61)
+    for count in (-1, 1, 11):
+        run("InitAntLions", count)
+    for tiles in (bytes(8192), bytes([16])*8192, bytes([16, 0])*4096):
+        run("AddRandAntLion", MapA=tiles, LifeA=bytes(8192), simulation_lfsr_state=0xba61)
+    run("AddAntLion", 7, 9, LionIndex=0, MapA=bytes(8192))
+    run("AddAntLion", 7, 9, LionIndex=9, MapA=bytes([16])*8192)
+    run("DoSow", MapA=bytes(8192), LifeA=bytes(8192), simulation_lfsr_state=0xffff)
+    for seed in (0, 1, 2, 0x8000, 0x8001, 0xdead, 0xbabe, 0xffff, 0x7000):
+        run("DoSow", simulation_lfsr_state=seed, SowX=b.words(0, 11, 12), SowY=b.words(0, 10, 10),
+            SowDir=b.words(0, 2, 2), LifeA={12*64+10: 16}, MapA={13*64+10: 16})
+        run("MakeAPill", simulation_lfsr_state=seed)
+    for x, y in ((-1, 1), (12, 9), (0, 0), (127, 63), (15, 64)):
+        for direction in (0, 1):
+            arg = dict(PillDir=direction, PillarMap=b.words(19, 24, 21, 136, 1, 0))
+            run("StorePillarMap", x, y, **arg)
+            run("ReplacePillarMap", x, y, **arg)
+            run("PillFoodTile", x, y, **arg)
+        run("PillGetLife", x, y, LifeA={0: 16})
+        run("PlacePillTile", x, y, 0x16b)
+    run("MakePillFood", PillDir=4)
+    run("DoPillar", TERRAINset=1)
+    run("DoPillar", TERRAINset=0, PillarState=0)
+    for d, (x, y) in enumerate(((7, -6), (134, 9), (7, 69), (-6, 9))):
+        args = dict(PillarState=1, PillDir=d, PillarX=7, PillarY=9, TERRAINset=0,
+                    PillarMap=b.words(19, 24, 21, 136, 1, 0))
+        run("MakePillFood", **args)
+        for seg in (1, 2, 5):
+            run("DoPillar", PillarSeg=seg, LifeA=bytes(8192), **args)
+        run("DoPillar", PillarState=1, PillDir=d, PillarX=x, PillarY=y, PillarSeg=1)
+        for cells in (range(9), range(5), [1, 3, 5, 7]):
+            life = {(6+i//3)*64 + 8+i%3: 16 for i in cells}
+            run("IsPillDead", LifeA=life, **args)
+            run("DoPillar", PillarSeg=4, LifeA=life, **args)
+    lions = dict(LionIndex=3, LionListX={0: 7, 1: 20, 2: 7}, LionListY={0: 9, 1: 11, 2: 9},
+                 LionListM={0: 0, 1: 1, 2: 2}, LionListT={0: 3, 1: 2, 2: 1},
+                 LionListS={0: 1, 1: 2, 2: 3})
+    for i, (x, y) in enumerate(((7, 9), (7, 10), (20, 11))):
+        run("FindInLionList", x, y, **lions)
+        run("SetAntLion", i, **lions)
+        run("KillAntLion", i, **lions)
+    run("KillAntLion", 0, **(lions | dict(LionIndex=0)))
+    for seed, initial in ((0, 1), (1, 1), (0, 0)):
+        run("DoAntLions", LionIndex=0, InitialLions=initial, simulation_lfsr_state=seed,
+            MapA=bytes(8192), LifeA=bytes(8192))
+    def pit(mode, frame=0, hold=0, **extra):
+        state = lions | dict(LionIndex=1, MapA={457: 56}, LifeA=bytes(8192), LionListM={0: mode},
+                             LionListT={0: frame}, LionListS={0: hold}, PictureDialogsEnabled=bytes(2))
+        run("DoAntLions", **(state | extra))
+    pit(0)
+    pit(3)  # Outside the ordinary producer range, no switch arm.
+    pit(0, **(player_state() | dict(MeLocX=7, MeLocY=9, MapA={457: 56}, LifeA={457: 255})))
+    for tile, seed in ((81, 0), (81, 1), (72, 0), (72, 1)):
+        pit(0, MapA={457: tile}, simulation_lfsr_state=seed)
+    pit(0, MapA=bytes([81])*8192, simulation_lfsr_state=0)
+    for life, seed in ((16, 0), (144, 0xffff)):
+        pit(0, LifeA={457: life}, simulation_lfsr_state=seed, **slots("A", (life,)))
+        pit(0, LifeA={457: life}, ListIndexA=0, simulation_lfsr_state=seed)
+    for frame, hold in ((1, 50), (4, 3), (6, 2), (5, 0)):
+        pit(1, frame, hold)
+    pit(1, LifeA=bytes([16])*8192)
+    pit(2, 1)
+    pit(2, 0, AntsEatenByLions=14, MapA=bytes(8192))
+    pit(2, 0, AntsEatenByLions=15)
+    pit(2, 0, LionIndex=9, LionListM={i: 2 for i in range(9)})
+
+
+
+def steering(run):
+    for p1, p2 in itertools.product((1, 2, 3), repeat=2):
+        kwargs = dict(LastNewExitB=b.words(11, 0), LastNewExitR=b.words(32, 0),
+                      LastNewHoleB=b.words(25, 11), LastNewHoleR=b.words(107, 32),
+                      MeCrazyCnt=-2, MeGoalX=20, MeGoalY=8, MeGoalPlane=p2)
+        run("GetMyDis", p1, 7, 9, p2, 20, 8, **kwargs)
+        run("GetMyDir", p1, 7, 9, p2, 20, 8, **kwargs)
+    run("GetMyDis", 1, 0, 0, 1, -32768, 32767)
+    clear, blocked = bytes(8192), bytes([0x54])*8192
+    for target, terrain, occupied in ((10, clear, 0), (15, clear, 0), (15, clear, 16),
+            (15, blocked, 0), (15, {713: 84, 714: 84, 715: 84}, 0),
+            (15, {714: 24}, 0), (15, {714: 84}, 0), (127, clear, 0)):
+        args = (1, 10, 10, target, 10)
+        state = dict(MapA=terrain, LifeA={714: occupied}, TERRAINset=0, MeCrazyDir=2,
+                     MeLastX=9, MeLastY=10, MeGoalPlane=1, MeGoalX=target, MeGoalY=10)
+        for fn in ("CheckMyBestDirs", "GetMyBestDirs", "GetMyNextRandDirs"):
+            run(fn, *args, **state)
+        for count in (-2, -1, 4):
+            run("GetMyBestDir", *args, MeCrazyCnt=count, **state)
+        for rot in (-1, 0, 1):
+            run("GetMyRandDirs", rot, 2, *args, **state)
+        run("GetMyInitialRandDir", 1, 3, *args, **state)
+    for free in (585, 649, 713, 714, 715, 651, 587):
+        terrain = bytearray(blocked)
+        terrain[free] = 0
+        for rot in (-1, 0, 1):
+            run("GetMyRandDirs", rot, 2, 1, 10, 10, 15, 10, MapA=bytes(terrain))
+    for fn in ("GetMyBestDirs", "GetMyRandDirs"):
+        refs = (0, 2) if fn == "GetMyRandDirs" else ()
+        run(fn, *refs, 2, 10, 10, 11, 10, MeCmd=2, MapB=bytes([0x20])*4096)
+    for x, caste in ((64, 16), (65, 16), (10, 96), (70, 96)):
+        run("EnterNest", MePlane=1, MeType=caste, MeDir=0, MeLocX=x, MeLocY=11, MeDropAlarm=x%2,
+            MapB=bytes([32])*4096, MapR=bytes([32])*4096, LifeA={x*64+11: 255, x*64+12: 254},
+            LastThemeTime=-9000, ELayerMode=3)
+    for plane, gx in ((2, 12), (3, 92)):
+        for goal, hole, terrain in ((1, 0, clear), (plane, gx, clear), (5-plane, gx, clear),
+                                    (5-plane, gx, blocked), (1, gx, clear), (1, gx, blocked)):
+            run("ExitNest", MePlane=plane, MeLocX=12, MeLocY=0, MeType=96 if hole else 16,
+                MeGoalPlane=goal, MeGoalX=gx, MeGoalY=12, MapA=terrain, MeCrazyCnt=-2,
+                HoleMapB={12: hole}, HoleMapR={12: hole})
+
+
+
+def player_state():
+    return dict(MePlane=1, MeType=16, MeMode=0, MeLocX=20, MeLocY=20, MeDir=2, MeColor=0,
+                MapPlane=1, MeHealth=50, MeCmd=0, MeMoveMe=1, MeCrazyCnt=-2,
+                MeGoalPlane=1, MeGoalX=21, MeGoalY=20, MeNestStarted=1, MeDropAlarm=0,
+                ListIndexB=0, ListIndexR=0, ListIndexA=0, AlistT=bytes(1001),
+                BlistT=bytes(501), RlistT=bytes(501), LifeA={1300: 255},
+                MapA=bytes(8192), PictureDialogsEnabled=bytes(2), CurGameType=1,
+                TERRAINset=0, GamePaused=0, edit_view_columns_tiles=10, edit_view_rows_tiles=8)
+
+
+def lifecycle(run):
+    p = player_state()
+    for value in (-32768, -1, 0, 1, 32767):
+        run("ABS", value)
+    for tick in (0, 0x7fffffff, 0xfffffff0):
+        run("MacTickCount", ticks=(tick, tick + 1))
+    for front in (0, 1):
+        run("SpiderDialog", front=front, dismiss=20)
+    for plane, mode, state, quiet in itertools.product((1, 2), (0, 1), (0, 1), (0, 1)):
+        run("SetAlarmDropState", state, quiet, MePlane=plane, MeMode=mode, MeDropAlarm=1-state,
+            ELayerMode=3)
+    rect = b.words(2, 4, 141, 118)
+    for plane in (0, 1, 2, 3):
+        run("win_EditChanged", editTileRect=rect, MapPlane=plane, MapPnt=b.words(124, 61))
+        for opened, map_open, clip in ((0, 0, 0), (1, 0, 0), (1, 1, 1), (0, 1, 0)):
+            run("DoLaserFire", 53, 78, 340, 140, opened=opened, map_open=map_open, front=clip,
+                MapPlane=plane, editTileRect=rect, MapPnt=b.words(124, 61),
+                edit_message_dirty=0, map_yard_redraw_pending=0, gfx_display_mode=2 if opened else -1)
+    for kind, front, music, complete in ((0, 0, 0, 0), (1, 0, 1, 0), (2, 0, 0, 0),
+                                         (2, 1, 1, 3), (2, 1, 0, 0), (1, 1, 1, 64),
+                                         (10, 0, 0, 0), (10, 1, 1, 0)):
+        run("AnimYellowFight", 1, 20, 20, 2, 112, kind, front=front, complete=complete,
+            MusicAndEffectsOptions=b.words(music, 1), **p)
+    for mode in (0, 2):
+        run("AnimYellowFight", 1, 20, 20, 2, 112, 0, **(p | dict(opened=True,
+            SpidX=320, SpidY=320, SpidOn=1, SMode=mode, MapPnt=b.words(14, 16),
+            editMessage=5, edit_message_deadline=1005)))
+    # The first wandering goal is blocked, east, the origin, or north.
+    for front, seed, tile in ((1, 0, 0x54), (0, 0, 0), (0, 47, 0), (1, 38, 0)):
+        run("AnimYellowInsane", 1, 20, 20, 2, 16, front=front, runtime_lcg=seed,
+            **(p | dict(MapA=bytes([tile])*8192, MeLocY=40 if front else 20)))
+    for plane, mode, old, color in ((1, 0, 16, 0), (2, 0, 96, 0), (2, 1, 64, 0), (3, 1, 64, 128)):
+        run("YellowBirth", plane, 18, 20, 16, mode, **(p | dict(MePlane=plane, MeType=old,
+            MeColor=color, complete=1, MapB=bytes([32])*4096, MapR=bytes([32])*4096)))
+    run("YellowBirth", 2, 18, 20, 16, 1, **(p | dict(MePlane=2, MeType=64, complete=310)))
+    run("YellowDeath", 11, **(p | dict(MeMode=1)))
+    for cause in range(11):
+        run("YellowDeath", cause, **(p | dict(PictureDialogsEnabled=b.words(1))))
+        run("YellowDeath", cause, **(p | dict(MeStartedFight=cause%2, MeDropAlarm=1,
+            MeType=(16, 24, 40, 8)[cause%4], MeEggCarried=2)))
+    for letter, life, index in (("B", 3, 1), ("B", 1, 0), ("B", 19, 2), ("A", 49, 1),
+                                ("R", 96, 2), ("B", 0x68, 0), ("R", 0x90, 1)):
+        entries = {"ListIndex"+letter: 2, letter+"listX": {index: 7}, letter+"listY": {index: 9},
+                   letter+"listT": {index: life}, "Life"+letter: {457: life}}
+        run("YellowDeath", 0, **(p | entries | dict(MeType=96, MeStartedFight=1)))
+    run("YellowDeath", 5, **(p | dict(MeType=24, MapA=bytes([96])*8192)))
+    run("YellowDeath", 4, **(p | dict(CurGameType=2, ColonyTotalBlack=1)))
+    visible = p | dict(opened=True, SpidX=320, SpidY=320, SpidOn=1, SMode=2,
+                       MapPnt=b.words(14, 16), editMessage=5, edit_message_deadline=1005)
+    run("YellowBirth", 1, 18, 20, 16, 0, **visible)
+    run("YellowDeath", 1, **(visible | dict(PictureDialogsEnabled=b.words(1))))
+    run("AnimYellowInsane", 1, 20, 20, 2, 16, **visible)
+    for plane, letter in enumerate("ABR", 1):
+        for seed in (1, 0):  # R(10) below and above the worker combat threshold
+            state = slots(letter, (144,)) | {"Life"+letter: {457: 144}}
+            run("YellowFight", plane, 0, **(p | state | dict(runtime_lcg=seed, Invincible=0, MePlane=plane,
+                MeTargLifePlane=plane, MeTargIndex=0, MeCmd=3)))
+    for extra in (dict(MeCmd=0), dict(MeTargIndex=1), dict(MeTargLifePlane=2)):
+        run("YellowFight", 1, 0, **(p | slots("A", (144,)) |
+            dict(MeCmd=3, MeTargLifePlane=1, MeTargIndex=0, runtime_lcg=1) | extra))
+
+    # Keep the animation window open through the full LionDialog timeout.
+    run("YellowDeath", 2, **(p | dict(PictureDialogsEnabled=b.words(1), opened=True)))
+
+
+def player(run):
+    p = player_state()
+
+    def move(**extra):
+        run("DoAntMoveY", **(p | extra))
+
+    def sim(**extra):
+        run("DoAntSimY", **(p | extra))
+
+    sim(MeMode=1)
+    sim(Cycle=64)
+    sim(Cycle=0, MeType=96)
+    sim(Cycle=1, MeHealth=0)
+    sim(Cycle=1, MeHealth=0, MeHealthCntDwn=99)
+    for plane in (2, 3):
+        for tile in (0x4d, 0x4e):
+            sim(MePlane=plane, Cycle=0, MeHealth=1, MeHealthCntDwn=99,
+                MapB={1300: tile}, MapR={1300: tile})
+        for cycle, seed, x in ((16, 0, 20), (17, 0, 20), (0, 63, 20), (16, 1, 1)):
+            sim(MePlane=plane, Cycle=cycle, MeType=96, MeColor=128*(plane-2), MeLocX=x,
+                simulation_lfsr_state=seed, MapB=bytes(4096), MapR=bytes(4096))
+    move(MeMoveMe=0)
+    move(MeGoalX=20)
+    move(MeGoalX=24, MeSteps=1)
+    move(MeGoalY=23, MeGoalX=20)
+    move(MapA=bytes([0x54])*8192)
+    for t, color, scent in ((24, 0, 200), (56, 128, 10), (16, 0, 1), (64, 0, 0)):
+        move(MeType=t, MeColor=color, MeScent=scent, MeDropAlarm=1, MeNestStarted=0)
+    for extra in (dict(MeNestStarted=1), dict(HealthB=0), dict(AlwaysHealthy=1)):
+        move(**(dict(MeType=64, MeNestStarted=0) | extra))
+    for goal, x, y, viewed, track in ((1, 21, 20, 1, 0), (1, 21, 20, 1, 1),
+                                     (1, 21, 20, 2, 1), (1, 22, 20, 1, 0),
+                                     (1, 22, 21, 1, 0), (2, 7, 9, 1, 1)):
+        move(MeGoalX=x, MeGoalY=y, MeGoalPlane=goal, MapPlane=viewed,
+             OptionStates=b.words(track), MapA={1364: 0x50, 1365: 0x50}, LastNewHoleB=b.words(21, 20))
+    for plane in (2, 3):
+        state = dict(MePlane=plane, MeGoalPlane=plane, MapPlane=plane,
+                     HoleMapB={20: 27}, HoleMapR={20: 85})
+        for tile, cmd, t in ((0, 0, 16), (20, 0, 16), (20, 0, 96), (32, 2, 16)):
+            move(**state, MapB={1364: tile}, MapR={1364: tile}, MeCmd=cmd, MeType=t)
+        for goal, viewed, track in ((plane, plane, 0), (plane, plane, 1), (plane, 1, 0), (1, plane, 0)):
+            move(**(state | dict(MeLocY=1, MeGoalY=0, MeGoalX=20, MeGoalPlane=goal,
+                MapPlane=viewed, OptionStates=b.words(track), MapB={1280: 24}, MapR={1280: 24},
+                LastNewExitB=b.words(20, 0), LastNewExitR=b.words(20, 0))))
+    for tile in (0x76, 0x78, 0x77):
+        move(MapA={1364: tile}, TERRAINset=1)
+    for tile in (0, 81, 72):
+        move(MeCmd=1, MapA={1364: tile}, LifeA={1364: 0})
+    move(MeCmd=1, MeGoalX=24)
+    move(MeCmd=1, MeGoalX=20, MeType=64, MeNestStarted=0)
+    move(MeCmd=1, MeType=8, ListIndexA=1000, MapA=bytes([0x54])*8192)
+    move(MeCmd=1, MeGoalPlane=2)
+    for x, y in ((0, 0), (127, 63)):
+        move(MeCmd=1, MeLocX=x, MeLocY=y, MeGoalX=-1 if not x else 128, MeGoalY=-1 if not y else 64)
+    move(MeCmd=3, MeTargLifePlane=1, MeTargIndex=0)
+    move(MeCmd=4, MeTargLifePlane=1, MeTargIndex=0, MeTargLife=16, ListIndexA=1,
+         AlistT={0: 19}, AlistX={0: 21}, AlistY={0: 20}, PictureDialogsEnabled=b.words(1))
+    for cmd, plane, x, y, t in ((3, 1, 21, 20, 144), (3, 1, 21, 20, 16), (3, 1, 24, 20, 144),
+                                (3, 1, 20, 23, 144), (3, 2, 22, 20, 144), (4, 1, 20, 20, 16),
+                                (4, 1, 21, 20, 16), (4, 1, 21, 20, 96), (5, 1, 21, 20, 16)):
+        letter = " AB"[plane]
+        args = {"ListIndex"+letter: 1, letter+"listX": {0: x}, letter+"listY": {0: y},
+                letter+"listT": {0: t}, "Life"+letter: {x*64+y: t}}
+        move(MeCmd=cmd, MeTargLifePlane=plane, MeGoalPlane=plane, MeTargIndex=0,
+             MeTargLife=144 if cmd == 3 else t, **args)
+    # Expire the old ribbon during the first adjacent-target redraw. The
+    # food post takes its two clock samples after both movement redraws.
+    move(MeCmd=4, MeTargLifePlane=1, MeTargIndex=0, MeTargLife=16, ListIndexA=1,
+         AlistT={0: 19}, AlistX={0: 21}, AlistY={0: 20}, opened=True, SpidOn=0,
+         editMessage=5, edit_message_deadline=999, AdviceFeedbackEnabled=1)
+
+
+
+def spider(run):
+    for game in (0, 1):
+        run("InitSpider", CurGameType=game, DeathCnt=115, Starg=15, MeSMode=7)
+    p = player_state() | dict(SpidX=168, SpidY=168, SpidDir=2, SpidOn=1, Scycle2=0,
+                              SMode=0, MeSMode=0, LifeA=bytes(8192), Starg=-2,
+                              SuserX=32, SuserY=12, RevSpider=0)
+    def step(mode, **extra):
+        run("MoveSpider", **(p | dict(SMode=mode) | extra))
+
+    def prey(x=11, y=10, t=16):
+        return dict(ListIndexA=1, AlistX={0: x}, AlistY={0: y}, AlistT={0: t},
+                    LifeA={x*64+y: t}, Starg=0, StargLife=t ^ 7)
+
+    for x, y in ((-1, 0), (0, 0), (1, -2), (-32768, 32767)):
+        run("SGetDis", 0, 0, x, y)
+    run("KillSpider")
+    for x, y in ((0, 0), (127, 63), (10, 10)):
+        run("ScanForAnts", SpidX=x*16, SpidY=y*16, LifeA=bytes([255])*8192)
+        run("ScanForAnts", SpidX=x*16, SpidY=y*16, LifeA=bytes(8192))
+        for d in (0, 2, 4, 6):
+            run("SpiderScan", SpidX=x*16, SpidY=y*16, SpidDir=d, LifeA=bytes(8192))
+    for seed in (0, 1, 2, 0x8001, 0xbabe, 0xffff):
+        # Fill a 25 x 25 grid with listed targets to exercise both laser outcomes.
+        coords = list(itertools.product(range(8, 33), repeat=2))
+        run("SpiderScan", SpidX=320, SpidY=320, SpidDir=2, MapPlane=1 if seed else 2,
+            map_open=bool(seed), map_yard_redraw_pending=0,
+            simulation_lfsr_state=seed, LifeA=bytes([144])*8192, ListIndexA=len(coords),
+            AlistX={i: x for i, (x, y) in enumerate(coords)},
+            AlistY={i: y for i, (x, y) in enumerate(coords)}, AlistT=bytes([144])*1001)
+    run("SpiderScan", **(p | dict(LifeA={650: 255}, simulation_lfsr_state=0)))
+    for extra in (dict(), prey(), dict(LifeA={714: 255}), dict(LifeA={714: 16}),
+                  dict(SpidDir=6), dict(SpidDir=3), dict(MeSMode=7),
+                  dict(MeSMode=7, MePlane=2), dict(MeSMode=7, MeMode=1),
+                  dict(MeSMode=7, MeLocX=92), dict(MeSMode=7, ListIndexA=1),
+                  dict(MeSMode=7) | prey(), dict(MeSMode=7) | prey(95, 10)):
+        run("SFoundAnt", **(p | extra))
+    for seed in (0, 1, 150, 600, 0x8000, 0xdead, 0xffff):
+        step(0, SpidOn=0, simulation_lfsr_state=seed)
+        step(0, simulation_lfsr_state=seed)
+        step(1, simulation_lfsr_state=seed, RevSpider=seed%2)
+        step(4, simulation_lfsr_state=seed, RevSpider=seed%2)
+    step(0, SpidOn=0, CurGameType=0)
+    step(0, SpidOn=0, simulation_lfsr_state=8250)
+    step(6)  # No state handler
+    step(2, MeMode=1, Starg=0, StargLife=144, MeSMode=0)
+    step(2, MeMode=1, SpidDir=6, SpidX=2047, RevSpider=1, **prey(100, 10))
+    run("SFoundAnt", **(p | dict(MeSMode=7, MeLocX=400)))
+    for mode in (0, 1):
+        step(mode, **prey())
+        step(mode, LifeA={714: 255})
+        step(mode, MeSMode=8)
+    # A coincident goal stops before GetBestDir. A blocked goal yields
+    # -2, while an unobstructed one to the east yields 2.
+    for cmd in (0, 1):
+        for goal, tile in ((32, 0x54), (20, 0), (32, 0)):
+            step(0, MeMode=1, MeCmd=cmd, SuserX=goal, SuserY=20,
+                 MapA=bytes([tile])*8192, OptionStates=b.words(cmd))
+    step(0, MeMode=1, MeSMode=7, **prey())
+    step(0, MeMode=1, MeSMode=7)
+    step(0, MeMode=1, MeSMode=8, SuserX=20, SuserY=20)
+    step(0, MeMode=1, MeCmd=1, SuserX=21, SuserY=20)
+    for revenge in (0, 2, 4, 5, 6):
+        step(0, Scycle2=3, SpidRevenge=revenge, LifeA=bytes([16])*8192, simulation_lfsr_state=0)
+    step(0, Scycle2=3, LifeA={i: 16 for i in (585, 586, 587, 649, 650, 651)})
+    step(0, Scycle2=3)
+    step(2, MeMode=1, Scycle2=3, LifeA=bytes([16])*8192)
+    for controlled in (0, 1):
+        step(2, MeMode=controlled, Starg=0, StargLife=144, MeSMode=6, OptionStates=b.words(1))
+        step(2, MeMode=controlled, RevSpider=controlled, OptionStates=b.words(1), **prey(92, 20))
+        step(2, MeMode=controlled, RevSpider=controlled, **prey(18, 12))
+        step(2, MeMode=controlled, MeSMode=6, OptionStates=b.words(1), **prey())
+        step(3, MeMode=controlled, Starg=0, StargLife=144, OptionStates=b.words(1))
+        step(3, MeMode=controlled, EatCnt=0, SpidBurpCnt=1)
+    step(2, Starg=-1, MePlane=2)
+    step(2, Starg=-1)
+    step(2, Starg=-1, MeLocX=11, MeLocY=10)
+    step(3, MeSMode=7, **prey(t=144))
+    for seed in (0, 1, 0x8000, 0xffff):
+        step(3, EatCnt=11, simulation_lfsr_state=seed)
+        step(3, EatCnt=0, SpidBurpCnt=1, SillySoundsOptionStorage=b.words(1, 0),
+             simulation_lfsr_state=seed, TERRAINset=1)
+    step(3, MapA={714: 56}, SpidBurpCnt=2)
+    for count in (1, 100, 401, 402, 500):
+        for seed in (0, 0xffff):
+            step(5, DeathCnt=count, Scycle2=3, simulation_lfsr_state=seed)
+    step(1, SpidX=2047)
+    step(1, TERRAINset=1, MapA=bytes([145])*8192)
+    step(2, MeMode=1, SpidX=2047, RevSpider=1, **prey(100, 10))
+    # Both routines truncate the squared distance to a signed word.
+    # Check the zero and negative wrapped distances on each entry.
+    for goal in (20, 220, 276):
+        step(0, MeMode=1, SuserX=goal, SuserY=20)
+        run("GetBestDir", 1, 20, 20, goal, 20, MapA=bytes(8192))
 
 
 def nests(run):
@@ -839,6 +1358,9 @@ def nests(run):
                 (1, 8, 0, 0, 100, 0, {}), (0x4000, 0, 0, 0, 100, 0, {})):
             case("DoNesting", 7, 9, worker, 2, seed=seed, status=status, cell=cell, other=other,
                  health=health, walls=walls, exits=exits, floor=17)
+        if side == "R":
+            # Stay with the heading after the first two SRand4 calls.
+            case("DoNesting", 7, 9, worker, 2, seed=0x4001)
         for seed, health in ((1, 0), (2, 100)):
             case("DoNesting", 7, 9, color + 50, 6, ant=color + 50, seed=seed, health=health)
 
@@ -883,6 +1405,547 @@ def nests(run):
             case("GetOut", x, x=x, y=1, seed=seed, walls=walls, exits={64 * x: walls})
 
 
+def surface_actions(run):
+    for house, low, high, hole in ((0, 0x48, 0x4b, 0x50), (1, 0x18, 0x27, 0x80)):
+        for tile in (-1, low-1, low, high, high+1):
+            run("IsItFood", tile, TERRAINset=house)
+            for plane in (0, 1):
+                run("IsThisFood", plane, tile, TERRAINset=house)
+        for tile in (0, low, high, hole, 0x51):
+            inputs = dict(TERRAINset=house, MapA={457: tile}, LifeA={457: 0},
+                          ListIndexA=0, MePlane=1, MeLocX=7, MeLocY=8)
+            for fn in ("IsItFoodAt", "IsLiftable"):
+                run(fn, 1, 7, 9, **inputs)
+            for caste, eat in ((16, 0), (48, 0), (48, 1), (64, 0)):
+                for fn in ("PickupMyObject", "PickupMyFood"):
+                    run(fn, 1, 7, 9, MeType=caste, MeWantFood=eat, **inputs)
+        for x, hx in ((7, 7), (7, 0), (75, 75), (75, 0)):
+            for tile in (hole-1, hole, 0x8f, 0x90):
+                changes = dict(TERRAINset=house, MapA={64*x+9: tile}, HoleMapB={9: hx},
+                               HoleMapR={9: hx})
+                run("IsItHole", x, 9, **changes)
+                run("IsItAHole", 1, x, 9, **changes)
+                run("DropPebble", 1, x, 9, **changes)
+        for t, fn in ((24, "DropMyFood"), (40, "DropMyRock")):
+            for tile in (0, low, high, 0x38, hole, 0x51):
+                for fallback in (False, True):
+                    field = bytearray([0x51])*8192
+                    field[457 if fallback else 521] = tile
+                    inputs = dict(TERRAINset=house, MapA=bytes(field), LifeA=bytes(8192),
+                                  HoleMapB={9: 8}, MeType=t)
+                    run(fn, 1, 7, 9, 8, 9, **inputs)
+                    run("DropMyObject", 1, 7, 9, 8, 9, **inputs)
+            run(fn, 1, 7, 9, 7, 9, keys=9, MeType=t+32, MeDir=0, TERRAINset=house,
+                MapA=bytes(8192), LifeA=bytes(8192))
+    run("IsItHole", -1, 0)
+
+
+def ant(t=18, mode=2, status=200, tile=0, life=0, seed=1, **changes):
+    # East of (10,10) is the steepest home and trail gradient.
+    inputs = dict(ListIndexA=1, Tindex=0, AlistT={0: t}, AlistX={0: 10}, AlistY={0: 10},
+                  AlistM={0: mode}, AlistS={0: status}, MapA={650: 0, 714: tile},
+                  LifeA={650: t, 714: life}, Barrier=80, TERRAINset=0, PherMapA=bytes(2048),
+                  PherMapBT={165: 3, 197: 255, 66: 4}, PherMapRT={165: 7, 197: 255, 66: 5},
+                  PherMapBN={165: 1, 197: 255}, PherMapRN={165: 1, 197: 255},
+                  FuzLocX=11, FuzLocY=10, RedPlane=1, RedLocX=11, RedLocY=10, MePlane=1,
+                  MeLocX=11, MeLocY=10, MeColor=0, MeType=16, MeWantFood=0,
+                  PictureDialogsEnabled=bytes(2), simulation_lfsr_state=seed)
+    return inputs | changes
+
+
+def red_initiator(run):
+    for pop, types in ((29, [144]), (30, []), (31, [16, 0]), (30, [145, 0xe8, 0, 16])):
+        run("MakeRedInitiator", BpopT=pop, RedTask=2, NextFeed=b.words(17, 1),
+            **slots("A", types))
+    for plane, mx, recruits, x, y, pop in ((1, 120, 10, 40, 4, 17), (1, 120, 0, 40, 4, 19),
+                                          (1, 64, 10, 30, 19, 20), (2, 120, 9, 30, 41, 52),
+                                          (3, 0, 0, 30, 40, 0)):
+        run("GetNewRedTask", MePlane=plane, MeLocX=mx, ModePopB={5: recruits},
+            LastFoodDrop=b.words(x, y), CastePopR={1: pop//2, 2: pop-pop//2},
+            simulation_lfsr_state=1)
+    for x, y, tile, life in ((10, 10, 0, 0), (11, 10, 0, 0), (11, 10, 0, 16),
+                              (11, 10, 0x48, 0), (11, 10, 0x54, 0), (11, 14, 0, 0),
+                              (13, 11, 0, 16), (256, 200, 0, 0)):
+        run("GetRedBestDirs", 1, 10, 10, x, y, MapA={714: tile}, LifeA={714: life},
+            TERRAINset=0)
+    for task, plane, tx, life, seed in ((0, 2, 11, 0, 1), (1, 1, 10, 0, 0), (1, 1, 10, 0, 1),
+                                        (2, 1, 12, 0, 1), (2, 2, 11, 255, 1),
+                                        (1, 1, 11, 144, 1), (1, 1, 11, 16, 1)):
+        run("DoRedInitiator", 0, **ant(0xb0, 19, life=life, seed=seed, RedTask=task,
+            MePlane=plane, FuzLocX=11, FuzLocY=10, RedDestX=tx, RedDestY=10,
+            LastFoodDrop=b.words(11, 10)))
+
+
+def interactions(run):
+    for fn in ("DoRandAntA", "DoRandAntAA", "DoToNestAnt", "DoToAlarm", "DoForageAnt",
+               "DoRecruitAnt", "DoAttackAnt", "DoReturnFoodAnt"):
+        run(fn, 0, **ant(MapA={650: 0x50}))
+        for t, tile, life, want in ((18, 0, 0, 0), (146, 0, 0, 0), (18, 81, 0, 0),
+                                    (18, 0, 16, 0), (26, 0, 0, 0), (18, 0, 144, 0),
+                                    (146, 0, 255, 0), (18, 0, 255, 0), (18, 0, 255, 1)):
+            state = ant(t, tile=tile, life=life, MeWantFood=want)
+            if fn == "DoToAlarm":
+                state["PherMapA"] = {197: 45}
+            run(fn, 0, **state)
+        run(fn, 0, **ant(status=0))
+    for fn in ("DoRandAntA", "DoToNestAnt", "DoForageAnt"):
+        # A northbound ant turns northeast on the first step towards food.
+        for t, tile in ((18, 72), (48, 72), (32, 72), (0xb0, 72), (48, 75)):
+            run(fn, 0, **ant(t, MapA={650: 0, 713: tile, 714: tile}, LifeA={650: t, 713: 0, 714: 0}))
+    for t in (18, 48, 32):
+        run("DoRandAntA", 0, **ant(t, seed=0))
+    run("DoForageAnt", 0, **ant(seed=0))
+    for seed in (2, 0x1001):
+        run("DoForageAnt", 0, **ant(48, MapA={650: 0, 713: 81}, seed=seed))
+    # Current trail stronger than any neighbour. The third S draw chooses the mode.
+    for seed in (1, 0x2001):
+        run("DoForageAnt", 0, **ant(seed=seed, PherMapBT={165: 255, 197: 1}))
+    for fn in ("DoToAlarm", "DoForageAnt", "DoRecruitAnt"):
+        run(fn, 0, **ant(PherMapA={165: 45}))
+    run("DoToAlarm", 0, **ant(seed=0))
+    for t, seed, tile, life, status in ((16, 1, 0, 0, 10), (40, 0, 0, 0, 2), (72, 1, 81, 0, 3),
+                                        (40, 1, 0, 16, 10), (40, 1, 0, 0, 10),
+                                        (168, 1, 0, 0, 10), (72, 1, 0, 0, 0)):
+        # From the west edge the second S draw chooses an eastward bounce.
+        run("DoDigOutAntA", 0, **ant(t, 5, status, seed=0x2001 if seed else 0,
+            AlistX={0: 0}, MapA={10: 0, 74: tile}, LifeA={10: t, 74: life}))
+    run("DoDigOutAntA", 0, **ant(40, 5))
+    for caste in range(16):
+        run("DoAttackAnt", 0, **ant((caste << 3) | 0x85, 7))
+    for d in range(8):
+        run("RandTurn", d, simulation_lfsr_state=0x8000+d)
+    for x, side in ((63, "B"), (64, "R")):
+        for count, full, hole in ((0, False, 0), (499, False, x), (500, False, x), (500, True, x)):
+            changes = {"ListIndex"+side: count, side+"listT": bytes([16])*500+bytes(1)
+                       if full else bytes(501), "HoleMap"+side: {10: hole}, "Map"+side: {641: 32}}
+            run("GoInNest", x, 10, 0, **ant(26, 3, AlistX={0: x}, **changes))
+
+
+def surface_roles(run):
+    for seed in (0, 1):
+        run("SimEggA", 0, **ant(3, 8, seed=seed))
+    run("SimQueenA", 0, **ant(96, 9))
+    for head, count in ((96, 1), (0, 2), (0, 1)):
+        body = ant(104, 9, LifeA={650: 104, 649: head}, ListIndexA=count,
+                   AlistX={0: 10, 1: 10}, AlistY={0: 10, 1: 9}, AlistT={0: 104, 1: 16})
+        run("SimQueenA", 0, **body)
+        run("LostHeadA", 10, 10, 104, **body)
+    run("DoRestAnt", 0, **ant(mode=13, MapA={650: 80}))
+    run("DoRestAnt", 0, **ant(mode=13, seed=0))
+    for red in (0, 128):
+        side = "R" if red else "B"
+        for fly, scent, seed in ((0, 99, 1), (1, 100, 1), (100, 109, 0), (101, 110, 0x8000)):
+            inputs = ant(32+red, 14, seed=seed, Tindex=1,
+                         **{"FlyAway"+side: fly, "PherMap"+side+"N": {165: scent}})
+            run("DoRepoLoit", 0, **inputs)
+            run("DoRepoExit", 0, **inputs)
+            run("DoDefendNest", 0, **inputs)
+        for seed, count, kind in ((1, 0, 2), (0, 50, 2), (0, 49, 1), (0, 49, 2), (0x4000, 0, 2)):
+            run("DoRepoFly", 0, **ant(64+red, 16, seed=seed, CurGameType=kind,
+                                      **{"SwarmCnt"+side: count}))
+    for fn in ("Rest", "Fight"):
+        for count, plane, tx, ty, current_plane in ((1, 1, 0, 0, 1), (0, 2, 0, 0, 1),
+                                                    (0, 1, 0, 0, 1), (0, 1, 10, 0, 1),
+                                                    (0, 1, 10, 10, 2), (0, 1, 10, 10, 1)):
+            changes = dict(MapPlane=plane, MapPnt=b.words(0, 0), edit_view_columns_tiles=16,
+                           edit_view_rows_tiles=16, SillySoundsOptionStorage=b.words(1, 0),
+                           **{fn+"BalloonCnt": count, "Cur"+fn+"Pnt": b.words(tx, ty),
+                              "Cur"+fn+"Plane": current_plane})
+            run(fn+"Balloons", 10, 10, 1, **changes)
+            if fn == "Fight":
+                run("DoFightA", 0, **ant(112, 10, 18, **changes))
+            else:
+                run("DoRestAnt", 0, **ant(mode=13, **changes))
+    run("DoRestAnt", 0, **ant(mode=13))
+    run("DoFightA", 0, **ant(112, 10, 18))
+    run("DoFightA", 0, **ant(240, 10, 146, seed=0, Tindex=1))
+    for count in (1, 2):
+        run("StartFightA", 0, 10, 10, 11, 10, **ant(life=145, ListIndexA=count,
+            AlistX={0: 10, 1: 11}, AlistY={0: 10, 1: 10}, AlistT={0: 18, 1: 145}))
+    for a, other in ((18, 178), (178, 18), (34, 224), (232, 34)):
+        for invincible, seed in ((1, 1), (0, 1), (0, 0xdeadbeef)):
+            run("GetWinner", a, other, Invincible=invincible, runtime_lcg=seed)
+    run("GetWinner", 146, 18, Invincible=0, runtime_lcg=0)
+    for house in (0, 1):
+        for old, new, t in ((0, 0, 0), (8, 2, 128), (16, 23, 128), (23, 24, 0), (24, 4, 0)):
+            run("DeadAntHere", 10, 10, t, DdPtr=99 if old == 0 else 0,
+                DeadX={0: 11, 1: 11}, DeadY={0: 10, 1: 10}, MapA={714: old, 650: new},
+                LifeA={650: 33}, TERRAINset=house)
+    for opened in (False, True):
+        run("DoTroph", 10, 10, 2, opened=opened, **ant(life=255, MeWantFood=1, MeHealth=12,
+            MapPlane=1, MapPnt=b.words(0, 0), edit_view_columns_tiles=16, edit_view_rows_tiles=16,
+            SpidOn=0, editMessage=0))
+
+
+def simulation_step(run):
+    for cycle in (0, 32, 64, 96):
+        run("DoSmells", Cycle=cycle, HistStart=63, HistCnt=10, **slots("A"))
+    for start, count in ((0, 63), (63, 3)):
+        run("HistUpdate", HistStart=start, HistCnt=count, BAntsExpired=0x10001,
+            BAntsKilled=0x7fffffff, BAntsEaten=0xffff)
+    run("HistUpdate", opened=True)
+    run("FullCount", **slots("A"))
+    run("CountUpdate")
+    for fly, flag in ((0, 0), (1, 1)):
+        counts = dict(TemBModePop=b.words(*range(20)), TemRModePop=b.words(*range(19), flag))
+        run("ClrModePop", FlyAwayB=fly, FlyAwayR=fly, **counts)
+        run("TallyModePop", BpopT=31, **slots("A"), **counts)
+    for kind, keep, health, food in ((3, 0, 0, 0), (1, 1, 10, 40), (1, 0, 12, 39)):
+        run("FeedAnts", CurGameType=kind, AlwaysHealthy=keep, HealthB=health, HealthR=health,
+            FoodA=food, NextFeed=b.words(40, 1))
+    for mode, t in enumerate((16, 18, 48, 24, 16, 40, 16, 26, 3, 96, 112, 16, 18, 16,
+                              32, 64, 32, 16, 16, 176)):
+        run("DoAntSimA", **ant(t, mode, 18))
+    for t, seed, health in ((0, 0, 0), (16, 0, 100), (16, 0x4000, 0), (146, 0x4000, 0)):
+        run("DoAntSimA", **ant(t, seed=seed, HealthB=health, HealthR=health))
+    run("DoAntSimA", ListIndexA=0)
+    run("DoAntSimA", ListIndexA=3, AlistT={0: 18, 1: 0, 2: 146}, AlistM={0: 0, 2: 2},
+        AlistX={0: 10, 2: 9}, AlistY={0: 10, 2: 10}, LifeA={586: 146, 650: 18},
+        MapA=bytes(8192), PherMapA=bytes(2048), TERRAINset=0, simulation_lfsr_state=1)
+    for cycle, silly in ((0, 1), (31, 0), (63, 0), (95, 1), (4095, 0), (4096, 1)):
+        run("DoAntSim", **ant(18, 2, Cycle=cycle, SillySoundsOptionStorage=b.words(silly, 0),
+            GameTime=0xffffffff, IsGameOver=0, JustXfered=1, RainOn=0, ClearRainFlag=0,
+            WaterTable=64, FoodA=60))
+
+    for completed, scenario in ((0, 1), (1, 1)):
+        run("EndGameDialog", end=(completed, scenario), IsGameOver=1, CurGameType=1,
+            BlackWon=completed, edit_view_columns_tiles=20, edit_view_rows_tiles=13)
+    run("EndGameDialog", end=(1, 1), IsGameOver=1, CurGameType=2, GameTime=4300000,
+        BlackWon=1, edit_view_columns_tiles=20, edit_view_rows_tiles=13)
+    # Middle score bands with an empty history and no recorded losses.
+    for elapsed in (1600, 3200, 62000):
+        run("EndGameDialog", end=(1, 1), IsGameOver=1, CurGameType=1,
+            BlackWon=1, GameTime=elapsed, HistCnt=0, TotalEggsLaidB=0,
+            BlackLost=0, RedLost=0, MeHealth=100,
+            edit_view_columns_tiles=20, edit_view_rows_tiles=13)
+    run("DoAntSim", end=(1, 1), Cycle=0, ListIndexA=0, IsGameOver=1, RainOn=0,
+        ClearRainFlag=0, WaterTable=64, edit_view_columns_tiles=20, edit_view_rows_tiles=13)
+
+    # Complete steps on both worlds with no fixture overrides.
+    run("DoAntSim")
+    run("DoAntSim")
+
+
+def strategy_cases(run):
+    for x, y, spider, seed in ((0, 0, 1, 0), (127, 63, 1, 2), (64, 32, 1, 1), (12, 8, 0, 3)):
+        run("GetStrategy", MePlane=1, MeLocX=x, MeLocY=y, SpidOn=spider, SpidX=1024, SpidY=512,
+            simulation_lfsr_state=seed)
+    run("GetStrategy", MePlane=2, HealthR=5, BpopT=8, RpopT=60, BlkQueens=1)
+    for health, own, other, queens, dug in (
+            (5, 65, 20, 1, 300), (5, 20, 60, 1, 300), (5, 80, 0, 1, 90), (5, 65, 20, 0, 300),
+            (29, 60, 9, 0, 90), (35, 40, 2, 1, 10), (50, 40, 2, 1, 10),
+            (50, 40, 2, 1, 60), (50, 40, 2, 1, 90), (50, 101, 2, 1, 300),
+            (50, 101, 50, 1, 300), (50, 101, 0, 0, 300), (50, 101, 2, 0, 300)):
+        run("GstrB", HealthB=health, BpopT=own, RpopT=other, RedQueens=queens, TilesDugB=dug)
+        run("GstrR", HealthR=health, RpopT=own, BpopT=other, BlkQueens=queens, TilesDugR=dug,
+            JustToBeMean=0, CastePopR={3: 20, 4: 1}, FlyAwayR=0)
+    for seed, own, other in ((0, 40, 20), (1, 40, 20), (16, 40, 20), (0, 20, 3), (0, 25, 30)):
+        run("GstrR", HealthR=60, RpopT=own, BpopT=other, TilesDugR=150, JustToBeMean=0,
+            simulation_lfsr_state=seed, FlyAwayR=1)
+    run("GstrR", JustToBeMean=1, CastePopR={3: 0, 4: 20}, FlyAwayR=0)
+    run("StartAttack", AdviceFeedbackEnabled=1)
+    run("StartAttack", AdviceFeedbackEnabled=0)
+    for i in range(4):
+        run("SetCasteProd", CastePopB={1: 1, 2: 2, 3: 3, 4: 4},
+            IdealCaste={2 * j: 90 if i == j else 5 for j in range(4)}, CasteTabB={i * 2 + 1: 129})
+    run("SetCasteProd", CastePopB=bytes(12), IdealCaste=bytes(14))
+    for pop in ((0, 0, 0), (300, 30, 50), (100, 120, 10), (32767, 25, 10), (1, 1, 100)):
+        run("SetModeProd", ModePopB=dict(enumerate(pop)), ModeTabB={1: 23, 3: 98, 5: 187},
+            modeLevels={0: 16384, 1: 16384, 2: 32767})
+    for caste in (1, 2, 3, 5, 6, 7, 9, 12):
+        for plane, mode in ((1, 6), (2, 6), (1, 4)):
+            run("ForceModeA", 0, caste, mode, MePlane=plane, MeLocX=99, MeLocY=43,
+                AlistT={0: caste * 8}, AlistX={0: 2}, AlistY={0: 5}, MapA={133: 72 if plane == 2 else 1})
+            run("ForceModeB", 0, caste, mode, MePlane=plane, MeLocX=81, MeLocY=37, BlistT={0: caste * 8})
+    ants = {}
+    for letter in "ABR":
+        ants.update(slots(letter, (0, 16, 48, 96, 16, 144)))
+        ants[letter + "listM"] = dict(enumerate((0, 6, 2, 3, 1, 6)))
+    for n in (0, 1, 3, 10):
+        run("Recruit", n, **ants)
+        run("UnRecruit", 0, TemBModePop={6: n * 2}, **ants)
+    run("UnRecruit", 1, TemBModePop={6: 0}, **ants)
+    for n in (0, 1, 20):
+        data = dict(ListIndexA=7, AlistT=dict(enumerate((0, 16, 144, 176, 224, 144, 144))),
+                    AlistM=dict(enumerate((0, 6, 6, 1, 2, 19, 3))))
+        run("RecruitRed", n, **data)
+        run("UnRecruitRed", **data)
+    for caste in (2, 6, 12):
+        for auto in (0, 1):
+            run("GetNewModeB", caste, ModeAuto=auto, StrategicModeB=4, ModeMe=6)
+        run("GetNewModeR", caste, StrategicModeR=5)
+        for color in (0, 128):
+            run("GetNewMode", caste, caste * 8 + color, StrategicModeR=1, StrategicModeB=3)
+    for x, y in itertools.product((0, 60, 127), (0, 30, 63)):
+        run("Bounce", x, y)
+        run("GetForageDir", x, y, 4, 0)
+    for name in ("GetRandDir", "GetAlarmDir", "GetDefendDir", "GetRedDefendDir"):
+        run(name, 0, 4, 5)
+        run(name, 20, 10, 2)
+    run("GetAlarmDir", 1, 1, 2, PherMapA={2047: 127})
+    run("GetAlarmDir", 1, 1, 2, PherMapA=bytes(2048))
+    for color, side in ((0, "B"), (128, "R")):
+        for center, adjacent in ((0, 0), (30, 60), (60, 30)):
+            trail = bytearray(2048)
+            trail[0], trail[-1] = center, adjacent
+            run("GetForageDir", 1, 1, 5, color, **{"PherMap" + side + "T": bytes(trail)})
+        run("GetNestDir", 0, 0, 4, color)
+        for scent, seed, hole in ((1, 1, 4), (1, 32768, 4), (0, 1, 1), (0, 0, 4), (0, 1, 4)):
+            grid = bytearray(2048)
+            grid[0], grid[-1] = scent, 99
+            run("GetNestDir", 1, 1, 7, color, simulation_lfsr_state=seed,
+                **{"PherMap" + side + "N": bytes(grid), "LastNewHole" + side: b.words(hole, hole)})
+    for plane in (0, 1, 2, 3):
+        for x in (10, 100):
+            run("GetDefendDir", 10, 12, 6, MePlane=plane, FuzLocX=x, FuzLocY=12, ChaseSpid=0)
+            run("GetRedDefendDir", 10, 12, 6, RedPlane=plane, RedLocX=x, RedLocY=12)
+    run("GetDefendDir", 10, 12, 6, MePlane=1, ChaseSpid=1, SpidX=160, SpidY=192)
+
+
+def creature_cases(run):
+    for seed in (0, 1, 2, 0x8001, 0x7221):
+        run("DoSow", simulation_lfsr_state=seed, SowX={0: 0, 1: 20, 2: 30},
+            SowY={0: 0, 1: 20, 2: 30}, SowDir={0: 0, 1: 2, 2: 4},
+            LifeA={21 * 64 + 20: 17}, MapA={30 * 64 + 31: 70})
+    run("DoSow", simulation_lfsr_state=0x4001, MapA=bytes(8192), LifeA=bytes(8192))
+    lion = dict(LionIndex=1, LionListX={0: 10}, LionListY={0: 10}, LionListM={0: 0},
+                LionListT={0: 0}, LionListS={0: 0}, LifeA=bytes(8192), MapA={650: 56})
+    run("SetAntLion", 0, **lion)
+    for count in (0, 1, 3):
+        group = lion | dict(LionIndex=count, LionListX={0: 10, 1: 11, 2: 10},
+                            LionListY={0: 10, 1: 20, 2: 10}, LionListM={1: 1, 2: 2})
+        run("FindInLionList", 10, 10, **group)
+        run("FindInLionList", 10, 11, **group)
+        run("KillAntLion", 0, **group)
+    for initial, seed in ((0, 1), (1, 1), (1, 512)):
+        run("DoAntLions", LionIndex=0, InitialLions=initial, simulation_lfsr_state=seed)
+    for tile, seed in ((81, 256), (81, 1), (72, 256), (72, 1)):
+        run("DoAntLions", **(lion | dict(MapA={650: tile}, simulation_lfsr_state=seed)))
+    run("DoAntLions", **(lion | dict(MapA=bytes([81]) * 8192, simulation_lfsr_state=256)))
+    for life, seed in ((0, 1), (16, 0), (145, 1), (254, 1)):
+        run("DoAntLions", **(lion | dict(LifeA={650: life}, ListIndexA=1, AlistX={0: 10},
+            AlistY={0: 10}, AlistT={0: life}, MeType=16, MePlane=1, simulation_lfsr_state=seed)))
+    run("DoAntLions", **(lion | dict(LifeA={650: 16}, ListIndexA=0)))
+    for mode, frame, hold in ((1, 1, 0), (1, 4, 1), (1, 5, 2), (1, 4, 0),
+                              (2, 3, 0), (2, 0, 0), (3, 0, 0)):
+        run("DoAntLions", **(lion | dict(LionListM={0: mode}, LionListT={0: frame},
+                                         LionListS={0: hold}, AntsEatenByLions=2)))
+    run("DoAntLions", **(lion | dict(LionListM={0: 1}, LifeA=bytes([16]) * 8192)))
+    run("DoAntLions", **(lion | dict(LionListM={0: 2}, AntsEatenByLions=14)))
+    run("DoAntLions", LionIndex=9, LionListM=bytes([2]) * 10, LionListT=bytes(10))
+    for x, y in ((-1, 2), (2, 64), (30, 12)):
+        run("PillGetLife", x, y)
+        run("PlacePillTile", x, y, 109)
+        for d in (0, 1):
+            run("StorePillarMap", x, y, PillDir=d)
+            run("ReplacePillarMap", x, y, PillDir=d)
+            run("PillFoodTile", x, y, PillDir=d, PillarMap={0: 35 * d})
+    for seed in (0, 1, 0x8000, 0x8001):
+        run("MakeAPill", simulation_lfsr_state=seed)
+    run("DoPillar", TERRAINset=1)
+    run("DoPillar", TERRAINset=0, PillarState=0)
+    for filled in (0, 16):
+        run("IsPillDead", PillarX=8, PillarY=10, LifeA=bytes([filled]) * 8192)
+    run("MakePillFood", PillDir=4)  # direct switch default, no writes
+    for d, (x, y) in enumerate(((20, -6), (134, 20), (20, 69), (-6, 20))):
+        run("MakePillFood", PillDir=d, PillarX=20, PillarY=20)
+        state = dict(PillarState=1, TERRAINset=0, PillDir=d, LifeA=bytes(8192))
+        for seg in (5, 3, 1):
+            run("DoPillar", PillarX=20, PillarY=20, PillarSeg=seg, **state)
+        run("DoPillar", PillarX=x, PillarY=y, PillarSeg=1, **state)
+    for life in ({1299: 16}, bytes([16]) * 8192):
+        run("DoPillar", PillarX=20, PillarY=20, PillarState=1, TERRAINset=0, PillDir=0, LifeA=life)
+
+
+def yard_cases(run):
+    for message in (-1, 0, 22, 23):
+        run("SendBoyMsg", message)
+    for seed in (1, 0, 63056):
+        run("SimRain", runtime_lcg=seed, RainOn=0, GlobalKey=0, TERRAINset=0)
+    run("SimRain", TERRAINset=0, RainOn=0, GlobalKey=168)
+    for count in (0, 1, 2):
+        run("SimRain", TERRAINset=0, RainOn=1, RainCnt=count)
+    run("SimRain", TERRAINset=1, RainOn=1, RainCnt=4)
+    for x, y in ((-1, 0), (0, -1), (12, 15), (11, 16), (0, 0), (11, 15)):
+        run("IsValidYard", x, y)
+    run("InitGrassMap", GrassMap=bytes([19]) * 24)
+    for x, y in ((11, 15), (10, 15), (3, 0), (5, 6)):
+        run("GetMowDir", x, y, GrassMap=bytes(24))
+        run("GetMowDir", x, y, GrassMap=bytes([255]) * 24)
+    for bits in (0, -32768):
+        run("NotMowed", 11, 15, GrassMap={11: bits})
+
+    for n, count in enumerate((3, 3, 18, 18, 3, 3, 10, 10, 5, 5, 3, 3, 4, 4, 3, 3)):
+        for phase in (0, count):
+            run("SimKidInside", NodeNum=n, NodeCnt=phase, ForSaleState=0, CurYardPnt=b.words(11, 8),
+                simulation_lfsr_state=n % 3)
+    for n in (20, 21):
+        for phase in range(8 if n == 20 else 5):
+            run("SimKidInside", NodeNum=n, NodeCnt=phase, ForSaleState=0,
+                MapMode=bytes(4), YardMode=1, CurYardPnt=b.words(11, 8))
+    for n in (30, 31, 32, 33, 34, 35, 38):
+        for seed in (0, 1):
+            run("SimKidInside", NodeNum=n, NodeCnt=0, ForSaleState=0, simulation_lfsr_state=seed)
+    run("SimKidInside", ForSaleState=1)
+    run("SimKidInside", NodeNum=10, NodeCnt=3, ForSaleState=0, simulation_lfsr_state=0,
+        MapMode=bytes(4), YardMode=2)
+    run("SimKidOutside", BoyHere=0, FootHere=0, CurYardPnt=b.words(11, 8))
+    for toggle in (0, 1):
+        for node, phase, patch in ((0, 0, (0, 2)), (2, 0, (0, 2)), (20, 2, (1, 3))):
+            run("SimKidInside", NodeNum=node, NodeCnt=phase, ForSaleState=0, FootTog=toggle,
+                CurYardPnt=b.words(*patch), BpopT=1, RpopT=0, CurGameType=2, MePlane=1,
+                simulation_lfsr_state=0, LifeA={0: 16}, ListIndexA=1, AlistX={0: 0}, AlistY={0: 0},
+                AlistT={0: 16}, SpidX=0, SpidY=0)
+    run("SimKidOutside", FootHere=1, YardCycle=5)
+    outside = dict(FootHere=0, BoyIsMowing=0, BoyTurnCnt=1, BoyStandCnt=0, CurGameType=1,
+                   CurYardPnt=b.words(11, 8), BoyDir=1, BoyX=200, BoyY=100)
+    for seed, game in ((450, 1), (150, 1), (25, 1), (1, 3), (1, 0), (16, 1)):
+        run("SimKidOutside", **(outside | dict(BoyHere=1, simulation_lfsr_state=seed,
+                                               RainOn=int(seed == 25), CurGameType=game)))
+    for state, home in ((2, 12), (4, 12), (5, 5)):
+        for x, y in ((4, home + 1), (4, home - 1), (4, home), (3, home)):
+            run("SimKidOutside", **(outside | dict(BoyHere=state, BoyPx=x, BoyPy=y, BoyTurnCnt=0)))
+    for x, y in ((20, 10), (28, 220), (520, 200), (150, 90), (200, 80), (330, 80)):
+        run("SimKidOutside", **(outside | dict(BoyHere=5, BoyStandCnt=3, BoyX=x, BoyY=y)))
+    for seed in (1, 50):
+        run("SimKidOutside", **(outside | dict(BoyHere=3, BoyIsMowing=1, BoyPx=4, BoyPy=5,
+            LastMowX=4, LastMowY=6, simulation_lfsr_state=seed, YMapPopB=bytes([2]) * 192,
+            YMapPopR=bytes([4]) * 32, red_yard_population_tail=bytes([4]) * 160)))
+    for d, toggle in itertools.product((0, 1), (0, 1)):
+        run("SimKidOutside", **(outside | dict(BoyHere=3, BoyIsMowing=1, BoyPx=4, BoyPy=6,
+            LastMowX=4, LastMowY=6, BoyDir=d, FootTog=toggle, CurYardPnt=b.words(4, 6),
+            BoyX=214 if d == 0 else 208, BoyY=105 if d == 0 else 101)))
+    for d, x, y in ((0, -2, -2), (1, 120, 10), (0, 5, 5), (1, 6, 6)):
+        run("FootFall", x, y, BoyDir=d, LifeA={457: 16, 458: 255, 459: 32}, SuserX=8, SuserY=8,
+            MeMode=d, ListIndexA=1, AlistT={0: 16}, AlistX={0: 7}, AlistY={0: 9})
+    # No player marker underfoot to end spider control before KillSpider.
+    run("FootFall", 6, 6, BoyDir=1, LifeA=bytes(8192), SuserX=8, SuserY=8, MeMode=1)
+    run("MowerFall", 1, 2, CurGameType=0)
+    for seed, mode, plane, spider in ((0, 0, 1, 1), (16385, 1, 1, 1), (1, 2, 1, 0), (0, 0, 2, 0)):
+        run("MowerFall", 90, 50, CurGameType=1, MeMode=mode, MePlane=plane, SpidOn=spider,
+            simulation_lfsr_state=seed, ListIndexA=2, AlistT={0: 0, 1: 16})
+
+    for x, seed, black, red in ((4, 1, 1, 1), (6, 1, 0, 0), (6, 1, 0, 1), (6, 1, 1, 0), (6, 32768, 1, 1)):
+        run("SimBird", BirdOn=0, BirdDelay=2, main_iteration_count=3, CurYardPnt=b.words(x, 8),
+            simulation_lfsr_state=seed, SwarmCntB=black, SwarmCntR=red)
+    run("SimBird", BirdOn=0, BirdDelay=2, main_iteration_count=2)
+    bird = dict(BirdOn=1, BirdGoalY=50, BirdGoalX=100, BirdX=90, BirdY=50, MapMode=bytes(4),
+                SwarmCntB=9, QueenStorageB=23, SwarmCntR=7, QueenStorageR=5)
+    run("SimBird", BirdOn=0, BirdDelay=65536, main_iteration_count=2)
+    run("SimBird", simulation_lfsr_state=1, **bird)
+    for y in (20, 45, 49, 50, 51, 56, 90, 260):
+        run("SimBird", **(bird | dict(BirdY=y, simulation_lfsr_state=(y << 10) & 65535)))
+    for opts in (dict(BirdX=0), dict(BirdX=-20), dict(BirdX=510), dict(BirdOn=2),
+                 dict(BirdOn=2, BirdY=2), dict(YardMode=2), dict(MapMode=b.words(1, 0)),
+                 dict(SwarmCntB=0, QueenStorageB=0, SwarmCntR=0, QueenStorageR=0)):
+        run("SimBird", **(bird | opts))
+    for key, delay, seed in ((0, 4000, 1), (0, 0, 1), (0x8d, 0, 1), (0, 0, 8)):
+        run("SimCat", CatOn=0, CatDelay=delay, GlobalKey=key, simulation_lfsr_state=seed)
+    for mode, cycle, frame in ((2, 1, 10), (2, 30, 12), (3, 0, 21), (3, 0, 29)):
+        run("SimCat", CatOn=mode, CatCycle=cycle, CatFrame=frame, CatDir=2)
+    run("SimCat", CatOn=2, CatFrame=11, CatCycle=30, CatDir=6)
+    cat = dict(CatOn=1, CatCycle=120, CatFrame=2, CatX=300, CatY=25, CatDir=2,
+               DogX=304, DogY=25, DogDir=2, BoyHere=0, MapMode=bytes(4), YardMode=0,
+               simulation_lfsr_state=1)
+    for opts in ({}, dict(CatX=495), dict(CatX=252, CatDir=6), dict(CatDir=6, CatFrame=5),
+                 dict(CatDir=6, CatFrame=4), dict(CatFrame=0), dict(CatCycle=2), dict(YardMode=2),
+                 dict(MapMode=b.words(1, 0)), dict(simulation_lfsr_state=32),
+                 dict(simulation_lfsr_state=2), dict(simulation_lfsr_state=2, BoyHere=1),
+                 dict(simulation_lfsr_state=2, DogDir=0), dict(DogX=0)):
+        run("SimCat", **(cat | opts))
+    for x, y in ((4, 0), (9, 0), (5, 1), (6, 0)):
+        run("FollowCatDir", DogPx=x, DogPy=y)
+    for x, y in ((4, 3), (4, 4), (5, 5), (2, 0), (6, 7), (0, 4), (9, 4)):
+        run("FollowBoyDir", DogPx=x, DogPy=y, BoyPx=4, BoyPy=4, BoyIsMowing=1, MapMode=bytes(4))
+    for kind in range(5):
+        run("MakeBark", kind, 5, MapMode=bytes(4), YardMode=1, DogBarkDelay=0)
+    run("MakeBark", 0, 5, MapMode=bytes(4), YardMode=2)
+    run("MakeBark", 1, 5, MapMode=bytes(4), DogBarkDelay=3000)
+    run("MakeBark", 2, 5, MapMode=b.words(1, 0))
+    dog = dict(DogTurnCnt=0, CatOn=0, DogX=250, DogY=120, DogDir=1, NodeNum=38,
+               MapMode=bytes(4), DogBarkDelay=0)
+    for opts in ({}, dict(CatOn=1), dict(NodeNum=0), dict(DogX=0, DogY=0), dict(DogX=510, DogY=280),
+                 dict(DogTurnCnt=2, simulation_lfsr_state=15), dict(DogTurnCnt=2, simulation_lfsr_state=1),
+                 dict(DogTurnCnt=2, DogDir=5, simulation_lfsr_state=1)):
+        run("SimDog", **(dog | opts))
+    for cycle, node, sale in ((1023, 38, 0), (-1, 0, 1), (6, 2, 0)):
+        run("DoSimYard", YardCycle=cycle, NodeNum=node, NodeCnt=0, ForSaleState=sale,
+            BoyHere=1, CatOn=0, CatDelay=0, CurYardPnt=b.words(11, 8), CurGameType=1,
+            GlobalKey=168, RainOn=0, TERRAINset=0)
+
+
+def colony_cases(run):
+    for n, queens in ((0, 0), (3, 0), (4, 6), (81, 72)):
+        run("MaintainSwarm", SwarmCntB=n, SwarmCntR=n, QueenStorageB=queens, QueenStorageR=queens)
+    for x, y in ((4, 5), (11, 15), (-1, 0), (0, -1)):
+        run("GetNearbyPatches", x, y, YMapPopB={69: 10, 70: 1}, YMapPopR={16: 3})
+    for color, seed in itertools.product((0, 1), (0, 21505, 26625, 4096, 16385)):
+        for x, y in ((0, 0), (11, 15), (4, 8)):
+            run("Reproduce", x, y, color, simulation_lfsr_state=seed,
+                YMapPopB=bytes([0 if x == 4 else 255]) * 192, YMapPopR=bytes([1]) * 32,
+                red_yard_population_tail=bytes([0 if x == 4 else 255]) * 160)
+    run("GetNearbyPatches", 0, 0, YMapPopR={16: 3})
+    for count in (0, 17):
+        run("StartMigrate", 172, 66, YMapPopB={0: count})
+    run("EndMigrate", 172, 66, MigrateX=-1)
+    for x, y in ((0, 66), (220, 0), (508, 66), (160, 230), (172, 66), (200, 66), (190, 76)):
+        run("EndMigrate", x, y, MigrateX=0, MigrateY=0, YMapPopB={0: 19, 16: 246, 17: 3})
+    run("SimColonies", YardCycle=1)
+    common = dict(YardCycle=32, CurYardPnt=b.words(11, 8), CurGameType=2,
+                  YMapPopB=bytes(192), YMapPopR=bytes(32), red_yard_population_tail=bytes(160),
+                  BpopT=8, RpopT=9, CastePopB=bytes(12), ForSaleState=0, LastColonyPopR=1)
+    for breeders in ({}, {0: 1}, {3: 1}, {4: 1}, {5: 1}):
+        run("SimColonies", **(common | dict(CastePopB=bytes(12) if not breeders else breeders)))
+    for seed in (0, 5, 0x5401):
+        run("SimColonies", **(common | dict(CurGameType=1, BpopT=270, RpopT=1023,
+            LayDownQueenMode=1, SwarmDelayB=30, SwarmDelayR=30, QueenStorageB=2, QueenStorageR=3,
+            YMapPopB={0: 249, 16: 230, 17: 250}, YMapPopR={0: 250, 1: 249, 16: 250},
+            simulation_lfsr_state=seed)))
+    run("SimColonies", **(common | dict(RpopT=0, BpopT=0, LayDownQueenMode=1,
+                                        SwarmDelayB=1, SwarmDelayR=1)))
+    run("SimColonies", **(common | dict(RpopT=0, LastColonyPopR=0, YMapPopB={48: 1, 53: 1})))
+    # Equal self terms cancel. East and south can then remove one colour.
+    run("SimColonies", **(common | dict(YMapPopB={0: 1, 16: 1, 17: 4, 176: 4, 177: 5},
+        YMapPopR={0: 1, 1: 5, 16: 1, 17: 1}, red_yard_population_tail={144: 1})))
+    run("SimColonies", **(common | dict(YMapPopB={0: 1}, YMapPopR={0: 2, 1: 1})))
+    run("SimColonies", **(common | dict(YMapPopB=bytes([1]) * 192)))
+    run("SimColonies", **(common | dict(ForSaleState=1)))
+    victory = common | dict(ForSaleState=1, RpopT=0, MapPlane=0, MapMode=bytes(4), YardMode=0,
+                            SwarmCntB=7, QueenStorageB=3, SwarmCntR=9, QueenStorageR=4,
+                            SwarmXB={0: 16, 1: 241}, SwarmYR={0: 240}, RainOn=1)
+    run("SimColonies", **victory)
+    run("SimColonies", map_open=True, **(victory | dict(MapPlane=1, MapMode=b.words(1, 0), YardMode=1)))
+    run("SimColonies", **(victory | dict(MapPlane=1, MapMode=b.words(1, 0), YardMode=2,
+        BoyHere=1, BoyFrame=0, BoyMessOn=1, BoyMsgCnt=12, mapMessage=1234,
+        map_message_deadline=999, SwarmCntB=40, QueenStorageB=35)))
+    run("SimColonies", **(victory | dict(ForSaleState=0, YMapPopB=bytes([7]) * 192,
+        MapPlane=2, MapMode=b.words(2, 0), RainOn=0, LastColonyPopR=0)))
+
+    # Exercise multiple payoff frames and the timeout before dismissal.
+    for dismiss in (20, 200):
+        run("SimColonies", dismiss=dismiss, complete=2, **victory)
+    # SimRain posts a boy message before the payoff draws the ribbon.
+    # Its TickCount read must advance the same clock used by DrawYard.
+    run("DoSimYard", **(victory | dict(YardCycle=31, TERRAINset=0, RainOn=0, GlobalKey=168,
+        NodeNum=1, mapMessage=1234, map_message_deadline=1000)))
+
+
+def transfers(run):
+    patch = dict(CurYardPnt=b.words(11, 8), YMapPnt=b.words(2, 4), CurGameType=2,
+                 ColonyTotalBlack=2, BpopT=1, MeType=16, MeNestStarted=1, JustXfered=0,
+                 QueenStorageB=2, QueenStorageR=5, SwarmCntB=3, SwarmCntR=7,
+                 YMapPopB=bytes(192), YMapSeeds=b.words(*(0x75af + i for i in range(192))))
+    for changes in (dict(YMapPnt=b.words(11, 8)), dict(CurGameType=1), dict(ColonyTotalBlack=1),
+                    {}, dict(MeType=64), dict(MeType=64, MeNestStarted=0), dict(YMapPopB={36: 8}),
+                    dict(ColonyTotalBlack=1, BpopT=3, YMapPnt=b.words(5, 6), YMapPopB={86: 12},
+                         red_yard_population_tail={54: 7})):
+        run("XferPatch", **(patch | changes))
+    for hidden in (0, 1):
+        run("XferPatch", map_open=True, **(patch | dict(MapPlane=1, MapMode=b.words(1, 0), FootHere=1,
+            mapMessage=1234, map_message_deadline=999, YMapPopB={36: 7}) |
+            {"src/ui/map_window.c::g_2994": hidden}))
+
+
 def compare(executable, only):
     with subprocess.Popen([Path(executable).resolve()], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True) as process:
@@ -896,7 +1959,28 @@ def compare(executable, only):
         exchange(c.run)
         nest_actions(c.run)
         redraw(c.run)
+        tutorial(c.run)
+        yard_creatures(c.run)
+        steering(c.run)
+        lifecycle(c.run)
+        player(c.run)
+        spider(c.run)
+        # Overlapping suites each alternated from the fresh world. Keep
+        # that input order even where an earlier suite has an odd count.
+        c.world_index.clear()
         nests(c.run)
+        c.world_index.clear()
+        surface_actions(c.run)
+        red_initiator(c.run)
+        interactions(c.run)
+        surface_roles(c.run)
+        simulation_step(c.run)
+        c.world_index.clear()
+        strategy_cases(c.run)
+        creature_cases(c.run)
+        yard_cases(c.run)
+        colony_cases(c.run)
+        transfers(c.run)
         c.report()
         process.stdin.close()
         if process.wait():
@@ -904,21 +1988,10 @@ def compare(executable, only):
 
 
 def main(library, *only):
-    # Test the unmodified CMake archive. Three unresolved calls share an
-    # archive member with independently executable nest paths. Redirect them
-    # to fatal guards only in this test link. Never run cases needing a guard.
-    symbols = subprocess.check_output(["nm", "-u", library], text=True).split()
-    defined = set(subprocess.check_output(["nm", "--defined-only", library], text=True).split())
-    flags = []
-    for name in ("is_surface_food", "is_surface_hole", "enter_nest"):
-        symbol, = {s for s in symbols if name in s}
-        if symbol in defined:
-            continue
-        flags.extend([f"-DGUARD_{name.upper()}=__wrap_{symbol}", f"-Wl,--wrap={symbol}"])
     with tempfile.TemporaryDirectory(dir=Path(library).parent) as tmp:
         exe = Path(tmp) / "sim_compare.exe"
         subprocess.run(["g++", "-std=c++20", "-O1", "-Wall", "-Wextra", "-Werror",
-                        "-Icore/include", *flags, Path(__file__).with_suffix(".cpp"),
+                        "-Icore/include", Path(__file__).with_suffix(".cpp"),
                         library, "-o", exe], check=True)
         compare(exe, only)
 

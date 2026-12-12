@@ -1,6 +1,7 @@
 #include "simant/food_water_counts.hpp"
 #include "simant/ant_lists.hpp"
 #include "simant/presentation.hpp"
+#include "simant/tutorial.hpp"
 
 namespace simant {
 
@@ -340,12 +341,25 @@ i16 get_enter_dir(Game& g, const Nest& nest, i16 x, i16 y, i16 dir) {
     return best;
 }
 
+// recon: FullCount (src/simulation/food_water_counts.c)
+void full_count(Game& g, ActionInput& input) {
+    count_ants(g);
+    count_update(g, input);
+}
+
+// recon: CountUpdate (src/simulation/food_water_counts.c)
+void count_update(Game& g, ActionInput& input) {
+    feedback(g, input);
+}
+
 // recon: TryAntTheme (src/simulation/food_water_counts.c)
-void try_ant_theme(Game& g, i32 now, i32 sample) {
+void try_ant_theme(Game& g, EditInput& input) {
+    if (g.effects) return effect(g, "TryAntTheme");
+    const i32 now = next_tick(input);
     if (now >= g.view.last_theme_time + 0x1c20) {
-        g.view.last_theme_time = sample;
+        g.view.last_theme_time = next_tick(input);
         if (++g.view.last_theme > 2) g.view.last_theme = 0;
-        // myBeginSong(g.view.last_theme + SONG_ANT_THEME_BASE, 0x7e);
+        // myBeginSong(g.view.last_theme + SONG_ANT_THEME_BASE, 0x7e)
     }
 }
 

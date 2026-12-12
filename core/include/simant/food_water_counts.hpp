@@ -1,6 +1,7 @@
 #pragma once
 
 #include "simant/digging.hpp"
+#include "simant/presentation.hpp"
 
 namespace simant {
 
@@ -19,9 +20,10 @@ i32 get_dis(i16 x1, i16 y1, i16 x2, i16 y2);
 i16 in_nest_bounds(i16 x, i16 y);
 i16 get_exit_dir(Game& g, const Nest& nest, i16 x, i16 y, i16 dir);
 i16 get_enter_dir(Game& g, const Nest& nest, i16 x, i16 y, i16 dir);
-void try_ant_theme(Game& g, i32 now, i32 sample);
 
-void full_count(Game& g);
-void count_update(Game& g);
+void full_count(Game& g, ActionInput& input);
+void count_update(Game& g, ActionInput& input);
+
+void try_ant_theme(Game& g, EditInput& input);
 
 }  // namespace simant

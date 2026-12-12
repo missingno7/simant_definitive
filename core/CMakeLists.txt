@@ -10,15 +10,19 @@ add_library(simant_core STATIC
     src/life_tiles.cpp
     src/map_patches.cpp
     src/new_game.cpp
-    src/pending/dependencies.cpp
-    src/pending/food_water_counts.cpp
-    src/pending/life_tiles.cpp
     src/pheromones.cpp
     src/presentation.cpp
     src/random.cpp
+    src/red_initiator.cpp
     src/red_nest.cpp
+    src/spider.cpp
+    src/strategy.cpp
+    src/surface_ants.cpp
+    src/tutorial.cpp
+    src/view_commands.cpp
     src/world_generation.cpp
     src/yard.cpp
+    src/yellow_ant.cpp
 )
 target_include_directories(simant_core PUBLIC include)
 simant_warnings(simant_core PUBLIC)

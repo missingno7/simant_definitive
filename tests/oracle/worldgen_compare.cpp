@@ -30,6 +30,7 @@ int main(){
         g.view.rows=13;
         g.just_transferred=0;
         g.controls.tool=10;
+        g.view.prompts = {0x93000000, 26};
         g.controls.saved_pause=1;
         g.black.stored_queens=7;
         g.clocks.game_time=77;

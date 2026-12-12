@@ -17,17 +17,140 @@ void init_sim_vars(Game& game) {
 }
 
 // recon: initStuff (src/resources/game_strings.c)
-// Load-time data from src/simulation/{tables,digging,food_water_counts}.c and src/ui/edit_view.c.
+// Load-time data from src/simulation/{tables,digging,food_water_counts,surface_ants}.c
+// and src/ui/edit_view.c.
 // The caller supplies decoded sine words and seeds, never a clock.
 Game::Game() {
     view.balloons.spider.index = -1;
     tables.dx = table<i8>({0, 1, 1, 1, 0, -1, -1, -1});
     tables.dy = table<i8>({-1, -1, 0, 1, 1, 1, 0, -1});
+    // src/simulation/tables.c and the local movement tables in yard.c.
+    tables.boy_dx = table<i8>({4, 6, -4, -6});
+    tables.boy_dy = table<i8>({-4, 0, 4, 0});
+    tables.caste_modes = table<i8>({8, 1, 0, 3, 14, 5, 0, 3, 14, 5, 0, 0, 9, 9, 10, 0});
+    tables.soldier_modes[0] = table<i8>({7, 7, 7, 7, 7, 7, 7, 7});
+    tables.soldier_modes[1] = table<i8>({1, 2, 2, 2, 2, 2, 2, 2});
+    tables.soldier_modes[2] = table<i8>({2, 2, 2, 4, 4, 2, 2, 2});
+    tables.soldier_modes[3] = table<i8>({2, 4, 4, 4, 4, 4, 4, 2});
+    tables.soldier_modes[4] = table<i8>({2, 2, 2, 2, 2, 2, 2, 2});
+    tables.soldier_modes[5] = table<i8>({2, 2, 2, 2, 2, 2, 2, 2});
+    tables.worker_modes[0] = table<i8>({1, 2, 7, 7, 7, 7, 7, 7});
+    tables.worker_modes[1] = table<i8>({4, 1, 1, 1, 4, 2, 2, 2});
+    tables.worker_modes[2] = table<i8>({13, 13, 13, 4, 4, 4, 2, 2});
+    tables.worker_modes[3] = table<i8>({13, 13, 4, 4, 4, 4, 4, 2});
+    tables.worker_modes[4] = table<i8>({1, 1, 1, 2, 2, 2, 2, 2});
+    tables.worker_modes[5] = table<i8>({1, 2, 2, 2, 2, 2, 2, 2});
+    tables.dx9 = table<i8>({0, 0, 1, 1, 1, 0, -1, -1, -1, 0});
+    tables.dy9 = table<i8>({0, -1, -1, 0, 1, 1, 1, 0, -1, 0});
+    tables.spider_x = table<i8>({0, 3, 4, 3, 0, -3, -4, -3});
+    tables.spider_y = table<i8>({-4, -3, 0, 3, 4, 3, 0, -3});
+    tables.seat_x = table<i8>({0, 1, 1, 1, 0, -1, -1, -1});
+    tables.seat_y = table<i8>({-1, -1, 0, 1, 1, 1, 0, -1});
+    tables.turn[0] = table<i8>({0, 1, 1, 1, 7, 7, 7, 7});
+    tables.turn[1] = table<i8>({0, 1, 2, 2, 2, 2, 0, 0});
+    tables.turn[2] = table<i8>({1, 1, 2, 3, 3, 3, 3, 1});
+    tables.turn[3] = table<i8>({2, 2, 2, 3, 4, 4, 4, 4});
+    tables.turn[4] = table<i8>({3, 3, 3, 3, 4, 5, 5, 5});
+    tables.turn[5] = table<i8>({6, 6, 4, 4, 4, 5, 6, 6});
+    tables.turn[6] = table<i8>({7, 7, 7, 5, 5, 5, 6, 7});
+    tables.turn[7] = table<i8>({0, 0, 0, 0, 6, 6, 6, 7});
+    tables.turn[8] = table<i8>({0, 1, -2, 3, -4, 5, -6, 7});
+    tables.caste_choices = table<u8>({2, 0, 6, 0, 4, 0, 8, 0});
+    tables.mode_choices = table<u8>({2,  0,  4,  0,  1,  0,  7, 0,  12, 0,  6,  0,  0, 10, 0, 20,
+                                     0,  70, 20, 10, 0,  30, 0, 0,  5,  20, 30, 30, 0, 0,  0, 10,
+                                     60, 20, 0,  0,  10, 20, 0, 50, 0,  0,  0,  0,  0, 60, 0, 0});
+    tables.dog_a = table<i8>({3, 4, -3, -4, 0, 0});
+    tables.dog_b = table<i8>({-3, 0, 3, 0, 0, 0});
+    tables.dog_c = table<i8>({0, 1, 2, 1});
+    tables.dog_d = table<i8>({0, 3, 6, 9, 100, 102});
+    tables.node_len =
+        table<i8>({3, 3, 18, 18, 3, 3, 10, 10, 5, 5, 3, 3, 4, 4, 3, 3, 0, 0, 0, 0, 7, 4});
+    tables.kid_f0 = table<u8>({4, 5, 4, 3});
+    tables.kid_x0 = table<u8>({135, 141, 147, 153});
+    tables.kid_y0 = table<u8>({60, 60, 60, 60});
+    tables.kid_f1 = table<u8>({9, 10, 11, 10});
+    tables.kid_x1 = table<u8>({150, 144, 138, 132});
+    tables.kid_y1 = table<u8>({60, 60, 60, 60});
+    tables.kid_f2 = table<u8>({6, 7, 8, 7, 6, 7, 8, 7, 6, 7, 8, 7, 6, 7, 8, 7, 6, 7, 8, 0});
+    tables.kid_x2 = table<u8>({154, 150, 147, 143, 140, 136, 133, 129, 126, 122,
+                               119, 115, 111, 108, 104, 101, 97,  94,  91,  0});
+    tables.kid_y2 = table<u8>(
+        {60, 64, 68, 72, 76, 80, 84, 88, 92, 96, 100, 104, 108, 112, 116, 120, 124, 128, 132, 0});
+    tables.kid_f3 = table<u8>({0, 1, 2, 1, 0, 1, 2, 1, 0, 1, 2, 1, 0, 1, 2, 1, 0, 1, 2, 0});
+    tables.kid_x3 = table<u8>({91,  94,  97,  101, 104, 108, 111, 115, 119, 122,
+                               126, 129, 133, 136, 140, 143, 147, 150, 154, 0});
+    tables.kid_y3 = table<u8>(
+        {132, 128, 124, 120, 116, 112, 108, 104, 100, 96, 92, 88, 84, 80, 76, 72, 68, 64, 60, 0});
+    tables.kid_f4 = table<u8>({4, 5, 4, 3});
+    tables.kid_x4 = table<u8>({65, 71, 77, 83});
+    tables.kid_y4 = table<u8>({130, 130, 130, 130});
+    tables.kid_f5 = table<u8>({9, 10, 11, 10});
+    tables.kid_x5 = table<u8>({80, 74, 68, 62});
+    tables.kid_y5 = table<u8>({130, 130, 130, 130});
+    tables.kid_f6 = table<u8>({7, 6, 7, 8, 7, 6, 7, 8, 7, 9, 22, 0});
+    tables.kid_x6 = table<u8>({84, 80, 76, 72, 68, 64, 60, 56, 52, 46, 44, 0});
+    tables.kid_y6 = table<u8>({134, 138, 142, 146, 150, 154, 158, 162, 166, 166, 166, 0});
+    tables.kid_f7 = table<u8>({22, 3, 0, 1, 2, 1, 0, 1, 2, 1, 0, 0});
+    tables.kid_x7 = table<u8>({44, 46, 52, 56, 60, 64, 69, 73, 78, 82, 86, 0});
+    tables.kid_y7 = table<u8>({166, 166, 166, 162, 158, 154, 150, 146, 142, 138, 134, 0});
+    tables.kid_f8 = table<u8>({4, 5, 4, 3, 4, 5});
+    tables.kid_x8 = table<u8>({159, 165, 171, 177, 183, 189});
+    tables.kid_y8 = table<u8>({60, 60, 60, 60, 60, 60});
+    tables.kid_f9 = table<u8>({10, 11, 10, 9, 10, 11});
+    tables.kid_x9 = table<u8>({189, 183, 177, 171, 165, 159});
+    tables.kid_y9 = table<u8>({60, 60, 60, 60, 60, 60});
+    tables.kid_f10 = table<u8>({0, 1, 2, 1});
+    tables.kid_x10 = table<u8>({164, 168, 172, 176});
+    tables.kid_y10 = table<u8>({56, 52, 48, 44});
+    tables.kid_f11 = table<u8>({6, 7, 8, 7});
+    tables.kid_x11 = table<u8>({176, 172, 168, 164});
+    tables.kid_y11 = table<u8>({44, 48, 52, 56});
+    tables.kid_f12 = table<u8>({3, 4, 5, 4, 3, 0});
+    tables.kid_x12 = table<u8>({182, 188, 194, 200, 206, 0});
+    tables.kid_y12 = table<u8>({44, 44, 44, 44, 44, 0});
+    tables.kid_f13 = table<u8>({9, 10, 11, 10, 9, 0});
+    tables.kid_x13 = table<u8>({206, 200, 194, 188, 182, 0});
+    tables.kid_y13 = table<u8>({44, 44, 44, 44, 44, 0});
+    tables.kid_f14 = table<u8>({0, 1, 2, 1});
+    tables.kid_x14 = table<u8>({196, 200, 204, 208});
+    tables.kid_y14 = table<u8>({56, 52, 48, 44});
+    tables.kid_f15 = table<u8>({6, 7, 8, 7});
+    tables.kid_x15 = table<u8>({208, 204, 200, 196});
+    tables.kid_y15 = table<u8>({44, 48, 52, 56});
+    tables.kid_f20 = table<i16>({6, 7, 8, 900, 901, 902, 6, 7});
+    tables.kid_x20 = table<u8>({192, 189, 186, 172, 172, 172, 174, 175});
+    tables.kid_y20 = table<u8>({60, 64, 68, 73, 73, 73, 93, 99});
+    tables.kid_f21 = table<i16>({0, 903, 900, 1, 2});
+    tables.kid_x21 = table<u8>({172, 172, 172, 186, 189, 0});
+    tables.kid_y21 = table<u8>({93, 73, 73, 68, 64, 0});
+    tables.node_next0 =
+        table<u8>({10, 30, 6, 1, 3, 31, 32, 5, 14, 2, 33, 1, 34, 33, 34, 20, 0, 0, 0, 0, 38, 14});
+    tables.node_next1 =
+        table<u8>({8, 30, 6, 10, 3, 31, 32, 3, 14, 1, 33, 2, 34, 11, 34, 20, 0, 0, 0, 0, 38, 14});
+    tables.node_next2 =
+        table<u8>({2, 30, 5, 8, 6, 31, 32, 3, 20, 10, 12, 8, 15, 12, 13, 9, 0, 0, 0, 0, 38, 14});
+    tables.out_f = table<i16>({-1, -1, 200, 20, 201, -1, 0, 0, 7});
+    tables.out_x = table<u8>({0, 0, 45, 176, 207, 0, 0, 0, 176, 0});
+    tables.out_y = table<u8>({0, 0, 166, 44, 47, 0, 0, 0, 104, 0});
+    tables.out_chance = table<u8>({40, 40, 35, 8, 8, 6, 0, 0, 10, 0});
+    tables.out_next = table<u8>({0, 4, 7, 12, 15, 14, 0, 0, 38, 0});
+    tables.frame_dir = table<u8>({0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3});
+    tables.step_anim = table<i8>({0, 1, 2, 1});
+    tables.dir_frame = table<i8>({0, 3, 6, 9});
+    tables.foot_dx = table<i16>({-10, 25, -10, -33});
+    tables.foot_dy = table<i16>({-33, -10, 25, -10});
+    tables.kid_dx = table<i8>({0, 1, 0, -1});
+    tables.kid_dy = table<i8>({-1, 0, 1, 0});
+    tables.patch_x = table<u8>({0, 1, 0, 255, 0, 0});
+    tables.patch_y = table<u8>({255, 0, 1, 0, 0, 0});
     tables.search_dirs = table<i8>({0, 1, -1, 2, -2, 3, -3, 4});
     tables.uncarry = table<i8>({0, 2, 2, 2, 4, 2, 6, 6, 8, 6, 10, 11, 12, 13, 14, 15});
     tables.red_hatch_castes = table<i8>({2, 2, 2, 2, 2, 6, 6, 6, 4, 4, 8, 8, 2, 2, 2, 6,
                                          4, 8, 2, 2, 2, 2, 6, 6, 2, 2, 2, 2, 2, 6, 6, 6,
                                          2, 2, 2, 2, 2, 2, 6, 6, 2, 2, 2, 2, 2, 2, 2, 6});
+    tables.carrying = table<i16>({0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0});
+    tables.combat_level = table<u8>({0, 0, 0, 0, 2, 0, 1, 1, 2, 1, 0, 0, 3, 3, 0, 0});
+    tables.combat_odds = table<u8>({5, 2, 7, 3, 8, 5, 9, 4, 3, 1, 5, 2, 7, 6, 8, 5});
     // food_water_counts.c uses unsigned offsets, including 255.
     tables.food_dx = table<u8>({0, 1, 0, 255});
     tables.food_dy = table<u8>({255, 0, 1, 0});

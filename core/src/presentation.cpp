@@ -1,5 +1,9 @@
 #include "simant/presentation.hpp"
 #include "simant/life_tiles.hpp"
+#include "simant/food_water_counts.hpp"
+#include "simant/strategy.hpp"
+#include "simant/world_generation.hpp"
+#include "simant/yellow_ant.hpp"
 
 #include <string>
 
@@ -26,18 +30,25 @@ void wait_for_sound(const Game& g) {
 
 // recon: EditMessage (src/ui/ribbon_messages.c)
 void edit_message(Game& g, u32 token, i32 duration, i16 mode, i32 edit_tick, i32 map_tick) {
+    const i32 ticks[] = {edit_tick, map_tick};
+    EditInput input{false, ticks};
+    timed_message(g, token, duration, mode, input);
+}
+
+// recon: EditMessage (src/ui/ribbon_messages.c)
+void timed_message(Game& g, u32 token, i32 duration, i16 mode, EditInput& input) {
     auto& view = g.view;
     constexpr i32 indefinite{0x7fffffff};
     // OptionStates[4] belongs to AdviceFeedbackEnabled.
     if (mode == 0 && (!g.controls.messages || view.edit_message)) {
         if (token || view.edit_deadline != indefinite) return;
     }
-    view.edit_deadline = duration >= 0 ? edit_tick + duration * 3 / 2 : indefinite;
+    view.edit_deadline = duration >= 0 ? next_tick(input) + duration * 3 / 2 : indefinite;
     if (token != view.edit_message) {
         view.edit_message = token;
         view.edit_dirty = 1;
     }
-    view.map_deadline = duration >= 0 ? map_tick + duration * 3 / 2 : indefinite;
+    view.map_deadline = duration >= 0 ? next_tick(input) + duration * 3 / 2 : indefinite;
     if (token != u32(view.map_message)) {
         view.map_message = token;
         view.map_pending = 1;
@@ -45,16 +56,16 @@ void edit_message(Game& g, u32 token, i32 duration, i16 mode, i32 edit_tick, i32
 }
 
 // recon: SetDefaultWindPrompt (src/ui/scenario_dialogs.c)
-void set_default_prompt(Game& g) {
-    if (g.effects) return effect(g, "SetDefaultWindPrompt", {1});
+void set_default_prompt(Game& g, i16 mode) {
+    if (g.effects) return effect(g, "SetDefaultWindPrompt", {mode});
     if (!g.clocks.paused)
-        edit_message(g, 0, -2, 1, 0, 0);
+        edit_message(g, 0, -2, mode, 0, 0);
     else if (g.controls.tool == game_tool::normal)
-        edit_message(g, message_token(g.view.prompts, 2), -2, 1, 0, 0);
+        edit_message(g, message_token(g.view.prompts, 2), -2, mode, 0, 0);
     else if (g.controls.tool == game_tool::life_transfer)
-        edit_message(g, message_token(g.view.prompts, 3), -2, 1, 0, 0);
+        edit_message(g, message_token(g.view.prompts, 3), -2, mode, 0, 0);
     else if (g.controls.tool == game_tool::spider_target)
-        edit_message(g, message_token(g.view.prompts, 17), -2, 1, 0, 0);
+        edit_message(g, message_token(g.view.prompts, 17), -2, mode, 0, 0);
 }
 
 // recon: PauseGame (src/ui/game_menu.c)
@@ -73,10 +84,9 @@ void pause_game(Game& g, i16 value) {
 }
 
 // recon: YellowDialog (src/ui/yellow_commands.c)
-void eating_dialog(const Game& g) {
+void eating_dialog(Game& g, ActionInput& input) {
     if (g.effects) return effect(g, "YellowDialog", {9110, -1});
-    if (g.controls.picture_dialogs)
-        throw Fault("YellowDialog: eating needs modal event and redraw admissions");
+    if (g.controls.picture_dialogs) modal_draws(g, input);
 }
 
 // recon: DrawCurBalloons (src/ui/edit_view.c)
@@ -88,16 +98,126 @@ u32 message_token(const MessageList& list, i16 index) {
     return list.first + index;
 }
 
-namespace {
+// recon: ABS (src/ui/view_dialog_helpers.c)
+i16 absolute(i16 value) { return value < 0 ? -value : value; }
 
-// recon: edit_render_viewport (src/ui/edit_view.c)
+// recon: TickCount (src/platform/input_timer.asm)
 // A software TickCount input is consumed only when its call is reached.
 i32 next_tick(EditInput& input) {
-    if (input.ticks.empty()) throw Fault("Edit redraw: missing TickCount input");
+    if (input.ticks.empty()) throw Fault("missing TickCount input");
     const i32 now = input.ticks.front();
     input.ticks = input.ticks.subspan(1);
     return now;
 }
+
+// recon: MacTickCount (src/ui/view_dialog_helpers.c)
+i32 mac_tick(EditInput& input) { return next_tick(input) * 3; }
+
+// recon: SetAlarmDropState (src/ui/yellow_commands.c)
+void set_alarm_drop_state(Game& g, i16 state, i16 quiet) {
+    if (state) {
+        if (g.player.plane == 1 && g.player.mode == 0) {
+            g.view.scent_layer = 0;
+            effect(g, "win_SetObjSelectedState", {0x10, state});
+            g.player.drop_alarm = 1;
+            if (!quiet) effect(g, "myBeginSound", {15, 0, 0x7e});
+        } else if (!quiet) effect(g, "myBeginSound", {1, 0, 0x7e});
+    } else {
+        g.player.drop_alarm = 0;
+        effect(g, "win_SetObjSelectedState", {0x10, 0});
+        g.view.scent_layer = -1;
+        if (!quiet) effect(g, "myBeginSound", {15, 0, 0x7e});
+    }
+    effect(g, "InvalEuMap", {0, 0, g.view.edit_columns, g.view.edit_rows});
+}
+
+// recon: DoLaserFire (src/ui/yellow_commands.c)
+void laser_fire(Game& g, const ActionInput& input) {
+    // myBeginSound, clip and line/rectangle drawing.
+    if (g.view.plane != 1) return;
+    if (input.edit.open && input.edit_clip) edit_changed(g);
+    if (input.map_open) g.view.map_pending = 1;
+}
+
+// recon: PictStrnDialog (src/ui/scenario_dialogs.c)
+// recon: YellowDialog (src/ui/yellow_commands.c)
+// recon: UpdateEverything (src/ui/view_dialog_helpers.c)
+void modal_draws(Game& g, ActionInput& input) {
+    if (input.modal_edit_draws.empty()) throw Fault("missing modal redraw admissions");
+    const i16 draws = input.modal_edit_draws.front();
+    input.modal_edit_draws = input.modal_edit_draws.subspan(1);
+    if (draws < 0 || (draws && !input.edit.open))
+        throw Fault("invalid modal Edit redraw admission");
+    for (i16 i = 0; i < draws; ++i) edit_update_draw(g, input.edit);
+}
+
+namespace {
+
+// recon: win_Events (src/window/events.c)
+// The logical waits only observe whether an event occurred.
+bool next_event(ActionInput& input) {
+    if (input.events.empty()) throw Fault("win_Events: missing event observation");
+    const bool pending = input.events.front();
+    input.events = input.events.subspan(1);
+    return pending;
+}
+
+// recon: DialogAbortOrCont (src/ui/view_dialog_helpers.c)
+bool dialog_abort(ActionInput& input) {
+    if (input.dialog_abort.empty()) throw Fault("DialogAbortOrCont: missing dismissal input");
+    const bool abort = input.dialog_abort.front();
+    input.dialog_abort = input.dialog_abort.subspan(1);
+    return abort;
+}
+
+// recon: LionDialog (src/ui/yellow_commands.c)
+// YellowDeath has checked the events option. The picture and sound changes
+// are external, but every frame deadline advances the shared clock stream.
+void lion_dialog(Game& g, ActionInput& input) {
+    wait_for_sound(g);
+    const i32 end = mac_tick(input.edit) + 300;
+    i32 next_frame = mac_tick(input.edit) + 30;
+    while (!next_event(input)) {
+        if (mac_tick(input.edit) >= end) break;
+        if (input.animation_open.empty()) throw Fault("LionDialog: missing window observation");
+        const bool open = input.animation_open.front();
+        input.animation_open = input.animation_open.subspan(1);
+        if (!open) break;
+        if (mac_tick(input.edit) >= next_frame)
+            next_frame = mac_tick(input.edit) + 30;
+    }
+    modal_draws(g, input);
+}
+
+}  // namespace
+
+// recon: SpiderDialog (src/ui/scenario_dialogs.c)
+void spider_dialog(Game& g, ActionInput& input) {
+    // win_Open, myBeginSound. The logical schedule supplies dismissal
+    // observations after DialogWaitInit, with redraws before the text roll.
+    i16 frame = 0;
+    mac_tick(input.edit);
+    i32 deadline = mac_tick(input.edit) + 8;
+    for (;;) {
+        if (dialog_abort(input) || next_event(input)) break;
+        if (mac_tick(input.edit) >= deadline) {
+            deadline = mac_tick(input.edit) + 8;
+            if (++frame > 3) frame = 0; // myBeginSound on wrap
+            // win_DrawBitMap
+        }
+        // myDelay(1)
+    }
+    modal_draws(g, input);
+    g.sim.below(2);
+    modal_draws(g, input); // PictStrnDialog
+}
+
+// recon: SpecialXfer (src/ui/yellow_commands.c)
+void special_transfer(Game&) {
+    throw Fault("SpecialXfer: missing colony selection and patch transfer");
+}
+
+namespace {
 
 // recon: BalloonIsVisible (src/ui/edit_view.c)
 bool visible(const View& view, i16 plane, i16 x, i16 y) {
@@ -271,6 +391,400 @@ void report_balloon(const View& view, SpeechTarget& target, i16 x, i16 y, i16 pl
     target.pending[0] = x;
     target.pending[1] = y;
     target.pending_plane = plane;
+}
+
+// recon: HistUpdate (src/ui/history_window.c)
+void history_update(Game& g) {
+    auto& h = g.history;
+    h.black_population[h.start] = g.black.adults;
+    h.red_population[h.start] = g.red.adults;
+    h.black_food[h.start] = g.black.food;
+    h.red_food[h.start] = g.red.food;
+    h.black_health[h.start] = g.black.health;
+    h.red_health[h.start] = g.red.health;
+    h.surface_food[h.start] = g.surface.food;
+    h.expired[h.start] = i16(g.black.expired);
+    h.eaten[h.start] = i16(g.black.eaten);
+    h.killed[h.start] = i16(g.black.killed);
+    if (h.count < 0x3f) h.count++;
+    h.start = (h.start + 1) & 0x3f;
+    // win_DrawHistoryWindow only draws when open.
+}
+
+// recon: DoTroph (src/ui/yellow_commands.c)
+void do_troph(Game& g, i16 x, i16 y, i16 dir, ActionInput& input) {
+    i16 nx = g.tables.dx[dir] + x;
+    i16 ny = g.tables.dy[dir] + y;
+    move_player_life(g, g.player.plane, nx, ny, g.player.type, get_dir(nx, ny, x, y) - 1);
+    edit_update_draw(g, input.edit);
+    eat_player_food(g, 1, input);
+}
+
+// recon: EndGameDialog (src/ui/scenario_dialogs.c)
+void end_game_dialog(Game& g, std::optional<EndGameInput> input) {
+    if (!input) throw Fault("EndGameDialog: missing song completion and scenario choice");
+    // myBeginSong, CalcScore and rating text have no persistent effects.
+    if (input->song_completed) g.sim.rand2();
+    new_game(g, input->scenario);
+}
+
+namespace {
+
+// recon: TooFar (src/ui/yard_window.c)
+// recon: DrawSwarm (src/ui/yard_window.c)
+void draw_swarm(Game& g) {
+    if (g.view.mode != 0) return;
+    auto& yard = g.yard;
+    yard.swarm_center_y = yard.patch[1] * 10 + 0x2e;
+    yard.swarm_center_x = yard.patch[0] * 28 - yard.patch[1] * 10 + 0xb2;
+    for (Colony* colony : {&g.black, &g.red}) {
+        for (i16 i = 0; i < colony->swarm_count; ++i) {
+            if (i >= 16 || colony->stored_queens <= i) break;
+            auto& x = colony->swarm_x[i];
+            auto& y = colony->swarm_y[i];
+            // Signed byte view over the unsigned SaveRec owners.
+            if (i8(x) > 15 || i8(x) < -15 || i8(y) > 15 || i8(y) < -15) {
+                if (colony == &g.black) {
+                    x = g.sim.rand16() - 10;
+                    y = g.sim.rand16() - 10;
+                } else {
+                    y = x = 0;
+                }
+            }
+            x += g.sim.below(3) - 1;
+            y += g.sim.below(3) - 1;
+        }
+    }
+}
+
+// recon: yard_update_message (src/ui/yard_window.c)
+void yard_message(View& v, EditInput& input) {
+    if (v.map_message && next_tick(input) > v.map_deadline) {
+        v.map_pending = 1;
+        v.map_message = 0;
+    }
+}
+
+// recon: DrawYard (src/ui/yard_window.c)
+// recon: win_DrawYardWindow (src/ui/yard_window.c)
+// recon: yard_draw_content_totals (src/ui/yard_window.c)
+// recon: Draw_SimYard (src/ui/yard_window.c)
+// recon: DrawSimKid (src/ui/yard_window.c)
+// recon: DrawRain (src/ui/yard_window.c)
+void redraw_yard(Game& g, YardViewInput& input, i16 flags = 7) {
+    auto& v = g.view;
+    auto& yard = g.yard;
+    if (flags & 1) {
+        if (v.yard_mode > 1 &&
+            (v.yard_mode > 2 || v.map_pending || !(flags & 4) || v.yard_mode != v.last_yard_mode) &&
+            !input.narrow_display && !(v.display_mode & 1))
+            yard_message(v, input.action.edit);
+        v.last_yard_mode = v.yard_mode;
+    }
+    if (!(flags & 2)) return;
+    v.map_force = 0;
+    yard_message(v, input.action.edit);
+    if (v.yard_mode <= 1) {
+        if ((v.yard_mode || yard.boy_here) && yard.boy_frame >= 0 && !g.clocks.paused &&
+            next_tick(input.action.edit) * 3 > yard.boy_message_count)
+            yard.boy_message = 0;
+        // DrawDog, DrawMower (myBeginSound), DrawSimBird, DrawSimCat, DrawForSale.
+        if (yard.rain) {
+            for (i16 i = 14; i > 0; --i) {
+                g.sim.below(400);
+                g.sim.below(150);
+            }
+        }
+        draw_swarm(g);
+    } else {
+        yard.colony_update = 0;
+    }
+    v.map_pending = v.map_force;
+}
+
+// recon: win_DrawWindow (src/window/drawing.c)
+// win_Open and win_Swap synchronously request these hooks. The caller
+// supplies admission, which depends on window flags and clipping.
+void open_yard(Game& g, YardViewInput& input) {
+    if (input.window_draws.empty()) throw Fault("win_DrawWindow: missing Yard draw admission");
+    const i16 flags = input.window_draws.front();
+    input.window_draws = input.window_draws.subspan(1);
+    if (flags != 0 && flags != 2 && flags != 3)
+        throw Fault("win_DrawWindow: invalid Yard draw admission");
+    input.yard_open = true;
+    input.map_open = false;
+    redraw_yard(g, input, flags);
+}
+
+// recon: SetMapPlane (src/ui/view_commands.c)
+// recon: SetMapPlaneLocation (src/ui/view_commands.c)
+// recon: SetMapModeAnt (src/ui/view_commands.c)
+// SetMapPlaneLocation overwrites OldMapPlane with the newly selected plane.
+// Both it and its caller set the mode and synchronously redraw.
+void select_yard_plane(Game& g, YardViewInput& input) {
+    auto& v = g.view;
+    v.old_plane = v.plane;
+    v.plane = 0;
+    v.scroll_max_x = 64 - v.edit_columns;
+    v.edit_mode = g.tables.edit_modes[0];
+    v.old_plane = v.plane;
+    v.yard = g.yard.patch;
+    v.mode = 0;
+    // SetYardMode can swap windows before MapToYard performs its own swap.
+    if (!input.yard_open && input.map_open) open_yard(g, input);
+    redraw_yard(g, input);
+    v.mode = 0;
+    redraw_yard(g, input);
+    edit_update_draw(g, input.action.edit);
+}
+
+// recon: MapToYard (src/ui/view_dialog_helpers.c)
+void map_to_yard(Game& g, YardViewInput& input) {
+    if (input.yard_open) return;
+    if (input.map_open) select_yard_plane(g, input);
+    open_yard(g, input);
+}
+
+}  // namespace
+
+// recon: DrawMap (src/ui/map_window.c)
+// recon: map_render_immediate (src/ui/map_window.c)
+// recon: DrawMapFoot (src/ui/map_window.c)
+void draw_transfer_map(Game& g, YardViewInput input) {
+    if (!input.map_open) return;
+    auto& v = g.view;
+    if (v.mode == 0) {
+        map_to_yard(g, input);
+    } else {
+        v.map_force = 0;
+        if (v.map_message && next_tick(input.action.edit) > v.map_deadline)
+            v.map_message = 0;
+        if (v.plane == 1 && !v.hide_map_actors && g.yard.foot_here)
+            v.map_force = 1;
+        v.map_pending = v.map_force;
+    }
+    // DrawMapData only paints counters and bars.
+}
+
+// recon: DrawSimPayoff (src/ui/intro_credits.c)
+// recon: SetYardMode (src/ui/view_commands.c)
+void draw_sim_payoff(Game& g, const YardViewInput* input) {
+    if (!input) throw Fault("DrawSimPayoff: missing window state and redraw ticks");
+    auto samples = *input;
+    map_to_yard(g, samples);
+    if (g.view.yard_mode) {
+        g.view.yard_mode = 0;
+        redraw_yard(g, samples);
+    }
+    if (g.view.plane) select_yard_plane(g, samples);
+    redraw_yard(g, samples);
+    // After myDelay and win_Open, even immediate dismissal reads both timers.
+    auto& action = samples.action;
+    i32 next_frame = mac_tick(action.edit) + 0x1e;
+    const i32 deadline = mac_tick(action.edit) + 0x258;
+    while (!dialog_abort(action)) {
+        if (mac_tick(action.edit) >= deadline) break;
+        song_done(action); // myBeginSong and picture selection are local to the panel.
+        if (mac_tick(action.edit) >= next_frame)
+            next_frame = mac_tick(action.edit) + 8;
+    }
+}
+
+// recon: mySongIsDone (src/sound/game_interface.c)
+bool song_done(ActionInput& input) {
+    if (input.song_done.empty()) throw Fault("mySongIsDone: missing completion input");
+    const bool done = input.song_done.front();
+    input.song_done = input.song_done.subspan(1);
+    return done;
+}
+
+// recon: YellowBirth (src/ui/yellow_commands.c)
+void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionInput& input) {
+    auto& p = g.player;
+    const i16 save = g.controls.effects;
+    const i16 old_type = p.type;
+    g.controls.effects = 0;
+    p.mode = 0;
+    if (mode == 0) {
+        p.egg = 1;
+        set_player_life(g, plane, x, y, 0, p.direction, 0xff);
+    } else {
+        clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
+        set_player_life(g, p.plane, p.x, p.y, 0x60, p.direction, 0xff);
+    }
+    if (!mode) goto_my_ant(g, input.edit);
+    edit_update_draw(g, input.edit); // DoMapUpdateDraw is empty
+    if (mode) {
+        // myBeginSong(SONG_YELLOW_BIRTH_INITIAL)
+        const i32 t = next_tick(input.edit) + 300;
+        while (!song_done(input)) {
+            if (next_tick(input.edit) >= t || next_event(input)) break;
+            // myDelay(1)
+        }
+        set_life(g, plane, x, y, 1);
+        edit_update_draw(g, input.edit);
+    }
+    // win_FlushEvents. Input holds only samples after each flush.
+    g.controls.effects = save;
+    // myBeginSound(SND_EGG_ACTION), myDelay(45)
+    reset_yellow_vars(g, p.plane, p.x, p.y);
+    p.nest_started = 1;
+    set_player_health(g, 100);
+    if (!mode) p.direction = old_type == 0x60 ? i16{2} : i16{6};
+    for (i16 i = 2; i <= 7; ++i) {
+        const i32 t = mac_tick(input.edit) + 10;
+        if (!mode) {
+            p.egg = i;
+            set_player_life(g, p.plane, p.x, p.y, 0, p.direction, 0xff);
+        } else {
+            set_life(g, p.plane, x, y, i);
+        }
+        edit_update_draw(g, input.edit);
+        while (mac_tick(input.edit) < t && !next_event(input)) {} // myDelay(1)
+    }
+    // win_FlushEvents
+    if (mode) {
+        while (!song_done(input)) {} // myDelay(5)
+    }
+    // myBeginSound(SND_BIRTH_OR_FIGHT)
+    if (!mode) {
+        set_player_life(g, p.plane, p.x, p.y, type, p.direction, 0xff);
+    } else {
+        clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
+        const auto side = p.plane == 2 ? Side::black : Side::red;
+        make_queen(g, side, p.x, p.y, p.direction);
+        ++(p.plane == 2 ? g.black : g.red).castes[5];
+        set_player_life(g, p.plane, x, y, type, p.direction ^ 4, 0xff);
+        auto& colony = !p.color ? g.black : g.red;
+        ++colony.castes[1];
+        --colony.castes[4];
+        ++colony.adults;
+    }
+    edit_update_draw(g, input.edit);
+    // mySoundIsDone is always true. myBeginSong, SetSimCursor.
+    if (g.controls.picture_dialogs) modal_draws(g, input); // YellowDialog
+}
+
+// recon: YellowDeath (src/ui/yellow_commands.c)
+void yellow_death(Game& g, i16 cause, ActionInput& input) {
+    auto& p = g.player;
+    // SetSimCursor
+    set_default_prompt(g);
+    if (!p.mode && (p.type & 8)) {
+        const i16 save = g.controls.effects;
+        g.controls.effects = 0;
+        if (!drop_player_object(g, p.plane, p.x, p.y, p.x, p.y, input.modifiers))
+            p.type = (p.type & 0x80) | (g.tables.uncarry[(p.type & 0x78) >> 3] << 3);
+        g.controls.effects = save;
+    }
+    goto_my_ant(g, input.edit);
+    edit_update_draw(g, input.edit); // DoMapUpdateDraw is empty
+    if (cause >= 7 && cause < 10)
+        anim_yellow_insane(g, p.plane, p.x, p.y, p.direction, p.type, input);
+    // SetSimCursor. All S(5) calls select myBeginSong variants.
+    const bool dialogs = g.controls.picture_dialogs != 0;
+    switch (cause.raw()) {
+    case 0:
+        g.sim.below(5);
+        // MeStartedFight changes only the PictStrnDialog text.
+        if (dialogs) modal_draws(g, input);
+        break;
+    case 1:
+    case 2:
+        if (dialogs) {
+            if (cause == 1)
+                spider_dialog(g, input);
+            else
+                lion_dialog(g, input);
+        }
+        ++g.black.eaten;
+        g.sim.below(5);
+        anim_yellow_fight(g, p.plane, p.x, p.y, p.direction, p.type, cause, input);
+        break;
+    case 3:
+    case 4:
+        // myBeginSound(SND_REJECT)
+        if (dialogs) modal_draws(g, input); // PictStrnDialog
+        ++g.black.killed;
+        break;
+    case 5:
+    case 6:
+    case 7:
+    case 8:
+    case 9:
+        g.sim.below(5);
+        if (dialogs) modal_draws(g, input); // PictStrnDialog
+        if (cause == 8)
+            ++g.black.expired;
+        else
+            ++g.black.killed;
+        break;
+    case 10:
+        ++g.black.killed;
+        anim_yellow_fight(g, p.plane, p.x, p.y, p.direction, p.type, 10, input);
+        if (dialogs) modal_draws(g, input); // PictStrnDialog
+        break;
+    }
+    if (cause >= 1 && cause <= 2 && dialogs) modal_draws(g, input); // YellowDialog
+    modal_draws(g, input); // UpdateEverything
+    if (!p.mode) clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
+    // SetSimCursor
+    unrecruit(g, 1);
+    if (p.drop_alarm) set_alarm_drop_state(g, 0, 1);
+    i16 found = 0;
+    i16 life;
+    // Each search includes the extra slot at the exclusive list end.
+    auto find = [&](auto& list, auto& grid, i16 plane, bool egg) {
+        for (i16 i = list.end; i >= 0; --i) {
+            const i16 t = list.type[i];
+            if (t != 0 && (egg ? t < 8 : (t > 7 && t < 0x68))) {
+                if (!egg) life = t;
+                list.type[i] = 0;
+                p.reborn_y = list.y[i];
+                p.reborn_x = list.x[i];
+                grid[p.reborn_x][p.reborn_y] = 0;
+                found = egg ? i16{1} : i16{2};
+                p.plane = plane;
+                break;
+            }
+        }
+    };
+    find(g.black.nest.ants, g.black.nest.life, 2, true);
+    if (!found) find(g.black.nest.ants, g.black.nest.life, 2, false);
+    if (!found) find(g.surface.ants, g.surface.life, 1, false);
+    if (!found) find(g.red.nest.ants, g.red.nest.life, 3, false);
+    if (!found) {
+        if (g.type <= game_type::quick) {
+            g.over = 1;
+            g.black_won = 0;
+            return;
+        }
+        if (g.type == game_type::full) {
+            if (g.yard.black_colonies < 2) {
+                g.over = 1;
+                g.black_won = 0;
+                modal_draws(g, input); // PictStrnDialog(STR_NO_BLACK_BREEDERS)
+            } else {
+                modal_draws(g, input); // PictStrnDialog(STR_SELECT_ANOTHER_COLONY)
+                special_transfer(g);
+            }
+            return;
+        }
+        throw Fault("YellowDeath: uninitialized life with no replacement in experimental mode");
+    }
+    if (found == 1) {
+        if (p.type == 0x60) p.type = 0x10;
+        yellow_birth(g, p.plane, p.reborn_x, p.reborn_y, p.type, 0, input);
+    } else {
+        p.mode = 0;
+        set_player_life(g, p.plane, p.reborn_x, p.reborn_y, life & 0xf8, p.direction,
+                        (life & 0xf8) + p.direction);
+        reset_yellow_vars(g, p.plane, p.reborn_x, p.reborn_y);
+        set_player_health(g, 100);
+        goto_my_ant(g, input.edit);
+        edit_update_draw(g, input.edit);
+        modal_draws(g, input); // PictStrnDialog(STR_TRANSFERRED_TO_EXISTING_ANT)
+    }
 }
 
 }  // namespace simant

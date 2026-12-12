@@ -54,6 +54,21 @@ for module in b.modules.load_manifest()["modules"].values():
   pos += size
  assert pos == slot["size"], path
 
+# Local arrays are named by source path in handoff vectors. Their DS offsets
+# are recorded alongside the initializers in the reconstructed source.
+local_tables = {"src/simulation/yard.c::" + name: (b.match.DGROUP_SEG * 16 + int(offset, 16),
+               int(count) * (2 if kind == "int" else 1))
+               for kind, name, count, offset in re.findall(
+                   r"static (unsigned char|char|int) (\w+)\[(\d+)\] = .*?;  /\* ([0-9A-F]+) \*/",
+                   (s / "yard.c").read_text())}
+local_tables["src/ui/map_window.c::g_2994"] = (b.match.DGROUP_SEG * 16 + 0x2994, 2)
+local_tables["src/ui/yard_window.c::g_2A54"] = (b.match.DGROUP_SEG * 16 + 0x2a54, 2)
+local_tables["src/simulation/surface_ants.c::combatLevel"] = (b.match.DGROUP_SEG * 16 + 0x1b72, 16)
+local_tables["src/simulation/surface_ants.c::combatOdds"] = (b.match.DGROUP_SEG * 16 + 0x1b82, 16)
+for key, (location, size) in local_tables.items():
+ private[key] = location
+ g[key] = {"size_bytes": {"bytes": size}}
+
 def address(n):
  if n in private:return private[n]
  if n=='runtime_lcg':return b.match.DGROUP_SEG*16+0x7bbe
@@ -67,6 +82,16 @@ def decode(lines):
   out[name]=struct.pack('<'+str(len(values))+'bBhHiI'[int(t)],*map(int,values))
   if name not in ('runtime_lcg','sine_quadrant_resource'):assert len(out[name])==g[name]['size_bytes']['bytes'],name
  return out
+
+def terrain_services():
+    # Keep OverlayTileSet and edit_load_terrain_tiles, including TERRAINset
+    # and the DOS tile-cache check. Only the handle and uploads are external.
+    services = {key: b.Callback(0, lambda *_: 0) for key in
+                "mem_Free gfx_planar_upload_tiles gfx_planar_upload_plane db_PurgeObject db_UnhookObject".split()}
+    services["res_load_firm_object"] = b.Callback(0, lambda *_: (0, 0x9900))
+    return services
+
+
 class Observer(b.Machine):
  def _on_block(self,cpu,address,size,userdata):
   if address in self.callback_addresses:
@@ -79,8 +104,8 @@ class Observer(b.Machine):
    self.effects[n]+=1
    if n=='DoScenario':self.set_reg('ax',0x200+[6,2,3,4][self.game_type])
    if n in ('win_IsWinOpen','win_is_zoomed'):self.set_reg('ax',1)
-   if n=='edit_load_terrain_tiles':
-    self.set_word(b.symbol_address('TERRAINset'),self.word(self.reg('ss')*16+self.reg('sp')+4))
+   if n=='res_load_firm_object':
+    return super()._on_block(cpu,address,size,userdata)
    self._return_far(cb.pop)
    return
   super()._on_block(cpu,address,size,userdata)
@@ -96,11 +121,14 @@ def compare(*args):
  for n,v in pre.items():
   if n in private or n in ('Dx8','Dy8','SowTab','RT3','RT5','hole_border_tile_ids','IdealCaste','MapMode','MapPlane2EditTab','GameSpeed','gGameNeedsSaving','modeLevelDefaults','casteLevelDefaults','modeSetLevels','casteSetLevels'):
    assert vm.read(address(n),len(v))==v, (n,vm.read(address(n),len(v)),v)
- cbs={k:b.Callback(0,lambda *_:None,pop=4 if k=='win_GetObjRect' else 0) for k in ('win_GetObjRect','gr_BitMapSize','win_ModeControlChanged','win_CasteControlChanged','InvalEuMap','ZapEuMapAt','myBeginSound','edit_load_terrain_tiles')}
+ cbs={k:b.Callback(0,lambda *_:None,pop=4 if k=='win_GetObjRect' else 0) for k in ('win_GetObjRect','gr_BitMapSize','win_ModeControlChanged','win_CasteControlChanged','InvalEuMap','ZapEuMapAt','myBeginSound')}
+ cbs.update(terrain_services())
  if fn=='NewGame':
   vm.game_type=args[0]
+  # Paused prompt has list index 2. Supply matching opaque identities.
+  entries.append((0x93000,struct.pack('<27I',*(0x93000000+i for i in range(26)),0)))
   entries.append((address('gGameNeedsSaving'),b.words(1)))
-  cbs.update({k:b.Callback(0,lambda *_:None) for k in 'DoScenario SetEditWinTitle OpenCasteWindow OpenModeWindow OpenEditWindow SetMapTitle win_IsWinOpen win_is_zoomed WinPrintf EditMessage clip_SetWin clip_Off win_MakeGroupUnselected win_MakeObjSelected win_SetObjSelectedState SetMenuEntries UpdateEdit'.split()})
+  cbs.update({k:b.Callback(0,lambda *_:None) for k in 'DoScenario SetEditWinTitle OpenCasteWindow OpenModeWindow OpenEditWindow SetMapTitle win_IsWinOpen win_is_zoomed WinPrintf clip_SetWin clip_Off win_MakeGroupUnselected win_MakeObjSelected win_SetObjSelectedState SetMenuEntries UpdateEdit'.split()})
  c=b.Case(str(args),args=[1] if fn=='NewGame' else [] if fn=='RandYard' else list(args[1:]),writes=entries,callbacks=cbs,return_kind='void',max_instructions=10000000,max_blocks=1000000)
  result=vm.run(c)
  differences=[]

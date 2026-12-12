@@ -37,6 +37,7 @@ static void fresh_game(i16 type) {
     g.lesson_given = 1;
     g.controls.tool = 10;
     g.controls.saved_pause = 1;
+    g.view.prompts = {1, 26};
     g.black.stored_queens = 7;
     g.clocks.game_time = 77;
     g.clocks.cycle = 42;
@@ -73,6 +74,8 @@ static void fresh_game(i16 type) {
 
     CHECK(g.type == type && !g.dirty && !g.just_transferred && !g.over);
     CHECK(g.clocks.paused == 1 && g.controls.tool == -1);
+    CHECK(g.view.edit_message == g.view.prompts.first + 2);
+    CHECK(g.view.edit_deadline == 0x7fffffff);
     CHECK(g.clocks.game_time == 0 && g.clocks.cycle == 0 && g.clocks.yard_cycle == -1);
     CHECK(g.history.score == 0 && g.history.start == 63 && g.history.count == 0);
     CHECK(g.black.colonies_started == 1 && g.red.colonies_started == 1);
