@@ -462,7 +462,7 @@ struct Play : SessionInput {
             << " R=" << seeds.runtime.raw() << " ticks=" << seeds.startup_ticks[0].raw() << ','
             << seeds.startup_ticks[1].raw() << ',' << seeds.startup_ticks[2].raw() << '\n';
         start(game, start_game);
-        game.audio.requests.clear();
+        game.audio.clear();
         // Also let some games run for long stretches without menu changes.
         interval = rng.below(4) ? 2 : 16;
     }
@@ -479,7 +479,7 @@ struct Play : SessionInput {
             }
             phase = "finish_pass";
             finish_pass(game);
-            game.audio.requests.clear();
+            game.audio.clear();
             phase = "snapshot";
             const auto row = snapshot(game, passes + 1);
             phase = "invariants";

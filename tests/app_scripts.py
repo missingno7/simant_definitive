@@ -57,6 +57,20 @@ def dump_audio(app, scenario, path):
     if digest != "27a37b3fe6b48d68bfda7db2c0fdefa2bb76385a914fe72176baa4792e45de18":
         raise ValueError(f"player-queen-victory PCM changed: {digest}")
 
+    # Whole WAV hashes from the previous native DAC. These catch reaping
+    # expired voices inside animations or missing zero-tick pass boundaries,
+    # either of which can change slot order on later equal-priority notes.
+    for name, expected in {
+        "full-loss": "cdb80cc0f2accc6c5fbfc47afb82a3a2164bfa1cc3e527ba470a50b1306ef498",
+        "full-house": "50596a339fb968a72a48b1cd2699fb6a9f0a19df60d13aef6f84957dda115425",
+        "save-before-combat": "4f607384d42a91cb76ff91452d7d1725334874a16f0339b7b17b23da2fc6bfb9",
+    }.items():
+        script = scenario.parent.parent / name / "scenario.json"
+        subprocess.run([app, "--script", script, "--cadence", "1288",
+                        "--dump-audio", target], check=True, env=env)
+        if hashlib.sha256(target.read_bytes()).hexdigest() != expected:
+            raise ValueError(f"{name} WAV changed")
+
     # YellowCommand requests different songs for five and ten recruits.
     # At the same tick myBeginSong replaces the earlier song before a
     # single sample is mixed. Reversing equal-tick dispatch must fail.

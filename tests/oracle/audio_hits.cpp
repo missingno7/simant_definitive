@@ -1,4 +1,5 @@
 #include "simant/oracle/json.hpp"
+#include "simant/presentation.hpp"
 #include "simant/oracle/scenario.hpp"
 
 #include <cstdlib>
@@ -21,15 +22,18 @@ int main() try {
         const auto scenario = oracle::read_scenario(oracle::read_json(dir / "scenario.json"), data);
         Game g;
         data.prepare(g);
+        AudioTrace trace;
+        g.audio_trace = &trace;
         oracle::start(g, scenario);
         oracle::Run run{scenario};
         std::map<std::string, std::uint32_t> actual, expected;
         for (;;) {
             const auto before = run.completed;
             const bool last = run.pass(g, nullptr);
-            for (const auto& request : g.audio.requests)
+            for (const auto& request : trace.calls)
                 actual.try_emplace(std::string(request.api), before);
-            g.audio.requests.clear();
+            trace.calls.clear();
+            g.audio.clear();
             if (last) break;
         }
         // logical_observer.inc records only the first entry, numbered by

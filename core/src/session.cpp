@@ -93,7 +93,7 @@ void LogicalClock::wait_dialog(i16 seconds, Game* g) {
     for (;;) {
         advance(); // includes the terminal poll
         if (waited_enough(dialog_stamp, dialog_delay)) break;
-        if (g) effect(*g, "snd_service_pending");
+        if (g) trace_audio(*g, "snd_service_pending");
     }
 }
 
@@ -105,7 +105,7 @@ void LogicalClock::delay(u16 ticks, Game* g) {
     do {
         advance();
         if (waited_enough(stamp, interval)) break;
-        if (g) effect(*g, "snd_service_pending");
+        if (g) trace_audio(*g, "snd_service_pending");
     } while (!waited_enough(dialog_stamp, dialog_delay));
 }
 
@@ -263,7 +263,7 @@ void select_tile(Game& g, i16 x, i16 y, bool dig, ActionInput& action) {
         const i32 deadline = i32(clock.tick) + 6;
         while (i32(clock.tick) < deadline) clock.advance();
         // recon: myButton (src/ui/view_dialog_helpers.c)
-        effect(g, "snd_service_pending");
+        trace_audio(g, "snd_service_pending");
     }
     p.died = 0;
     if (!dig) {
@@ -565,7 +565,7 @@ bool begin_pass(Game& g) {
     if (s.cancelled || s.end_chooser || s.open(Window::end_game))
         // stop: invalid
         throw Fault("main: waiting for scenario choice");
-    effect(g, "snd_service_pending");
+    trace_audio(g, "snd_service_pending");
     ++g.clocks.iteration;
     // effect: artifact redraw-clock
     s.deadline = s.clock.mac();
@@ -623,11 +623,11 @@ bool finish_pass(Game& g) {
         do {
             s.clock.advance();
             // recon: win_translate_pending_event (src/window/events.c)
-            effect(g, "snd_service_pending");
+            trace_audio(g, "snd_service_pending");
         } while (s.clock.mac() < *s.deadline);
     }
     // The final pump is free even on Ultra's skipped frames.
-    effect(g, "snd_service_pending");
+    trace_audio(g, "snd_service_pending");
     // effect: artifact redraw-clock
     s.phase = (s.phase + 1) & 0x3f;
     s.deadline.reset();
@@ -635,14 +635,13 @@ bool finish_pass(Game& g) {
     return redraw;
 }
 
-void connect_session(Game& g, SessionInput& input, const AudioData* sound) {
+void connect_session(Game& g, SessionInput& input) {
     g.input = &input;
-    g.audio.playback.data = sound;
 }
 
 std::vector<AudioRequest> take_audio_requests(Game& g) {
     std::vector<AudioRequest> requests;
-    requests.swap(g.audio.requests);
+    requests.swap(g.audio);
     return requests;
 }
 

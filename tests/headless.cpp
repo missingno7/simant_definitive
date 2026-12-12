@@ -1,5 +1,6 @@
 #include "headless.hpp"
 #include "simant/observe.hpp"
+#include "simant/presentation.hpp"
 #include "simant/session_resources.hpp"
 
 #include <algorithm>
@@ -97,6 +98,8 @@ void play(const std::filesystem::path& assets, SessionSeeds seeds, i16 mode,
     auto storage = std::make_unique<Game>();
     Game& game = *storage;
     resources::prepare_session(game, assets);
+    AudioTrace trace;
+    game.audio_trace = &trace;
     Command start{Kind::new_game, mode};
     start.startup = seeds;
     submit(game, start);
@@ -146,7 +149,8 @@ void play(const std::filesystem::path& assets, SessionSeeds seeds, i16 mode,
         }
         extra();
         after_pass(game, completed);
-        game.audio.requests.clear();
+        game.audio.clear();
+        trace.calls.clear();
     }
     if (!inputs.empty()) throw Fault("unapplied headless commands");
 }

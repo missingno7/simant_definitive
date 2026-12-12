@@ -155,6 +155,15 @@ def audio_tests():
     sound = (ROOT / "tests/app_sound.cpp").read_text(encoding="utf-8")
     scripts = (ROOT / "tests/app_scripts.py").read_text(encoding="utf-8")
     tests = set()
+    boundary = cpp((ROOT / "tests/audio_boundary.cpp").read_text(encoding="utf-8"), strings=True)
+    if ("simant_test(test_audio_boundary audio_boundary.cpp)" in test_cmake() and
+            all(cpp(fragment, strings=True) in boundary for fragment in (
+                'for (auto name : {"quick-views", "player-ant-lion", "full-loss", "random"})',
+                "Output::none, Output::dac, Output::instant, Output::long_asset, Output::random,"
+                " Output::no_music, Output::no_effects, Output::mute, Output::toggle",
+                "oracle::snapshot(g, pass)", "g.sim.state(), g.runtime.state(), g.schedule.clock.tick",
+                "reference[pass - 1] != state", "observe(*normal, pass) != observe(*muted, pass)"))):
+        tests.update(("polls", "irq"))
     if "effects(bank," in audio and "CHECK(bytes == 153816)" in audio:
         tests.add("samples")
     if "songs(bank, db, model)" in audio and "CHECK(expected == actual)" in audio:
@@ -322,7 +331,7 @@ def observation_tests():
         "normal-inspect": ("submit(g,{Kind::experiment_inspect,12,11})", "CHECK(g.player.move && g.player.goal_x == 12 && !feedback.labels)",
                            "submit(g,{Kind::experiment_inspect,12,12})", "CHECK(feedback.labels == 3 &&"),
         "view.focus_player": ("CHECK(!refusal.allowed() && refusal.feedback && !g.lesson_temp)",
-                              "CHECK_FAULT(submit(g,focus))", "CHECK(g.lesson_temp == 1 && g.audio.requests.size() == 1 &&"),
+                              "CHECK_FAULT(submit(g,focus))", "CHECK(g.lesson_temp == 1 && g.audio.size() == 1 &&"),
         "yard.queen_placement_mode": ("submit(g,{Kind::yard_queen_placement_mode,1})", "CHECK(tools(g).automatic_queen_release)"),
         "yard.select_patch": ("submit(g,{Kind::yard_select_patch,11,15})", "CHECK(g.view.yard[0] == 11 && g.view.yard[1] == 15)"),
         "yard.mating_flight": ("g.black.fly_away = 72", "submit(g,{Kind::yard_mating_flight})", "CHECK(g.black.fly_away == 200)"),
@@ -401,9 +410,11 @@ def headless_tests(cases):
                    "run.pass(*baseline,observe ? &plain : nullptr)",
                    "if (completed != run.completed || done != (completed == script.steps)) throw Fault",
                    "if (g.sim != baseline->sim || g.runtime != baseline->runtime) throw Fault",
-                   "if (!std::ranges::equal(g.audio.requests,baseline->audio.requests,same)) throw Fault",
-                   "return a.api == b.api && a.args == b.args && a.count == b.count && a.music == b.music &&"
-                   "a.effects == b.effects && a.tick == b.tick;")),
+                   "if (!g.audio_trace || g.audio_trace->calls != trace.calls) throw Fault",
+                   "if (g.audio != baseline->audio) throw Fault")),
+        (cpp((ROOT / "core/include/simant/presentation.hpp").read_text(encoding="utf-8")),
+         ("struct Call {std::string_view api; Array<i32,6> args; std::size_t count{};"
+          "bool music{},effects{}; u32 tick; friend bool operator==(const Call&, const Call&) = default;",)),
     ):
         for fragment in fragments:
             if cpp(fragment) not in source:
@@ -678,7 +689,8 @@ def render(data, lock):
              "card rendering or the glossary link to 910 in tests/app_input.cpp. "
              "Panel-test identifies specific input, label or drawing assertions in that file. "
              "Audio-test covers samples, songs and mixing in tests/audio.cpp, dialog timing and audio "
-             "in tests/app_sound.cpp or recruitment song order in tests/app_scripts.py. "
+             "in tests/app_sound.cpp, per-pass independence in tests/audio_boundary.cpp or "
+             "recruitment song order in tests/app_scripts.py. "
              "Observe identifies specific assertions in tests/core/test_observe.cpp, test_scene.cpp, "
              "test_game_commands.cpp or test_player_commands.cpp.", "",
              "Scenario and headless name original first hits during pinned snapshot comparisons. "

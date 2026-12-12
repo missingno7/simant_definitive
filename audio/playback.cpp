@@ -1,10 +1,10 @@
-#include "simant/audio.hpp"
+#include "simant/playback.hpp"
 
-#include "table.hpp"
+#include "simant/table.hpp"
 
 #include <string>
 
-namespace simant {
+namespace simant::audio {
 
 // recon: snd_stop_instrument_note (src/sound/midi_voices.c)
 void Playback::release(i16 instrument, i16 note) {
@@ -33,6 +33,10 @@ void Playback::service() {
     if (!done())
         for (auto& v : voices)
             if (!v.playing) v.priority = 0;
+    if (done() && !pending_music.empty()) {
+        play(pending_music.front());
+        pending_music.pop_front();
+    }
 }
 
 // recon: snd_choose_voice_by_priority, snd_start_instrument_note (src/sound/midi_voices.c)
@@ -51,7 +55,6 @@ void Playback::start(i16 priority, i16 instrument, i16 note, i16 velocity) {
         ++v.age;
     }
     if (!chosen || priority < best) return;
-    // stop: invalid
     if (data->lengths[instrument] < 2) throw Fault("missing LPT sample");
 
     // snd_lpt_instruments (src/sound/instruments.c). Each descriptor selects
@@ -74,36 +77,42 @@ void Playback::start(i16 priority, i16 instrument, i16 note, i16 velocity) {
     slow = 0; // reinstalls fast timer without resetting the sequencer stage
 }
 
-// recon: myBeginSound, myBeginSoundReverse, myBeginSong, mySongIsDone (src/sound/game_interface.c)
-// recon: snd_start_configured_effect (src/sound/midi_voices.c)
 // recon: snd_load_and_start_song (src/sound/midi_player.c)
-void Playback::dispatch(const AudioRequest& r) {
-    if (!data) return;
-    const auto api = r.api;
-    if (api == "myBeginSound" || api == "myBeginSoundReverse" || api == "snd_start_effect_one_if_music") {
-        const bool warning = api == "snd_start_effect_one_if_music";
-        if (!(warning ? r.music : r.effects)) return;
-        i16 id = r.args[0];
-        if (warning) id = 1;
-        // stop: invalid
+void Playback::play(i16 id) {
+    stop();
+    if (!data->songs.contains(id)) throw Fault("missing SONG " + std::to_string(id.raw()));
+    song = id;
+    elapsed = 0;
+    next = 0;
+    state = State::active;
+}
+
+// recon: snd_start_configured_effect (src/sound/midi_voices.c)
+void Playback::dispatch(const AudioRequest& request) {
+    if (!data) throw Fault("missing SOUND bank");
+    using Kind = AudioRequest::Kind;
+    const auto id = request.id;
+    switch (request.kind) {
+    case Kind::effect:
         if (id < 0 || id > 55) throw Fault("unknown configured effect " + std::to_string(id.raw()));
         if (id == 55) start(4, 10, 100, 127);
         else start(id >= 17 && id <= 19 ? i16{2} : i16{3}, id, 60, 127);
-    } else if (api == "myBeginSong" && r.music) {
+        break;
+    case Kind::music:
+        pending_music.clear();
+        play(id);
+        break;
+    case Kind::stop_music:
+        pending_music.clear();
         stop();
-        const i16 id = r.args[0];
-        // stop: invalid
-        if (!data->songs.contains(id)) throw Fault("missing SONG " + std::to_string(id.raw()));
-        song = id;
-        elapsed = 0;
-        next = 0;
-        state = State::active;
-    } else if (api == "StopSong") stop();
-    else if (api == "snd_service_pending" || (api == "mySongIsDone" && r.music)) service();
-    else if (api == "snd_shutdown_device_channels") {
-        stop();
-        voices = {};
-        data = nullptr;
+        break;
+    case Kind::queue_music:
+        pending_music.push_back(id);
+        service();
+        break;
+    case Kind::end_sequence:
+        pending_music.clear();
+        break;
     }
 }
 
@@ -162,18 +171,10 @@ bool Playback::advance(SampleFrame* frame) {
 // their 65536 PIT periods into divisor 0xd6 frames, carrying partial frames.
 u32 Playback::frames(u32 ticks) {
     // A logical pass is bounded to 16384 charged ticks.
-    // stop: invalid
     if (ticks > 65535) throw Fault("audio tick interval exceeds one pass");
     const u32 periods = ticks * 65536 + remainder;
     remainder = periods % 214;
     return periods / 214;
 }
 
-void Audio::advance_to(u32 now) {
-    if (playback.data) {
-        for (u32 n = playback.frames(now - tick); n; --n) playback.advance();
-    }
-    tick = now;
-}
-
-}  // namespace simant
+}  // namespace simant::audio

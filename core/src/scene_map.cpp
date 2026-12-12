@@ -2,7 +2,7 @@
 
 #include <string>
 
-#include "table.hpp"
+#include "simant/table.hpp"
 #include "simant/experiment_commands.hpp"
 
 namespace simant::scene {

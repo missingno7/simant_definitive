@@ -5,7 +5,7 @@
 #include "session_view.hpp"
 #include "simant/game_commands.hpp"
 #include "simant/player_commands.hpp"
-#include "table.hpp"
+#include "simant/table.hpp"
 
 namespace simant {
 namespace {

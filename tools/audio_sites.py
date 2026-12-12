@@ -24,7 +24,7 @@ SITES = {
     "world_generation": "28",
     "yard": "29 30 31 32 33 34 35 36 37 38 39 40 41 42",
     "creatures": "43 44 45",
-    "yellow_ant": "46 47 53 54 48 49 50 51 52",
+    "yellow_ant": "46 47 53 54 48 49 50 51 51 52",
     "game_commands": "62 100 175 175 105/106/107 108 109 175 96",
     "session": "175 175 127 63 175 175",
     "cheat_commands": ("67/125 69/70/71/72/75/76/77/78/123/124 "
@@ -38,15 +38,15 @@ SITES = {
     "yard_commands": "128 129 118 119 120 153/154 152",
     "player_commands": "132 133 164/165/166 167/168 169 170 171/173 172 174",
     "presentation": ("175 175 175 158 159 160 161 162 131 175 155 156 157 110 175 111 110 111 "
-                     "105/106/107 109 130 98 99 98 99 134 135 136 137 138 139 140/141 "
+                     "105/106/107 108 109 130 98 99 98 99 134 135 135 136 137 137 138 139 140/141 "
                      "142/143/144/147/148/149/150/151 145/146"),
 }
 HELPERS = {"make_bark": "MakeBark", "try_ant_theme": "TryAntTheme",
-           "wait_for_sound": "mySoundIsDone", "song_done": "mySongIsDone", "done": "mySongIsDone"}
+           "trace_effect_wait": "mySoundIsDone", "isolated_song_done": "mySongIsDone", "done": "mySongIsDone"}
 INTERNAL = {
-    55: "reverse shares effect gate", 56: "song poll calls service",
+    55: "reverse shares effect gate in presentation.cpp", 56: "song service belongs to the backend",
     57: "stop before song lookup", 58: "loader guard redundant after stop",
-    59: "shutdown stops song and effects", 60: "service stops ended song",
+    59: "host destroys stream and mixer on shutdown", 60: "service stops ended song",
 }
 # src/ui/save_load.c edits the DOS file selector's name (maxLen 9).
 # The ui_edit_text_at_cells wrapper has no callers. Native save and load
@@ -55,19 +55,28 @@ ABSENT = dict.fromkeys(range(176, 181), "ui_edit_text_field")
 
 
 def calls(file, apis):
-    # Exclude forwarding helpers and the duplicate vector-only path in YellowBirth.
+    # Count both scheduled and isolated sites. Exclude the implementations
+    # of the shared probe helpers, counted at each call instead.
+    forwarding = False
     for n, line in enumerate(file.read_text().splitlines(), 1):
         code = line.split("//")[0]
-        if "return song_done(g, input)" in code:
+        if code.startswith("bool isolated_song_done(") or "auto done = [&]" in code:
+            forwarding = True
+        if forwarding:
+            if code.strip() in ("}", "};"):
+                forwarding = False
             continue
-        for match in re.finditer(r'\b(effect|audio_request)\(\*?g, "(\w+)"(?:, \{([^}]*)\})?\)'
-                                 r'|\b(make_bark|try_ant_theme|wait_for_sound|song_done)\(g\b'
+        if queued := re.search(r'queue_music\(g, (.+)\);', code):
+            yield n, "myBeginSong", [queued[1], "0x7e"]
+        for match in re.finditer(r'\b(effect|trace_audio)\(\*?g, "(\w+)"(?:, \{([^}]*)\})?\)'
+                                 r'|\b(make_bark|try_ant_theme|trace_effect_wait|isolated_song_done)\(g\b'
                                  r'|(?<!\.)(done)\(\)', code):
             fn, api, args, helper, poll = match.groups()
             if helper or poll:
                 yield n, HELPERS[helper or poll], None
             elif api in apis and api not in ("TryAntTheme", "MakeBark", "mySoundIsDone"):
-                if fn == "audio_request" and api == "mySongIsDone":
+                if fn == "trace_audio" and api == "myBeginSong":
+                    assert args == "id, 0x7e"
                     continue
                 yield n, api, args.split(", ") if args else []
 
@@ -100,11 +109,11 @@ def main(path):
                 found.add(i)
     shutdown = ROOT / "app/sound.hpp"
     assert rows[61]["api"] == "snd_shutdown_device_channels"
-    assert 'effect(g, "snd_shutdown_device_channels")' in shutdown.read_text()
+    assert "stream_.reset();" in shutdown.read_text()
     print(61, rows[61]["anchor"], "-> app/sound.hpp")
     found.add(61)
     for i, detail in INTERNAL.items():
-        print(i, rows[i]["anchor"], "-> audio.cpp", detail)
+        print(i, rows[i]["anchor"], "-> audio/playback.cpp", detail)
     for i, name in ABSENT.items():
         assert name == rows[i]["function"]
         print(i, name, rows[i]["anchor"], "excluded: fixed A.ANT-H.ANT slots, no filename input")

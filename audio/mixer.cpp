@@ -99,8 +99,14 @@ Mixer::Mixer(const Bank& bank) : bank_(bank) {
     playback_.data = &bank.data;
 }
 
-Mixer::Mixer(const Bank& bank, const Playback& initial) : bank_(bank), playback_(initial) {
-    if (initial.data != &bank.data) throw Fault("mixer and playback use different SOUND banks");
+std::span<const resources::Byte> Mixer::render_tick() {
+    auto pcm = std::span(buffer_).first(frames(1));
+    mix(pcm);
+    // Resolve a finished song at tick boundaries, including inside dialogs.
+    // Reaping *other* exhausted assignments here would change the next
+    // voice tie-break during an uninterrupted fight or predator animation.
+    if (playback_.state == Playback::State::ended) playback_.service();
+    return pcm;
 }
 
 // recon: snd_timer_mix_four_channels, out_lpt (src/sound/sample_timer.asm)

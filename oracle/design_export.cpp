@@ -310,7 +310,7 @@ int main(int argc, char** argv) {
                     throw Fault("expected increasing nonterminal steps");
                 while (run.completed < step) {
                     if (run.pass(*game, nullptr)) throw Fault("unexpected terminal step");
-                    game->audio.requests.clear();
+                    game->audio.clear();
                 }
                 const auto dir = fs::path(argv[3]) / argv[i];
                 fs::create_directories(dir);

@@ -13,51 +13,66 @@
 
 namespace simant {
 
-namespace {
-
-// The vector boundary and the host see the same calls, even when muted.
 // Keep the canonical literal (the caller's string_view may be transient).
-void audio_request(Game& g, std::string_view callee, std::initializer_list<EffectArg> args = {}) {
+void trace_audio(Game& g, std::string_view callee, std::initializer_list<EffectArg> args) {
+    if (!g.audio_trace) return;
     constexpr std::string_view names[] = {
         "myBeginSound", "myBeginSoundReverse", "myBeginSong", "StopSong",
         "mySongIsDone", "mySoundIsDone", "snd_service_pending", "snd_init_driver_once",
-        "snd_shutdown_device_channels", "snd_start_effect_one_if_music",
+        "snd_start_effect_one_if_music",
         "snd_yellow_ant_hook_noop", "snd_antlion_effect_noop", "snd_cheat_request_noop",
         "TryAntTheme", "MakeBark"
     };
     for (auto name : names) {
         if (callee != name) continue;
-        auto& audio = g.audio;
-        if (name == "snd_init_driver_once") audio.tick = g.schedule.clock.tick;
-        audio.advance_to(g.schedule.clock.tick);
-        AudioRequest r;
+        auto& r = g.audio_trace->calls.emplace_back();
         r.api = name;
         r.music = g.controls.music != 0;
         r.effects = g.controls.effects != 0;
-        r.tick = audio.tick;
+        r.tick = g.schedule.clock.tick;
         for (auto arg : args) {
             // stop: invalid
             if (arg.kind != EffectArg::Kind::number) throw Fault("non-numeric audio argument");
             r.args[r.count++] = i32::wrap(arg.value);
         }
-        audio.requests.push_back(r);
-        audio.playback.dispatch(r);
         return;
     }
 }
 
-}  // namespace
+// recon: EndGameDialog (src/ui/scenario_dialogs.c)
+// recon: DrawSimPayoff (src/ui/intro_credits.c)
+void queue_music(Game& g, i16 id) {
+    trace_audio(g, "myBeginSong", {id, 0x7e});
+    if (g.controls.music) g.audio.push_back({AudioRequest::Kind::queue_music, id, g.schedule.clock.tick});
+}
 
+void end_sequence(Game& g) {
+    if (g.controls.music) g.audio.push_back({AudioRequest::Kind::end_sequence, 0, g.schedule.clock.tick});
+}
+
+// recon: myBeginSound, myBeginSoundReverse, myBeginSong (src/sound/game_interface.c)
 void effect(Game& g, std::string_view callee, std::initializer_list<EffectArg> args) {
     // DoAntLions pushes six unused arguments. The vector records the stub's
     // declared parameter list (void), while the session retains the call site.
     // sink: dispatch
     if (g.effects && callee == "snd_antlion_effect_noop") {
-        audio_request(g, callee);
+        trace_audio(g, callee);
         g.effects->call(callee, {});
         return;
     }
-    audio_request(g, callee, args);
+    trace_audio(g, callee, args);
+    using Kind = AudioRequest::Kind;
+    const auto tick = g.schedule.clock.tick;
+    if (callee == "myBeginSound" || callee == "myBeginSoundReverse" || callee == "myBeginSong") {
+        // stop: invalid
+        if (!args.size() || args.begin()->kind != EffectArg::Kind::number) throw Fault("missing audio ID");
+        const auto id = i16::wrap(args.begin()->value);
+        if (callee == "myBeginSong") {
+            if (g.controls.music) g.audio.push_back({Kind::music, id, tick});
+        } else if (g.controls.effects) g.audio.push_back({Kind::effect, id, tick});
+    } else if (callee == "StopSong") g.audio.push_back({Kind::stop_music, 0, tick});
+    else if (callee == "snd_start_effect_one_if_music" && g.controls.music)
+        g.audio.push_back({Kind::effect, 1, tick});
     // sink: dispatch
     if (g.effects) g.effects->call(callee, args);
 }
@@ -77,11 +92,12 @@ std::int64_t reply(const Game& g, std::string_view callee, std::initializer_list
 }
 
 // recon: ExchangeLives, EatMyFood (src/simulation/life_tiles.c)
-void wait_for_sound(Game& g) {
+void trace_effect_wait(Game& g) {
     // recon: mySoundIsDone (src/sound/game_interface.c)
-    // effect: artifact music-service-and-irq
+    // The original always returns true. Only an isolated vector can
+    // supply a retry. Neither path consults a backend.
     for (;;) {
-        audio_request(g, "mySoundIsDone");
+        trace_audio(g, "mySoundIsDone");
         // sink: only myDelay(5) between sound polls. The sound-off schedule completes on the first poll.
         if (!g.effects || i16::wrap(reply(g, "mySoundIsDone"))) return;
         effect(g, "myDelay", {5});
@@ -172,10 +188,10 @@ void yellow_dialog(Game& g, ActionInput& input, i16 bitmap, i16 prompt) {
         if (polls >= end.tick - clock.tick) clock.delay(300, &g);
         else for (u16 i = 0; i < polls; ++i) {
             clock.advance();
-            effect(g, "snd_service_pending");
+            trace_audio(g, "snd_service_pending");
         }
     }
-    effect(g, "snd_service_pending");
+    trace_audio(g, "snd_service_pending");
     // No pending BIOS key, so the optional three-second wait is not entered.
     close_window(g, Window::other);
 }
@@ -212,7 +228,7 @@ void eating_dialog(Game& g, ActionInput& input) {
     // win_Events does not dequeue a translated event. A close can redraw
     // synchronously even when the translation reports no pending input.
     auto events = [&] {
-        effect(g, "snd_service_pending");
+        trace_audio(g, "snd_service_pending");
         if (pending || ui.events.empty()) return pending;
         const auto event = ui.events.front();
         ui.events = ui.events.subspan(1);
@@ -370,7 +386,7 @@ namespace {
 // recon: win_Events (src/window/events.c)
 // The logical waits only observe whether an event occurred.
 bool next_event(Game& g, ActionInput& input) {
-    effect(g, "snd_service_pending");
+    trace_audio(g, "snd_service_pending");
     if (input.edit.clock) return false; // no input inside a pass
     // stop: host
     if (input.events.empty()) throw Fault("win_Events: missing event observation");
@@ -396,7 +412,7 @@ void lion_dialog(Game& g, ActionInput& input) {
     if (g.effects) return effect(g, "LionDialog");
     if (input.edit.clock) raise_window(g, Window::other);
     effect(g, "myBeginSound", {38, 0, 0x7e});
-    wait_for_sound(g);
+    trace_effect_wait(g);
     i16 frame = 1;
     const i32 end = mac_tick(input.edit) + 300;
     i32 next_frame = mac_tick(input.edit) + 30;
@@ -458,7 +474,7 @@ void spider_dialog(Game& g, ActionInput& input) {
                 ++completed;
                 clock.advance();
                 if (clock.waited_enough(clock.dialog_stamp, clock.dialog_delay)) break;
-                effect(g, "snd_service_pending");
+                trace_audio(g, "snd_service_pending");
                 if (clock.mac() >= deadline) {
                     deadline = clock.mac() + 8;
                     if (++frame > 3) {
@@ -752,11 +768,11 @@ void end_game_dialog(Game& g, std::optional<EndGameInput> input) {
     if (g.effects) return effect(g, "EndGameDialog");
     if (!input && g.schedule.started) return open_end_dialog(g);
     // stop: invalid
-    if (!input) throw Fault("EndGameDialog: missing song completion and scenario choice");
+    if (!input) throw Fault("EndGameDialog: missing result selection and scenario choice");
     if (g.controls.music) effect(g, "myBeginSong", {g.black_won ? 0x2718 : 0x271a, 0x7e});
-    audio_request(g, "mySongIsDone");
+    trace_audio(g, "mySongIsDone");
     // effect: artifact modal-rng
-    if (input->song_completed) effect(g, "myBeginSong", {g.sim.rand2() + 0x2713, 0x7e});
+    if (input->select_theme) effect(g, "myBeginSong", {g.sim.rand2() + 0x2713, 0x7e});
     new_game(g, input->scenario);
 }
 
@@ -957,12 +973,12 @@ static void run_payoff_window(Game& g, u16 elapsed) {
     auto advance = [&](u16 target) {
         while (completed < target && !timed_out) {
             // Only another poll proves the previous DialogAbortOrCont
-            // was nonterminal. Dismissal skips its song check.
+            // was nonterminal. Dismissal skips its next cue.
             if (completed) {
                 if (clock.mac() >= deadline) break;
-                effect(g, "mySongIsDone");
-                if ((!g.controls.music || g.audio.playback.done()) && song < 0x4e25)
-                    effect(g, "myBeginSong", {song++, 0x7e});
+                trace_audio(g, "mySongIsDone");
+                // effect: artifact full-game-payoff-view
+                if (song < 0x4e25) queue_music(g, song++);
             }
             ++completed;
             clock.advance();
@@ -972,6 +988,7 @@ static void run_payoff_window(Game& g, u16 elapsed) {
     if (g.input) elapsed = g.input->animation(
         notice_request(g, 16200, 0, -1, clock.dialog_delay), advance);
     advance(std::max(elapsed, u16{1}));
+    if (song != 0x4e23) end_sequence(g);
     clock.delay(300, &g);
     close_window(g, Window::other);
 }
@@ -993,17 +1010,15 @@ void draw_sim_payoff(Game& g, const YardViewInput* input, u16 elapsed) {
     while (!dialog_abort(action)) {
         if (mac_tick(action.edit) >= deadline) break;
         // effect: artifact full-game-payoff-view
-        if (song_done(g, action) && song < 0x4e25) effect(g, "myBeginSong", {song++, 0x7e});
+        if (isolated_song_done(g, action) && song < 0x4e25) effect(g, "myBeginSong", {song++, 0x7e});
         if (mac_tick(action.edit) >= next_frame)
             next_frame = mac_tick(action.edit) + 8;
     }
 }
 
 // recon: mySongIsDone (src/sound/game_interface.c)
-bool song_done(Game& g, ActionInput& input) {
-    audio_request(g, "mySongIsDone");
-    // effect: artifact music-service-and-irq
-    if (input.edit.clock) return true; // logical-v2 uses sound mode zero
+bool isolated_song_done(Game& g, ActionInput& input) {
+    trace_audio(g, "mySongIsDone");
     // stop: invalid
     if (input.song_done.empty()) throw Fault("mySongIsDone: missing completion input");
     const bool done = input.song_done.front();
@@ -1017,8 +1032,8 @@ void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionIn
     auto event = [&] { return g.effects ? reply(g, "win_Events") != 0 : next_event(g, input); };
     auto done = [&] {
         // sink: native
-        if (!g.effects) return song_done(g, input);
-        audio_request(g, "mySongIsDone");
+        if (!g.effects) return isolated_song_done(g, input);
+        trace_audio(g, "mySongIsDone");
         return reply(g, "mySongIsDone") != 0;
     };
     // sink: native
@@ -1042,7 +1057,8 @@ void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionIn
     if (mode) {
         effect(g, "myBeginSong", {0x4e20, 0x7e});
         const i32 t = tick() + 300;
-        while (!done()) {
+        if (input.edit.clock) trace_audio(g, "mySongIsDone");
+        else while (!done()) {
             if (tick() >= t || event()) break;
             effect(g, "myDelay", {1});
         }
@@ -1076,7 +1092,8 @@ void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionIn
     }
     effect(g, "win_FlushEvents");
     if (mode) {
-        while (!done()) effect(g, "myDelay", {5});
+        if (input.edit.clock) trace_audio(g, "mySongIsDone");
+        else while (!done()) effect(g, "myDelay", {5});
     }
     effect(g, "myBeginSound", {49, 0, 0x7e});
     if (!mode) {
@@ -1093,7 +1110,7 @@ void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionIn
         ++colony.adults;
     }
     edit_update_draw(g, input.edit);
-    wait_for_sound(g);
+    trace_effect_wait(g);
     effect(g, "myBeginSong", {mode ? 0x4e21 : 0x2afd, 0x7e});
     effect(g, "SetSimCursor");
     yellow_dialog(g, input, 9101, mode + 1);

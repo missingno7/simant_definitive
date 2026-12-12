@@ -37,7 +37,7 @@ struct Waits final : SessionInput {
         if (sound) {
             sound->submit(game);
             const auto before = game.schedule.clock.tick;
-            const auto first = game.audio.requests.size();
+            const auto first = game.audio.size();
             for (u16 i = 3; i <= ticks; i += 3) {
                 advance(i);
                 sound->submit(game);
@@ -47,9 +47,9 @@ struct Waits final : SessionInput {
             if (p.illustration.key == 9200 || p.illustration.key == 12000) {
                 i16 id = 45;
                 if (p.illustration.key == 9200) id = 37;
-                auto later = std::span(game.audio.requests).subspan(first);
+                auto later = std::span(game.audio).subspan(first);
                 CHECK(std::ranges::any_of(later, [&](const AudioRequest& r) {
-                    return r.api == "myBeginSound" && r.args[0] == id;
+                    return r.kind == AudioRequest::Kind::effect && r.id == id;
                 }));
             }
         }
@@ -68,7 +68,7 @@ static auto recording(const char* assets, bool incremental, u16 limit) {
     auto storage = std::make_unique<Game>();
     auto& g = *storage;
     oracle::Data(assets).prepare(g);
-    app::Sound sound(assets, g);
+    app::Sound sound(assets);
     SessionSeeds seeds{12345, 305419896, {}};
     for (i16 i = 0; i < 3; ++i) seeds.startup_ticks[i] = i+2;
     start_quick(g, seeds);
@@ -92,7 +92,7 @@ static auto recording(const char* assets, bool incremental, u16 limit) {
     continue_end_dialog(g, 1800);
     CHECK(waits.animations == std::vector<int>({12000, 9200, 16200, -1}));
     sound.finish_pass(g);
-    g.audio.requests.clear();
+    g.audio.clear();
     sound.shutdown(g);
     std::ifstream file(path, std::ios::binary);
     std::string wav(std::istreambuf_iterator<char>{file}, {});

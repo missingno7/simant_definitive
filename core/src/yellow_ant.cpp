@@ -511,11 +511,15 @@ void anim_yellow_fight(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, i16 
     set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0xff);
     edit_update_draw(g, input.edit);
     const i16 saved_type = p.type;
+    // A session always uses the reference launch's first-frame cut for
+    // predator deaths. Isolated DOS probes also exercise the longer path.
+    // effect: artifact yellow-fight-animation
+    const bool cut = input.edit.clock || g.controls.music;
     i16 count;
     if (kind == 0)
         count = 6;
     else if (input.front == Window::edit)
-        count = g.controls.music ? i16{64} : i16{32};
+        count = cut ? i16{64} : i16{32};
     else
         count = 8;
     i16 tile;
@@ -538,7 +542,13 @@ void anim_yellow_fight(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, i16 
             // effect: artifact yellow-fight-animation
             g.surface.terrain[x][y] = g.sim.rand2() ? tile - 3 : tile;
         }
-        if (kind != 0 && kind < 10 && g.controls.music && song_done(g, input)) break;
+        if (kind != 0 && kind < 10 && cut) {
+            if (input.edit.clock) {
+                trace_audio(g, "mySongIsDone");
+                break;
+            }
+            if (isolated_song_done(g, input)) break;
+        }
         if (kind == 2) {
             // effect: rule yellow-fight-animation
             set_map(g, plane, x, y, n + 0x38);

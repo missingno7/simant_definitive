@@ -49,8 +49,7 @@ The core advances only when told to:
   (`simant_recon/docs/scheduling.md`) so that runs can be compared with the original
   step for step.
 * It emits logical events (sound requested, message posted, animation started, game
-  over). Presentation and audio consume them. They never write back except through
-  commands and declared logical inputs.
+  over). The frontend submits commands and declared logical inputs. Audio is output only.
 
 ### Playing through the public interface
 
@@ -147,40 +146,34 @@ actually painted.
 
 ### Audio
 
-Each pass appends calls to `Game::audio.requests`, including muted calls and polls.
-Drain in order through the end of the pass, then clear the list. Requests carry the logical tick and the
-music and effects switches as observed at the call. A host that enables playback
-binds the immutable `audio::Bank::data` before startup. The default has no driver.
+The only audio output is the ordered list in `Game::audio`. Drain it with
+`take_audio_requests(game)` after a pass, or discard it. Each `AudioRequest`
+carries an intention, the effect or song ID from the reconstruction's audio
+model and a logical tick. Preserve insertion order at equal ticks. A host
+needs no sound resources to start a game. No audio backend attaches to
+`Game` or supplies inputs. See the [D9/D10 audit](audio.md).
 
-The presentation state and mixer each advance a copy of the same four-voice
-mode 7 driver. The core uses sample lengths and scheduled notes only. The mixer
-fetches the decoded unsigned PCM bytes at those positions. Mode 7 uses the LPT
-DAC for every assigned instrument, including music. The PIT divisor is 214, or
-5576 frames per second rounded for SDL. A missed port write at sample exhaustion
-holds the previous output for one frame. The first visible frame starts at the
-position reached after the unattended startup dialogs.
+The session uses the one verified logical-v2 schedule. The music and effects
+options gate output after the original caller's random draws. A result poll
+chooses one follow-up theme. The payoff offers two cues on successive
+eligible polls. A sequence ends with the dialog, withdrawing any cues that
+have yet to start. Only the backend decides when it can play a follow-up.
+Explicit logical waits and redraws run identically with no consumer.
 
-The app submits outstanding calls before a blocking dialog. During a live
-animation, `SessionInput` reports cumulative elapsed polls and the core runs
-the dialog loop through that point. On dismissal it finishes any remaining
-polls. This keeps frame effects and the end theme in order even when several
-polls elapse between redraws. For waits that return a single elapsed count,
-the mixer credits frames played during the wait against logical catch-up.
-Untimed menus can play audio without advancing the session. Scripted WAV
-output uses the same mixer and logical request times, bypassing SDL audio.
+For original sound, the host owns an `audio::Bank` and an `audio::Mixer`.
+Start at the first request tick. Call `render_tick()` until each request's
+tick, dispatch it, advance to the pass boundary and call `finish_pass()`
+even on zero-tick Ultra passes. Discard output during unattended startup.
+The DAC backend owns all four voices, the note sequencer, sample lengths
+and conversion from logical ticks to frames. It holds the previous output
+on sample exhaustion and uses PIT divisor 214 (5576 Hz rounded for SDL).
 
-Gameplay follows the pinned sound-off logical-v2 schedule. Fight and birth waits
-retain that profile's completion inputs. Results consume their single theme draw
-at the original profile's poll and present it on song completion if still open.
-Device time and IRQ feedback never affect these inputs. Exact DOS interrupt
-alignment during resource loads, redraws and device stalls is unknown.
-
-`python tools/audio_sites.py PATH/TO/export/audio.json` joins the 181 model
-entries to their native calls for condition review. The DOS text field and its
-five warning calls have no native input path. Vector tests compare dispatch
-arguments and order. The pinned scenarios record first entries in
-`logical-hits.log`. Their `logical.log` records schedule and input observations
-without an audio request stream.
+The app submits outstanding intentions before a blocking dialog.
+`SessionInput` reports cumulative elapsed polls during live animation.
+The session finishes the remaining polls on dismissal. For waits returning
+a single elapsed count, the mixer credits frames played during the wait
+against logical catch-up. Untimed menus can play audio without advancing the
+session. Scripted WAV output uses the same mixer and logical request times.
 
 ### Clocks
 
@@ -282,8 +275,9 @@ single save slot lives in memory. Selecting a file redraws exposed windows, and
 the save confirmation advances the logical clock.
 
 The `test_headless` harness translates recorded inputs for the public driver,
-compares both RNG streams and every audio request at each pass against a
-separate replay and checks the output against the pinned snapshots. Five
+compares both RNG streams, every semantic audio request and the optional
+DOS call trace at each pass against a separate replay, and checks the output
+against the pinned snapshots. Five
 scenarios also interleave const observations and scene queries across planes
 and compare snapshot bytes with the plain run.
 

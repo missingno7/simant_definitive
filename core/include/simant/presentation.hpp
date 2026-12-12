@@ -38,7 +38,23 @@ struct EffectSink {
 void effect(Game& g, std::string_view callee, std::initializer_list<EffectArg> args = {});
 std::int64_t reply(const Game& g, std::string_view callee);
 std::int64_t reply(const Game& g, std::string_view callee, std::initializer_list<EffectArg> args);
-void wait_for_sound(Game& g);
+// DOS comparison only. Preserve even muted calls, redundant arguments,
+// probes and no-ops. No consumer of this trace supplies a reply.
+struct AudioTrace {
+    struct Call {
+        std::string_view api;
+        Array<i32, 6> args;
+        std::size_t count{};
+        bool music{}, effects{};
+        u32 tick;
+        friend bool operator==(const Call&, const Call&) = default;
+    };
+    std::vector<Call> calls;
+};
+void trace_audio(Game&, std::string_view callee, std::initializer_list<EffectArg> args = {});
+void queue_music(Game&, i16 id);
+void end_sequence(Game&);
+void trace_effect_wait(Game& g);
 
 // Logical command inputs. No host keyboard, audio device or clock in core.
 struct EditInput {
@@ -74,7 +90,9 @@ struct ActionInput {
     std::optional<u8> modifiers; // bits 0/1 shift, 3 alt
     EditInput edit;
     Window front{Window::other};
-    std::span<const bool> song_done{}, events{};
+    // Isolated DOS comparisons only. A scheduled pass never reads these replies.
+    std::span<const bool> song_done{};
+    std::span<const bool> events{};
     // One admission per modal operation. Modal loops with other UI work
     // require the outer schedule and cannot be simulated as empty waits.
     std::span<const i16> modal_edit_draws{};
@@ -171,8 +189,8 @@ void timed_message(Game& g, u32 token, i32 duration, i16 mode, EditInput& input,
                    std::optional<Anchor> anchor = {});
 
 // recon: mySongIsDone (src/sound/game_interface.c)
-// Consume the schedule's completion observation. No draws.
-bool song_done(Game& g, ActionInput& input);
+// Isolated function probes only. Never called by the session.
+bool isolated_song_done(Game& g, ActionInput& input);
 
 // recon: EggBalloons (src/ui/edit_view.c)
 // recon: FightBalloons (src/ui/edit_view.c)
@@ -193,12 +211,12 @@ void history_update(Game& g);
 void do_troph(Game& g, i16 x, i16 y, i16 dir, ActionInput& input);
 
 struct EndGameInput {
-    bool song_completed; // includes completion on the dismissal iteration
+    bool select_theme;    // isolated EndGameDialog probe, including dismissal
     i16 scenario;        // fresh scenario selected by NewGame
 };
 
 // recon: EndGameDialog (src/ui/scenario_dialogs.c)
-// One S(2) on first song completion, then NewGame resets the world and RNG.
+// One S(2) on the first result poll, then NewGame resets the world and RNG.
 // The dialog score is local. Load and quit require separate session transitions.
 void end_game_dialog(Game& g, std::optional<EndGameInput> input);
 
@@ -224,7 +242,7 @@ void map_to_yard(Game& g, YardViewInput& input);
 // Selects yard plane and graphical mode. Synchronous draws can expire
 // ribbons and speech, draw 14 S(400)/S(150) rain pairs, update swarm
 // offsets with S(3) pairs and conditional black S(16) pairs, and update Edit.
-// The animation consumes clock, dismissal and music completion observations.
+// The animation consumes clock and dismissal observations.
 // A running session supplies the window state and times out after ten
 // seconds unless a dismissal is supplied by the caller or SessionInput.
 void draw_sim_payoff(Game& g, const YardViewInput* input, u16 elapsed = 10 * 18);

@@ -2623,7 +2623,7 @@
       "here": [
         "core/src/control_commands.cpp#toggle_option",
         "app/menus.cpp#command",
-        "core/src/audio.cpp#Playback::stop",
+        "audio/playback.cpp#Playback::stop",
         "core/src/availability.cpp"
       ],
       "state": "implemented",
@@ -2648,7 +2648,7 @@
       "here": [
         "core/src/control_commands.cpp#toggle_option",
         "app/menus.cpp#command",
-        "core/src/audio.cpp#Playback::dispatch",
+        "core/src/presentation.cpp#effect",
         "core/src/availability.cpp"
       ],
       "state": "implemented",
@@ -12333,7 +12333,7 @@
         "scenario:player-queen-attack:AnimYellowFight",
         "headless:player-queen-attack:AnimYellowFight"
       ],
-      "note": "Fight kind and foreground status select frame counts. Electrocution temporarily changes the surface tile before restoration."
+      "note": "The session cuts predator deaths before the first movement regardless of mute settings. Isolated comparisons retain the original music-dependent frame cases. Electrocution restores the surface tile."
     },
     {
       "id": "effect.yellow-insane-animation",
@@ -12388,7 +12388,7 @@
       ],
       "here": [
         "core/src/presentation.cpp#yellow_death",
-        "core/src/game_commands.cpp#open_end_dialog"
+        "core/src/game_commands.cpp#continue_end_dialog"
       ],
       "state": "implemented",
       "verified": [
@@ -12440,7 +12440,7 @@
       ],
       "here": [
         "core/src/food_water_counts.cpp#try_ant_theme",
-        "core/src/audio.cpp#Playback::service"
+        "audio/playback.cpp#Playback::service"
       ],
       "state": "implemented",
       "verified": [
@@ -12450,7 +12450,7 @@
         "headless:quick-normal:snd_service_pending",
         "headless:full-victory:TryAntTheme"
       ],
-      "note": "At the 0x1c20 deadline rotate the saved song index before issuing the next request. The logical clock drives pending service."
+      "note": "At the inclusive 7200-tick deadline, rotate the saved song index even when muted. Only the DAC services the sequencer."
     },
     {
       "id": "effect.input-and-controls",
@@ -12555,7 +12555,7 @@
         "scenario:quick-normal:ShowIntro",
         "headless:quick-normal:ShowIntro"
       ],
-      "note": "Startup charges the logo and two unattended waits, initializes sound and requests the intro song before world selection."
+      "note": "Startup charges the logo and two unattended waits, requests the intro song before world selection."
     },
     {
       "id": "intro",
@@ -13166,15 +13166,15 @@
         "fn:snd_init_driver_once"
       ],
       "here": [
-        "core/src/audio.cpp#Playback::dispatch",
-        "core/src/presentation.cpp",
+        "core/src/presentation.cpp#effect",
+        "core/src/game_commands.cpp",
         "audio/mixer.cpp"
       ],
       "state": "implemented",
       "verified": [
         "audio-test:logical-audio"
       ],
-      "note": "Dispatch records muted and active requests, including reverse playback and stop commands. No playback output feeds simulation state."
+      "note": "Ordered effect and music IDs carry logical ticks. Reverse uses the same effect. An optional verification trace includes muted calls, redundant arguments and probes."
     },
     {
       "id": "samples",
@@ -13248,7 +13248,7 @@
       ],
       "here": [
         "audio/mixer.cpp#Bank::Bank",
-        "core/src/audio.cpp#Playback::frames"
+        "audio/playback.cpp#Playback::frames"
       ],
       "state": "implemented",
       "verified": [
@@ -13312,7 +13312,7 @@
       ],
       "here": [
         "audio/mixer.cpp#Bank::Bank",
-        "core/src/audio.cpp#Playback::dispatch"
+        "audio/playback.cpp#Playback::play"
       ],
       "state": "implemented",
       "verified": [
@@ -13338,7 +13338,7 @@
         "fn:snd_timer_mix_four_channels"
       ],
       "here": [
-        "core/src/audio.cpp#Playback::start",
+        "audio/playback.cpp#Playback::start",
         "audio/mixer.cpp"
       ],
       "state": "implemented",
@@ -13350,7 +13350,7 @@
     {
       "id": "polls",
       "area": "Presentation-dependent simulation behaviour",
-      "title": "Wait for effects or songs to finish",
+      "title": "Schedule transitions and result theme selection",
       "class": 1,
       "original": [
         "fn:mySoundIsDone",
@@ -13361,21 +13361,22 @@
         "fn:EndGameDialog"
       ],
       "here": [
-        "core/src/presentation.cpp#wait_for_sound",
+        "core/src/presentation.cpp#trace_effect_wait",
         "core/src/game_commands.cpp#continue_end_dialog",
         "core/src/life_tiles.cpp",
-        "core/src/audio.cpp"
+        "audio/playback.cpp"
       ],
-      "state": "partial",
+      "state": "implemented",
       "verified": [
         "vector:ExchangeLives",
         "vector:EatMyFood",
         "live:myDelay",
         "live:ExchangeLives",
         "live:EatMyFood",
-        "live:EndGameDialog"
+        "live:EndGameDialog",
+        "audio-test:polls"
       ],
-      "note": "The sound-off schedule completes effect polling immediately. Only isolated effect replies exercise the five-tick retry. Result theme selection follows the logical profile independently of device completion."
+      "note": "Effect checks add no delay. The first result poll selects the theme even on dismissal. The DAC can sequence it while the dialog remains open. Isolated DOS replies remain available for differential tests."
     },
     {
       "id": "drivers",
@@ -13444,14 +13445,14 @@
         "fn:mySongIsDone"
       ],
       "here": [
-        "core/src/audio.cpp#Playback::advance",
-        "core/src/presentation.cpp#song_done"
+        "audio/playback.cpp#Playback::advance",
+        "core/src/session.cpp"
       ],
-      "state": "partial",
+      "state": "not-applicable",
       "verified": [
-        "none"
+        "audio-test:irq"
       ],
-      "note": "Removal changes gameplay when completion alters waits or redraw order. The pinned profile replaces device feedback with fixed logical polls and exact physical IRQ overlap remains unknown."
+      "note": "Removal preserves gameplay under D9 and D10. The DAC consumes logical ticks. Simulation uses the verified launch schedule for waits and redraws."
     },
     {
       "id": "resource-life",
@@ -13903,7 +13904,7 @@
       "class": 4,
       "original": [
         "fn:DrawBalloons",
-        "stop:core/src/presentation.cpp:681"
+        "stop:core/src/presentation.cpp:697"
       ],
       "here": [
         "core/src/presentation.cpp"

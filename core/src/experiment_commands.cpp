@@ -11,7 +11,7 @@
 #include "simant/spider.hpp"
 #include "simant/surface_ants.hpp"
 #include "simant/world_generation.hpp"
-#include "table.hpp"
+#include "simant/table.hpp"
 
 namespace simant {
 namespace experiment {
@@ -442,7 +442,7 @@ void process(Game& g, i16 x, i16 y, std::span<const Point> held, bool reverse, A
     if (valid_location(g.view.plane, x, y)) do_tool(g, x, y, reverse, input);
     redraw(g, count, input);
     // recon: myButton (src/ui/view_dialog_helpers.c)
-    effect(g, "snd_service_pending");
+    trace_audio(g, "snd_service_pending");
     // effect: rule input-and-controls
     for (const Point& next : held) {
         ++g.schedule.phase;
@@ -460,7 +460,7 @@ void process(Game& g, i16 x, i16 y, std::span<const Point> held, bool reverse, A
         // effect: artifact redraw-clock
         count = (count + 1) & 0x3f;
         redraw(g, count, input);
-        effect(g, "snd_service_pending");
+        trace_audio(g, "snd_service_pending");
     }
 }
 

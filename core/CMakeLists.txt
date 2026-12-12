@@ -3,7 +3,6 @@ add_library(simant_core STATIC
     src/ant_lists.cpp
     src/availability.cpp
     src/catalogue.cpp
-    src/audio.cpp
     src/binding.cpp
     src/black_nest.cpp
     src/cheat_commands.cpp
@@ -43,5 +42,6 @@ add_library(simant_core STATIC
     src/yard_commands.cpp
     src/yellow_ant.cpp
 )
+target_compile_definitions(simant_core PRIVATE SIMANT_BUILDING_CORE)
 target_include_directories(simant_core PUBLIC include)
 simant_warnings(simant_core PUBLIC)

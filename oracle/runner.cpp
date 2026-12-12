@@ -280,9 +280,11 @@ struct Effects : EffectSink {
         if (next < calls.size())
             return "effect[" + to_string(next) + "] effect not reported: expected " +
                    calls[next].at("callee").str() + ", actual <none>";
-        // Independently project the recorded dispatches onto the host queue.
+        // Compare all DOS calls, including muted calls, no-ops and polls.
+        // Independently check the audible projection onto semantic requests.
         std::size_t audio = 0;
-        const auto& requests = game.audio.requests;
+        std::vector<AudioRequest> audible;
+        const auto& requests = game.audio_trace->calls;
         for (const auto& entry : calls) {
             const auto& api = entry.at("callee").str();
             if (api != "myBeginSound" && api != "myBeginSoundReverse" && api != "myBeginSong" &&
@@ -295,7 +297,16 @@ struct Effects : EffectSink {
             for (std::size_t j = 0; j < args.size(); ++j)
                 if (request.args[j].raw() != args[j].integer())
                     return difference("audio " + api, args[j].integer(), request.args[j].raw());
+            using Kind = AudioRequest::Kind;
+            if ((api == "myBeginSound" || api == "myBeginSoundReverse") && request.effects)
+                audible.push_back({Kind::effect, i16::wrap(args.at(0).integer()), request.tick});
+            if (api == "myBeginSong" && request.music)
+                audible.push_back({Kind::music, i16::wrap(args.at(0).integer()), request.tick});
+            if (api == "StopSong") audible.push_back({Kind::stop_music, 0, request.tick});
+            if (api == "snd_start_effect_one_if_music" && request.music)
+                audible.push_back({Kind::effect, 1, request.tick});
         }
+        if (audible != game.audio) return "semantic audio requests differ from captured dispatches";
         if (audio != requests.size()) return "unexpected audio dispatch " + string(requests[audio].api);
         return {};
     }
@@ -328,6 +339,8 @@ string execute(Adapter adapter, const Json& test) {
     }
     Trace trace;
     Effects effects(g, test.at("effects").array());
+    AudioTrace audio;
+    g.audio_trace = &audio;
     g.effects = &effects;
     g.sim.trace(&trace);
     g.runtime.trace(&trace);

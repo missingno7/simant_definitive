@@ -37,7 +37,6 @@ struct Audio {
     simant::audio::Mixer mixer;
     std::unique_ptr<SDL_AudioStream,decltype(&SDL_DestroyAudioStream)> stream{nullptr,SDL_DestroyAudioStream};
     simant::u32 tick{};
-    std::vector<Byte> samples;
 
     explicit Audio(const simant::audio::Bank& bank) : mixer(bank) {
         const SDL_AudioSpec format{SDL_AUDIO_U8,1,(14318180+6*214)/(12*214)};
@@ -46,19 +45,21 @@ struct Audio {
     }
 
     void flush(Session& session,bool startup=false) {
+        const auto requests=session.audio();
+        if (startup && !requests.empty()) tick=requests.front().tick;
         auto advance=[&](simant::u32 now) {
-            samples.resize(mixer.frames(now-tick));
-            tick=now;
-            if (samples.empty()) return;
-            mixer.mix(samples);
-            if (!startup) check(SDL_PutAudioStreamData(stream.get(),samples.data(),static_cast<int>(samples.size())));
+            while (tick!=now) {
+                const auto pcm=mixer.render_tick();
+                ++tick;
+                if (!startup) check(SDL_PutAudioStreamData(stream.get(),pcm.data(),static_cast<int>(pcm.size())));
+            }
         };
-        for (const auto& request:session.audio()) {
-            if (request.api=="snd_init_driver_once") tick=request.tick;
+        for (const auto& request:requests) {
             advance(request.tick);
             mixer.dispatch(request);
         }
         advance(simant::progress(session.game()).logical_ticks);
+        mixer.finish_pass();
     }
 };
 
@@ -66,7 +67,7 @@ void run(const std::filesystem::path& dir,int mode,unsigned seed,int frames) {
     const Assets assets(dir);
     Type type;
     const simant::audio::Bank bank(simant::resources::read_database(dir,"SOUND"));
-    Session session(assets,mode,seed,&bank.data);
+    Session session(assets,mode,seed);
     Audio audio(bank);
     audio.flush(session,true);
     std::unique_ptr<SDL_Window,decltype(&SDL_DestroyWindow)> window(

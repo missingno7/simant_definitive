@@ -610,7 +610,7 @@ static void history(Game& g, const render::Renderer& r) {
     for (int i = 0; i < 600; ++i) {
         CHECK(begin_pass(g));
         finish_pass(g);
-        g.audio.requests.clear();
+        g.audio.clear();
     }
     CHECK(g.history.count > 1);
     Screen screen;

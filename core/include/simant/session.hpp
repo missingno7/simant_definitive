@@ -34,7 +34,7 @@ struct LogicalView {
 };
 LogicalView logical_view(const Game&);
 
-// Fresh Game after resources::prepare_session. Sound mode zero, no physical input (logical-v2).
+// Fresh Game after resources::prepare_session. No physical input (logical-v2).
 void start_quick(Game& g, const SessionSeeds& seeds);
 
 enum class Cheat {
@@ -157,8 +157,8 @@ struct SessionInput {
     virtual Command relocate(const Game&, const Request&) = 0;
 };
 
-// Host endpoints, borrowed for the session. Connect before choosing a game.
-void connect_session(Game&, SessionInput&, const AudioData* sound = nullptr);
+// Modal input, borrowed for the session. Connect before choosing a game.
+void connect_session(Game&, SessionInput&);
 std::vector<AudioRequest> take_audio_requests(Game&);
 
 enum class AllocationKind { behavior, caste };

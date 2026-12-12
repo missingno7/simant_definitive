@@ -3,7 +3,7 @@
 #include "simant/life_tiles.hpp"
 #include "simant/world_generation.hpp"
 #include "session_view.hpp"
-#include "table.hpp"
+#include "simant/table.hpp"
 
 namespace simant {
 

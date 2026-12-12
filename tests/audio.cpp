@@ -15,13 +15,10 @@ namespace {
 using oracle::Json;
 using resources::Bytes;
 
-AudioRequest request(std::string_view api, i16 id = 0) {
-    AudioRequest r;
-    r.api = api;
-    r.music = r.effects = true;
-    r.args[0] = id;
-    return r;
-}
+using audio::Playback;
+using audio::AudioData;
+using audio::SongNote;
+using Kind = AudioRequest::Kind;
 
 void effects(const audio::Bank& bank, const Json& compiled) {
     const auto& lpt = compiled.at("banks").at("snd_lpt_instruments").array();
@@ -31,7 +28,7 @@ void effects(const audio::Bank& bank, const Json& compiled) {
     CHECK(compiled.at("effects").array().size() == 56);
     for (const auto& row : compiled.at("effects").array()) {
         audio::Mixer mixer(bank);
-        mixer.dispatch(request("myBeginSound", i16::wrap(row.at("id").integer())));
+        mixer.dispatch({Kind::effect, i16::wrap(row.at("id").integer()), 0});
         const auto& v = mixer.playback().voices[0];
         CHECK(v.playing && v.priority.raw() == row.at("priority").integer());
         CHECK(v.note.raw() == row.at("note").integer());
@@ -62,7 +59,7 @@ void channels(const audio::Bank& bank, const Json& compiled) {
         song.notes.assign(1, SongNote{5, channel, 60, 127});
         Playback p;
         p.data = &data;
-        p.dispatch(request("myBeginSong", 1));
+        p.dispatch({Kind::music, 1, 0});
         for (int i = 0; i < 81; ++i) p.advance();
         CHECK(p.elapsed == 5);
         const auto& v = p.voices[0];
@@ -89,7 +86,7 @@ void songs(const audio::Bank& bank, const resources::Database& db, const Json& m
         CHECK(expected == actual);
 
         audio::Mixer mixer(bank);
-        mixer.dispatch(request("myBeginSong", id));
+        mixer.dispatch({Kind::music, id, 0});
         Bytes pcm(1024);
         bool heard = false;
         const auto& p = mixer.playback();
@@ -100,7 +97,7 @@ void songs(const audio::Bank& bank, const resources::Database& db, const Json& m
         }
         CHECK(heard);
         CHECK(p.elapsed == song.end && p.state == Playback::State::ended);
-        mixer.dispatch(request("snd_service_pending"));
+        mixer.render_tick();
         CHECK(p.done());
     }
     CHECK(streams.size() == 30);
@@ -112,46 +109,58 @@ void buffers(const audio::Bank& bank) {
     effect(g, "myBeginSong", {10001, 126});
     effect(g, "myBeginSound", {1, 0, 0});
     audio::Mixer off(bank);
-    for (const auto& r : g.audio.requests) off.dispatch(r);
+    for (const auto& r : g.audio) off.dispatch(r);
     Bytes silent(4096);
     off.mix(silent);
     CHECK(silent == Bytes(silent.size(), 128));
 
     // First fetch is after increment. One full-level voice, three silent slots.
     audio::Mixer solo(bank);
-    solo.dispatch(request("myBeginSound", 1));
+    solo.dispatch({Kind::effect, 1, 0});
     Bytes pcm(100);
     solo.mix(pcm);
     for (std::size_t i = 0; i < pcm.size(); ++i)
         CHECK(pcm[i] == (bank.samples[1][i + 1] + 3 * 128) / 4);
 
-    g.audio.requests.clear();
+    g.audio.clear();
     g.controls.music = g.controls.effects = 1;
-    g.audio.playback.data = &bank.data;
     effect(g, "myBeginSong", {10001, 126});
     g.schedule.clock.tick = 11;
     effect(g, "myBeginSound", {1, 0, 0});
     g.schedule.clock.tick = 15;
     effect(g, "myBeginSong", {11015, 126});
     g.schedule.clock.tick = 30;
-    effect(g, "snd_service_pending");
+    Playback expected;
+    expected.data = &bank.data;
+    u32 cursor = 0;
+    for (const auto& r : g.audio) {
+        for (auto n = expected.frames(r.tick - cursor); n; --n) expected.advance();
+        cursor = r.tick;
+        expected.dispatch(r);
+    }
+    for (auto n = expected.frames(g.schedule.clock.tick - cursor); n; --n) expected.advance();
+    expected.service();
     auto render = [&](std::size_t chunk) {
         audio::Mixer mixer(bank);
         u32 tick = 0;
         Bytes result;
-        for (const auto& r : g.audio.requests) {
-            auto n = mixer.frames(r.tick - tick);
-            tick = r.tick;
+        auto advance = [&](u32 until) {
+            auto n = mixer.frames(until - tick);
+            tick = until;
             while (n) {
                 const auto size = std::min(n, chunk);
                 result.resize(result.size() + size);
                 mixer.mix(std::span(result).last(size));
                 n -= size;
             }
+        };
+        for (const auto& r : g.audio) {
+            advance(r.tick);
             mixer.dispatch(r);
         }
-        CHECK(mixer.playback().elapsed == g.audio.playback.elapsed);
-        CHECK(mixer.playback().song == g.audio.playback.song);
+        advance(g.schedule.clock.tick);
+        CHECK(mixer.playback().elapsed == expected.elapsed);
+        CHECK(mixer.playback().song == expected.song);
         return result;
     };
     const auto reference = render(65536);

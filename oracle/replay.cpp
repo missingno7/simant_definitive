@@ -16,7 +16,7 @@ int main(int argc, char** argv) {
         data.prepare(g);
         scenario = simant::oracle::read_scenario(simant::oracle::read_json(argv[1]), data);
         simant::oracle::start(g, scenario);
-        while (!run.pass(g, &std::cout)) g.audio.requests.clear();
+        while (!run.pass(g, &std::cout)) g.audio.clear();
         std::cout.flush();
         if (!std::cout) throw simant::Fault("snapshot write failed");
         return 0;

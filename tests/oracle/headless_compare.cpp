@@ -1,4 +1,5 @@
 #include "headless.hpp"
+#include "simant/presentation.hpp"
 #include "simant/oracle/json.hpp"
 #include "simant/oracle/scenario.hpp"
 #include "simant/oracle/snapshot.hpp"
@@ -25,6 +26,8 @@ int main(int argc, char** argv) try {
     oracle::Run run{script};
     auto baseline = std::make_unique<Game>();
     data.prepare(*baseline);
+    AudioTrace trace;
+    baseline->audio_trace = &trace;
     oracle::start(*baseline, script);
     std::string observed;
     auto after_step = [&](const Game& g, std::uint32_t step) {
@@ -40,13 +43,12 @@ int main(int argc, char** argv) try {
         observed.clear();
         if (g.sim != baseline->sim || g.runtime != baseline->runtime)
             throw Fault("RNG differs at step " + std::to_string(completed));
-        auto same = [](const AudioRequest& a, const AudioRequest& b) {
-            return a.api == b.api && a.args == b.args && a.count == b.count && a.music == b.music &&
-                   a.effects == b.effects && a.tick == b.tick;
-        };
-        if (!std::ranges::equal(g.audio.requests, baseline->audio.requests, same))
+        if (!g.audio_trace || g.audio_trace->calls != trace.calls)
+            throw Fault("audio dispatches differ at step " + std::to_string(completed));
+        trace.calls.clear();
+        if (g.audio != baseline->audio)
             throw Fault("audio differs at step " + std::to_string(completed));
-        baseline->audio.requests.clear();
+        baseline->audio.clear();
     };
     headless::play(assets, script.seeds, script.game, script.commands, script.steps,
                    observe, after_step, after_pass);

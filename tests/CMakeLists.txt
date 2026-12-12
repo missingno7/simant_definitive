@@ -11,13 +11,18 @@ simant_test(test_num_compiler core/test_num_compiler.cpp)
 target_link_libraries(test_num_compiler PRIVATE simant_core)
 set_tests_properties(test_num_compiler PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/core")
 
-simant_test(test_audio_logic core/test_audio.cpp)
-target_link_libraries(test_audio_logic PRIVATE simant_core)
+simant_test(test_audio_logic playback.cpp)
+target_link_libraries(test_audio_logic PRIVATE simant_audio)
 
 simant_test(test_audio audio.cpp)
 target_link_libraries(test_audio PRIVATE simant_audio simant_oracle)
 target_compile_definitions(test_audio PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
 set_tests_properties(test_audio PROPERTIES SKIP_RETURN_CODE 77)
+
+simant_test(test_audio_boundary audio_boundary.cpp)
+target_link_libraries(test_audio_boundary PRIVATE simant_audio simant_oracle)
+target_compile_definitions(test_audio_boundary PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
+set_tests_properties(test_audio_boundary PROPERTIES SKIP_RETURN_CODE 77)
 
 simant_test(test_audio_hits oracle/audio_hits.cpp)
 target_link_libraries(test_audio_hits PRIVATE simant_oracle)

@@ -436,7 +436,7 @@ void exchange_lives(Game& g, i16 a, i16 b, i16 c, ActionInput& input) {
         effect(g, "myBeginSound", {15, 0, 0x7e});
         if (g.player.type == 0x60) {
             edit_update_draw(g, input.edit);
-            wait_for_sound(g);
+            trace_effect_wait(g);
             effect(g, "myBeginSong", {0x2afe, 0x7e});
         }
     } else effect(g, "myBeginSound", {1, 0, 0x7e});
@@ -765,7 +765,7 @@ void eat_player_food(Game& g, i16 kind, ActionInput& input) {
         break;
     case 3:
         effect(g, "myBeginSound", {44, 0, 0x7e});
-        wait_for_sound(g);
+        trace_effect_wait(g);
         effect(g, "myBeginSound", {10, 0, 0x7e});
         g.view.message_delay = i32{0};
         message(13, 180);

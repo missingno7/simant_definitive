@@ -6,7 +6,7 @@
 #include "simant/life_tiles.hpp"
 #include "simant/player_commands.hpp"
 #include "simant/tutorial.hpp"
-#include "table.hpp"
+#include "simant/table.hpp"
 
 namespace simant {
 

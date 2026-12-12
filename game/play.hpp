@@ -25,7 +25,7 @@ class Session final : private simant::SessionInput {
     Command relocate(const Game&, const simant::Request&) override;
     void posted(const simant::Notification&) override;
 public:
-    Session(const Assets&, int mode, unsigned seed, const simant::AudioData* = nullptr);
+    Session(const Assets&, int mode, unsigned seed);
     Session(const Session&) = delete;
     const Game& game() const { return *storage; }
     std::optional<simant::Notification> warning() const;

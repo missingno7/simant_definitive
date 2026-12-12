@@ -20,10 +20,10 @@ int mode_number(std::string_view mode) {
     throw Fault("Unknown game type " + std::string(mode));
 }
 
-Session::Session(const Assets& assets, int mode, unsigned seed, const AudioData* sound)
+Session::Session(const Assets& assets, int mode, unsigned seed)
     : storage(std::make_unique<Game>()) {
     resources::prepare_session(*storage,assets.shared,assets.graphics);
-    connect_session(*storage,*this,sound);
+    connect_session(*storage,*this);
     const auto request = pending_request(game());
     if (!request || request->kind!=RequestKind::choose_game) throw Fault("Missing game chooser");
     for (auto response : request->choices) {

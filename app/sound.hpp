@@ -69,17 +69,15 @@ class Wave {
 // conversion and never calls into Game.
 class Sound {
   public:
-    Sound(const std::filesystem::path& assets, Game& g)
-        : bank_(resources::read_database(assets, "SOUND")) {
-        g.audio.playback.data = &bank_.data;
-    }
+    explicit Sound(const std::filesystem::path& assets)
+        : bank_(resources::read_database(assets, "SOUND")), mixer_(bank_) {}
 
     void open(Game& g, const std::string& dump) {
-        // Start after the unattended startup dialogs in both output modes.
-        tick_ = g.schedule.clock.tick;
-        g.audio.advance_to(tick_);
-        mixer_.emplace(bank_, g.audio.playback);
-        g.audio.requests.clear();
+        // Run the unattended intro on the host. Discard its output.
+        if (!g.audio.empty()) tick_ = g.audio.front().tick;
+        else tick_ = g.schedule.clock.tick;
+        finish_pass(g);
+        g.audio.clear();
         if (!dump.empty()) {
             wave_.emplace(dump);
             return;
@@ -91,10 +89,10 @@ class Sound {
     }
 
     void submit(const Game& g) {
-        while (next_ < g.audio.requests.size()) {
-            const auto& request = g.audio.requests[next_++];
+        while (next_ < g.audio.size()) {
+            const auto& request = g.audio[next_++];
             render_to(request.tick);
-            mixer_->dispatch(request);
+            mixer_.dispatch(request);
         }
         render_to(g.schedule.clock.tick);
     }
@@ -111,20 +109,20 @@ class Sound {
     void finish_pass(const Game& g) {
         submit(g);
         if (ahead_) throw Fault("audio: dialog polls not charged by end of pass");
+        mixer_.finish_pass();
         next_ = 0;
     }
 
     // recon: app_cleanup_and_exit (src/startup/game_session.c)
-    void shutdown(Game& g) {
-        effect(g, "snd_shutdown_device_channels");
+    void shutdown(const Game& g) {
         submit(g);
-        g.audio.requests.clear();
+        stream_.reset();
         if (wave_) wave_->close();
     }
 
   private:
     audio::Bank bank_;
-    std::optional<audio::Mixer> mixer_;
+    audio::Mixer mixer_;
     std::optional<Wave> wave_;
     std::unique_ptr<SDL_AudioStream, decltype(&SDL_DestroyAudioStream)> stream_{nullptr, SDL_DestroyAudioStream};
     std::size_t next_{};
@@ -139,23 +137,19 @@ class Sound {
     }
 
     void render(u32 ticks) {
-        auto n = mixer_->frames(ticks);
-        std::array<resources::Byte, 1024> buffer;
-        while (n) {
-            const auto count = std::min(buffer.size(), n);
-            auto pcm = std::span(buffer).first(count);
-            mixer_->mix(pcm);
+        while (ticks) {
+            --ticks;
+            const auto pcm = mixer_.render_tick();
             if (wave_) wave_->write(pcm);
-            else {
+            else if (stream_) {
                 // A long logical-only delay (e.g. save confirmation) or an
                 // unpaced script must not build up seconds of device latency.
                 // Allow a full Slow pass (7 ticks) plus a 6-tick click wait.
                 const int queued = SDL_GetAudioStreamQueued(stream_.get());
                 if (queued < 0 || (queued > sample_rate && !SDL_ClearAudioStream(stream_.get())) ||
-                    !SDL_PutAudioStreamData(stream_.get(), pcm.data(), static_cast<int>(count)))
+                    !SDL_PutAudioStreamData(stream_.get(), pcm.data(), static_cast<int>(pcm.size())))
                     throw Fault(std::string("SDL3 audio queue: ") + SDL_GetError());
             }
-            n -= count;
         }
     }
 };

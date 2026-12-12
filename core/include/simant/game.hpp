@@ -261,7 +261,7 @@ struct LogicalClock {
     bool midnight{};
     void advance();
     bool waited_enough(i32& stamp, i16 delay) const;
-    // A scheduled wait also services audio at the translated event polls.
+    // The optional game records translated event polls for comparison.
     void wait_dialog(i16 seconds, Game* g = nullptr);
     void delay(u16 ticks, Game* g = nullptr);
     // recon: MacTickCount (src/ui/view_dialog_helpers.c)
@@ -374,6 +374,7 @@ struct Tables {
     Array<u8, 74> dirty_tail;
 };
 
+struct AudioTrace;
 struct EffectSink;
 struct SessionInput;
 struct Content;
@@ -398,7 +399,8 @@ struct Game {
     History history;
     Controls controls;
     View view;
-    Audio audio;
+    std::vector<AudioRequest> audio;
+    AudioTrace* audio_trace{}; // optional, write-only instrumentation for DOS comparisons
     Clocks clocks;
     Schedule schedule;
     i16 type, just_transferred, dirty, over, black_won, forced_attacks;

@@ -5,7 +5,7 @@
 #include "simant/creatures.hpp"
 #include "simant/experiment_commands.hpp"
 #include "simant/life_tiles.hpp"
-#include "table.hpp"
+#include "simant/table.hpp"
 
 namespace simant::scene {
 

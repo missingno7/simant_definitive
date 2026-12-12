@@ -551,7 +551,7 @@ void play(const Options& o) {
     Game g;
     data.prepare(g);
     std::optional<Sound> sound;
-    if (o.audio) sound.emplace(o.assets, g);
+    if (o.audio) sound.emplace(o.assets);
     oracle::Run run{script};
     std::ofstream snapshots;
     if (!o.snapshots.empty()) {
@@ -682,7 +682,7 @@ void play(const Options& o) {
             done = run.pass(g, snapshots.is_open() ? &snapshots : nullptr,
                             [&](const Command* answer) { ui.end(answer); });
             if (sound) sound->finish_pass(g);
-            g.audio.requests.clear();
+            g.audio.clear();
             if (run.redrawn) *displayed = g;
             ++pass;
             if (!commands.empty() && next == commands.size() && !o.frames) done = true;

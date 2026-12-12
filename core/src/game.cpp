@@ -1,6 +1,6 @@
 #include "simant/world_generation.hpp"
 
-#include "table.hpp"
+#include "simant/table.hpp"
 
 namespace simant {
 
