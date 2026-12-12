@@ -122,7 +122,48 @@ In the original, what is shown feeds the simulation (26 documented effects,
   the modern presentation; it does not need to be a prominent option on the new-game
   screen.
 
+## D9. One deterministic, sound-independent timeline (owner, 2026-12-12)
+
+The goal is to preserve the original game, not its historical hardware architecture.
+
+- There is a single timeline: the verified sound-off DOS schedule. Enabling or disabling
+  music or effects, changing audio devices, replacing assets, changing their duration, or
+  running without an audio system never changes simulation results.
+- Where an event needs a pause, an animation or a timed transition, that is an explicit
+  logical property of the event, independent of physical playback. The game never waits
+  for the audio device.
+- No separate gameplay mode is introduced for this.
+
+## D10. Audio is a semantic boundary; the historical driver is a backend (owner, 2026-12-12)
+
+- The core expresses audio intentions only: play this effect, play or stop this music,
+  start or stop this ambient sound. The audio system decides how they are realised. The
+  core does not depend on sound cards, driver modes, IRQs, PIT frequencies, sample rates,
+  voice allocation, PCM formats or playback positions, and nothing from playback flows
+  back into the game.
+- The existing DAC renderer stays as the working original-audio backend and as reference.
+  Its architecture does not define the game's audio interface. Whatever of the historical
+  driver model the core still carries is removed or reduced to explicit logical
+  scheduling.
+- Replacing an effect, using another recording or arrangement of the music, or new audio
+  assets must not require a change in the core.
+- Behaviour is preserved as under D7: the verified random draws and logical side effects
+  that the original performs in audio-related code stay, explicitly, tagged as rule or
+  artifact. An artifact that can be removed without changing the reference simulation is
+  removed; one whose removal changes it is a separate decision, never hidden inside a
+  refactoring. The audio backend never draws from the simulation's generators.
+- Tests show that different backends, asset durations, mute settings and the absence of
+  an audio device give identical simulation results for identical logical inputs.
+- A minimal boundary is enough; no framework, no further historical devices now.
+
+The Windows and Macintosh editions are compared (speed tables and pacing, the relation
+of simulation steps to window updates, random draws during window updates and audio
+operations, music servicing, completion checks and modal waits, behaviour with music and
+effects disabled) to learn which mechanisms were platform-specific. The findings inform
+our understanding; they do not replace the DOS reference schedule. The Windows edition's
+help mode (click anything to learn about it) goes into the Guide of the new interface.
+
 ## Owner decisions
 
-D1 (language), D6 (presentation), D7 (logical view) and D8 (desktop first, chatter default) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
+D1 (language), D6 (presentation), D7 (logical view), D8 (desktop first, chatter default), D9 (one sound-independent timeline) and D10 (audio boundary) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
 evidence, alternatives and a recommendation.

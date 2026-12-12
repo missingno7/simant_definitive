@@ -171,32 +171,14 @@ uncommitted; the supervising session reviews, verifies and publishes.
    1: it changes nothing the original could play, costs no extra random draw, and so keeps
    every other patch identical to the original. Not blocking; nothing depends on it yet.
 
-2. **Game timing with sound on.** In the original a few waits depend on the sound driver:
-   with sound enabled the end-of-game dialog and the payoff animation wait for a song to
-   finish before the next step, and fights and births can wait for an effect, so the same
-   game takes different random draws at different moments with sound on and off (the
-   reconstruction keeps separate reference captures for both). The reimplementation has
-   one timeline, the sound-off one that every comparison uses, and sound never changes
-   game state: the song still plays, but the game does not wait for it. Options: (a) keep
-   one timeline, sound-off (current); (b) one timeline, sound-on, which needs the logical
-   audio model to drive waits and a second set of captures to verify against; (c) both,
-   selected by the sound option as in the original, which makes turning sound off change
-   the course of a game. Recommendation: (a). It is deterministic, verified on 31 whole
-   games, and the differences in (b) are the lengths of a few pauses, not rules. Not
-   blocking.
+2. *(Decided, decision D9.)* One deterministic, sound-independent timeline: the verified
+   sound-off DOS schedule. Pauses an event needs are logical properties of the event; the
+   game never waits for the audio device.
 
-3. **Which sound hardware the game should sound like.** The original plays through one of
-   several devices chosen at setup: PC speaker, Tandy, AdLib, Sound Blaster, Roland MT-32
-   and a parallel-port DAC, and its music sounds different on each. The reimplementation
-   renders the parallel-port DAC mode, because that mode plays the game's recorded samples
-   for every instrument and needs nothing but the original data; the result is exact and
-   deterministic. Most players of 1991 heard AdLib or Sound Blaster. Rendering those needs
-   an FM synthesis (OPL2) emulator, a third-party component or a substantial one of our
-   own, and MT-32 needs the Roland ROMs or a stand-in. Options: (a) the DAC mode only
-   (current); (b) add AdLib/Sound Blaster through an OPL2 emulator as a second selectable
-   device; (c) also MT-32. Recommendation: (a) now, (b) once you have listened to the two
-   recordings (`--dump-audio`) and can say whether the DAC rendering is the sound you
-   want; (c) not planned. Not blocking.
+3. *(Decided, decision D10.)* Audio is a semantic boundary: the core expresses intentions,
+   the DAC renderer stays as the original-audio backend, the historical driver model in
+   the core is removed or reduced to logical scheduling, and tests show that backends,
+   asset durations, mute and a missing device cannot change results.
 
 4. *(Decided, decision D7.)* The view's effects on the simulation stay as explicit logical
    state with the reference scheduling; the renderer is passive; rules and historical
