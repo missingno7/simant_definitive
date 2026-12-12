@@ -13,12 +13,14 @@ Last update: 2026-12-12.
 |---|---|
 | `simant_recon` gate (`python tools/validate.py`) at `70caec3a` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (13 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 14 topics, 1,734 functions, 978 globals |
-| `simant_definitive` `python tools/check.py` | 42 of 42 tests pass under GCC 12.2 (with SDL3), 39 of 39 under MSVC 19.50 (application skipped: the SDL3 SDK on this machine is a MinGW package), with the original game files and the pinned package; the check also validates the stops page, the inventory and the effect tags |
+| `simant_definitive` `python tools/check.py` | 45 of 45 tests pass under GCC 12.2 (with SDL3), 41 of 41 under MSVC 19.50 (application skipped: the SDL3 SDK on this machine is a MinGW package), with the original game files and the pinned package; the check also validates the stops page, the inventory and the effect tags |
 | The game without a frontend (`test_headless`, `tests/headless.cpp`) | a driver that uses only the public interface (catalogue, availability, requests, observation) replays all 80 scenarios, 41,783 steps, identically to the original's captures |
 | Passive observation (`tests/core/test_observe.cpp`) | every query, scene and inspection, in any order and number, leaves the snapshot bytes, both generators and the logical audio state unchanged |
 | Random play (`tests/soak.py`) | The 2,000-game run from seed 41 fails first at seed 139, pass 118. A diagnostic run across all seeds completed 1,934 games. Red queen segments overwrote live surface coordinates in 66 games, triggering 58 position failures and 8 out-of-range scent accesses. See [random play](docs/architecture.md#random-play). |
+| Audio boundary (`test_audio_boundary`, `docs/audio.md`, decisions D9, D10) | digest, logical time and both generators identical after every pass with no backend, the DAC backend, zero-length and very long assets, music and effects off or toggled, and a backend with its own random source; the core cannot include the backend |
+| Native frontend (`game/`, `tools/game_shots.py`) | 14 of 18 designed views on a live game, 100 screenshots at five sizes; independent review of the real screenshots: ready after fixes (text baseline defect, placeholder glyphs, crowding at 1280x720); third run in progress |
 | Scene and persistence comparisons with the original (`scene_compare.py`, `persistence_compare.py`) | pass; a deliberate palette mutation is detected |
-| Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 4,980 calls of 400 functions, all bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
+| Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 4,996 calls of 400 functions, all bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
 | Whole games (`oracle/compare.py`, `test_scenarios`) | all eight `logical-v2` Quick Game scenarios: 3,700 snapshots of the whole semantic state identical to the original after every simulation step (speeds Slow to Ultra, pause, view and tile commands, yard view); a mutated random draw is reported at step 10 with the element |
 | Whole games against the original's captures (`oracle/compare.py` in `tools/check.py`, the 80 scenarios of the pinned package) | all 41,783 steps identical, among them a Full Game won without cheats in 8,385 steps (red eliminated, 25 house colonies, payoff, score 3,712,990, chooser), the player's transfer to another colony when the queen dies, spider control, the Experimental submenus, Yard queen placement, weights, health warnings and all 28 cheats; also Tutorial, Quick, Full and Experimental games, rain, mower, spider, ant lions, caterpillar, raids, mating flight, founding, the house, colony loss, death and rebirth, victory and the end-of-game chooser, ten cases that save and reload; a changed swarm limit is reported at step 2,154 of the Full House game, and a house eviction threshold lowered by one at step 8,097 of the Full Game victory |
 | Recorded original calls (`test_vectors`, package 1.1) | all 2,593 calls of all 361 functions pass; three one-constant mutations detected |
@@ -112,6 +114,15 @@ Five non-exact functions as byte matches, 11 steering constructs, storage owners
 the linker.
 
 ## Questions with the reconstruction
+
+- **Open (investigation `queen-live-slot` running):** a red queen placed by the queen
+  cheat near the nest's right edge writes into a live surface ant's record; what the
+  original does when that ant is then processed with a coordinate outside the map. The
+  implementation stops with a `Fault` (66 of 2,000 random games).
+- **Answered (`simant_recon` `8c8d1bd6`, `docs/cross-version-timing.md`):** pacing, window
+  updates, random draws and sound compared across DOS, Windows and Macintosh. Pace,
+  focus handling and audio waits are platform-specific; step order and the game's own
+  rolls are shared; on Windows skipped window updates skip their draws.
 
 Settled by the reconstruction (`contracts.edge_cases` in the export, `6cd6f911`) and
 implemented here, each with cases against the original machine code (67 in all): ant modes
