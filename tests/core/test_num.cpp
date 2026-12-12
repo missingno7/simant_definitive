@@ -22,6 +22,24 @@ static_assert(std::is_same_v<decltype(-u16{1}), u16>);
 // The whole model is usable in constant expressions.
 static_assert((i16{30000} + i16{30000}).raw() == -5536);
 
+// MSVC 19.50 omitted the store on the runtime path with an inline
+// consteval constructor. The rejected version is in test_num_arms.py.
+static i16 toggle(i16 mode) {
+    static_assert(std::is_same_v<decltype(mode ^ 1), i16>);
+    constexpr i16 zero = 0;
+    struct Command { i16 value; };
+    const Command command{mode < 2 ? mode ^ 1 : zero};
+    return command.value;
+}
+
+static void conditional() {
+    for (int i = 0; i < 4; ++i) {
+        const auto mode = i16::wrap(i);
+        const i16 expected = mode == 0 ? i16{1} : i16{0};
+        CHECK(toggle(mode) == expected);
+    }
+}
+
 static void wrapping() {
     CHECK((i16{30000} + i16{30000}).raw() == -5536);
     CHECK((i16{-32768} - 1).raw() == 32767);
@@ -144,6 +162,7 @@ static void arrays() {
 }
 
 int main() {
+    conditional();
     wrapping();
     comparisons();
     division();

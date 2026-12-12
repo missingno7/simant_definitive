@@ -252,7 +252,8 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
         } else throw Fault("unexpected player key");
     } else if (fn == "AntMenu") {
         using Kind = Command::Kind;
-        const i16 item = g.player.mode > 1 ? i16{-1} : a(0);
+        i16 item = -1;
+        if (g.player.mode <= 1) item = a(0);
         std::cout << item.raw();
         if (item >= 0) {
             const std::array<Command, 3> spider{{

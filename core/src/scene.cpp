@@ -32,7 +32,8 @@ void cell(DrawList& out, const Game& g, i16 plane, Position pos) {
     if (surface) {
         x &= 127;
         const u8 v = scent(g, g.view.scent_layer, x >> 1, y >> 1);
-        ground = v > 16 ? u8((v >> 4) - 16) : g.surface.terrain[x][y];
+        if (v > 16) ground = u8((v >> 4) - 16);
+        else ground = g.surface.terrain[x][y];
         life = g.surface.life[x][y];
     } else {
         const Nest& nest = plane == 2 ? g.black.nest : g.red.nest;

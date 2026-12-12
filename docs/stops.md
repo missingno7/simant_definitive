@@ -64,8 +64,8 @@ Includes malformed state, missing resources or call inputs, and commands outside
 | [core/src/persistence.cpp:162](../core/src/persistence.cpp#L162) | `rebuild` | `std::string("DoLoadInitializations: ") + list + (y >= 64 ? "listY[" : "listX[") + std::to_string(i.raw()) + "]"` |
 | [core/src/persistence.cpp:190](../core/src/persistence.cpp#L190) | `post_load` | `"SetQueenTail: MeDir outside direction table"` |
 | [core/src/persistence.cpp:223](../core/src/persistence.cpp#L223) | `load::lambda at line 219` | `"LoadGame: short read at " + std::string(r.name)` |
-| [core/src/player_commands.cpp:176](../core/src/player_commands.cpp#L176) | `yellow_command` | `"YellowCommand: recruit count must be 5, 10 or 1000"` |
-| [core/src/player_commands.cpp:212](../core/src/player_commands.cpp#L212) | `yellow_command` | `"YellowCommand: unknown operation"` |
+| [core/src/player_commands.cpp:177](../core/src/player_commands.cpp#L177) | `yellow_command` | `"YellowCommand: recruit count must be 5, 10 or 1000"` |
+| [core/src/player_commands.cpp:213](../core/src/player_commands.cpp#L213) | `yellow_command` | `"YellowCommand: unknown operation"` |
 | [core/src/presentation.cpp:40](../core/src/presentation.cpp#L40) | `audio_request` | `"non-numeric audio argument"` |
 | [core/src/presentation.cpp:76](../core/src/presentation.cpp#L76) | `reply` | `"missing reply for " + std::string(callee)` |
 | [core/src/presentation.cpp:196](../core/src/presentation.cpp#L196) | `eating_dialog::expose` | `"YellowDialog.eating: incomplete exposure admissions"` |
@@ -82,18 +82,18 @@ Includes malformed state, missing resources or call inputs, and commands outside
 | [core/src/presentation.cpp:944](../core/src/presentation.cpp#L944) | `draw_sim_payoff` | `"DrawSimPayoff: missing window state and redraw ticks"` |
 | [core/src/presentation.cpp:965](../core/src/presentation.cpp#L965) | `song_done` | `"mySongIsDone: missing completion input"` |
 | [core/src/presentation.cpp:1179](../core/src/presentation.cpp#L1179) | `yellow_death` | `"YellowDeath: unknown game type"` |
-| [core/src/scene.cpp:55](../core/src/scene.cpp#L55) | `cell` | `"DoCalcTile: player frame " + std::to_string(frame.raw())` |
-| [core/src/scene.cpp:77](../core/src/scene.cpp#L77) | `text` | `"initStuff: unbound message token " + std::to_string(token.raw())` |
-| [core/src/scene.cpp:85](../core/src/scene.cpp#L85) | `edit` | `"DoCalcTile: invalid plane"` |
-| [core/src/scene.cpp:88](../core/src/scene.cpp#L88) | `edit` | `"edit_load_terrain_tiles: invalid TERRAINset"` |
-| [core/src/scene.cpp:93](../core/src/scene.cpp#L93) | `edit` | `"edit_redraw_changed_tile: invalid tile rectangle"` |
+| [core/src/scene.cpp:56](../core/src/scene.cpp#L56) | `cell` | `"DoCalcTile: player frame " + std::to_string(frame.raw())` |
+| [core/src/scene.cpp:78](../core/src/scene.cpp#L78) | `text` | `"initStuff: unbound message token " + std::to_string(token.raw())` |
+| [core/src/scene.cpp:86](../core/src/scene.cpp#L86) | `edit` | `"DoCalcTile: invalid plane"` |
+| [core/src/scene.cpp:89](../core/src/scene.cpp#L89) | `edit` | `"edit_load_terrain_tiles: invalid TERRAINset"` |
+| [core/src/scene.cpp:94](../core/src/scene.cpp#L94) | `edit` | `"edit_redraw_changed_tile: invalid tile rectangle"` |
 | [core/src/scene_map.cpp:49](../core/src/scene_map.cpp#L49) | `surface_colour` | `"map_generate_surface_colours: invalid TERRAINset"` |
 | [core/src/scene_map.cpp:53](../core/src/scene_map.cpp#L53) | `surface_colour` | `"map_generate_surface_colours: HTab index " + std::to_string(t.raw())` |
 | [core/src/scene_map.cpp:57](../core/src/scene_map.cpp#L57) | `surface_colour` | `"map_generate_surface_colours: CTab index " + std::to_string(t.raw())` |
 | [core/src/scene_map.cpp:74](../core/src/scene_map.cpp#L74) | `nest_colour` | `"map_generate_nest_colours: CTabR index " + std::to_string(index.raw())` |
 | [core/src/scene_map.cpp:92](../core/src/scene_map.cpp#L92) | `colour` | `"map_render_immediate: expected MapMode 1..8"` |
-| [core/src/scene_map.cpp:118](../core/src/scene_map.cpp#L118) | `map` | `"DrawMapSpider: SpidDir " + std::to_string(spider.direction.raw())` |
-| [core/src/scene_map.cpp:127](../core/src/scene_map.cpp#L127) | `map` | `"DrawMapFoot: BoyDir " + std::to_string(yard.boy_direction.raw())` |
+| [core/src/scene_map.cpp:119](../core/src/scene_map.cpp#L119) | `map` | `"DrawMapSpider: SpidDir " + std::to_string(spider.direction.raw())` |
+| [core/src/scene_map.cpp:128](../core/src/scene_map.cpp#L128) | `map` | `"DrawMapFoot: BoyDir " + std::to_string(yard.boy_direction.raw())` |
 | [core/src/scene_spider.cpp:90](../core/src/scene_spider.cpp#L90) | `palps` | `"DrawPalps: missing Edit redraw"` |
 | [core/src/scene_spider.cpp:93](../core/src/scene_spider.cpp#L93) | `palps` | `"DrawPalps: variant " + std::to_string(r.raw())` |
 | [core/src/scene_spider.cpp:123](../core/src/scene_spider.cpp#L123) | `draw_spider` | `"DrawSpider: invalid body frame " + std::to_string(frame.raw())` |
@@ -106,42 +106,42 @@ Includes malformed state, missing resources or call inputs, and commands outside
 | [core/src/scene_yard.cpp:168](../core/src/scene_yard.cpp#L168) | `yard` | `"SetYardMode: YardMode " + std::to_string(mode.raw())` |
 | [core/src/scene_yard.cpp:180](../core/src/scene_yard.cpp#L180) | `yard` | `"DrawRain: missing Yard redraw"` |
 | [core/src/session.cpp:24](../core/src/session.cpp#L24) | `LogicalClock::advance` | `"logical-v2: per-pass wait budget exceeded"` |
-| [core/src/session.cpp:105](../core/src/session.cpp#L105) | `window_draw` | `"win_DrawWindow: invalid exposure flags"` |
-| [core/src/session.cpp:136](../core/src/session.cpp#L136) | `close_window` | `"win_Close: window is not open"` |
-| [core/src/session.cpp:163](../core/src/session.cpp#L163) | `open_window` | `"logical-v2: unsupported window"` |
-| [core/src/session.cpp:189](../core/src/session.cpp#L189) | `select_tile` | `"MapAreaEvent: invalid tile"` |
-| [core/src/session.cpp:195](../core/src/session.cpp#L195) | `select_tile` | `"processEdit: invalid tile or tool context"` |
-| [core/src/session.cpp:256](../core/src/session.cpp#L256) | `finish_load` | `"SetEditWinTitle: CurGameType"` |
-| [core/src/session.cpp:259](../core/src/session.cpp#L259) | `finish_load` | `"SetMapPlane: MapPlane"` |
-| [core/src/session.cpp:263](../core/src/session.cpp#L263) | `finish_load` | `"SetYardMode: YardMode"` |
-| [core/src/session.cpp:277](../core/src/session.cpp#L277) | `finish_load` | `"SetMapTitle: YardMode"` |
-| [core/src/session.cpp:307](../core/src/session.cpp#L307) | `start_quick` | `"logical-v2: new_game requires a fresh session"` |
-| [core/src/session.cpp:309](../core/src/session.cpp#L309) | `start_quick` | `"logical-v2: zero first-step S seed"` |
-| [core/src/session.cpp:360](../core/src/session.cpp#L360) | `apply_command` | `"main: cancelled session"` |
-| [core/src/session.cpp:372](../core/src/session.cpp#L372) | `apply_command` | `"session.load: missing input buffer"` |
-| [core/src/session.cpp:379](../core/src/session.cpp#L379) | `apply_command` | `"command outside pass head"` |
-| [core/src/session.cpp:387](../core/src/session.cpp#L387) | `apply_command` | `"session.save: missing output buffer"` |
-| [core/src/session.cpp:425](../core/src/session.cpp#L425) | `apply_command` | `"ProcMenu: invalid speed"` |
-| [core/src/session.cpp:436](../core/src/session.cpp#L436) | `apply_command` | `"ProcMapEvent: scent requires an open Map and mode 4..8"` |
-| [core/src/session.cpp:448](../core/src/session.cpp#L448) | `apply_command` | `"logical-v2: unsupported window close"` |
-| [core/src/session.cpp:496](../core/src/session.cpp#L496) | `apply_command` | `"logical-v2: unsupported command"` |
-| [core/src/session.cpp:504](../core/src/session.cpp#L504) | `begin_pass` | `"SpecialXfer: waiting for selection of a black colony"` |
-| [core/src/session.cpp:506](../core/src/session.cpp#L506) | `begin_pass` | `"main: expected pass head"` |
-| [core/src/session.cpp:508](../core/src/session.cpp#L508) | `begin_pass` | `"main: waiting for modal input"` |
-| [core/src/session.cpp:511](../core/src/session.cpp#L511) | `begin_pass` | `"main: waiting for scenario choice"` |
-| [core/src/session.cpp:518](../core/src/session.cpp#L518) | `begin_pass` | `"main: invalid GameSpeed"` |
-| [core/src/session.cpp:541](../core/src/session.cpp#L541) | `finish_pass` | `"main: no pending pass"` |
-| [core/src/session.cpp:544](../core/src/session.cpp#L544) | `finish_pass` | `"main: incomplete EndGameDialog"` |
+| [core/src/session.cpp:106](../core/src/session.cpp#L106) | `window_draw` | `"win_DrawWindow: invalid exposure flags"` |
+| [core/src/session.cpp:137](../core/src/session.cpp#L137) | `close_window` | `"win_Close: window is not open"` |
+| [core/src/session.cpp:164](../core/src/session.cpp#L164) | `open_window` | `"logical-v2: unsupported window"` |
+| [core/src/session.cpp:191](../core/src/session.cpp#L191) | `select_tile` | `"MapAreaEvent: invalid tile"` |
+| [core/src/session.cpp:197](../core/src/session.cpp#L197) | `select_tile` | `"processEdit: invalid tile or tool context"` |
+| [core/src/session.cpp:258](../core/src/session.cpp#L258) | `finish_load` | `"SetEditWinTitle: CurGameType"` |
+| [core/src/session.cpp:261](../core/src/session.cpp#L261) | `finish_load` | `"SetMapPlane: MapPlane"` |
+| [core/src/session.cpp:265](../core/src/session.cpp#L265) | `finish_load` | `"SetYardMode: YardMode"` |
+| [core/src/session.cpp:279](../core/src/session.cpp#L279) | `finish_load` | `"SetMapTitle: YardMode"` |
+| [core/src/session.cpp:309](../core/src/session.cpp#L309) | `start_quick` | `"logical-v2: new_game requires a fresh session"` |
+| [core/src/session.cpp:311](../core/src/session.cpp#L311) | `start_quick` | `"logical-v2: zero first-step S seed"` |
+| [core/src/session.cpp:362](../core/src/session.cpp#L362) | `apply_command` | `"main: cancelled session"` |
+| [core/src/session.cpp:374](../core/src/session.cpp#L374) | `apply_command` | `"session.load: missing input buffer"` |
+| [core/src/session.cpp:381](../core/src/session.cpp#L381) | `apply_command` | `"command outside pass head"` |
+| [core/src/session.cpp:389](../core/src/session.cpp#L389) | `apply_command` | `"session.save: missing output buffer"` |
+| [core/src/session.cpp:427](../core/src/session.cpp#L427) | `apply_command` | `"ProcMenu: invalid speed"` |
+| [core/src/session.cpp:438](../core/src/session.cpp#L438) | `apply_command` | `"ProcMapEvent: scent requires an open Map and mode 4..8"` |
+| [core/src/session.cpp:450](../core/src/session.cpp#L450) | `apply_command` | `"logical-v2: unsupported window close"` |
+| [core/src/session.cpp:498](../core/src/session.cpp#L498) | `apply_command` | `"logical-v2: unsupported command"` |
+| [core/src/session.cpp:506](../core/src/session.cpp#L506) | `begin_pass` | `"SpecialXfer: waiting for selection of a black colony"` |
+| [core/src/session.cpp:508](../core/src/session.cpp#L508) | `begin_pass` | `"main: expected pass head"` |
+| [core/src/session.cpp:510](../core/src/session.cpp#L510) | `begin_pass` | `"main: waiting for modal input"` |
+| [core/src/session.cpp:513](../core/src/session.cpp#L513) | `begin_pass` | `"main: waiting for scenario choice"` |
+| [core/src/session.cpp:520](../core/src/session.cpp#L520) | `begin_pass` | `"main: invalid GameSpeed"` |
+| [core/src/session.cpp:543](../core/src/session.cpp#L543) | `finish_pass` | `"main: no pending pass"` |
+| [core/src/session.cpp:546](../core/src/session.cpp#L546) | `finish_pass` | `"main: incomplete EndGameDialog"` |
 | [core/src/tutorial.cpp:164](../core/src/tutorial.cpp#L164) | `lesson_done` | `"LessonDone: MeLocX/MeLocY outside MapA"` |
 | [core/src/view_commands2.cpp:16](../core/src/view_commands2.cpp#L16) | `toggle_graph` | `"ToggleHistButton: invalid series"` |
 | [core/src/view_commands2.cpp:57](../core/src/view_commands2.cpp#L57) | `info_event` | `"ProcInfoEvent: invalid card link"` |
 | [core/src/view_commands2.cpp:88](../core/src/view_commands2.cpp#L88) | `open_view` | `"ProcMenu: invalid view"` |
 | [core/src/view_commands2.cpp:100](../core/src/view_commands2.cpp#L100) | `yard_mode` | `"SetYardMode: invalid mode"` |
-| [core/src/view_commands2.cpp:242](../core/src/view_commands2.cpp#L242) | `history_plot` | `"drawHistGraph: invalid plot height"` |
-| [core/src/view_commands2.cpp:305](../core/src/view_commands2.cpp#L305) | `open_prompt` | `"ui_choice_prompt: nested prompt"` |
-| [core/src/view_commands2.cpp:333](../core/src/view_commands2.cpp#L333) | `dismiss_or_center` | `"dialog: result outside button set"` |
-| [core/src/view_commands2.cpp:391](../core/src/view_commands2.cpp#L391) | `view_command` | `"EditScentMenu: invalid layer"` |
-| [core/src/view_commands2.cpp:466](../core/src/view_commands2.cpp#L466) | `view_command` | `"view command: unsupported operation"` |
+| [core/src/view_commands2.cpp:246](../core/src/view_commands2.cpp#L246) | `history_plot` | `"drawHistGraph: invalid plot height"` |
+| [core/src/view_commands2.cpp:309](../core/src/view_commands2.cpp#L309) | `open_prompt` | `"ui_choice_prompt: nested prompt"` |
+| [core/src/view_commands2.cpp:337](../core/src/view_commands2.cpp#L337) | `dismiss_or_center` | `"dialog: result outside button set"` |
+| [core/src/view_commands2.cpp:395](../core/src/view_commands2.cpp#L395) | `view_command` | `"EditScentMenu: invalid layer"` |
+| [core/src/view_commands2.cpp:470](../core/src/view_commands2.cpp#L470) | `view_command` | `"view command: unsupported operation"` |
 | [core/src/world_generation.cpp:161](../core/src/world_generation.cpp#L161) | `frac_sin` | `"fracSIN: missing sine_quadrant_resource (1000/kind 9)"` |
 | [core/src/world_generation.cpp:540](../core/src/world_generation.cpp#L540) | `init_controls` | `"gr_BitMapSize: missing knob dimensions"` |
 | [core/src/world_generation.cpp:546](../core/src/world_generation.cpp#L546) | `init_controls` | `"win_GetObjRect: missing rectangle"` |
@@ -162,8 +162,8 @@ Each record has verdict `excluded` in the pinned export’s `contracts.edge_case
 | [core/src/digging.cpp:232](../core/src/digging.cpp#L232) | `dig_tile_them` | `"DigTileThem.row-zero: column outside nest"` | `DigTileThem.row-zero` |
 | [core/src/experiment_commands.cpp:25](../core/src/experiment_commands.cpp#L25) | `choose_tool` | `"GetSM.invalid-scent: expected scent subtype 0..4"` | `GetSM.invalid-scent` |
 | [core/src/experiment_commands.cpp:305](../core/src/experiment_commands.cpp#L305) | `get_sm` | `"GetSM.invalid-scent: expected scent subtype 0..4"` | `GetSM.invalid-scent` |
-| [core/src/life_tiles.cpp:909](../core/src/life_tiles.cpp#L909) | `is_player_at` | `"IsItYellow.invalid-plane: unsupported plane"` | `IsItYellow.invalid-plane` |
-| [core/src/life_tiles.cpp:1204](../core/src/life_tiles.cpp#L1204) | `try_player_drop_or_lift` | `"EatMyFood.invalid-kind: unsupported MeFoodInType"` | `EatMyFood.invalid-kind` |
+| [core/src/life_tiles.cpp:910](../core/src/life_tiles.cpp#L910) | `is_player_at` | `"IsItYellow.invalid-plane: unsupported plane"` | `IsItYellow.invalid-plane` |
+| [core/src/life_tiles.cpp:1206](../core/src/life_tiles.cpp#L1206) | `try_player_drop_or_lift` | `"EatMyFood.invalid-kind: unsupported MeFoodInType"` | `EatMyFood.invalid-kind` |
 | [core/src/map_patches.cpp:40](../core/src/map_patches.cpp#L40) | `fill_map` | `"FillMapLegs.negative-row: row before -1"` | `FillMapLegs.negative-row` |
 | [core/src/presentation.cpp:661](../core/src/presentation.cpp#L661) | `edit_update_draw` | `"DrawBalloons.hidden-prefix: stale queue reaches out-of-range handle slot"` | `DrawBalloons.hidden-prefix` |
 | [core/src/yard.cpp:274](../core/src/yard.cpp#L274) | `sim_kid_inside` | `"SimKidInside.invalid-node: no length for node"` | `SimKidInside.invalid-node` |
@@ -215,5 +215,5 @@ These command arms call `effect` directly. The app handles their presentation in
 | Site | Enclosing function | Operation |
 |---|---|---|
 | [core/src/view_commands2.cpp:64](../core/src/view_commands2.cpp#L64) | `info_event` | PopUpInfoWindow. The app displays the selected link. |
-| [core/src/view_commands2.cpp:378](../core/src/view_commands2.cpp#L378) | `view_command` | win_DrawHistoryWindow. The app selects the sample. |
-| [core/src/view_commands2.cpp:441](../core/src/view_commands2.cpp#L441) | `view_command` | AboutDialog. The app opens the About page. |
+| [core/src/view_commands2.cpp:382](../core/src/view_commands2.cpp#L382) | `view_command` | win_DrawHistoryWindow. The app selects the sample. |
+| [core/src/view_commands2.cpp:445](../core/src/view_commands2.cpp#L445) | `view_command` | AboutDialog. The app opens the About page. |

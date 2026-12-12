@@ -25,7 +25,8 @@ void LogicalClock::advance() {
     ++tick;
     bios = (u32{0xc0058} + tick) % 0x1800b0;
     if (!bios) midnight = true;
-    countdown = countdown > 5 ? countdown - 5 : u16{0};
+    if (countdown > 5) countdown -= 5;
+    else countdown = 0;
 }
 
 // recon: WaitedEnough (src/window/alerts.c)
@@ -166,7 +167,8 @@ void open_window(Game& g, Window window, EditInput& edit) {
 
 // recon: SetGoalsY (src/ui/yellow_commands.c)
 void set_goals(Player& p, i16 plane, i16 x, i16 y) {
-    p.goal_plane = plane == 0 ? i16{1} : plane;
+    constexpr i16 surface = 1;
+    p.goal_plane = plane ? plane : surface;
     p.goal_x = x;
     p.goal_y = y;
     p.crazy_count = -2;

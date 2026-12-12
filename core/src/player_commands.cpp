@@ -98,8 +98,9 @@ bool other_edit_selection(Game& g, i16 x, i16 y, bool action, ActionInput& input
         return false;
     if (!action) wait_for_click(input);
     p.died = 0;
+    constexpr i16 surface = 1;
     if (g.controls.tool == game_tool::life_transfer) {
-        exchange_lives(g, plane ? plane : i16{1}, x, y, input);
+        exchange_lives(g, plane ? plane : surface, x, y, input);
         return true;
     }
     if (g.controls.tool == game_tool::spider_target) {
@@ -123,11 +124,11 @@ bool other_edit_selection(Game& g, i16 x, i16 y, bool action, ActionInput& input
         if (p.target_index < 0) return true;
         p.command = ((p.color ^ life) & 0x80) ? i16{3} : i16{4};
         p.target_life = life;
-        p.target_plane = plane ? plane : i16{1};
+        p.target_plane = plane ? plane : surface;
         p.target_x = x;
         p.target_y = y;
     } else p.command = action ? i16{1} : i16{0};
-    p.goal_plane = plane ? plane : i16{1};
+    p.goal_plane = plane ? plane : surface;
     p.goal_x = x;
     p.goal_y = y;
     p.crazy_count = -2;

@@ -92,7 +92,8 @@ u8 colour(const Game& g, i16 mode, i16 x, i16 y) {
     default: throw Fault("map_render_immediate: expected MapMode 1..8");
     }
     const u8 c = (*grid)[x >> 1][y >> 1];
-    return c ? u8((c >> 5) + 16) : u8{11};
+    if (!c) return 11;
+    return u8((c >> 5) + 16);
 }
 
 }  // namespace

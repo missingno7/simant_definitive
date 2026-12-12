@@ -66,8 +66,9 @@ static void surface() {
         place_pill_tile(g, x, 9, 0x69);
     }
     make_pill_food(g);
+    constexpr i16 food = 0x4b;
     for (i16 x = 20; x <= 25; ++x)
-        CHECK(g.surface.terrain[x][9] == (x < 24 ? i16{0x4b} : x));
+        CHECK(g.surface.terrain[x][9] == (x < 24 ? food : x));
     CHECK(!g.surface.food);
     CHECK(!pill_get_life(g, 128, 9));
 

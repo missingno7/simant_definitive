@@ -13,7 +13,7 @@ Last update: 2026-12-12.
 |---|---|
 | `simant_recon` gate (`python tools/validate.py`) at `39789da2` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (13 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 14 topics, 1,734 functions, 978 globals |
-| `simant_definitive` `python tools/check.py` | 36 of 36 tests pass under GCC 12.2 (with SDL3), 33 of 33 under MSVC 19.50 (application skipped: the SDL3 SDK on this machine is a MinGW package), with the original game files and the vector package |
+| `simant_definitive` `python tools/check.py` | 37 of 37 tests pass under GCC 12.2 (with SDL3), 34 of 34 under MSVC 19.50 (application skipped: the SDL3 SDK on this machine is a MinGW package), with the original game files and the vector package |
 | Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 4,980 calls of 400 functions, all bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
 | Whole games (`oracle/compare.py`, `test_scenarios`) | all eight `logical-v2` Quick Game scenarios: 3,700 snapshots of the whole semantic state identical to the original after every simulation step (speeds Slow to Ultra, pause, view and tile commands, yard view); a mutated random draw is reported at step 10 with the element |
 | Whole games against the original's captures (`oracle/compare.py` in `tools/check.py`, the 41 scenarios of the pinned package) | all 31,008 steps identical, among them a Full Game won without cheats in 8,385 steps (red eliminated, 25 house colonies, payoff, score 3,712,990, chooser), the player's transfer to another colony when the queen dies, spider control, the Experimental submenus, Yard queen placement, weights, health warnings and all 28 cheats; also Tutorial, Quick, Full and Experimental games, rain, mower, spider, ant lions, caterpillar, raids, mating flight, founding, the house, colony loss, death and rebirth, victory and the end-of-game chooser, six cases that save and reload; a changed swarm limit is reported at step 2,154 of the Full House game, and a house eviction threshold lowered by one at step 8,097 of the Full Game victory |
@@ -69,14 +69,12 @@ Published since the reimplementation started, each with a verifier in the gate:
 ## Work queue
 
 **Running**
-1. `msvc-cond`: a conditional expression mixing two of the integer types compiled without
-   a diagnostic under MSVC and gave an uninitialised value (found in the application's Yard
-   toggle, fixed there). Isolate the trigger, make it a compile error on both compilers,
-   fix every instance, and report whether any instance in the core computed differently.
+1. `ui-2`: menus, information cards, pop-ups, inspection and file dialogs from the
+   original's menu and window resources (reported, under review).
+2. `recon-scenarios-3` (reconstruction): the 521 behaviour rows no scenario executes,
+   starting with the 48 that have no known path.
 
 **Next in this repository**
-6. The remaining plain panels (menu, cheats, options, save slots, inspection, information
-   cards) from the original's window definitions.
 7. A resumable save of our own (the original format does not carry the random generators
    or clocks).
 
@@ -120,6 +118,16 @@ Open:
   record): 154 sites, of which 133 guard invalid input, 14 belong to nine records the
   reconstruction excluded, 4 are missing host inputs and 3 are not implemented. All three
   are the zero-seed case of owner question 1 (`InitSow`, `GetOutB`, `GetOutR`).
+
+* **A compiler defect to know about.** MSVC 19.50 (Debug and Release) can skip storing the
+  result of a conditional expression when one arm constructs one of our integer types from
+  a literal and the other arm is selected at run time; the standard defines the value and
+  GCC is right. It gave the Yard toggle an uninitialised value and made the map's scent
+  colours wrong under MSVC (204 instead of 17 or 23), which no test covered. No simulation
+  value differed: both compilers agree on the function vectors, the 41 scenarios and the
+  live comparisons before and after. `tools/check.py` and a test now reject the shape in
+  source (22 sites rewritten; conditionals with two literal arms are unaffected), and the
+  scene tests cover the scent map modes.
 
 ## Worker environment
 

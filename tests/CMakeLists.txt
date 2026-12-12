@@ -82,6 +82,8 @@ target_compile_definitions(test_vectors PRIVATE SIMANT_ROOT="${PROJECT_SOURCE_DI
 set_tests_properties(test_vectors PROPERTIES SKIP_RETURN_CODE 77)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME test_num_arms
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test_num_arms.py")
 add_test(NAME test_stops
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test_stops.py")
 add_test(NAME test_audio_sites

@@ -104,7 +104,8 @@ int main() try {
         continue_end_dialog(panel, u16::wrap(ticks));
         CHECK(panel.sim == expected);
         CHECK(panel.schedule.clock.tick == u32::wrap(ticks));
-        CHECK(panel.audio.playback.song == (ticks < 3 ? i16{10010} : theme));
+        constexpr i16 intro = 10010;
+        CHECK(panel.audio.playback.song == (ticks < 3 ? intro : theme));
     }
     return simant_test::result();
 } catch (const std::exception& e) {

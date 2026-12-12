@@ -425,7 +425,7 @@ void dispatch(Game& g, const Command& c, std::size_t index) {
     case Kind::pause: require(g.clocks.paused == (paused ^ 1)); break;
     case Kind::silly: require(a.silly == (silly ^ 1)); break;
     case Kind::plane: require(v.plane == c.value && v.mode == c.value); break;
-    case Kind::map_mode: require(v.mode == (mode == c.value ? i16{1} : c.value)); break;
+    case Kind::map_mode: require(mode == c.value ? v.mode == 1 : v.mode == c.value); break;
     case Kind::open: case Kind::open_view: require(s.open(c.window)); break;
     case Kind::close: require(!s.open(c.window)); break;
     case Kind::yard_mode:

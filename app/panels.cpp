@@ -596,9 +596,11 @@ void Layout::content(const Game& g, const Screen& screen) {
             item(69,315,128,"Previous",{Kind::window_focus_step,-rows});
         }
         item(204,315,128,"Close",{Kind::dialog_continue});
-        if (!page.offset || static_cast<std::size_t>(page.offset-1+rows) < credits.size())
-            item(339,315,128,page.offset ? "More" : "Credits",
-                 {Kind::window_focus_step,page.offset ? i16{rows} : i16{1}});
+        if (!page.offset || static_cast<std::size_t>(page.offset-1+rows) < credits.size()) {
+            i16 step = 1;
+            if (page.offset) step = rows;
+            item(339,315,128,page.offset ? "More" : "Credits",{Kind::window_focus_step,step});
+        }
         break;
     }
     case Page::help:

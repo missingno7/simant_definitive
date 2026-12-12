@@ -64,7 +64,7 @@ static void sim_rng_two_draw_helpers_consume_fixed_counts() {
 
     rng = start;
     const i16 sign = plain.rand2();
-    const i16 expected = sign ? i16(-smaller) : smaller;
+    const i16 expected = sign ? -smaller : smaller;
     CHECK(rng.signed_min_of_two(100) == expected);
     CHECK(rng == plain);
 }

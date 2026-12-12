@@ -182,7 +182,8 @@ void map_controls(Screen& s, Canvas c, const WindowArt& art, const Game& g) {
     art.label(c,25,std::to_string(g.black.adults.raw()),3);
     art.label(c,26,std::to_string(g.red.adults.raw()),3);
     bar(27,g.black.health,100);
-    bar(28,g.red.adults ? g.red.health : i16{0},100);
+    constexpr i16 empty = 0;
+    bar(28,g.red.adults ? g.red.health : empty,100);
     bar(29,g.black.adults,peak);
     bar(30,g.red.adults,peak);
 }
@@ -192,8 +193,7 @@ void yard_controls(Screen& s, Canvas c, const WindowArt& art, const Game& g) {
     const auto mode = g.view.yard_mode;
     art.picture(c,4);
     s.bind(art.box(7),{Kind::return_patch});
-    // Yard and House toggle. Assigned, not a conditional expression: MSVC leaves
-    // the operand uninitialised when one arm is a literal-constructed Num.
+    // Yard and House toggle.
     i16 other{0};
     if (mode == 0) other = i16{1};
     s.bind(art.box(8),{Kind::yard_mode,other,0,Window::yard});

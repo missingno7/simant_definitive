@@ -952,8 +952,9 @@ void start_migrate(Game& g, i16 x, i16 y) {
     if (yard.migrate_y < 0 || yard.migrate_y > 15)
         // stop: excluded StartMigrate.invalid
         throw Fault("StartMigrate.invalid: source row outside the column preceding YMapPopB");
-    const u8 population = yard.migrate_x == -1 ? u8(g.tables.uncarry[yard.migrate_y])
-                                              : yard.black[yard.migrate_x][yard.migrate_y];
+    u8 population;
+    if (yard.migrate_x == -1) population = u8(g.tables.uncarry[yard.migrate_y]);
+    else population = yard.black[yard.migrate_x][yard.migrate_y];
     if (population == 0) yard.migrate_x = -1;
 }
 

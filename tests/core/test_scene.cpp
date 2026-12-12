@@ -34,6 +34,13 @@ static void cells() {
     CHECK(overview.size() == 4097);
     CHECK(std::get<Colour>(overview.front().content).index == 1);
     CHECK(overview.back().at.x == 2 && std::get<Outline>(overview.back().content).rows == 6);
+    // map_expand_scent_colours doubles each sample in both directions.
+    g.black.home_scent[0][0] = 33;
+    g.black.home_scent[1][0] = 255;
+    overview = map(g, 4, {});
+    CHECK(std::get<Colour>(overview.at(0).content).index == 17);
+    CHECK(std::get<Colour>(overview.at(2).content).index == 23);
+    CHECK(std::get<Colour>(overview.at(4).content).index == 11);
     g.surface.terrain[0][0] = 144;
     CHECK_FAULT(map(g, 1, {}));
     g.red.nest.terrain[0][1] = 160;

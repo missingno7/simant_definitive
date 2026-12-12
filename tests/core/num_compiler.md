@@ -67,3 +67,23 @@ With a signed char parameter `x = -128`, MSC emits NEG AX for `x / -1`, returnin
 parameter `y = 1` returns 0. The scan found neither a literal -1 divisor nor a
 small unsigned int suffix in the simulation C expressions. The model does not
 attempt to reproduce context-dependent optimizer rewrites.
+
+## Host compiler regression in conditional expressions
+
+For `i16 mode`, both `mode ^ 1` and `i16{0}` are `i16` prvalues. C++20
+[expr.cond] gives `mode < 2 ? mode ^ 1 : i16{0}` the value of the selected
+operand. The immediate invocation `i16{0}` satisfies [expr.const]. The
+condition can be evaluated at runtime.
+
+MSVC 19.50 x64 left the result uninitialised when selecting the other arm
+in a local, aggregate member or return value, in Debug and Release. Either
+arm can contain the immediate constructor. The reproducer in
+`tests/test_num_arms.py` fails without a diagnostic. Naming the constant
+before the conditional works, as do two simple literal arms.
+
+C++20 [over.oper] does not allow overloading `?:`. Removing conversions
+between integer widths would leave these same-type arms valid. The literal
+constructor must stay immediate to reject runtime built-ins and out-of-range
+literals. Consequently `tools/check.py` checks the source spellings, including
+casts, and allows matching pairs such as `flag ? i16{1} : i16{0}`. Use a
+named constant or an `if` when one arm is computed.

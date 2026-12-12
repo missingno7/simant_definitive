@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -18,6 +19,44 @@ import sys
 import stops
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+# MSVC 19.50 can omit the runtime arm's store when the other arm explicitly
+# calls Num's consteval constructor. Two simple literal arms have no such path.
+# Match whole tokens. Conservatively include casts and nonliteral arguments,
+# whose types a source check cannot determine.
+NUM_TYPE = r"(?:[iu](?:8|16|32)|Num < [^<>]+ >)"
+LITERAL = r"\{ (?:- )?[0-9]\w* \}"
+NUM_ARM = re.compile(
+    rf"\? (?P<pair>{NUM_TYPE}) {LITERAL} : (?P=pair) {LITERAL}" r"(?= [),;\]}:]|$)|"
+    r"(?<!:)[?:] (?:\( )*(?:static_cast < )?(?:const )?(?::: )?(?:simant :: )?"
+    + NUM_TYPE + r" (?:const )?(?:> )?[({)]"
+)
+
+
+def unsafe_num_arms(source):
+    if "?" not in source:
+        return
+    tokens = [m for m in stops.TOKEN.finditer(source) if not m[0].startswith(("//", "/*"))]
+    code = " ".join("_" if m[0].startswith(("'", '"', 'R"')) else m[0] for m in tokens)
+    for arm in NUM_ARM.finditer(code):
+        if arm["pair"]:
+            continue
+        # Only separators contain spaces. Map the offending token back to its line.
+        token = tokens[code.count(" ", 0, arm.start())]
+        yield source.count("\n", 0, token.start()) + 1
+
+
+def check_num_arms():
+    errors = []
+    for folder in ("core", "app", "render", "audio", "resources", "oracle", "tests"):
+        for path in sorted((ROOT / folder).rglob("*")):
+            if path.suffix in (".cpp", ".hpp", ".h", ".cc"):
+                for line in unsafe_num_arms(path.read_text(encoding="utf-8")):
+                    errors.append(f"{path.relative_to(ROOT)}:{line}: Num constructor in ?: arm "
+                                  "(MSVC 19.50 miscompile). Use a named constant or an if.")
+    if errors:
+        sys.exit("\n".join(errors))
 
 
 def visual_studio_tool(relative):
@@ -44,6 +83,7 @@ def main():
     parser.add_argument("--no-sdl", action="store_true", help="test the build without SDL3")
     args = parser.parse_args()
 
+    check_num_arms()
     cmake = find("cmake", "CMake/bin/cmake.exe")
     ctest = str(pathlib.Path(cmake).with_name("ctest" + pathlib.Path(cmake).suffix))
     configure = [cmake, "-S", str(ROOT), "-B", args.build_dir, "-G", args.generator, "-DCMAKE_BUILD_TYPE=Debug"]

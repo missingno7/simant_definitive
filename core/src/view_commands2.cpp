@@ -188,14 +188,18 @@ i32 calc_score(const Game& g, Array<i16, 8>& scores) {
     }
     i16 n = sum2 + sum;
     if (n > 0) scores[1] = i32(sum) * 100 / n;
-    scores[2] = h.eggs_laid > 0 ? (h.eggs_laid - h.eggs_died) * 100 / h.eggs_laid : i32{100};
+    if (h.eggs_laid > 0) scores[2] = (h.eggs_laid - h.eggs_died) * 100 / h.eggs_laid;
+    else scores[2] = 100;
     n = g.black.lost + g.red.lost;
-    scores[3] = n > 0 ? g.black.lost * 100 / n : i16{100};
+    if (n > 0) scores[3] = g.black.lost * 100 / n;
+    else scores[3] = 100;
     if (g.type == game_type::full || g.type == game_type::experimental) {
         n = g.red.colonies_started + g.black.colonies_started;
-        scores[4] = n > 0 ? i32(g.black.colonies_started) * 100 / n : i32{100};
+        if (n > 0) scores[4] = i32(g.black.colonies_started) * 100 / n;
+        else scores[4] = 100;
         n = g.black.colonies_killed + g.black.colonies_started;
-        scores[5] = n > 0 ? i32(g.black.colonies_started) * 100 / n : i32{100};
+        if (n > 0) scores[5] = i32(g.black.colonies_started) * 100 / n;
+        else scores[5] = 100;
         sum = 0;
         for (i16 j = 0; j < 16; ++j)
             for (k = j < 5 ? i16{3} : i16{2}; k < 12; ++k)

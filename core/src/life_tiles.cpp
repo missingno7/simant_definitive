@@ -195,8 +195,8 @@ void set_life(Game& g, i16 plane, i16 x, i16 y, i16 value) {
 
 // recon: SetQueenTail (src/simulation/life_tiles.c)
 void set_queen_tail(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 value) {
-    set_life(g, plane, x + g.tables.dx[dir ^ 4], y + g.tables.dy[dir ^ 4],
-             (value == 0xff) ? i16{0xfe} : value);
+    if (value == 0xff) value = 0xfe;
+    set_life(g, plane, x + g.tables.dx[dir ^ 4], y + g.tables.dy[dir ^ 4], value);
 }
 
 // recon: SetMyLife (src/simulation/life_tiles.c)
@@ -381,7 +381,8 @@ void clear_player_life(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 dir) {
 // recon: MoveMyLife (src/simulation/life_tiles.c)
 void move_player_life(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 dir) {
     clear_player_life(g, g.player.plane, g.player.x, g.player.y, g.player.type, g.player.direction);
-    set_player_life(g, plane == 0 ? i16{1} : plane, x, y, type, dir, 0xff);
+    if (!plane) plane = 1;
+    set_player_life(g, plane, x, y, type, dir, 0xff);
 }
 
 // recon: DoEditAndMapUpdateDraw (src/simulation/life_tiles.c)
@@ -919,7 +920,8 @@ i16 is_less_than_hole(const Game& g, i16 x) {
 
 // recon: IsSamePlane (src/simulation/life_tiles.c)
 i16 is_same_plane(const Game& g, i16 plane) {
-    if (g.player.plane == (plane == 0 ? i16{1} : plane)) return 1;
+    if (!plane) plane = 1;
+    if (g.player.plane == plane) return 1;
     return 0;
 }
 
