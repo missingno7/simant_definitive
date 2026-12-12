@@ -48,7 +48,7 @@ void check_zero_seed(const Game& g, const Fault& e) {
     if (message == "GetOutR: zero S state repeats a northward retry without a hole") throw ZeroSeed{"GetOutR"};
 }
 
-struct Counts { std::uint64_t admitted{}, refused{}, avoided{}; };
+struct Counts { std::uint64_t admitted{}, refused{}; };
 struct Catalogue {
     std::map<Id, Command> commands;
     std::map<Id, Counts> counts;
@@ -95,8 +95,16 @@ void check_plane(const Json& lists, const AntList<N>& ants, const Array<Array<u8
         if (ant.null() != !ants.type[i]) throw Fault("tombstone_projection " + path());
         if (ant.null()) continue;
         const auto x = ant.at("x").integer(), y = ant.at("y").integer();
-        if (x < 0 || x >= static_cast<int>(Width) || y < 0 || y >= 64) throw Fault("live_position " + path());
         const auto caste = ant.at("caste").integer();
+        // invariants.py::live_position also checks the direction of a returning queen.
+        bool valid = x >= 0 && x < static_cast<int>(Width);
+        if (Width == 64 && x >= 64 && ant.at("mode").integer() == 9 &&
+            ant.at("colony").str() + "_nest" == name) {
+            const auto& d = ant.at("direction").str();
+            if (d == "E") valid = (caste == 12 && x <= 129) || (caste == 13 && x <= 128);
+            else valid = caste == 13 && x == 64 && (d == "SW" || d == "W" || d == "NW");
+        }
+        if (!valid || y < 0 || y >= 64) throw Fault("live_position " + path());
         auto nonzero = [&](Id key) { return !ant.at(key).null() && ant.at(key).integer(); };
         if (ant.at("plane").str() != name || (!caste && ant.at("colony").str() == "black" &&
             !nonzero("egg_age") && !nonzero("fight_frame"))) throw Fault("tombstone_projection " + path());
@@ -148,10 +156,8 @@ bool same_list(const AntList<N>& a, const AntList<N>& b) {
 // walks inclusively backwards, so the first slot wins even if a tombstone.
 // The unsaved slot at capacity belongs to the recipient. SetMyLife overlays
 // the player and, for a queen, SetQueenTail (src/simulation/life_tiles.c).
-template<class Grid, std::size_t N>
-void loaded_life(const Game& g, i16 plane, const Grid& life, const AntList<N>& ants) {
-    Grid expected;
-    for (i16 i = ants.end; i >= 0; --i) expected[ants.x[i]][ants.y[i]] = ants.type[i];
+template<class Grid>
+void loaded_life(const Game& g, i16 plane, const Grid& life, Grid& expected) {
     const auto& p = g.player;
     if (!p.mode && p.plane == plane) {
         auto mark = [&](i16 x, i16 y, u8 type) {
@@ -168,7 +174,33 @@ void roundtrip(const Game& g, const Game& prepared) {
     Game copy = prepared;
     load(copy, save(g));
     if (copy.clocks.paused != 1) throw Fault("roundtrip_pause");
-    if (!same_list(g.surface.ants, copy.surface.ants) ||
+    // Independent projection in load order. Red can overwrite even inactive
+    // surface slots *after* the surface deposits, and black can write into red.
+    SurfaceGrid surface;
+    NestGrid black, red;
+    auto expected = g.surface.ants;
+    auto deposit = [&](const auto& source, const auto& recipient, auto& grid, int plane) {
+        for (i16 i = source.end; i >= 0; --i) {
+            const auto& ants = i.raw() == static_cast<int>(source.x.size()) - 1 ? recipient : source;
+            const auto x = ants.x[i], y = ants.y[i], type = ants.type[i];
+            if (plane == 1) {
+                const i16 col = x + y / 64, row = y % 64;
+                if (col >= 192) red[col - 192][row] = type;
+                else if (col >= 128) black[col - 128][row] = type;
+                else surface[col][row] = type;
+            } else if (x < 64) grid[x][y] = type;
+            else if (plane == 2 && x < 128) red[x - 64][y] = type;
+            else {
+                const auto k = static_cast<std::size_t>(64 * (x.raw() - (plane == 2 ? 128 : 64)) + y.raw());
+                std::array fields{&expected.x, &expected.y, &expected.mode, &expected.type, &expected.status};
+                (*fields.at(k / 1001))[k % 1001] = type;
+            }
+        }
+    };
+    deposit(g.surface.ants, prepared.surface.ants, surface, 1);
+    deposit(g.black.nest.ants, prepared.black.nest.ants, black, 2);
+    deposit(g.red.nest.ants, prepared.red.nest.ants, red, 3);
+    if (!same_list(expected, copy.surface.ants) ||
         !same_list(g.black.nest.ants, copy.black.nest.ants) ||
         !same_list(g.red.nest.ants, copy.red.nest.ants)) throw Fault("roundtrip: ants");
     if (g.surface.terrain != copy.surface.terrain || g.black.nest.terrain != copy.black.nest.terrain ||
@@ -179,9 +211,9 @@ void roundtrip(const Game& g, const Game& prepared) {
     if (g.yard.seeds != copy.yard.seeds) throw Fault("roundtrip: generation_seeds");
     if (g.type != copy.type) throw Fault("roundtrip: game.type");
     if (g.clocks.game_time != copy.clocks.game_time) throw Fault("roundtrip: game_time");
-    loaded_life(copy, 1, copy.surface.life, copy.surface.ants);
-    loaded_life(copy, 2, copy.black.nest.life, copy.black.nest.ants);
-    loaded_life(copy, 3, copy.red.nest.life, copy.red.nest.ants);
+    loaded_life(copy, 1, copy.surface.life, surface);
+    loaded_life(copy, 2, copy.black.nest.life, black);
+    loaded_life(copy, 3, copy.red.nest.life, red);
 }
 
 struct Play : SessionInput {
@@ -354,30 +386,6 @@ struct Play : SessionInput {
                 for (auto weight : c.weights) std::cerr << ' ' << weight.raw();
             std::cerr << '\n';
         }
-        // CheatKeys.queen-right-edge covers the initial spill, but the
-        // appended out-of-grid head violates live_position and SimQueenB/R
-        // subsequently index LifeB/R with that same column.
-        if (c.kind == Kind::cheat && game.player.x >= 62 &&
-            (c.cheat == Cheat::create_black_queen || c.cheat == Cheat::create_red_queen)) {
-            const auto& colony = c.cheat == Cheat::create_black_queen ? game.black : game.red;
-            if (colony.nest.ants.end < ant_ids::nest_limit) {
-                ++counts.avoided;
-                if (trace) std::cerr << "avoided: queen outside nest\n";
-                return false;
-            }
-        }
-        // processEdit tests IsItYellow(MePlane,x,y) even when the displayed
-        // plane is surface. The right half would read past LifeB or LifeR.
-        const auto& v = game.view;
-        if (c.kind == Kind::walk && c.plane == v.plane && v.plane == 1 && c.value >= 64 &&
-            (game.player.plane == 2 || game.player.plane == 3) && !game.player.mode &&
-            game.controls.tool == game_tool::normal && game.schedule.open(Window::edit) &&
-            c.value >= v.origin[0] && c.value < v.origin[0] + v.columns &&
-            c.y >= v.origin[1] && c.y < v.origin[1] + v.rows) {
-            ++counts.avoided;
-            if (trace) std::cerr << "avoided: IsItYellow outside nest\n";
-            return false;
-        }
         if (availability(game, c).allowed()) {
             if (c.kind == Kind::save && c.file_select && !c.buffer->empty()) {
                 open_prompt(game, Prompt::yes_no);
@@ -534,8 +542,7 @@ int main(int argc, char** argv) {
                       << std::hex << play.digest << std::dec << ' ' << stop << std::endl;
         }
         for (const auto& [id, counts] : catalogue.counts)
-            std::cout << "command " << id << ' ' << counts.admitted << ' ' << counts.refused
-                      << ' ' << counts.avoided << '\n';
+            std::cout << "command " << id << ' ' << counts.admitted << ' ' << counts.refused << '\n';
         std::cout.flush();
         if (!std::cout) throw Fault("digest write failed");
     } catch (const std::exception& e) {

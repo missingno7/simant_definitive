@@ -7,7 +7,7 @@
 
 using namespace simant;
 
-int main() {
+int main() try {
     const auto* assets = std::getenv("SIMANT_ASSETS");
     const auto* captures = std::getenv("SIMANT_SCENARIOS");
     if (!assets || !captures) return 77;
@@ -60,4 +60,7 @@ int main() {
     }
     std::cout << hits << " first hits, " << failures << " divergent scenarios\n";
     return failures;
+} catch (const std::exception& e) {
+    std::cerr << "audio hits: " << e.what() << '\n';
+    return 1;
 }

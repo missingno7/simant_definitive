@@ -1,4 +1,5 @@
 #include "session_internal.hpp"
+#include "session_view.hpp"
 #include "simant/experiment_commands.hpp"
 
 #include "simant/ant_lists.hpp"
@@ -17,7 +18,7 @@ namespace experiment {
 
 // recon: DoExpMenu (src/ui/experiment_menu.c)
 // A missing submenu choice retains the previous signed byte.
-i16 choose_tool(Game& g, i16 tool, std::optional<i16> subtype) {
+i16 choose_tool(Game& g, i16 tool, std::optional<i16> subtype, const EditInput& edit) {
     // stop: invalid
     if (tool < -1 || tool > 7) throw Fault("DoExpMenu: invalid tool");
     if (subtype) {
@@ -33,7 +34,9 @@ i16 choose_tool(Game& g, i16 tool, std::optional<i16> subtype) {
         g.schedule.clock.advance();
         g.controls.experiment_subtypes[tool] = *subtype;
         g.schedule.clock.advance();
+        close_popup(g, edit); // closing the submenu exposes Edit
     }
+    close_popup(g, edit); // closing the tool menu exposes it again
     return tool;
 }
 
@@ -44,10 +47,11 @@ void set_tool(Game& g, i16 tool) {
 
 // recon: EditToolsMenu (src/ui/editor_menus.c)
 // recon: MapToolsMenu (src/ui/minimap.c)
-void tools_menu(Game& g, i16 selection, std::optional<i16> subtype) {
+void tools_menu(Game& g, i16 selection, std::optional<i16> subtype, const EditInput& edit) {
     const auto& p = g.player;
     if (g.type == game_type::quick) {
         if (selection < 0) return;
+        accept_proximity_menu(g, edit, 1);
         set_tool(g, g.controls.experimental_tool);
         g.type = game_type::experimental;
         clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
@@ -56,7 +60,7 @@ void tools_menu(Game& g, i16 selection, std::optional<i16> subtype) {
         effect(g, "SetEditWinTitle", {0, 0});
         effect(g, "myBeginSound", {2, 0, 0x7e});
     } else if (g.type == game_type::experimental) {
-        const i16 item = choose_tool(g, selection, subtype);
+        const i16 item = choose_tool(g, selection, subtype, edit);
         if (item == -1) return;
         if (item == 7) {
             g.type = game_type::quick;
@@ -93,7 +97,7 @@ Inspection inspect(const Game& g, i16 x, i16 y, i16 plane) {
 }
 
 // recon: MagnifyMenu (src/ui/editor_menus.c)
-Inspection magnify(Game& g, i16 x, i16 y, i16 plane) {
+Inspection magnify(Game& g, i16 x, i16 y, i16 plane, const EditInput& edit) {
     const auto [life, mode] = inspect(static_cast<const Game&>(g), x, y, plane);
     if (life < 0) return {life, mode};
     const i16 caste = (life & 0x78) >> 3;
@@ -105,6 +109,7 @@ Inspection magnify(Game& g, i16 x, i16 y, i16 plane) {
     if (mode) effect(g, "win_PrintfAtObj", {0x1d03, EffectArg{"ModeStr", *mode}});
     effect(g, "win_PrintfAtObj", {0x1d04, EffectArg{"LoadStr", caste}});
     effect(g, "win_Close", {0x1d00});
+    close_popup(g, edit);
     return {life, mode};
 }
 
@@ -414,7 +419,7 @@ void do_tool(Game& g, i16 x, i16 y, bool reverse, ActionInput& input) {
     const auto& last = g.controls.experiment_last;
     switch (g.controls.experimental_tool.raw()) {
     case 0:
-        if (get_life(g, g.view.plane, x, y)) magnify(g, x, y, g.view.plane);
+        if (get_life(g, g.view.plane, x, y)) magnify(g, x, y, g.view.plane, input.edit);
         break;
     case 1:
         if (g.view.plane == 1) wall(g, last[0], last[1], x, y, reverse);
@@ -483,20 +488,20 @@ void experiment_command(Game& g, Command c, ActionInput& input) {
         }
         wait_for_click(input);
         g.player.died = 0;
-        experiment::magnify(g, c.value, c.y, g.view.plane);
+        experiment::magnify(g, c.value, c.y, g.view.plane, input.edit);
         return;
     }
     if (!tile && input.front != Window::edit && input.front != Window::map) return;
     if (c.kind == Kind::experiment_enter) {
-        if (g.type == game_type::quick) experiment::tools_menu(g, 0, {});
+        if (g.type == game_type::quick) experiment::tools_menu(g, 0, {}, input.edit);
         return;
     }
     if (g.type != game_type::experimental) return;
-    if (c.kind == Kind::experiment_leave) return experiment::tools_menu(g, 7, {});
+    if (c.kind == Kind::experiment_leave) return experiment::tools_menu(g, 7, {}, input.edit);
     if (c.kind == Kind::experiment_select_tool) {
         // stop: invalid
         if (c.value == 7) throw Fault("DoExpMenu: use experiment_leave for return to ant");
-        return experiment::tools_menu(g, c.value, c.subtype);
+        return experiment::tools_menu(g, c.value, c.subtype, input.edit);
     }
     if (c.plane && *c.plane != g.view.plane) return;
     const i16 tool = g.controls.experimental_tool;
@@ -505,6 +510,9 @@ void experiment_command(Game& g, Command c, ActionInput& input) {
         Kind::experiment_scent, Kind::experiment_kill});
     if (tool < 0 || tool > 6 || operations[tool] != c.kind) return;
     wait_for_click(input);
+    // MagnifyMenu holds until release before the first exposure redraw.
+    if (c.kind == Kind::experiment_inspect && c.elapsed && get_life(g, g.view.plane, c.value, c.y) > 0)
+        for (u16 i = 0; i < c.elapsed; ++i) g.schedule.clock.advance();
     experiment::process(g, c.value, c.y, c.held_tiles, c.reverse, input);
 }
 

@@ -63,7 +63,7 @@ def main():
 
     passes = steps = 0
     stops = Counter()
-    admitted, refused, avoided = Counter(), Counter(), Counter()
+    admitted, refused = Counter(), Counter()
     with ExitStack() as stack:
         out = stack.enter_context(args.write.open("w", encoding="ascii", newline="\n")) if args.write else None
         ref = stack.enter_context(args.compare.open(encoding="ascii")) if args.compare else None
@@ -92,19 +92,18 @@ def main():
                     passes += int(length)
                     steps += int(sim)
                 for row in counters:
-                    tag, kind, yes, no, excluded = row.split()
+                    tag, kind, yes, no = row.split()
                     if tag != "command":
                         raise ValueError(f"invalid command counter: {row}")
                     admitted[kind] += int(yes)
                     refused[kind] += int(no)
-                    avoided[kind] += int(excluded)
         if ref and ref.readline():
             raise ValueError("unexpected extra records in reference digest file")
-    print("command                               admitted  refused  avoided")
+    print("command                               admitted  refused")
     for kind in sorted(admitted):
-        print(f"{kind:37} {admitted[kind]:8} {refused[kind]:8} {avoided[kind]:8}")
+        print(f"{kind:37} {admitted[kind]:8} {refused[kind]:8}")
     print(f"{args.games} games from seed {args.seed}, {passes} passes, {steps} steps, "
-          f"{admitted.total()} admitted, {refused.total()} refused, {avoided.total()} avoided, "
+          f"{admitted.total()} admitted, {refused.total()} refused, "
           f"{stops.total()} zero-seed stops {dict(stops)}")
     if args.compare:
         print(f"All {args.games} game digests match {args.compare}")

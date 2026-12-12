@@ -150,18 +150,28 @@ void pre_load(Game& g) {
 // recon: DoLoadInitializations (src/ui/save_load.c)
 // Inclusive descending walk, even for an empty list. At capacity the first
 // X/Y/T triple belongs to the recipient (D02611), including on a second load.
-template <std::size_t N, std::size_t Columns>
-void rebuild(const AntList<N>& ants, Array<Array<u8, 64>, Columns>& life, char list) {
+template <std::size_t N>
+void rebuild(Game& g, const AntList<N>& ants, char list) {
     if (ants.end > i16::wrap(N))
         // stop: invalid
         throw Fault(std::string("DoLoadInitializations: ListIndex") + list);
     for (i16 i = ants.end; i >= 0; --i) {
         const u8 x = ants.x[i], y = ants.y[i];
-        if (x >= i16::wrap(Columns) || y >= 64)
+        // LifeR can stamp a red queen segment into AlistX or AlistY,
+        // including a tombstone or the inclusive extra slot.
+        const bool surface = list == 'A';
+        const bool bad_x = surface ? x >= 128 && (x & 0xf0) != 0xe0 : x > 129;
+        if (bad_x || (y >= 64 && !(surface && (y & 0xf0) == 0xe0)))
             // stop: invalid
             throw Fault(std::string("DoLoadInitializations: ") + list +
-                        (y >= 64 ? "listY[" : "listX[") + std::to_string(i.raw()) + "]");
-        life[x][y] = ants.type[i];
+                        (bad_x ? "listX[" : "listY[") + std::to_string(i.raw()) + "]");
+        if (surface) {
+            // LifeA, LifeB and LifeR are consecutive (src/simulation/maps_lists.c).
+            const i16 offset = 64 * x + y;
+            if (offset < 8192) g.surface.life[offset >> 6][offset & 63] = ants.type[i];
+            else if (offset < 12288) g.black.nest.life[(offset - 8192) >> 6][offset & 63] = ants.type[i];
+            else g.red.nest.life[(offset - 12288) >> 6][offset & 63] = ants.type[i];
+        } else nest_life_byte(g, list == 'B' ? Side::black : Side::red, x, y) = ants.type[i];
     }
 }
 
@@ -179,9 +189,9 @@ void post_load(Game& g, i16 cached_terrain) {
     surface.life = {};
     black.life = {};
     red.life = {};
-    rebuild(surface.ants, surface.life, 'A');
-    rebuild(black.ants, black.life, 'B');
-    rebuild(red.ants, red.life, 'R');
+    rebuild(g, surface.ants, 'A');
+    rebuild(g, black.ants, 'B');
+    rebuild(g, red.ants, 'R');
     const auto& p = g.player;
     if (!p.mode) {
         if (p.type == 0x60 && valid_location(p.plane, p.x, p.y) &&

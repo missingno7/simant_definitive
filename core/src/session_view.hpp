@@ -16,6 +16,8 @@ void window_changed(Game& g);
 void window_draw(Game& g, Window window);
 void window_draw(Game& g, Window window, ActionInput& action, i16 flags);
 void redraw_windows(Game& g);
+void close_popup(Game& g, const EditInput& edit);
+void accept_proximity_menu(Game& g, const EditInput& edit, u16 polls);
 void raise_window(Game& g, Window window);
 void close_window(Game& g, Window window);
 

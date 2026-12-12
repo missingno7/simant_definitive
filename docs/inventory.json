@@ -13661,6 +13661,10 @@
         "fn:FootFall",
         "fn:DoAntLions",
         "fn:CheatKeys",
+        "fn:SimQueenB",
+        "fn:SimQueenR",
+        "fn:IsItYellow",
+        "fn:DoLoadInitializations",
         "fn:MoveSpider",
         "fn:DoAntSimA"
       ],
@@ -13668,6 +13672,8 @@
         "core/src/digging.cpp#smooth_edges",
         "core/src/yard.cpp#foot_fall",
         "core/src/creatures.cpp#do_ant_lions",
+        "core/include/simant/life_tiles.hpp",
+        "core/src/persistence.cpp#rebuild",
         "core/src/life_tiles.cpp"
       ],
       "state": "implemented",
@@ -13677,10 +13683,19 @@
         "live:FootFall",
         "live:DoAntLions",
         "live:CheatKeys",
+        "live:SimQueenB",
+        "live:SimQueenR",
+        "live:IsItYellow",
+        "scenario:cheat-black-queen-edge:SimQueenB",
+        "scenario:cheat-queen-crossing:SimQueenB",
+        "scenario:cheat-red-queen-edge:SimQueenR",
+        "scenario:cheat-red-queen-edge:DoLoadInitializations",
+        "scenario:walk-across-planes:IsItYellow",
+        "scenario:walk-from-red-nest:IsItYellow",
         "live:MoveSpider",
         "live:DoAntSimA"
       ],
-      "note": "Removal changes gameplay for reachable border accesses including row minus one smoothing, high-row footsteps, border pits and right-edge queen writes."
+      "note": "Removal changes gameplay for reachable border accesses including row minus one smoothing, high-row footsteps, border pits, right-edge queen writes and walk clicks across planes."
     },
     {
       "id": "stack-life",
@@ -13796,7 +13811,7 @@
       "class": 4,
       "original": [
         "fn:DoExpMenu",
-        "stop:core/src/experiment_commands.cpp:26"
+        "stop:core/src/experiment_commands.cpp:27"
       ],
       "here": [
         "core/src/experiment_commands.cpp"
@@ -13814,7 +13829,7 @@
       "class": 4,
       "original": [
         "fn:GetSM",
-        "stop:core/src/experiment_commands.cpp:314"
+        "stop:core/src/experiment_commands.cpp:319"
       ],
       "here": [
         "core/src/experiment_commands.cpp"

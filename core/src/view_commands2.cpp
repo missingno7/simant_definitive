@@ -4,6 +4,7 @@
 
 #include "session_view.hpp"
 #include "simant/game_commands.hpp"
+#include "simant/player_commands.hpp"
 #include "table.hpp"
 
 namespace simant {
@@ -153,6 +154,20 @@ void layout_changed(Game& g) {
 }
 
 }  // namespace
+
+// recon: win_Close (src/window/lifecycle.c)
+// Transient menus are absent from schedule.windows. Only the live session
+// runs the window state hook and redraws the windows exposed by the close.
+void close_popup(Game& g, const EditInput& edit) {
+    if (edit.clock) layout_changed(g);
+}
+
+// recon: win_DoProxMenu (src/window/object_attributes.c)
+void accept_proximity_menu(Game& g, const EditInput& edit, u16 polls) {
+    if (!edit.clock) return;
+    for (u16 i = 0; i < polls; ++i) edit.clock->advance();
+    close_popup(g, edit);
+}
 
 // recon: main (src/startup/main.c)
 // recon: yard_refresh_message_area (src/ui/yard_window.c)
@@ -395,6 +410,8 @@ void view_command(Game& g, const Command& c, ActionInput& a) {
         if (a.front != Window::edit) return;
         // stop: invalid
         if (c.value < -1 || c.value > 4) throw Fault("EditScentMenu: invalid layer");
+        accept_proximity_menu(g, edit, 1);
+        // EditScentMenu calls ForceUpdateEdit after changing the layer.
         v.scent_layer = c.value;
         return edit_update_draw(g, edit);
     case Kind::center_tile: return center_tile(g, c, a);
@@ -432,12 +449,20 @@ void view_command(Game& g, const Command& c, ActionInput& a) {
         // effect: rule tutorial-observations
         g.lesson_temp = 1;
         raise_window(g, Window::population);
+        for (u16 i = 0; i < c.elapsed; ++i) g.schedule.clock.advance();
         return close_window(g, Window::population);
     case Kind::help:
         if (c.window == Window::player_help) {
             // recon: YellowCommand (src/ui/yellow_commands.c)
             // recon: YellowHelp (src/ui/yellow_commands.c)
             if (g.player.mode > 1) return;
+            if (c.elapsed) {
+                // processEdit held selection, followed by the AntMenu choice.
+                wait_for_click(a);
+                g.player.died = 0;
+                effect(g, "snd_service_pending");
+                accept_proximity_menu(g, edit, c.elapsed);
+            }
             raise_window(g, c.window);
             g.schedule.clock.dialog_stamp = g.schedule.clock.tick;
             g.schedule.clock.dialog_delay = 30 * 18;
@@ -446,6 +471,8 @@ void view_command(Game& g, const Command& c, ActionInput& a) {
         if (a.front != c.window || windows.empty()) return;
         // effect: rule tutorial-observations
         if (a.front == Window::map) g.lesson_temp = 1;
+        // ButtonHeldInit / ButtonHeld (src/window/menu_helpers.c).
+        for (u16 i = 0; i < c.elapsed; ++i) g.schedule.clock.advance();
         window_changed(g);
         return window_draw(g, a.front);
     // sink: command AboutDialog. The app opens the About page.

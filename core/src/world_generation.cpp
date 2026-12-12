@@ -10,26 +10,6 @@
 
 namespace simant {
 
-// recon: AddAntToBList (src/simulation/ant_lists.c)
-// recon: AddAntToRList (src/simulation/ant_lists.c)
-// CheatKeys.queen-right-edge: LifeB, LifeR, then the five surface lists
-// in DOS order, each including the extra inactive entry.
-static u8& queen_spill(Game& g, Side side, i16 x, i16 y) {
-    x -= 64;
-    if (side == Side::black) {
-        if (x < 64) return g.red.nest.life[x][y];
-        x -= 64;
-    }
-    auto& ants = g.surface.ants;
-    const i16 k = 64 * x + y;
-    constexpr i16 size = ant_ids::surface_limit + 1;
-    if (k < size) return ants.x[k];
-    if (k < 2 * size) return ants.y[k - size];
-    if (k < 3 * size) return ants.mode[k - 2 * size];
-    if (k < 4 * size) return ants.type[k - 3 * size];
-    return ants.status[k - 4 * size];
-}
-
 // recon: MakeBlkQueen (src/simulation/world_generation.c)
 // recon: MakeRedQueen (src/simulation/world_generation.c)
 void make_queen(Game& g, Side side, i16 x, i16 y, i16 dir) {
@@ -41,7 +21,7 @@ void make_queen(Game& g, Side side, i16 x, i16 y, i16 dir) {
     const i16 head = side == Side::black ? i16{0x60} : i16{0xe0};
     auto append = [&](i16 column, i16 row, i16 type) {
         u8* spill = nullptr;
-        if (column > 63) spill = &queen_spill(g, side, column, row);
+        if (column > 63) spill = &nest_life_byte(g, side, column, row);
         append_nest_slot(colony.nest, column, row, type, ant_ids::queen_mode, 0, spill);
     };
     append(x, y, dir + head);

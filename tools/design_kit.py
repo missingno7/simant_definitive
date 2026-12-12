@@ -37,6 +37,12 @@ STATES = {
     "flight": ("full-victory", 900),
     "experimental": ("experimental-subtypes", 12),
     "fight": ("experimental-raid", 56),
+    "house-fight": ("full-house-combat", 281),
+    "flood": ("rain-black-residents", 66),
+    "starvation": ("colony-starvation", 2816),
+    "alarm": ("experimental-alarm", 3),
+    # Last Full Game pass head. The next snapshot already shows Quick.
+    "red-victory": ("full-red-victory", 192),
     "tutorial": ("tutorial-digging", 224),
     "rain": ("rain-drowning", 124),
     "red-nest": ("player-queen-attack", 116),

@@ -1188,7 +1188,7 @@ void yellow_death(Game& g, i16 cause, ActionInput& input) {
     i16 found = 0;
     i16 life;
     // Each search includes the extra slot at the exclusive list end.
-    auto find = [&](auto& list, auto& grid, i16 plane, bool egg) {
+    auto find = [&](auto& list, i16 plane, bool egg) {
         for (i16 i = list.end; i >= 0; --i) {
             const i16 t = list.type[i];
             if (t != 0 && (egg ? t < 8 : (t > 7 && t < 0x68))) {
@@ -1196,17 +1196,19 @@ void yellow_death(Game& g, i16 cause, ActionInput& input) {
                 list.type[i] = 0;
                 p.reborn_y = list.y[i];
                 p.reborn_x = list.x[i];
-                grid[p.reborn_x][p.reborn_y] = 0;
+                // T < 0x68 includes a black queen head across the right edge.
+                if (plane == 1) g.surface.life[p.reborn_x][p.reborn_y] = 0;
+                else nest_life_byte(g, plane == 2 ? Side::black : Side::red, p.reborn_x, p.reborn_y) = 0;
                 found = egg ? i16{1} : i16{2};
                 p.plane = plane;
                 break;
             }
         }
     };
-    find(g.black.nest.ants, g.black.nest.life, 2, true);
-    if (!found) find(g.black.nest.ants, g.black.nest.life, 2, false);
-    if (!found) find(g.surface.ants, g.surface.life, 1, false);
-    if (!found) find(g.red.nest.ants, g.red.nest.life, 3, false);
+    find(g.black.nest.ants, 2, true);
+    if (!found) find(g.black.nest.ants, 2, false);
+    if (!found) find(g.surface.ants, 1, false);
+    if (!found) find(g.red.nest.ants, 3, false);
     if (!found) {
         if (g.type <= game_type::quick) {
             g.over = 1;

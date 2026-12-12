@@ -901,10 +901,10 @@ i16 is_player_at(const Game& g, i16 plane, i16 x, i16 y) {
         life = g.surface.life[x][y];
         break;
     case 2:
-        life = g.black.nest.life[x][y];
+        life = nest_life_byte(g, Side::black, x, y);
         break;
     case 3:
-        life = g.red.nest.life[x][y];
+        life = nest_life_byte(g, Side::red, x, y);
         break;
     default:
         // stop: excluded IsItYellow.invalid-plane

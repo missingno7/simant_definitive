@@ -1,9 +1,35 @@
 #pragma once
 
+#include "simant/digging.hpp"
 #include "simant/game.hpp"
 #include "simant/presentation.hpp"
 
 namespace simant {
+
+// recon: AddAntToBList (src/simulation/ant_lists.c)
+// recon: AddAntToRList (src/simulation/ant_lists.c)
+// CheatKeys.queen-right-edge: LifeB, LifeR, then the five surface lists
+// in DOS order, each including the extra inactive entry.
+// processEdit.cross-plane-walk uses the same bytes, unlike bounds-checked GetLife.
+template<class State>
+auto& nest_life_byte(State& g, Side side, i16 x, i16 y) {
+    if (x < 64) return (side == Side::black ? g.black : g.red).nest.life[x][y];
+    // stop: invalid
+    if (x > 129 || y < 0 || y >= 64) throw Fault("Nest life beyond the documented queen and walk ranges");
+    x -= 64;
+    if (side == Side::black) {
+        if (x < 64) return g.red.nest.life[x][y];
+        x -= 64;
+    }
+    auto& ants = g.surface.ants;
+    const i16 k = 64 * x + y;
+    constexpr i16 size = ant_ids::surface_limit + 1;
+    if (k < size) return ants.x[k];
+    if (k < 2 * size) return ants.y[k - size];
+    if (k < 3 * size) return ants.mode[k - 2 * size];
+    if (k < 4 * size) return ants.type[k - 3 * size];
+    return ants.status[k - 4 * size];
+}
 
 // Flat LifeA probes by DoAntLions and FootFall only. Keep the original
 // coordinates for list lookups and all subsequent actions.

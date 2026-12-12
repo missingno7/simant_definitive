@@ -86,8 +86,8 @@ def main(app, replay):
         if not captures.is_dir():
             return 77
         cases = json.loads((captures / "results.json").read_bytes())["cases"]
-        if len(cases) != 41:
-            raise ValueError(f"expected 41 pinned cases, got {len(cases)}")
+        if len(cases) != 80:
+            raise ValueError(f"expected 80 pinned cases, got {len(cases)}")
 
         def check_case(name):
             scenario = captures / name / "scenario.json"

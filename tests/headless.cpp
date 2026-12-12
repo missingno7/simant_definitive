@@ -118,6 +118,9 @@ void play(const std::filesystem::path& assets, SessionSeeds seeds, i16 mode,
             else if (cmd.kind == Kind::yard_relocate_after_death) queue_relocation(game, cmd);
             else {
                 if (cmd.kind == Kind::save || cmd.kind == Kind::load) cmd.buffer = &saved;
+                if (cmd.kind == Kind::center_tile) cmd.plane = logical_view(game).plane;
+                if (cmd.kind == Kind::dialog_save_decision)
+                    cmd = confirm_changes(game, true).value().choice(Answer::cancel).command;
                 submit(game, cmd);
             }
             extra();
@@ -135,6 +138,12 @@ void play(const std::filesystem::path& assets, SessionSeeds seeds, i16 mode,
             after_step(game, ++completed);
         } else ++idle;
         if (completed != steps) finish_pass(game);
+        else if (!inputs.empty() && inputs.front().first == head &&
+                 inputs.front().second.kind == Kind::dialog_save_decision && !inputs.front().second.value) {
+            finish_pass(game);
+            submit(game, confirm_changes(game, true).value().choice(Answer::discard).command);
+            inputs = inputs.subspan(1);
+        }
         extra();
         after_pass(game, completed);
         game.audio.requests.clear();

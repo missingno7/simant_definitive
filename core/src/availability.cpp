@@ -46,8 +46,10 @@ Availability cell(const Game& g, const Command& c, TargetView visibility) {
     const bool targeting = c.kind == Kind::spider_target && a.tool == game_tool::spider_target;
     if (!targeting && a.tool != (c.kind == Kind::exchange ? game_tool::life_transfer : game_tool::normal))
         return {"Wrong exchange or targeting state"};
+    // processEdit probes MePlane with the surface click coordinates.
+    const bool across = plane == 1 && (p.plane == 2 || p.plane == 3);
     if (c.kind == Kind::experiment_inspect) {
-        if (!valid_location(p.plane, c.value, c.y)) return {"Outside the controlled ant's plane"};
+        if (!across && !valid_location(p.plane, c.value, c.y)) return {"Outside the controlled ant's plane"};
         if (is_player_at(g, p.plane, c.value, c.y)) return {"This opens the player menu"};
         // An empty held click falls through to the ordinary single click.
         return {};
@@ -64,7 +66,7 @@ Availability cell(const Game& g, const Command& c, TargetView visibility) {
     if (c.kind == Kind::exchange && p.mode == 1) return {};
     if (p.mode) return {"Requires ant control"};
     if (c.kind == Kind::walk) {
-        if (!valid_location(p.plane, c.value, c.y)) return {"Outside the controlled ant's plane"};
+        if (!across && !valid_location(p.plane, c.value, c.y)) return {"Outside the controlled ant's plane"};
         return {};
     }
     if (c.kind == Kind::exchange || c.kind == Kind::interact) return {};

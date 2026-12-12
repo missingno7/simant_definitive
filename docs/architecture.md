@@ -232,7 +232,7 @@ truncating division, evaluation order, list order and sentinel values.
 * State fields are bound to the canonical global names of `simant_recon` in one table
   (`simant/binding.hpp`). Vectors, snapshots and checkpoints all go through that table,
   so there is one mapping, not three.
-* `reference/recon.lock.json` pins the `simant_recon` revision and the handoff package the
+* `recon.lock.json` pins the `simant_recon` revision and the handoff package the
   current code was verified against.
 
 ## Verification
@@ -327,10 +327,24 @@ Each seed starts an independent session. SplitMix64 generates inputs, including
 occasional new games and modal replies. The runner tries commands on a copy because
 the scenario dispatcher checks the result as well as the preconditions. Counters
 cover the 122 session operations. Refusals include unavailable commands and cancelled
-prompts. The separate avoidance counts cover only two original out-of-grid cases
-pending reconstruction review. A queen cheat can append a nest slot at column
-`MeLocX + 2 >= 64`. A surface walk at x >= 64 with the player in a nest can read
-the nest's life grid in `IsItYellow`. Zero-seed stops are reported separately.
+prompts. Zero-seed stops are reported separately. The generator submits queen
+cheats at the right edge and surface walk clicks with the player in a nest.
+
+`CheatKeys.queen-right-edge` and `processEdit.cross-plane-walk` share the named
+neighbours in `nest_life_byte`. At column 64 black occupancy continues into red
+occupancy. Red continues into the surface X, Y, mode, type and status lists, each
+with 1,001 entries. Queen creation, movement, partner checks, takeover in
+`YellowDeath` and reload use those same bytes. Reload deposits surface, black and red lists in that order,
+descending from each inclusive end. A walk probes the player's plane with the
+clicked coordinates. Both 254 and 255 centre the view because the subsequent
+bounds-checked `GetLife` returns -1 for a nest column beyond 63.
+
+The reconstruction only establishes continued play for the witnessed spills.
+If a queen overwrites a live surface coordinate, the surface `live_position`
+check still applies. Seed 139, pass 118 reproduces a live X of 234 at index 96.
+Seed 464, pass 208 reaches `GetNestDir` with X of 226 before that check.
+Seed 1287, pass 468 puts 226 into surface Y at index 12. These cases are
+unresolved reconstruction questions and fail the run.
 
 After each pass, including idle passes, the runner checks the non-hypothesis rules
 from `oracle/invariants.py` in the reconstruction. It loads a save into a fresh

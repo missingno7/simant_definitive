@@ -60,7 +60,8 @@ class DesignKit(unittest.TestCase):
         if not (kit.stops.handoff() / "manifest.json").is_file() or not (
                 os.environ.get("SIMANT_ASSETS") or (kit.stops.reconstruction() / "assets").is_dir()):
             self.skipTest("requires original resources and pinned package")
-        states = {name: kit.STATES[name] for name in ("quick-early", "fight")}
+        states = {name: kit.STATES[name] for name in (
+            "quick-early", "fight", "flood", "starvation", "house-fight", "alarm", "red-victory")}
         kit.DEFAULT.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=kit.DEFAULT) as tmp:
             root = Path(tmp)
@@ -87,7 +88,8 @@ class DesignKit(unittest.TestCase):
                 state = read(directory / "state.json")
                 self.assertEqual(set(state["available"]), ids)
                 self.assertTrue(all(type(v) is bool for v in state["available"].values()))
-                self.assertEqual(state["available"]["experiment.add_ant"], name == "fight")
+                if name in ("quick-early", "fight"):
+                    self.assertEqual(state["available"]["experiment.add_ant"], name == "fight")
                 self.assertEqual(len(state["history"]["series"]), 10)
                 self.assertTrue(all(s["label"] and len(s["values"]) == 64
                                     for s in state["history"]["series"]))
@@ -103,6 +105,21 @@ class DesignKit(unittest.TestCase):
                 scents = read(directory / "scents.json")
                 for key, grid in original["world"]["pheromones"]["surface"].items():
                     self.assertEqual(scents[key], grid)
+                if name == "flood":
+                    self.assertTrue(any(a and a["y"] >= state["world"]["water_table"]
+                                        for a in state["ants"]["black_nest"]))
+                elif name == "starvation":
+                    self.assertEqual(state["colonies"]["black"]["health"], 0)
+                elif name == "house-fight":
+                    ants = [a for a in state["ants"]["surface"] if a]
+                    self.assertGreater(len(ants), 100)
+                    self.assertTrue(any(a["mode"] == 10 for a in ants))
+                elif name == "alarm":
+                    self.assertTrue(any(max(col) for col in scents["alarm"]))
+                elif name == "red-victory":
+                    schedule = read(capture.with_name("schedule.json"))
+                    self.assertEqual(schedule["commands"][-1]["pass"], step + 1)
+                    self.assertFalse(schedule["commands"][-1]["outcome"]["black_won"])
                 for plane in kit.PLANES:
                     path = directory / ("world-" + plane)
                     with (Image.open(str(path)+".png") as world,

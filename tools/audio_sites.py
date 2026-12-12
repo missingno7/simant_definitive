@@ -33,7 +33,7 @@ SITES = {
     "control_commands": "97",
     "persistence": "104",
     "new_game": "112",
-    "view_commands2": "163 113",
+    "view_commands2": "163 113 127",
     "view_commands": "114/115/116 117",
     "yard_commands": "128 129 118 119 120 153/154 152",
     "player_commands": "132 133 164/165/166 167/168 169 170 171/173 172 174",

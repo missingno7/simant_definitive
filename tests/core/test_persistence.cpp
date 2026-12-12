@@ -184,6 +184,68 @@ void lists() {
     CHECK(from.surface.life[25][31] == 147 && a.type[1000] == 19);
 }
 
+// CheatKeys.queen-right-edge. The save includes the inactive AlistX
+// bytes missing from snapshots. Rebuild must write them again after A.
+void queen_edges() {
+    for (int column : {62, 63, 64, 127}) {
+        auto g = world();
+        g.player.mode = 2;
+        g.player.x = i16::wrap(column);
+        g.player.y = 32;
+        for (auto cheat : {Cheat::create_black_queen, Cheat::create_red_queen}) {
+            Command cmd{Kind::cheat};
+            cmd.cheat = cheat;
+            apply_command(g, cmd);
+        }
+        const i16 x = g.player.x + 2;
+        const i16 k = 64 * (x - 64) + 32;
+        auto& a = g.surface.ants;
+        if (x < 128) {
+            CHECK(g.red.nest.life[x - 64][32] == 0x62 && a.x[k] == 0xe2);
+            if (x == 64) CHECK(g.black.nest.life[63][32] == 0x6a && g.red.nest.life[63][32] == 0xea);
+            else CHECK(g.red.nest.life[x - 65][32] == 0x6a && a.x[k - 64] == 0xea);
+            CHECK(save(g).at(24576u + u16(k).raw()) == 0xe2);
+            a.x[k] = 0;
+        } else {
+            CHECK(a.x[k - 4096] == 0x62 && a.status[k - 4004] == 0xe2);
+            a.status[k - 4004] = 0;
+        }
+        auto restored = recipient();
+        load(restored, save(g));
+        const auto& b = restored.surface.ants;
+        if (x < 128) {
+            CHECK(restored.red.nest.life[x - 64][32] == 0x62 && b.x[k] == 0xe2);
+            if (x > 64) CHECK(restored.red.nest.life[x - 65][32] == 0x6a && b.x[k - 64] == 0xea);
+        } else CHECK(b.x[k - 4096] == 0x62 && b.status[k - 4004] == 0xe2);
+    }
+}
+
+// The inclusive A slot can already hold a queen byte when the file is read.
+void inactive_coordinates() {
+    auto g = world();
+    g.player.mode = 2;
+    auto& a = g.surface.ants;
+    a.end = 1;
+    a.type[1] = 17;
+    a.x[1] = 226;
+    a.y[1] = 55;
+    a.type[0] = 0;
+    g.black.nest.ants = {};
+    g.red.nest.ants = {};
+    auto copy = recipient();
+    load(copy, save(g));
+    CHECK(copy.red.nest.life[34][55] == 17);
+    a.x[1] = 126;
+    a.y[1] = 226;
+    load(copy, save(g));
+    CHECK(copy.black.nest.life[1][34] == 17);
+    // B deposits first. The unused red slot at (0,0) overwrites its spill.
+    g.black.nest.ants.x[0] = 64;
+    g.black.nest.ants.type[0] = 98;
+    load(copy, save(g));
+    CHECK(!copy.red.nest.life[0][0]);
+}
+
 void errors() {
     auto from = world();
     auto bytes = save(from);
@@ -250,6 +312,8 @@ int main() {
     selected_file();
     load_yard_with_queen_notice();
     lists();
+    queen_edges();
+    inactive_coordinates();
     errors();
     return simant_test::result();
 }

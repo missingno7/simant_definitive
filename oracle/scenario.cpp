@@ -62,11 +62,12 @@ struct Script {
     i16 tool{-1};
     SaveBytes* saved{}; // the scenario's one file, absent in pass scripts
     bool save_seen{}, load_seen{};
+    std::vector<resources::SignedWord> cards{};
 
-    Command parse(const Json& row);
+    Command parse(const Json& row, const Data* data = nullptr);
 };
 
-Command Script::parse(const Json& row) {
+Command Script::parse(const Json& row, const Data* data) {
     const auto& op = row.at("command").str();
     auto fields = [&](std::initializer_list<std::string_view> allowed) {
         for (const auto& [key, value] : row.object()) {
@@ -140,6 +141,14 @@ Command Script::parse(const Json& row) {
         fields({"window"});
         Kind kind = Kind::close;
         if (op == "open") kind = Kind::open;
+        if (name == "info") {
+            if (op == "close") {
+                cards.clear();
+                return {Kind::window_close, 0, 0, Window::info};
+            }
+            if (cards.empty()) cards.push_back(128);
+            return {Kind::open_view, 0, 0, Window::info};
+        }
         if (name == "history") return {kind, 0, 0, Window::history};
         if (name == "map") return {kind, 0, 0, Window::map};
         if (name == "yard") return {kind, 0, 0, Window::yard};
@@ -196,6 +205,64 @@ Command Script::parse(const Json& row) {
         }
         throw Fault("unknown catalogue command: " + id);
     }
+    if (data && (op == "info_link" || op == "info_popup")) {
+        // DisplayCard / ProcInfoEvent (src/ui/info_cards.c). Use the input
+        // point to select the command. The recipe resource is a check only.
+        fields({"x", "y", "resource"});
+        if (cards.empty()) throw Fault("open Info before following a link");
+        const int x = static_cast<int>(natural(row.at("x"), 319));
+        const int y = static_cast<int>(natural(row.at("y"), 199));
+        const auto expected = static_cast<int>(natural(row.at("resource"), 32767));
+        const auto& card = std::get<resources::Card>(data->shared.at(17, cards.back()).value);
+        for (const auto& chunk : card.chunks) {
+            const auto* picture = std::get_if<resources::CardPicture>(&chunk.body);
+            if (!picture) continue;
+            for (const auto& link : picture->links) {
+                const auto [top, left, bottom, right] = link.rect;
+                if (x < left || x >= right || y < top || y >= bottom) continue;
+                if (link.target == 1) {
+                    if (cards.size() < 2) throw Fault("no previous Info card");
+                    cards.pop_back();
+                    if (op != "info_link" || cards.back() != expected) throw Fault("wrong Info back link");
+                    return {Kind::info_back};
+                }
+                if (!link.target || (op == "info_popup" ? -expected : expected) != link.target)
+                    throw Fault("wrong Info link target");
+                if (link.target < 0) return {Kind::info_popup, i16::wrap(-link.target)};
+                cards.push_back(link.target);
+                return {Kind::info_follow_link, i16::wrap(link.target)};
+            }
+        }
+        throw Fault("no Info picture link at selection");
+    }
+    if (data && (op == "quit" || op == "quit_cancel")) {
+        if (op == "quit") {
+            fields({"discard"});
+            if (!row.at("discard").boolean()) throw Fault("quit requires discard");
+            return {Kind::dialog_save_decision, 0};
+        }
+        fields({});
+        return {Kind::dialog_save_decision, 2};
+    }
+    if (op == "switch_tools") {
+        fields({"window", "experimental"});
+        const auto window = selection(row.at("window"), {"edit", "map"});
+        const bool enter = row.at("experimental").boolean();
+        if (game != (enter ? game_type::quick : game_type::experimental))
+            throw Fault("invalid Quick/Experimental switch");
+        game = enter ? game_type::experimental : game_type::quick;
+        tool = -1;
+        return {enter ? Kind::experiment_enter : Kind::experiment_leave, 0, 0, window ? Window::map : Window::edit};
+    }
+    if (op == "edit_scent") {
+        fields({"layer"});
+        return {Kind::edit_scent, selection(row.at("layer"),
+                {"none", "alarm", "black_nest", "black_trail", "red_nest", "red_trail"}) - 1};
+    }
+    if (op == "release") {
+        fields({"all"});
+        return {Kind::release, row.at("all").boolean() ? i16{1} : i16{0}};
+    }
     if (op == "recruit") {
         fields({"count"});
         const auto count = natural(row.at("count"));
@@ -231,12 +298,26 @@ Command Script::parse(const Json& row) {
         fields({"x", "y"});
         return Command{kind, i16::wrap(natural(row.at("x"), 127)), i16::wrap(natural(row.at("y"), 63))};
     };
-    if (op == "experiment") {
+    if (op == "center_tile") {
+        auto c = tile(Kind::center_tile);
+        c.double_click = true; // MapAreaEvent raises Edit after centering.
+        return c;
+    }
+    if (op == "inspect") {
+        if (game != game_type::experimental || tool != 0) throw Fault("inspect requires the magnifier");
+        auto c = tile(Kind::experiment_inspect);
+        c.elapsed = 2; // ButtonHeld countdown before release
+        return c;
+    }
+    if (op == "experiment" || op == "experiment_alt") {
         constexpr Kind actions[] = {Kind::experiment_inspect, Kind::experiment_wall,
                                     Kind::experiment_dig, Kind::experiment_add_ant,
                                     Kind::experiment_add_food, Kind::experiment_scent, Kind::experiment_kill};
         if (tool < 0) throw Fault("experiment requires a selected tool");
-        return tile(actions[tool.raw()]);
+        auto c = tile(actions[tool.raw()]);
+        c.reverse = op == "experiment_alt";
+        if (c.reverse && tool != 1 && tool != 4) throw Fault("Alt requires wall or food");
+        return c;
     }
     if (op == "spider_walk") return tile(Kind::spider_walk);
     if (op == "spider_target") return tile(Kind::spider_target);
@@ -255,9 +336,23 @@ Command Script::parse(const Json& row) {
     if (op == "queen_become_worker") return {Kind::queen_become_worker};
     if (op == "mating_flight") return {Kind::yard_mating_flight};
     if (!saved && op == "score") return {Kind::score};
-    if (!saved && op == "alarm_toggle") return {Kind::alarm_toggle};
+    if (op == "minimap") return {Kind::minimap};
+    if (op == "center") return {Kind::center};
+    if (op == "switch_primary") return {Kind::switch_primary};
+    if (op == "help" || op == "population") {
+        // logical-v2 holds through ButtonHeldInit's two ticks. A pass
+        // script can request immediate dismissal instead.
+        Command c = op == "help" ? Command{Kind::help, 0, 0, Window::edit} : Command{Kind::population};
+        if (data) c.elapsed = 2;
+        return c;
+    }
+    if (op == "ant_help") {
+        Command c{Kind::help, 0, 0, Window::player_help};
+        c.elapsed = 1; // AntMenu selection at the first ButtonHeld poll
+        return c;
+    }
+    if (op == "alarm_toggle") return {Kind::alarm_toggle};
     if (!saved && op == "map_help") return {Kind::help, 0, 0, Window::map};
-    if (!saved && op == "population") return {Kind::population};
     if (!saved && op == "kill_black_colony") {
         Command c{Kind::cheat};
         c.cheat = Cheat::kill_black_colony;
@@ -330,6 +425,9 @@ void dispatch(Game& g, const Command& c, std::size_t index) {
     auto require = [&](bool ok) {
         if (!ok) throw NotAdmitted("logical-v2: command " + std::to_string(index) + " not admitted");
     };
+    const auto front = s.windows.empty() ? Window::other : s.windows.front();
+    if (c.window != Window::other && (c.kind == Kind::experiment_enter || c.kind == Kind::experiment_leave ||
+                                     c.kind == Kind::window_close)) require(front == c.window);
     const auto admission = availability(g, c);
     if (!admission.allowed())
         throw NotAdmitted("logical-v2: command " + std::to_string(index) + " not admitted: " +
@@ -401,6 +499,12 @@ void dispatch(Game& g, const Command& c, std::size_t index) {
         require((tool == -1 && a.tool == 10) || (tool == 10 && a.tool == -1)); break;
     case Kind::exchange: require(a.tool == game_tool::normal); break;
     case Kind::queen_become_worker: require(p.nest_started && p.type == 0x10 && p.plane == 2); break;
+    case Kind::experiment_enter: require(g.type == game_type::experimental && p.mode == 2); break;
+    case Kind::experiment_leave: require(g.type == game_type::quick && !p.mode); break;
+    case Kind::experiment_inspect: if (c.elapsed) require(s.inspection.has_value()); break;
+    case Kind::edit_scent: require(v.scent_layer == c.value); break;
+    case Kind::window_close: if (c.window != Window::other) require(!s.open(c.window)); break;
+    case Kind::center_tile: if (c.double_click) require(s.windows.front() == Window::edit && visible(c.value, c.y)); break;
     case Kind::experiment_select_tool:
         require(a.experimental_tool == c.value && (!c.subtype || a.experiment_subtypes[c.value] == *c.subtype));
         break;
@@ -479,10 +583,13 @@ Scenario read_scenario(const Json& scenario, const Data& data) {
     for (std::size_t i = 1; i < commands.size(); ++i) {
         const auto& row = commands[i];
         const auto* delay = row.find("idle_passes");
-        Boundary when{natural(row.at("after_step"), steps - 1), delay ? natural(*delay, 4096) : 0};
+        const bool quit = row.at("command").str() == "quit";
+        Boundary when{natural(row.at("after_step"), quit ? steps : steps - 1), delay ? natural(*delay, 4096) : 0};
+        if (quit && (i + 1 != commands.size() || when != Boundary{steps, 0}))
+            throw Fault("quit must follow the final snapshot");
         if (!result.commands.empty() && when < result.commands.back().first)
             throw Fault("out-of-order command " + std::to_string(i));
-        auto cmd = parser.parse(row);
+        auto cmd = parser.parse(row, &data);
         check_control_geometry(data, cmd);
         if (cmd.kind == Kind::yard_relocate_after_death && i + 1 < commands.size() &&
             natural(commands[i + 1].at("after_step")) == when.first)
@@ -490,6 +597,11 @@ Scenario read_scenario(const Json& scenario, const Data& data) {
         if (cmd.kind == Kind::new_game && (i + 1 != commands.size() || when != Boundary{steps - 1, 0}))
             throw Fault("end-game chooser must be armed on the final pass");
         result.commands.emplace_back(when, cmd);
+        if (cmd.kind == Kind::minimap || (cmd.kind == Kind::help && cmd.window == Window::player_help)) {
+            Command dismiss{Kind::dialog_continue};
+            if (cmd.kind == Kind::help) dismiss.elapsed = 30 * 18;
+            result.commands.emplace_back(when, dismiss);
+        }
     }
     return result;
 }
@@ -517,7 +629,15 @@ bool Run::pass(Game& g, std::ostream* snapshots,
         else if (cmd.kind == Kind::yard_relocate_after_death) {
             queue_relocation(g, cmd);
             relocation = &cmd;
-        } else dispatch(g, cmd, next + 1);
+        } else {
+            Command input = cmd;
+            if (input.kind == Kind::center_tile) input.plane = g.view.plane;
+            if (input.kind == Kind::dialog_save_decision && !confirm_changes(g, true))
+                throw Fault("quit cancellation requires a dirty game");
+            dispatch(g, input, next + 1);
+            if (input.kind == Kind::dialog_save_decision && (!g.dirty || g.schedule.prompt))
+                throw Fault("failed to cancel quit");
+        }
         ++next;
     }
     if (begin_pass(g)) {
@@ -551,6 +671,15 @@ bool Run::pass(Game& g, std::ostream* snapshots,
             if (!*snapshots) throw Fault("snapshot write failed");
         }
         if (scenario.steps && completed == scenario.steps) {
+            // MenuQuit runs at the next pass head after the ordinary redraw.
+            if (next < script.size() && script[next].second.kind == Kind::dialog_save_decision) {
+                redrawn = finish_pass(g);
+                const auto& quit = script[next].second;
+                if (quit.value || !confirm_changes(g, true)) throw Fault("expected terminal discard");
+                dispatch(g, quit, next + 1);
+                ++next;
+                if (g.schedule.dialog_result != i16{0}) throw Fault("quit did not discard");
+            }
             if (next != script.size()) throw Fault("unapplied command " + std::to_string(next + 1));
             return true;
         }

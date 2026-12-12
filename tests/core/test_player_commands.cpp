@@ -6,6 +6,7 @@
 #include "simant/life_tiles.hpp"
 #include "simant/observe.hpp"
 #include "simant/session.hpp"
+#include "simant/view_commands2.hpp"
 
 using namespace simant;
 using Kind = Command::Kind;
@@ -238,6 +239,38 @@ static void tiles() {
     CHECK(p.goal_x == 54 && p.goal_y == 53 && p.command == 2);
 }
 
+// processEdit.cross-plane-walk. Exercise both ends of all five fields,
+// including the extra slot skipped by SaveRec, with the surface in front.
+static void cross_plane_walk() {
+    for (int offset : {0, 160, 1000, 1001, 2001, 2002, 3002, 3003, 4003, 4004, 4095}) {
+        for (int plane : {2, 3}) {
+            for (int value : {0, 253, 254, 255}) {
+                auto g = world();
+                auto& p = g.player;
+                p.plane = i16::wrap(plane);
+                const i16 x = 64 + i16::wrap(offset / 64), y = i16::wrap(offset % 64);
+                g.view.origin[0] = x - x % g.view.columns;
+                g.view.origin[1] = y - y % g.view.rows;
+                auto& a = g.surface.ants;
+                std::array fields = {&a.x, &a.y, &a.mode, &a.type, &a.status};
+                auto& cell = plane == 2 ? g.red.nest.life[x - 64][y] :
+                            (*fields.at(static_cast<std::size_t>(offset / 1001)))[i16::wrap(offset % 1001)];
+                cell = u8::wrap(value);
+                CHECK(get_life(g, p.plane, x, y) == -1);
+                CHECK(is_player_at(g, p.plane, x, y) == (value >= 254 ? i16{1} : i16{0}));
+                const auto old_goal = p.goal_x;
+                submit(g, {Kind::walk, x, y});
+                CHECK(g.schedule.clock.tick == 6 && cell.raw() == value);
+                if (value >= 254) {
+                    CHECK(!p.move && p.goal_x == old_goal && g.view.plane == p.plane && g.lesson_temp);
+                } else {
+                    CHECK(p.move && !p.command && p.goal_plane == 1 && p.goal_x == x && p.goal_y == y);
+                }
+            }
+        }
+    }
+}
+
 static void deferred_drop() {
     for (bool retain : {false, true}) {
         auto g = world();
@@ -280,6 +313,34 @@ static void deferred_actions() {
         else CHECK(!g.surface.food && g.player.type == 24);
         finish_pass(g);
     }
+}
+
+// An isolated processEdit still has a front window, but win_Close is
+// outside the call. A session must run its state hook and exposure redraw.
+static void popup_exposure() {
+    auto g = world();
+    const auto columns = g.view.columns;
+    g.view.columns = 128;
+    g.surface.life[7][9] = 16;
+    g.view.edit_dirty = 1;
+    const i32 ticks[] = {0, 6};
+    ActionInput sampled{u8{0}, {true, ticks}, Window::edit};
+    const Command inspect{Kind::experiment_inspect, 7, 9};
+    experiment_command(g, inspect, sampled);
+    CHECK(g.schedule.inspection && sampled.edit.ticks.empty());
+    CHECK(g.view.columns == 128 && g.view.edit_dirty);
+    // EditScentMenu itself forces one update even with win_DoProxMenu hooked.
+    view_command(g, {Kind::edit_scent, 0}, sampled);
+    CHECK(g.view.columns == 128 && !g.view.edit_dirty && !g.schedule.clock.tick);
+    submit(g, inspect);
+    CHECK(g.view.columns == columns && g.schedule.clock.tick == 6);
+
+    g.view.columns = 128;
+    experiment::tools_menu(g, 0, {});
+    CHECK(g.type == game_type::experimental && g.view.columns == 128 && g.schedule.clock.tick == 6);
+    // DoExpMenu owns these polls. The two closes belong to the window system.
+    experiment::tools_menu(g, 5, i16{1});
+    CHECK(g.view.columns == 128 && g.schedule.clock.tick == 8);
 }
 
 static void feedback() {
@@ -408,6 +469,23 @@ static void yard() {
     apply_command(g, {Kind::yard_transfer_patch, 5, 6});
     // RandWorld calls CountAnts, which consumes JustXfered.
     CHECK(g.yard.patch[0] == 5 && g.yard.patch[1] == 6 && !g.just_transferred);
+}
+
+// YellowDeath includes queen heads in the search for an existing ant.
+// SetMyLife rejects the location but ResetYellowVars retains it.
+static void reborn_at_queen() {
+    auto g = world();
+    auto& a = g.black.nest.ants;
+    a.end = 1;
+    a.type[0] = 0x62;
+    a.mode[0] = 9;
+    a.x[0] = 73;
+    a.y[0] = 32;
+    g.red.nest.life[9][32] = 0x62;
+    ActionInput action{u8{0}, {true, {}, &g.schedule.clock}, Window::edit};
+    yellow_death(g, 0, action);
+    CHECK(!g.over && !a.type[0] && !g.red.nest.life[9][32]);
+    CHECK(g.player.plane == 2 && g.player.x == 73 && g.player.y == 32 && g.player.type == 16);
 }
 
 static void relocation() {
@@ -585,13 +663,16 @@ int main() {
     admission();
     pointer_actions();
     tiles();
+    cross_plane_walk();
     deferred_drop();
     deferred_actions();
+    popup_exposure();
     feedback();
     actions();
     queen();
     spider();
     yard();
+    reborn_at_queen();
     relocation();
     nested_relocation();
     experiment_tools();
