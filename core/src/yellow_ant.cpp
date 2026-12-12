@@ -525,6 +525,7 @@ void anim_yellow_fight(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, i16 
     i32 t = mac_tick(input.edit);
     for (i16 i = 0; i < count; ++i) {
         while (mac_tick(input.edit) <= t) {
+            if (input.edit.clock) input.edit.clock->advance();
         } // myDelay(1)
         t = mac_tick(input.edit) + 6;
         // snd_yellow_ant_hook_noop
@@ -565,6 +566,7 @@ void anim_yellow_insane(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, Act
     i32 t = mac_tick(input.edit);
     for (i16 i = 0; i < count; ++i) {
         while (mac_tick(input.edit) <= t) {
+            if (input.edit.clock) input.edit.clock->advance();
         } // myDelay(1)
         t = mac_tick(input.edit) + 3;
         // snd_yellow_ant_hook_noop

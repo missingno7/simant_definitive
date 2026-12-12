@@ -1,0 +1,349 @@
+#include "simant/session.hpp"
+
+#include <algorithm>
+
+#include "session_view.hpp"
+#include "simant/life_tiles.hpp"
+#include "simant/random.hpp"
+#include "simant/surface_ants.hpp"
+
+namespace simant {
+
+// recon: timer_input_interrupt (src/platform/input_timer.asm)
+// oracle/logical_observer.inc::advance substitutes an ideal tick at each charged poll.
+void LogicalClock::advance() {
+    if (++charged > 16384) throw Fault("logical-v2: per-pass wait budget exceeded");
+    ++tick;
+    bios = (u32{0xc0058} + tick) % 0x1800b0;
+    if (!bios) midnight = true;
+    countdown = countdown > 5 ? countdown - 5 : u16{0};
+}
+
+// recon: WaitedEnough (src/window/alerts.c)
+bool LogicalClock::waited_enough(i32& stamp, i16 interval) const {
+    const i32 now = tick;
+    if (now < stamp || stamp + interval <= now) {
+        stamp = now;
+        return true;
+    }
+    return false;
+}
+
+// recon: DialogWaitInit (src/ui/view_dialog_helpers.c)
+// recon: DialogAbortOrCont (src/ui/view_dialog_helpers.c)
+void LogicalClock::wait_dialog(i16 seconds) {
+    dialog_stamp = tick;
+    dialog_delay = seconds * 18;
+    do {
+        advance(); // includes the terminal poll
+    } while (!waited_enough(dialog_stamp, dialog_delay));
+}
+
+// recon: myDelay (src/ui/view_dialog_helpers.c)
+void LogicalClock::delay(u16 ticks) {
+    i32 stamp = tick;
+    const i16 interval = ticks / 3;
+    if (!interval) return;
+    do {
+        advance();
+    } while (!waited_enough(stamp, interval) && !waited_enough(dialog_stamp, dialog_delay));
+}
+
+// recon: win_IsWinOpen (src/window/object_attributes.c)
+bool Schedule::open(Window window) const {
+    return std::find(windows.begin(), windows.end(), window) != windows.end();
+}
+
+namespace {
+
+// recon: main (src/startup/main.c)
+// Each caller shares the current clock. No keyboard modifiers or physical input.
+ActionInput inputs(Game& g) {
+    auto& s = g.schedule;
+    ActionInput a{u8{0}, {s.open(Window::edit), {}, &s.clock}};
+    if (!s.windows.empty()) a.front = s.windows.front();
+    a.map_open = s.open(Window::map);
+    a.edit_clip = a.edit.open;
+    return a;
+}
+
+// recon: app_window_state_changed (src/startup/application_windows.c)
+void window_changed(Game& g) {
+    edit_changed(g);
+    if (g.schedule.open(Window::map)) g.view.map_pending = 1;
+}
+
+// recon: win_DrawWindow (src/window/drawing.c)
+void window_draw(Game& g, Window window) {
+    auto action = inputs(g);
+    YardViewInput view{g.schedule.open(Window::yard), action.map_open, false, action};
+    if (window == Window::edit) {
+        edit_changed(g);
+        edit_update_draw(g, action.edit);
+        edit_changed(g);
+    } else if (window == Window::map) {
+        g.view.map_pending = 1;
+        draw_transfer_map(g, view);
+    } else if (window == Window::yard) {
+        redraw_yard(g, view, 3);
+    }
+    // History and both controls only draw pixels.
+}
+
+// recon: win_Open (src/window/lifecycle.c)
+// recon: win_ToTop (src/window/lifecycle.c)
+void raise_window(Game& g, Window window) {
+    auto& order = g.schedule.windows;
+    if (!order.empty() && order.front() == window) return;
+    window_changed(g);
+    std::erase(order, window);
+    order.insert(order.begin(), window);
+    window_draw(g, window);
+}
+
+// recon: win_Close (src/window/lifecycle.c)
+// recon: win_redraw_exposed_windows (src/window/drawing.c)
+void close_window(Game& g, Window window) {
+    auto& order = g.schedule.windows;
+    if (!std::erase(order, window)) throw Fault("win_Close: window is not open");
+    window_changed(g);
+    // The content hook still runs for a completely clipped window.
+    for (auto it = order.rbegin(); it != order.rend(); ++it) window_draw(g, *it);
+}
+
+// recon: ProcMenu (src/ui/game_menu.c)
+// recon: YardToMap (src/ui/view_dialog_helpers.c)
+// recon: SetYardMode (src/ui/view_commands.c)
+void open_window(Game& g, Window window, EditInput& edit) {
+    auto& s = g.schedule;
+    if (window == Window::yard) {
+        if (g.view.yard_mode != 0) throw Fault("logical-v2: only Yard view supported");
+        if (g.view.plane != 0) {
+            auto a = inputs(g);
+            // win_Swap raises the default visible Yard, admitting both hooks.
+            const i16 hooks[] = {3};
+            YardViewInput view{s.open(Window::yard), a.map_open, false, a, hooks};
+            if (a.map_open && !view.yard_open) {
+                std::erase(s.windows, Window::map);
+                window_changed(g);
+                s.windows.insert(s.windows.begin(), Window::yard);
+            }
+            select_yard_plane(g, view);
+        }
+        if (!s.open(Window::yard)) raise_window(g, Window::yard);
+    } else if (window == Window::map) {
+        // OBJ_YARD_PATCH dispatches YardToMap. With both windows closed,
+        // mode zero needs the profile's preceding Surface command.
+        if (s.open(Window::yard) || !g.view.mode) set_view_plane(g, 1, edit);
+        if (std::erase(s.windows, Window::yard)) window_changed(g);
+        raise_window(g, Window::map);
+    } else if (window == Window::history) {
+        raise_window(g, window);
+    } else {
+        throw Fault("logical-v2: unsupported window");
+    }
+}
+
+// recon: SetGoalsY (src/ui/yellow_commands.c)
+void set_goals(Player& p, i16 plane, i16 x, i16 y) {
+    p.goal_plane = plane == 0 ? i16{1} : plane;
+    p.goal_x = x;
+    p.goal_y = y;
+    p.crazy_count = -2;
+    if (plane >= 2 && y < 2) {
+        if (x <= 0) p.goal_x = 1;
+        else if (x >= 63) p.goal_x = 62;
+    }
+}
+
+// recon: processEdit (src/ui/yellow_commands.c)
+// Single or double selection on a visible tile with the normal tool.
+void select_tile(Game& g, i16 x, i16 y, bool dig, ActionInput& action) {
+    const auto& v = g.view;
+    auto& p = g.player;
+    if (!action.edit.open || g.controls.tool != game_tool::normal || p.mode ||
+        v.plane < (dig ? i16{2} : i16{1}) || !valid_location(v.plane, x, y) ||
+        x < v.origin[0] || x >= v.origin[0] + v.columns ||
+        y < v.origin[1] || y >= v.origin[1] + v.rows)
+        throw Fault("processEdit: invalid tile or tool context");
+    if (!dig && action.front == Window::edit) {
+        auto& clock = g.schedule.clock;
+        const i32 deadline = i32(clock.tick) + 6;
+        while (i32(clock.tick) < deadline) clock.advance();
+    }
+    p.died = 0;
+    if (!dig) {
+        if (is_player_at(g, p.plane, x, y) == 1) {
+            if (get_life(g, p.plane, x, y) != 0xfe) {
+                g.lesson_temp = 1;
+                if (p.plane != v.plane) set_view_plane(g, p.plane, action.edit);
+                center_view(g, p.x, p.y, action.edit);
+            }
+            return;
+        }
+        p.command = 0;
+    } else {
+        const i16 life = get_life(g, v.plane, x, y);
+        if (life >= 0 && (life & 0x7f) >= 8 && !is_yellow_ant(life)) {
+            p.target_index = find_ant_index(g, v.plane, x, y, life);
+            if (p.target_index < 0) return;
+            p.command = ((p.color ^ life) & 0x80) ? i16{3} : i16{4};
+            p.target_life = life;
+            p.target_plane = v.plane;
+            p.target_x = x;
+            p.target_y = y;
+        } else if (is_diggable(g, v.plane, x, y) == 1 ||
+                   (p.plane >= 2 && y <= 0 && is_this_grass(v.plane, get_map(g, v.plane, x, y)) == 1))
+            p.command = 2;
+        else if ((p.type & 8) || is_liftable(g, v.plane, x, y))
+            p.command = 1;
+        else
+            p.command = 2;
+    }
+    set_goals(p, v.plane, x, y);
+    p.move = 1;
+}
+
+}  // namespace
+
+// recon: main (src/startup/main.c)
+// recon: IBMInitStuff (src/startup/dos_config.c)
+// recon: initStuff (src/resources/game_strings.c)
+// recon: NewGame (src/startup/game_session.c)
+// recon: SetDefaultWindows (src/startup/game_session.c)
+void start_quick(Game& g, const SessionSeeds& seeds) {
+    auto& s = g.schedule;
+    if (!s.windows.empty() || s.clock.tick || g.clocks.iteration)
+        throw Fault("logical-v2: new_game requires a fresh session");
+    if (!seeds.simulation) throw Fault("logical-v2: zero first-step S seed");
+    s.first_sim = seeds.simulation;
+    s.first_runtime = seeds.runtime;
+    s.first_step = true;
+    // Game construction has already applied OverlayOutsideTiles and InitSimVars.
+    seed_sim(g, seeds.startup_ticks[0]);
+    seed_runtime(g, seeds.startup_ticks[1], seeds.startup_ticks[2]);
+    i32 logo = s.clock.tick;
+    do {
+        s.clock.advance();
+    } while (!s.clock.waited_enough(logo, 72));
+    s.clock.wait_dialog(40); // ShowIntro
+    s.clock.wait_dialog(15); // registration PictureDialog
+    window_changed(g); // DoScenario opens and closes the chooser
+    prepare_new_game(g, game_type::quick);
+    raise_window(g, Window::caste);
+    raise_window(g, Window::behavior);
+    auto closed = inputs(g);
+    set_view_plane(g, g.view.plane, closed.edit);
+    raise_window(g, Window::map);
+    raise_window(g, Window::edit);
+    auto a = inputs(g);
+    set_view_plane(g, g.player.plane, a.edit);
+    center_view(g, g.player.x, g.player.y, a.edit);
+    edit_update_draw(g, a.edit);
+    g.dirty = 0;
+    s.phase = g.view.map_phase = 0;
+    g.clocks.speed = 1;
+    s.clock.charged = 0;
+}
+
+// recon: DoEvent (src/ui/game_events.c)
+// recon: ProcMenu (src/ui/game_menu.c)
+// recon: ProcMapEvent (src/ui/map_window.c)
+// recon: SetMapModeAnt (src/ui/view_commands.c)
+void apply_command(Game& g, Command c) {
+    using Kind = Command::Kind;
+    if (g.schedule.deadline || g.schedule.windows.empty())
+        throw Fault("command outside pass head");
+    auto a = inputs(g);
+    switch (c.kind) {
+    case Kind::speed:
+        if (c.value < 0 || c.value > 3) throw Fault("ProcMenu: invalid speed");
+        g.clocks.speed = c.value;
+        break;
+    case Kind::pause: pause_game(g, g.clocks.paused ^ 1); break;
+    case Kind::silly: g.controls.silly = g.controls.silly ? i16{0} : i16{1}; break;
+    case Kind::plane: set_view_plane(g, c.value, a.edit); break;
+    case Kind::map_mode:
+        if (!a.map_open || c.value < 4 || c.value > 8)
+            throw Fault("ProcMapEvent: scent requires an open Map and mode 4..8");
+        if (g.view.mode == c.value) g.view.mode = 1;
+        else {
+            if (g.view.plane != 1) set_view_plane(g, 1, a.edit);
+            g.view.mode = c.value;
+        }
+        if (c.value == 4) raise_window(g, Window::map);
+        break;
+    case Kind::open: open_window(g, c.window, a.edit); break;
+    case Kind::close:
+        if (c.window != Window::map && c.window != Window::yard && c.window != Window::history)
+            throw Fault("logical-v2: unsupported window close");
+        close_window(g, c.window);
+        break;
+    case Kind::walk:
+    case Kind::dig: select_tile(g, c.value, c.y, c.kind == Kind::dig, a); break;
+    default: throw Fault("logical-v2: unsupported command");
+    }
+}
+
+// recon: main (src/startup/main.c)
+bool begin_pass(Game& g) {
+    auto& s = g.schedule;
+    if (s.deadline || s.windows.empty()) throw Fault("main: expected pass head");
+    // snd_service_pending is inert with the driver off.
+    ++g.clocks.iteration;
+    s.deadline = s.clock.mac();
+    if (g.clocks.paused && !(g.player.move && g.controls.tool < 10)) return false;
+    const i16 speed = g.clocks.speed;
+    if (speed < 0 || speed > 3) throw Fault("main: invalid GameSpeed");
+    // game_speed_delay_table aliases the four little-endian words at GameSpeed+2.
+    const auto& bytes = g.tables.speed_tail;
+    *s.deadline += i16(bytes[2 * speed] | (bytes[2 * speed + 1] << 8));
+    auto action = inputs(g);
+    YardInput yard{action};
+    if (s.first_step) {
+        g.sim.seed(s.first_sim);
+        g.runtime = RuntimeRng(s.first_runtime);
+        s.first_step = false;
+    }
+    do_ant_sim(g, yard);
+    return true;
+}
+
+// recon: main (src/startup/main.c)
+// recon: ui_pump_events_edge_scroll (src/ui/view_dialog_helpers.c)
+void finish_pass(Game& g) {
+    auto& s = g.schedule;
+    if (!s.deadline) throw Fault("main: no pending pass");
+    if (g.clocks.speed != 3 || (s.phase & 3) == 0) {
+        auto a = inputs(g);
+        YardViewInput view{s.open(Window::yard), a.map_open, false, a};
+        if (a.map_open) {
+            if (g.view.map_phase >= 0 && a.front != Window::map && g.clocks.speed != 3) {
+                if (!g.view.map_blocked) {
+                    if (g.view.map_phase & 1) draw_transfer_map(g, view);
+                    g.view.map_phase ^= 1;
+                }
+            } else {
+                draw_transfer_map(g, view); // MakeDMap is empty
+                g.view.map_phase = 0;
+            }
+        }
+        if (view.yard_open) {
+            // WaitedEnough reads are free. The local DOS stamp is uninitialized
+            // and unobservable in modes 0..2, which always call UpdateYard.
+            if (g.view.yard_mode > 2) throw Fault("main: unresolved initial Yard stamp");
+            redraw_yard(g, view);
+        }
+        edit_update_draw(g, a.edit);
+        // No physical input or edge scrolling. Charge only recurring pumps.
+        do {
+            s.clock.advance();
+        } while (s.clock.mac() < *s.deadline);
+    }
+    // The final pump is free even on Ultra's skipped frames.
+    s.phase = (s.phase + 1) & 0x3f;
+    s.deadline.reset();
+    s.clock.charged = 0;
+}
+
+}  // namespace simant

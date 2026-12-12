@@ -30,6 +30,8 @@ struct Binding {
     void set(Game& game, std::size_t index, std::int64_t value) const;
 };
 
+// Disjoint vector owners. Lookup also accepts the RedInitOn alias and
+// snapshot device samples software_tick and bios_tick.
 std::span<const Binding> bindings();
 const Binding& binding(std::string_view name);
 

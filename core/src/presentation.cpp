@@ -108,6 +108,7 @@ i16 absolute(i16 value) { return value < 0 ? -value : value; }
 // recon: TickCount (src/platform/input_timer.asm)
 // A software TickCount input is consumed only when its call is reached.
 i32 next_tick(EditInput& input) {
+    if (input.clock) return i32(input.clock->tick);
     if (input.ticks.empty()) throw Fault("missing TickCount input");
     const i32 now = input.ticks.front();
     input.ticks = input.ticks.subspan(1);
@@ -172,6 +173,7 @@ namespace {
 // recon: win_Events (src/window/events.c)
 // The logical waits only observe whether an event occurred.
 bool next_event(ActionInput& input) {
+    if (input.edit.clock) return false; // no input inside a pass
     if (input.events.empty()) throw Fault("win_Events: missing event observation");
     const bool pending = input.events.front();
     input.events = input.events.subspan(1);
@@ -195,6 +197,7 @@ void lion_dialog(Game& g, ActionInput& input) {
     const i32 end = mac_tick(input.edit) + 300;
     i32 next_frame = mac_tick(input.edit) + 30;
     while (!next_event(input)) {
+        if (input.edit.clock) input.edit.clock->advance();
         if (mac_tick(input.edit) >= end) break;
         if (input.animation_open.empty()) throw Fault("LionDialog: missing window observation");
         const bool open = input.animation_open.front();
@@ -494,13 +497,17 @@ void yard_message(View& v, EditInput& input) {
     }
 }
 
+}  // namespace
+
 // recon: DrawYard (src/ui/yard_window.c)
 // recon: win_DrawYardWindow (src/ui/yard_window.c)
 // recon: yard_draw_content_totals (src/ui/yard_window.c)
 // recon: Draw_SimYard (src/ui/yard_window.c)
 // recon: DrawSimKid (src/ui/yard_window.c)
 // recon: DrawRain (src/ui/yard_window.c)
-void redraw_yard(Game& g, YardViewInput& input, i16 flags = 7) {
+void redraw_yard(Game& g, YardViewInput& input, i16 flags) {
+    // Both SetMapModeAnt calls can precede win_Open when Map is closed.
+    if (!input.yard_open) return;
     auto& v = g.view;
     auto& yard = g.yard;
     if (flags & 1) {
@@ -534,7 +541,7 @@ void redraw_yard(Game& g, YardViewInput& input, i16 flags = 7) {
 // recon: win_DrawWindow (src/window/drawing.c)
 // win_Open and win_Swap synchronously request these hooks. The caller
 // supplies admission, which depends on window flags and clipping.
-void open_yard(Game& g, YardViewInput& input) {
+static void open_yard(Game& g, YardViewInput& input) {
     if (input.window_draws.empty()) throw Fault("win_DrawWindow: missing Yard draw admission");
     const i16 flags = input.window_draws.front();
     input.window_draws = input.window_draws.subspan(1);
@@ -568,13 +575,11 @@ void select_yard_plane(Game& g, YardViewInput& input) {
 }
 
 // recon: MapToYard (src/ui/view_dialog_helpers.c)
-void map_to_yard(Game& g, YardViewInput& input) {
+static void map_to_yard(Game& g, YardViewInput& input) {
     if (input.yard_open) return;
     if (input.map_open) select_yard_plane(g, input);
     open_yard(g, input);
 }
-
-}  // namespace
 
 // recon: DrawMap (src/ui/map_window.c)
 // recon: map_render_immediate (src/ui/map_window.c)
@@ -622,6 +627,7 @@ void draw_sim_payoff(Game& g, const YardViewInput* input) {
 
 // recon: mySongIsDone (src/sound/game_interface.c)
 bool song_done(ActionInput& input) {
+    if (input.edit.clock) return true; // logical-v2 uses sound mode zero
     if (input.song_done.empty()) throw Fault("mySongIsDone: missing completion input");
     const bool done = input.song_done.front();
     input.song_done = input.song_done.subspan(1);
@@ -661,6 +667,7 @@ void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionIn
     g.controls.effects = save;
     effect(g, "myBeginSound", {28, 0, 0x7e});
     effect(g, "myDelay", {45});
+    if (input.edit.clock) input.edit.clock->delay(45);
     reset_yellow_vars(g, p.plane, p.x, p.y);
     p.nest_started = 1;
     set_player_health(g, 100);
@@ -674,7 +681,10 @@ void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionIn
             set_life(g, p.plane, x, y, i);
         }
         edit_update_draw(g, input.edit);
-        while (sample_mac_tick(g, input.edit) < t && !event()) effect(g, "myDelay", {1});
+        while (sample_mac_tick(g, input.edit) < t && !event()) {
+            effect(g, "myDelay", {1});
+            if (input.edit.clock) input.edit.clock->advance(); // the charged event poll
+        }
     }
     effect(g, "win_FlushEvents");
     if (mode) {

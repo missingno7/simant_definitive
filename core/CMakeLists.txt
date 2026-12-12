@@ -15,6 +15,7 @@ add_library(simant_core STATIC
     src/random.cpp
     src/red_initiator.cpp
     src/red_nest.cpp
+    src/session.cpp
     src/spider.cpp
     src/strategy.cpp
     src/surface_ants.cpp

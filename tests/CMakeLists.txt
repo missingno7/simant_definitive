@@ -35,16 +35,29 @@ target_link_libraries(test_surface_ants PRIVATE simant_core)
 simant_test(test_yard core/test_yard.cpp)
 target_link_libraries(test_yard PRIVATE simant_core)
 
+simant_test(test_session core/test_session.cpp)
+target_link_libraries(test_session PRIVATE simant_core)
+
 simant_test(test_json oracle/test_json.cpp)
 target_link_libraries(test_json PRIVATE simant_oracle)
 
 simant_test(test_runner oracle/test_runner.cpp)
 target_link_libraries(test_runner PRIVATE simant_oracle)
 
+simant_test(test_snapshot oracle/test_snapshot.cpp)
+target_link_libraries(test_snapshot PRIVATE simant_oracle)
+
 simant_test(test_vectors oracle/vectors.cpp)
 target_link_libraries(test_vectors PRIVATE simant_oracle)
 target_compile_definitions(test_vectors PRIVATE SIMANT_ROOT="${PROJECT_SOURCE_DIR}"
     $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>) # std::getenv
 set_tests_properties(test_vectors PROPERTIES SKIP_RETURN_CODE 77)
+
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME test_compare
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/oracle/test_compare.py")
+add_test(NAME test_scenarios
+    COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/oracle/compare.py" $<TARGET_FILE:replay>)
+set_tests_properties(test_scenarios PROPERTIES SKIP_RETURN_CODE 77)
 
 add_subdirectory(resources)

@@ -44,6 +44,7 @@ void wait_for_sound(const Game& g);
 struct EditInput {
     bool open;
     std::span<const i32> ticks; // one sample per admitted TickCount, in order
+    LogicalClock* clock{}; // live logical-v2 session instead of vector samples
 };
 
 // Vectors supply a sample only if the original actually read the flags.
@@ -51,7 +52,6 @@ inline u8 keyboard_flags(std::optional<u8> sample) {
     if (!sample) throw Fault("missing bios_keyboard_flags");
     return *sample;
 }
-enum class Window { other, edit, map, behavior, caste };
 
 struct ActionInput {
     std::optional<u8> modifiers; // bits 0/1 shift, 3 alt
@@ -195,6 +195,9 @@ struct YardViewInput {
 // A transfer can expire the ribbon and propagate the foot redraw flag.
 // A yard redirect admits the same redraws and S draws as the payoff.
 void draw_transfer_map(Game& g, YardViewInput input);
+
+void redraw_yard(Game& g, YardViewInput& input, i16 flags = 7);
+void select_yard_plane(Game& g, YardViewInput& input);
 
 // recon: DrawSimPayoff (src/ui/intro_credits.c)
 // Selects yard plane and graphical mode. Synchronous draws can expire

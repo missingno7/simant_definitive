@@ -2,6 +2,7 @@
 #include "simant/presentation.hpp"
 #include "simant/life_tiles.hpp"
 #include "simant/food_water_counts.hpp"
+#include "session_view.hpp"
 
 namespace simant {
 namespace {
@@ -65,21 +66,38 @@ void center_edit(View& view, i16 x, i16 y) {
     bound_edit_position(view);
 }
 
+}  // namespace
+
+// recon: CenterEdit (src/ui/edit_view.c)
+void center_view(Game& g, i16 x, i16 y, EditInput& input) {
+    auto& v = g.view;
+    const bool scrolls = x - v.columns / 2 != v.origin[0] || y - v.rows / 2 != v.origin[1];
+    center_edit(v, x, y);
+    if (scrolls && input.open) edit_update_draw(g, input);
+}
+
 // recon: SetMapPlane (src/ui/view_commands.c)
 // recon: SetMapPlaneLocation (src/ui/view_commands.c)
 // recon: SetMapModeAnt (src/ui/view_commands.c)
 // recon: SetEditMode (src/ui/view_commands.c)
-// Only surface and black nest are reachable from NewGame and GenerateTutorial.
-void set_start_plane(Game& g) {
+// Yard has its own synchronous swap and redraw path (select_yard_plane).
+// With an effect sink the window services are reported at the original's call boundary;
+// otherwise the Edit redraws run through the logical input.
+void set_view_plane(Game& g, i16 plane, EditInput& input) {
+    if (plane < 1 || plane > 3) throw Fault("SetMapPlane: expected surface or nest");
     auto& view = g.view;
     effect(g, "InvalEuMap", {0, 0, view.edit_columns, view.edit_rows});
-    view.plane = g.player.plane;
+    view.plane = plane;
     view.scroll_max_x = (view.plane == 1 ? i16{128} : i16{64}) - view.edit_columns;
     view.edit_mode = g.tables.edit_modes[view.plane];
-    const Point& p = view.plane == 1 ? view.surface : view.black;
+    const Point p = plane == 1 ? view.surface : plane == 2 ? view.black : view.red;
     auto center = [&] {
         if (g.effects) effect(g, "CenterEdit", {p[0], p[1]});
-        else center_edit(view, p[0], p[1]);
+        else center_view(g, p[0], p[1], input);
+    };
+    auto update = [&] {
+        if (g.effects) effect(g, "UpdateEdit");
+        else if (input.open) edit_update_draw(g, input);
     };
     auto select_mode = [&] {
         view.mode = view.plane;
@@ -88,7 +106,7 @@ void set_start_plane(Game& g) {
     };
     effect(g, "InvalEuMap", {0, 0, view.edit_columns, view.edit_rows});
     center();
-    effect(g, "UpdateEdit");
+    update();
     effect(g, "edit_post_update_noop");
     select_mode();
     effect(g, "clip_SetWin", {0});
@@ -100,10 +118,8 @@ void set_start_plane(Game& g) {
     effect(g, "clip_Off");
     center();
     select_mode();
-    effect(g, "UpdateEdit");
+    update();
 }
-
-}  // namespace
 
 // recon: GotoMyAnt (src/ui/view_commands.c)
 // recon: GotoMapPoint (src/ui/view_commands.c)
@@ -121,9 +137,7 @@ void goto_my_ant(Game& g, EditInput& input) {
         v.plane = p.plane;
         v.scroll_max_x = (p.plane == 1 ? i16{128} : i16{64}) - v.edit_columns;
     }
-    const bool scrolls = p.x - v.columns / 2 != v.origin[0] || p.y - v.rows / 2 != v.origin[1];
-    center_edit(v, p.x, p.y);
-    if (scrolls) edit_update_draw(g, input);
+    center_view(g, p.x, p.y, input);
     if (same)
         v.map_phase = 0;
     else {
@@ -154,7 +168,8 @@ void generate_tutorial(Game& g, ActionInput& action) {
     add_red_ants(g, 32);
     full_count(g, action);
     g.type = game_type::full;
-    set_start_plane(g);
+    EditInput closed{false, {}};
+    set_view_plane(g, g.player.plane, closed);
     for (i16 i = 0; i < 30; ++i) {
         const i16 x = g.tables.tutorial_x[i], y = g.tables.tutorial_y[i];
         g.yard.black[x][y] = g.tables.tutorial_black[i] << 5;
@@ -163,8 +178,7 @@ void generate_tutorial(Game& g, ActionInput& action) {
 }
 
 // recon: NewGame (src/startup/game_session.c)
-// Fresh scenario choice only. Window operations and pixels are external.
-void new_game(Game& g, i16 type) {
+void prepare_new_game(Game& g, i16 type) {
     if (type < game_type::tutorial || type > game_type::experimental)
         throw Fault("NewGame: unsupported scenario");
 
@@ -178,13 +192,21 @@ void new_game(Game& g, i16 type) {
     g.just_transferred = 1;
     g.black.stored_queens = 0;
     rand_yard(g);
-    set_start_plane(g);
+    EditInput closed{false, {}};
+    set_view_plane(g, g.player.plane, closed);
     if (g.type == game_type::tutorial) {
         g.lesson = 1;
         g.lesson_given = 0;
     }
-    set_start_plane(g);  // SetDefaultWindows
-    set_start_plane(g);
+}
+
+// recon: NewGame (src/startup/game_session.c)
+// Standalone function comparison with window operations external.
+void new_game(Game& g, i16 type) {
+    prepare_new_game(g, type);
+    EditInput closed{false, {}};
+    set_view_plane(g, g.view.plane, closed);  // SetDefaultWindows
+    set_view_plane(g, g.player.plane, closed);
     center_edit(g.view, g.player.x, g.player.y);
     g.dirty = 0;
 }

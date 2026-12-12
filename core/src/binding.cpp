@@ -1167,6 +1167,9 @@ constexpr Binding entries[] = {
      [](Game& g, Index, Value v) { g.clocks.yard_cycle = i16::wrap(v); }},
     {"YardMode", E::I16, 1, [](const Game& g, Index) -> Value { return g.view.yard_mode.raw(); },
      [](Game& g, Index, Value v) { g.view.yard_mode = i16::wrap(v); }},
+    {"YellowDied", E::I16, 1,
+     [](const Game& g, Index) -> Value { return g.player.died.raw(); },
+     [](Game& g, Index, Value v) { g.player.died = i16::wrap(v); }},
     {"absSearchDirs", E::I8, 8,
      [](const Game& g, Index i) -> Value { return g.tables.search_dirs[i].raw(); },
      [](Game& g, Index i, Value v) { g.tables.search_dirs[i] = i8::wrap(v); }},
@@ -1248,12 +1251,18 @@ constexpr Binding entries[] = {
     {"knobSize", E::I16, 2,
      [](const Game& g, Index i) -> Value { return g.view.knob_size[i].raw(); },
      [](Game& g, Index i, Value v) { g.view.knob_size[i] = i16::wrap(v); }, point},
+    {"main_cycle_phase", E::I16, 1,
+     [](const Game& g, Index) -> Value { return g.schedule.phase.raw(); },
+     [](Game& g, Index, Value v) { g.schedule.phase = i16::wrap(v); }},
     {"main_iteration_count", E::I32, 1,
      [](const Game& g, Index) -> Value { return g.clocks.iteration.raw(); },
      [](Game& g, Index, Value v) { g.clocks.iteration = i32::wrap(v); }},
     {"mapMessage", E::I32, 1,
      [](const Game& g, Index) -> Value { return g.view.map_message.raw(); },
      [](Game& g, Index, Value v) { g.view.map_message = i32::wrap(v); }},
+    {"map_background_redraw_blocked", E::I16, 1,
+     [](const Game& g, Index) -> Value { return g.view.map_blocked.raw(); },
+     [](Game& g, Index, Value v) { g.view.map_blocked = i16::wrap(v); }},
     {"map_background_redraw_phase", E::I16, 1,
      [](const Game& g, Index) -> Value { return g.view.map_phase.raw(); },
      [](Game& g, Index, Value v) { g.view.map_phase = i16::wrap(v); }},
@@ -1593,7 +1602,17 @@ constexpr Binding entries[] = {
      [](Game& g, Index, Value v) { g.view.tile_width = i16::wrap(v); }},
 };
 
-// RedInitOn is a signed view of NextFeed + 2. Snapshots enumerate only owners.
+// Device samples have snapshot names but no simulation global in the vector inventory.
+constexpr Binding devices[] = {
+    {"software_tick", E::U32, 1,
+     [](const Game& g, Index) -> Value { return g.schedule.clock.tick.raw(); },
+     [](Game& g, Index, Value v) { g.schedule.clock.tick = u32::wrap(v); }},
+    {"bios_tick", E::U32, 1,
+     [](const Game& g, Index) -> Value { return g.schedule.clock.bios.raw(); },
+     [](Game& g, Index, Value v) { g.schedule.clock.bios = u32::wrap(v); }},
+};
+
+// RedInitOn is a signed view of NextFeed + 2. Vectors enumerate only owners.
 constexpr Binding red_init_on{
     "RedInitOn", E::I16, 1,
     [](const Game& g, Index) -> Value { return g.initiator.active.raw(); },
@@ -1621,6 +1640,9 @@ std::span<const Binding> bindings() { return entries; }
 
 const Binding& binding(std::string_view name) {
     if (name == red_init_on.name) return red_init_on;
+    for (const Binding& entry : devices) {
+        if (entry.name == name) return entry;
+    }
     for (const Binding& entry : entries) {
         if (entry.name == name) return entry;
     }

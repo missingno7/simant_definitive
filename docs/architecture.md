@@ -141,6 +141,34 @@ draws, effects, returns, outputs, all listed writes and both final seeds. A snap
 of every binding catches extra changes. Write-only destinations may be absent from
 `pre`, so their recorded final values are checked even in `unchanged_writes`.
 
+### Quick Game replays
+
+`simant/session.hpp` implements the sound-off `logical-v2` profile for a fresh Quick
+Game. The caller supplies decoded VGA Edit geometry, knob size, string-list lengths
+and sine words before `start_quick`. At each pass head, call `apply_command` in file
+order. A true return from `begin_pass` means a step completed and the game can be
+observed before redraw. Call `finish_pass` even for idle passes, except at the terminal
+observation. The first step installs the scenario seeds after generation and setup.
+
+The `replay` executable reads the scenario and original resources and writes one
+`simant-snapshot-v1` JSON line per step to standard output. The Python comparator
+launches it and reads the reference snapshots separately. For example, in PowerShell
+from the repository root after building with the MinGW generator, run
+
+```powershell
+$env:SIMANT_ASSETS = "D:/Prog/simant_recon/assets"
+$env:SIMANT_SCENARIOS = "D:/Prog/simant_recon/build/current/handoff/scenarios-v2"
+python oracle/compare.py build/check/oracle/replay.exe quick-normal
+```
+
+Omit the name to check all eight Quick Games. To emit observations directly, run
+`build/check/oracle/replay.exe "$env:SIMANT_SCENARIOS/quick-normal/scenario.json"`.
+CTest's `test_scenarios` uses the sibling reconstruction's `scenarios-v2` directory by
+default and skips with code 77 if no captures are present. A present scenario with
+missing inputs or snapshots fails. The supported commands are Quick startup, speed,
+pause, plane, Map scent, Map/Yard/History open and close, silly speech, walk and dig.
+Other Yard modes and modal encounters requiring more input are outside these replays.
+
 ## What is not here
 
 No DOS memory model, segments, heap handles, VGA registers, interrupt timing, overlay

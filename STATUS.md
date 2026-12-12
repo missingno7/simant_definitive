@@ -13,13 +13,14 @@ Last update: 2026-12-12.
 |---|---|
 | `simant_recon` gate (`python tools/validate.py`) at `042a144e` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (7 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 14 topics, 1,734 functions, 978 globals |
-| `simant_definitive` `python tools/check.py` | 15 of 15 tests pass under GCC 12.2 and MSVC 19.50, with the original game files and the vector package |
+| `simant_definitive` `python tools/check.py` | 19 of 19 tests pass under GCC 12.2 and MSVC 19.50, with the original game files and the vector package |
 | Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 3,410 calls of 299 functions, all 526 bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
+| Whole games (`oracle/compare.py`, `test_scenarios`) | all eight `logical-v2` Quick Game scenarios: 3,700 snapshots of the whole semantic state identical to the original after every simulation step (speeds Slow to Ultra, pause, view and tile commands, yard view); a mutated random draw is reported at step 10 with the element |
 | Recorded original calls (`test_vectors`, package 1.1) | all 2,593 calls of all 361 functions pass; three one-constant mutations detected |
 
 ## Implementation (simant_definitive)
 
-449 original functions are implemented, each marked with its canonical name.
+469 original functions are implemented, each marked with its canonical name.
 
 | Subsystem | Implemented | Verified against the original |
 |---|---|---|
@@ -30,7 +31,8 @@ Last update: 2026-12-12.
 | World generation: `NewGame` for the four game types, `RandYard`, `RandWorld` and their call trees | yes | 61 calls executed side by side with the original machine code from the same state: all 270 bindings and both generator states equal afterwards (`tests/oracle/worldgen_compare.py`; a one-constant mutation is detected) |
 | Simulation functions: life tiles, ant lists, digging, counts, pheromones, both nests, surface ants and the red initiator, strategy, yard, yard creatures, the player ant, spider, tutorial, and the logical side of the presentation calls they make (pause, messages, dialogs with waits, redraw draws) | every function of the 17 simulation files, with real callees throughout; presentation and platform services are inputs supplied by the caller | side by side with the original machine code from the same state: 3,392 calls of 296 functions, 6,236 of 6,275 original basic blocks executed; the 39 not executed are listed per function with the condition that excludes them |
 | Vector runner (`oracle/`) | adapters for all 361 functions of the package | 2,593 recorded calls pass. The recorded calls found defects the live comparison had missed: `StartMigrate` and `FootFall` reading past a table into its neighbour, an unbound table in the red nest fight, three startup functions that were missing (`AddRedAnts`, `GrabMap`, `GenerateTutorial`), and presentation calls dropped or nested wrongly in some thirty places; earlier, its first run found two defects the live comparison had missed (calls with y = -1 that address the preceding column), fixed with regression tests |
-| The game loop (`MainLoop` order, logical clock, speed settings), commands, save and load, presentation, audio, UI, the application | no | - |
+| Session and game loop (`simant/session.hpp`): Quick Game startup, the outer pass in the original's order under the `logical-v2` clock, the commands the eight scenarios use (new game, speed, pause, view plane, tile and yard commands), window visibility as explicit state | for a fresh Quick Game without sound; other game types, modal transitions and yard modes other than 0 stop with an error | 3,700 whole-state snapshots identical to the original; the replay program reads only the scenario's inputs, the comparator alone opens the capture |
+| Remaining commands, the other game types, save and load, presentation, audio, UI, the application | no | - |
 
 Conditions where the code stops with `Fault` because the source does not settle the
 original's behaviour are listed under "Questions with the reconstruction".
@@ -65,11 +67,10 @@ Published since the reimplementation started, each with a verifier in the gate:
    `recon.lock.json` pin this repository will keep.
 
 **Next in this repository**
-5. The game loop: `MainLoop` and `DoAntSim` scheduling under the `logical-v2` profile,
-   with the clock inputs that are now scattered over call parameters consolidated into
-   game state; whole-game comparison with the scenario captures, first divergence
-   reported by step and element.
-6. Commands from the catalogue as semantic inputs.
+5. Whole-game comparison on the directed scenarios from `recon-scenarios` as they arrive
+   (Full Game, Tutorial, Experimental, rain, mower, spider, death and rebirth), which
+   needs the remaining game types, modal transitions and commands in the session.
+6. The remaining commands of the catalogue as semantic inputs.
 7. Save and load of the original format, including the unsaved list slot rule.
 8. Presentation operations, renderer, audio, UI and the SDL3 application.
 

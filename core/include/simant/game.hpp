@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <vector>
 
 #include "simant/array.hpp"
 #include "simant/rng.hpp"
@@ -94,6 +95,7 @@ struct Player {
     i16 fuzzy_x, fuzzy_y;
     i16 goal_plane, goal_x, goal_y, last_x, last_y;
     i16 command, move, distance, previous_distance, steps, crazy_count, crazy_direction, crazy_rotation;
+    i16 died;
     i16 target_index, target_life, target_plane, target_x, target_y, started_fight;
 };
 
@@ -207,7 +209,7 @@ struct View {
     u32 edit_message;
     i32 map_message, edit_deadline, map_deadline;
     i16 edit_dirty{1}, map_pending;
-    i16 map_phase;
+    i16 map_phase, map_blocked;
     i16 tile_width{16}, tile_height{16};
     i8 display_mode{-1};
     MessageList prompts, advice;
@@ -215,6 +217,34 @@ struct View {
     Balloons balloons;
     i32 last_theme_time, time_temp;
     i16 last_theme;
+};
+
+enum class Window { other, edit, map, behavior, caste, history, yard };
+
+// logical-v2. The software counter is the only time source.
+struct LogicalClock {
+    u32 tick, bios{0xc0058};
+    u16 countdown, charged;
+    i32 dialog_stamp;
+    i16 dialog_delay;
+    bool midnight{};
+    void advance();
+    bool waited_enough(i32& stamp, i16 delay) const;
+    void wait_dialog(i16 seconds);
+    void delay(u16 ticks);
+    // recon: MacTickCount (src/ui/view_dialog_helpers.c)
+    i32 mac() const { return i32(tick) * 3; }
+};
+
+struct Schedule {
+    LogicalClock clock;
+    std::vector<Window> windows; // front first
+    i16 phase;
+    std::optional<i32> deadline; // engaged between simulation and redraw
+    u16 first_sim;
+    u32 first_runtime;
+    bool first_step{};
+    bool open(Window window) const;
 };
 
 struct Clocks {
@@ -287,7 +317,7 @@ struct Tables {
     Array<u8, 150> rocks5;
     Array<u8, 54> rocks3;
     Array<i16, 4> edit_modes;
-    // Unused suffixes of the canonical speed, map mode and dirty-flag owners.
+    // The first four words after GameSpeed are the signed pass delays.
     Array<u8, 12> speed_tail;
     Array<u8, 2> map_mode_tail;
     Array<u8, 74> dirty_tail;
@@ -313,6 +343,7 @@ struct Game {
     Controls controls;
     View view;
     Clocks clocks;
+    Schedule schedule;
     i16 type, just_transferred, dirty, over, black_won, forced_attacks;
     i16 lesson{1}, lesson_given;
     i16 lesson_temp, tutor_count, lesson_wait;
