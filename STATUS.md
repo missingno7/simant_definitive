@@ -11,15 +11,15 @@ Last update: 2026-12-12.
 
 | Check | Result |
 |---|---|
-| `simant_recon` gate (`python tools/validate.py`) at `042a144e` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (7 skipped: opt-in live DOS runs) |
+| `simant_recon` gate (`python tools/validate.py`) at `a491816c` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (13 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 14 topics, 1,734 functions, 978 globals |
 | `simant_definitive` `python tools/check.py` | 27 of 27 tests pass under GCC 12.2 (with SDL3), 25 of 25 under MSVC 19.50 (application skipped: the SDL3 SDK on this machine is a MinGW package), with the original game files and the vector package |
 | Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 4,840 calls of 400 functions, all bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
 | Whole games (`oracle/compare.py`, `test_scenarios`) | all eight `logical-v2` Quick Game scenarios: 3,700 snapshots of the whole semantic state identical to the original after every simulation step (speeds Slow to Ultra, pause, view and tile commands, yard view); a mutated random draw is reported at step 10 with the element |
-| Whole games against the original's captures (`oracle/compare.py`, 31 scenarios of the next package) | all 20,115 steps identical: Tutorial, Quick, Full and Experimental games, rain, mower, spider, ant lions, caterpillar, raids, mating flight, founding, the house, colony loss, death and rebirth, victory and the end-of-game chooser, six cases that save and reload; a changed swarm limit is reported at step 2,154 of the Full House game |
+| Whole games against the original's captures (`oracle/compare.py` in `tools/check.py`, the 31 scenarios of the pinned package) | all 20,115 steps identical: Tutorial, Quick, Full and Experimental games, rain, mower, spider, ant lions, caterpillar, raids, mating flight, founding, the house, colony loss, death and rebirth, victory and the end-of-game chooser, six cases that save and reload; a changed swarm limit is reported at step 2,154 of the Full House game |
 | Recorded original calls (`test_vectors`, package 1.1) | all 2,593 calls of all 361 functions pass; three one-constant mutations detected |
 
-The verification package is pinned in `recon.lock.json` (reconstruction revision `f3740333`):
+The verification package is pinned in `recon.lock.json` (reconstruction revision `6128804c`: 14 export topics, 2,593 function vectors, 31 scenarios with 20,115 steps):
 `python tools/check.py` refuses a package that is not the pinned one. It is built and
 verified in `simant_recon` with `python tools/handoff.py`.
 
@@ -55,9 +55,11 @@ Published since the reimplementation started, each with a verifier in the gate:
 | Artifact | Content |
 |---|---|
 | Function vectors (`python -m oracle vectors`) | 2,593 single calls of 361 functions recorded from the original, 6,871 of 6,909 basic blocks |
-| Coverage matrix (`python tools/coverage.py`) | 2,080 behaviour rows: 581 exact at scenario level, 18 at function level, 1,478 not executed by any game-level scenario |
-| Game-level profile `logical-v2` | one logical clock, explicit seeds, commands at pass boundaries; eight scenarios whose 3,700 snapshots are identical on the original, a repeat and the canonical DOS build |
+| Coverage matrix (`python tools/coverage.py`) | 2,080 behaviour rows: 1,286 executed exactly by a scenario, 788 not executed by any, each with a reason (`tools/scenario_gaps.py` ranks them) |
+| Game-level profile `logical-v2` | one logical clock, explicit seeds, commands at pass boundaries; 31 scenarios whose 20,115 snapshots are identical on the original, a repeat and the canonical DOS build; a Full Game victory is not captured yet |
 | Command catalogue | 132 operations, 107 parameters with cited bounds |
+| Edge cases and host-dependent values (`contracts.edge_cases`) | 22 records, each reachable with a rule or excluded, with a case on the original |
+| Globals | 1,345, including 367 file-level objects the symbol registry does not hold |
 | Portable state | every snapshot element classified; a checkpoint draft that is deliberately not resumable yet |
 | Content catalogue | 552 logical items for all 840 resource records |
 | Audio model | 181 request sites, 56 effects, 33 songs; the song state the simulation reads |
@@ -67,16 +69,17 @@ Published since the reimplementation started, each with a verifier in the gate:
 ## Work queue
 
 **Running**
-1. `recon-scenarios` (reconstruction): directed logical-v2 scenarios for the behaviour rows
-   no scenario executes (rain, mower, spider, mating flight, colony loss, house, full game,
-   Experimental tools, tutorial, player death and rebirth, save and load).
+1. `audio`: logical audio events in the core from the reconstruction's audio model, a
+   mixer without a device (`audio/`), then the SDL3 device in the application.
+2. `app-2`: the application as a whole game: chooser and all four game types, end-of-game
+   and picture dialogs, save and load, every catalogue command reachable.
+3. `edges-2`: the yard stamp against the original's `main` in mode 3, the queen cheats at
+   the nest's right edge, inspection with the Yard selected, and a test that accounts for
+   every catalogue command.
 
 **Next in this repository**
-5. A test that accounts for every entry of the command catalogue: a session command or a
-   named exclusion.
 7. A resumable save of our own (the original format does not carry the random generators
    or clocks).
-8. Audio from the logical audio model; the Yard, panels and menus in the application.
 
 **Next in the reconstruction**
 9. The two questions below (`main`'s yard stamp, queen cheats at the nest's right edge).
