@@ -14,8 +14,10 @@ void select_terrain(Game& g, i16 id) {
         effect(g, "OverlayTileSet", {0, id});
         return;
     }
+    // effect: artifact terrain-resource-setup
     if (id == 1001) {
         g.surface.terrain_set = 1;
+        // effect: rule terrain-resource-setup
         g.surface.barrier = 0x90;
     } else if (id == 1000) {
         g.surface.terrain_set = 0;

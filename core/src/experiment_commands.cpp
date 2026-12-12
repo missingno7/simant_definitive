@@ -1,3 +1,4 @@
+#include "session_internal.hpp"
 #include "simant/experiment_commands.hpp"
 
 #include "simant/ant_lists.hpp"
@@ -69,13 +70,12 @@ void tools_menu(Game& g, i16 selection, std::optional<i16> subtype) {
 }
 
 // recon: MagnifyMenu (src/ui/editor_menus.c)
-Inspection inspect(Game& g, i16 x, i16 y, i16 plane) {
+Inspection inspect(const Game& g, i16 x, i16 y, i16 plane) {
     const i16 life = plane <= 1 ? g.surface.life[x][y] :
                      plane == 2 ? g.black.nest.life[x][y] : g.red.nest.life[x][y];
     if (!life) return {-1, std::nullopt};
     // stop: invalid
     if (plane < 0 || plane > 3) throw Fault("MagnifyMenu: invalid plane");
-    const i16 caste = (life & 0x78) >> 3;
     // MagnifyMenu.yard-plane: no list lookup sets the index on plane 0.
     // The resulting DOS pointer has no portable activity string.
     std::optional<i16> mode;
@@ -89,6 +89,14 @@ Inspection inspect(Game& g, i16 x, i16 y, i16 plane) {
         mode = i16{0};
         if (i >= 0) mode = nest.ants.mode[i];
     }
+    return {life, mode};
+}
+
+// recon: MagnifyMenu (src/ui/editor_menus.c)
+Inspection magnify(Game& g, i16 x, i16 y, i16 plane) {
+    const auto [life, mode] = inspect(static_cast<const Game&>(g), x, y, plane);
+    if (life < 0) return {life, mode};
+    const i16 caste = (life & 0x78) >> 3;
     g.schedule.inspection = Schedule::Inspection{caste ? i16{1101} : i16{1100},
                                                   caste ? caste : life & 7, mode, caste};
     effect(g, "win_Open", {0x1d00});
@@ -143,6 +151,7 @@ void wall(Game& g, i16 x, i16 y, i16 tx, i16 ty, bool remove) {
             effect(g, "myBeginSound", {0x28, 0, 0x7e});
         } else {
             if (tile < 0x50 && !g.surface.life[x][y]) tile = g.sim.below(3) + 0x51;
+            // effect: artifact in-step-sound-rng
             effect(g, "myBeginSound", {10, g.sim.below(10000) + 2000, 0x7e});
         }
         const i16 dir = get_dir(x, y, tx, ty);
@@ -195,7 +204,7 @@ void dig(Game& g, i16 x, i16 y, i16 tx, i16 ty, bool reverse, EditInput& edit) {
             else {
                 effect(g, "myBeginSound", {1, 0, 0x7e});
                 timed_message(g, message_token(g.view.prompts, fill ? i16{21} : i16{22}),
-                              fill ? i32{180} : i32{120}, 1, edit);
+                              fill ? i32{180} : i32{120}, 1, edit, Anchor{Anchor::Kind::cell, plane, x, y});
             }
         } else if (plane == 2 || plane == 3) {
             const Side side = plane == 2 ? Side::black : Side::red;
@@ -355,6 +364,7 @@ void kill(Game& g, i16 x, i16 y) {
         if (scatter) {
             kx = g.sim.below(9) + x - 4;
             ky = g.sim.below(9) + y - 4;
+            // effect: artifact in-step-sound-rng
             effect(g, "myBeginSound", {9, g.sim.below(1000) + 0x278f, 0x7e});
         } else effect(g, "myBeginSound", {9, 0, 0x7e});
         const i16 plane = g.view.plane;
@@ -404,7 +414,7 @@ void do_tool(Game& g, i16 x, i16 y, bool reverse, ActionInput& input) {
     const auto& last = g.controls.experiment_last;
     switch (g.controls.experimental_tool.raw()) {
     case 0:
-        if (get_life(g, g.view.plane, x, y)) inspect(g, x, y, g.view.plane);
+        if (get_life(g, g.view.plane, x, y)) magnify(g, x, y, g.view.plane);
         break;
     case 1:
         if (g.view.plane == 1) wall(g, last[0], last[1], x, y, reverse);
@@ -428,6 +438,7 @@ void process(Game& g, i16 x, i16 y, std::span<const Point> held, bool reverse, A
     redraw(g, count, input);
     // recon: myButton (src/ui/view_dialog_helpers.c)
     effect(g, "snd_service_pending");
+    // effect: rule input-and-controls
     for (const Point& next : held) {
         ++g.schedule.phase;
         if (next[0] != x || next[1] != y) {
@@ -441,6 +452,7 @@ void process(Game& g, i16 x, i16 y, std::span<const Point> held, bool reverse, A
             do_tool(g, x, y, reverse, input);
             g.controls.experiment_repeat ^= 1;
         }
+        // effect: artifact redraw-clock
         count = (count + 1) & 0x3f;
         redraw(g, count, input);
         effect(g, "snd_service_pending");
@@ -471,7 +483,7 @@ void experiment_command(Game& g, Command c, ActionInput& input) {
         }
         wait_for_click(input);
         g.player.died = 0;
-        experiment::inspect(g, c.value, c.y, g.view.plane);
+        experiment::magnify(g, c.value, c.y, g.view.plane);
         return;
     }
     if (input.front != Window::edit && input.front != Window::map) return;

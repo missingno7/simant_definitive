@@ -2179,7 +2179,7 @@
       ],
       "here": [
         "app/main.cpp",
-        "oracle/catalogue.cpp"
+        "core/src/catalogue.cpp"
       ],
       "state": "partial",
       "verified": [
@@ -2329,7 +2329,7 @@
       "here": [
         "app/main.cpp",
         "app/panels.cpp#slots",
-        "oracle/catalogue.cpp"
+        "core/src/catalogue.cpp"
       ],
       "state": "partial",
       "verified": [
@@ -2350,7 +2350,7 @@
       "here": [
         "app/main.cpp",
         "app/panels.cpp#slots",
-        "oracle/catalogue.cpp"
+        "core/src/catalogue.cpp"
       ],
       "state": "missing",
       "verified": [
@@ -2372,7 +2372,7 @@
       "here": [
         "app/main.cpp",
         "app/panels.cpp#slots",
-        "oracle/catalogue.cpp"
+        "core/src/catalogue.cpp"
       ],
       "state": "missing",
       "verified": [
@@ -2392,7 +2392,7 @@
       "here": [
         "app/main.cpp",
         "app/panels.cpp#slots",
-        "oracle/catalogue.cpp"
+        "core/src/catalogue.cpp"
       ],
       "state": "partial",
       "verified": [
@@ -2412,7 +2412,7 @@
       "here": [
         "app/main.cpp",
         "app/panels.cpp#slots",
-        "oracle/catalogue.cpp"
+        "core/src/catalogue.cpp"
       ],
       "state": "partial",
       "verified": [
@@ -4895,7 +4895,7 @@
         "command:debug.memory_statistics"
       ],
       "here": [
-        "oracle/catalogue.cpp"
+        "core/src/catalogue.cpp"
       ],
       "state": "not-applicable",
       "verified": [
@@ -4914,7 +4914,7 @@
         "command:debug.flush_cache"
       ],
       "here": [
-        "oracle/catalogue.cpp"
+        "core/src/catalogue.cpp"
       ],
       "state": "not-applicable",
       "verified": [
@@ -4933,7 +4933,7 @@
         "command:debug.heap_report"
       ],
       "here": [
-        "oracle/catalogue.cpp"
+        "core/src/catalogue.cpp"
       ],
       "state": "not-applicable",
       "verified": [
@@ -4952,7 +4952,7 @@
         "command:debug.version"
       ],
       "here": [
-        "oracle/catalogue.cpp"
+        "core/src/catalogue.cpp"
       ],
       "state": "not-applicable",
       "verified": [
@@ -5575,7 +5575,7 @@
         "core/src/session.cpp#apply_command",
         "core/include/simant/session.hpp",
         "oracle/scenario.cpp",
-        "oracle/catalogue.cpp"
+        "core/src/catalogue.cpp"
       ],
       "state": "missing",
       "verified": [

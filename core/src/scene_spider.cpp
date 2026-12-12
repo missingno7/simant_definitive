@@ -35,10 +35,10 @@ Offset orient(i16 dir, bool opposite, i16 x, i16 y) {
 
 // recon: ed_MoveTo (src/ui/edit_view.c)
 // recon: ed_LineTo (src/ui/edit_view.c)
-void path(DrawList& out, Position pos, Offset start, Offset joint, Offset end, i16 colour) {
+void path(DrawList& out, Position pos, Offset start, Offset joint, Offset end, i16 colour, Part part) {
     for (const auto& to : {joint, end}) {
         out.push_back({Layer::line, {pos.x, pos.y, pos.dx + start.x, pos.dy + start.y},
-                       Line{pos.dx + to.x, pos.dy + to.y, colour}});
+                       Line{pos.dx + to.x, pos.dy + to.y, colour, part}});
         start = to;
     }
 }
@@ -72,7 +72,7 @@ void legs(DrawList& out, Position pos, i16 dir, i16 frame) {
         for (const auto& leg : (dir & 1 ? diagonal : cardinal))
             path(out, pos, orient(dir, other, leg.x, leg.y),
                  orient(dir, other, leg.joint_x[phase], leg.joint_y[phase]),
-                 orient(dir, other, leg.tip_x[phase], leg.tip_y[phase]), 15);
+                 orient(dir, other, leg.tip_x[phase], leg.tip_y[phase]), 15, Part::leg);
     }
 }
 
@@ -99,7 +99,7 @@ void palps(DrawList& out, const Game& g, Position pos, i16 dir) {
         const bool other = second != (dir == 2 || dir == 4);
         path(out, pos, diag ? orient(dir, other, 10, -3) : orient(dir, other, 4, -10),
              orient(dir, other, joint.x, joint.y), orient(dir, other, tip.x, tip.y),
-             g.player.mode == 1 ? i16{1} : i16{15});
+             g.player.mode == 1 ? i16{1} : i16{15}, Part::palp);
     }
 }
 
@@ -107,7 +107,7 @@ void palps(DrawList& out, const Game& g, Position pos, i16 dir) {
 
 // recon: PreDrawSpider (src/ui/edit_view.c)
 // recon: DrawSpider (src/ui/edit_view.c)
-void draw_spider(DrawList& out, const Game& g, Rect cells) {
+void draw_spider(DrawList& out, const Game& g, Rect cells, bool reference) {
     const auto& s = g.creatures.spider;
     if (!s.enabled || s.x < cells.x * 16 || s.y < cells.y * 16 ||
         s.x > (cells.x + cells.columns) * 16 || s.y > (cells.y + cells.rows) * 16) return;
@@ -123,7 +123,13 @@ void draw_spider(DrawList& out, const Game& g, Rect cells) {
         throw Fault("DrawSpider: invalid body frame " + std::to_string(frame.raw()));
     const auto delta = dead ? dying[frame] : body[frame];
     out.push_back({Layer::actor, {pos.x, pos.y, pos.dx + delta.x, pos.dy + delta.y},
-                   Resource{"HCEGANT", 2, dead ? 1050 + frame : 1000 + frame}});
+                   Resource{"HCEGANT", 2, dead ? 1050 + frame : 1000 + frame}, 0,
+                   Actor{Species::spider, s.direction, s.cycle, {}, Caste::none, Load::none, {},
+                         g.player.mode == 1, false, s.mode}});
+    if (!reference) {
+        out.back().at = pos;
+        return;
+    }
     if (!dead) {
         legs(out, pos, s.direction, s.cycle & 7);
         palps(out, g, pos, s.direction);

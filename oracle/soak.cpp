@@ -1,5 +1,5 @@
 // Seeded unattended sessions. Only this test owns the command generator.
-#include "simant/oracle/catalogue.hpp"
+#include "simant/catalogue.hpp"
 #include "simant/oracle/json.hpp"
 #include "simant/oracle/scenario.hpp"
 #include "simant/oracle/snapshot.hpp"
@@ -200,15 +200,11 @@ struct Play : SessionInput {
     Play(Catalogue& cat, std::uint64_t seed, const Game& prepared, bool verbose)
         : catalogue(cat), rng{seed}, game(prepared), trace(verbose) { game.input = this; }
 
-    u16 picture(PictureWait p) override { return p.ticks; }
-    Command relocate(const Game& g) override {
-        std::vector<Command> choices;
-        for (i16 x = 0; x < 12; ++x)
-            for (i16 y = 0; y < 16; ++y)
-                if (g.yard.black[x][y]) choices.push_back({Kind::yard_relocate_after_death, x, y});
-        if (choices.empty()) throw Fault("SpecialXfer: no populated patch");
+    u16 notice(const Request& request) override { return request.ticks; }
+    Command relocate(const Game&, const Request& request) override {
+        if (request.choices.empty()) throw Fault("SpecialXfer: no populated patch");
         ++catalogue.counts.at("yard.relocate_after_death").admitted;
-        const auto choice = rng.one(choices);
+        const auto choice = rng.one(request.choices).command;
         if (trace) std::cerr << passes << " yard.relocate_after_death " << choice.value.raw()
                              << ' ' << choice.y.raw() << '\n';
         return choice;
@@ -326,47 +322,6 @@ struct Play : SessionInput {
         return c;
     }
 
-    // The scenario grammar doesn't include every menu. Reject wrong-window,
-    // wrong-tool and out-of-phase events that apply_command silently ignores.
-    bool available(const Command& c) const {
-        const auto& s = game.schedule;
-        const auto front = s.windows.empty() ? Window::other : s.windows.front();
-        if (c.plane && *c.plane != game.view.plane) return false;
-        if (c.kind >= Kind::experiment_inspect && c.kind <= Kind::experiment_kill)
-            return game.controls.experimental_tool.raw() ==
-                   static_cast<int>(c.kind) - static_cast<int>(Kind::experiment_inspect);
-        switch (c.kind) {
-        case Kind::load: return !c.buffer->empty();
-        case Kind::dialog_save_decision: return s.prompt == Prompt::save_decision;
-        case Kind::dialog_choose: return s.prompt == Prompt::yes_no && c.value < 2;
-        case Kind::dialog_continue: return modal_window(game);
-        case Kind::end_game_continue: return s.open(Window::end_game);
-        case Kind::yard_relocate_after_death: return s.relocating && game.yard.black[c.value][c.y];
-        case Kind::yard_mating_flight: case Kind::yard_place_queen: return game.type == game_type::full;
-        case Kind::map_mode: return s.open(Window::map);
-        case Kind::map_traces_toggle: case Kind::population: case Kind::center_tile: return front == Window::map;
-        case Kind::edit_scent: case Kind::minimap: case Kind::window_zoom:
-        case Kind::window_resize: return front == Window::edit;
-        case Kind::help: return c.window == Window::player_help ? game.player.mode <= 1 : front == c.window;
-        case Kind::history_toggle_series: case Kind::history_inspect: return front == Window::history;
-        case Kind::info_follow_link: case Kind::info_back: case Kind::info_popup: return front == Window::info;
-        case Kind::behavior_display_toggle: return front == Window::behavior;
-        case Kind::caste_display_toggle: return front == Window::caste;
-        case Kind::experiment_enter: return game.type == game_type::quick &&
-                                            (front == Window::edit || front == Window::map);
-        case Kind::experiment_leave: return game.type == game_type::experimental &&
-                                            (front == Window::edit || front == Window::map);
-        case Kind::queen_drop_or_lift: return !game.player.mode && game.player.type == 0x40 &&
-                                               !game.player.nest_started;
-        case Kind::recruit: return c.value == 1000 || game.player.type != 0x40 || game.player.nest_started;
-        case Kind::stop: case Kind::center: case Kind::release: case Kind::alarm_toggle:
-            return game.player.mode <= 1;
-        case Kind::window_close: case Kind::window_move: case Kind::window_lower:
-        case Kind::window_focus_step: case Kind::window_focus_or_dismiss: return !s.windows.empty();
-        default: return true;
-        }
-    }
-
     bool submit(Id id) {
         phase = id;
         const auto c = generate(id);
@@ -423,7 +378,7 @@ struct Play : SessionInput {
             if (trace) std::cerr << "avoided: IsItYellow outside nest\n";
             return false;
         }
-        if (available(c)) {
+        if (availability(game, c).allowed()) {
             if (c.kind == Kind::save && c.file_select && !c.buffer->empty()) {
                 open_prompt(game, Prompt::yes_no);
                 if (!submit("dialog.choose")) throw Fault("overwrite prompt refused");

@@ -1,10 +1,13 @@
 # simant_core: the deterministic game. No dependencies, no I/O, no clocks, no globals.
 add_library(simant_core STATIC
     src/ant_lists.cpp
+    src/availability.cpp
+    src/catalogue.cpp
     src/audio.cpp
     src/binding.cpp
     src/black_nest.cpp
     src/cheat_commands.cpp
+    src/content.cpp
     src/control_commands.cpp
     src/creatures.cpp
     src/digging.cpp
@@ -15,6 +18,7 @@ add_library(simant_core STATIC
     src/life_tiles.cpp
     src/map_patches.cpp
     src/new_game.cpp
+    src/observe.cpp
     src/persistence.cpp
     src/pheromones.cpp
     src/player_commands.cpp
@@ -22,6 +26,7 @@ add_library(simant_core STATIC
     src/random.cpp
     src/red_initiator.cpp
     src/red_nest.cpp
+    src/requests.cpp
     src/scene.cpp
     src/scene_map.cpp
     src/scene_spider.cpp

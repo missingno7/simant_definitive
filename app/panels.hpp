@@ -1,6 +1,7 @@
 #pragma once
 
 #include "view.hpp"
+#include "simant/observe.hpp"
 
 namespace simant::app {
 
@@ -26,7 +27,8 @@ struct Panel {
     std::vector<render::Pixel> pixels;
     int x{}, y{}, scale{}, focus{}, offset{};
     bool inspecting{};
-    PictureWait wait{};
+    std::optional<InspectionText> sample_inspection{};
+    Request wait{};
     Window help{Window::other};
     std::string message;
     std::array<bool, 8> occupied{};
@@ -39,7 +41,7 @@ struct Panel {
     bool expand_tool();
     std::optional<Box> anchor;
     void bind(Box b, Choice choice) { buttons.push_back({b.x,b.y,b.w,b.h,choice}); }
-    bool quitting{}, saved{};
+    bool saved{};
     void draw(Screen&, const Game&, const render::Renderer&, int ticks = 0);
     std::optional<int> hit(int px, int py) const;
     Command move(int direction);

@@ -5,6 +5,12 @@
 
 namespace simant {
 
+// The contextual goal before processEdit mutates the selected ant.
+struct TileAction {
+    i16 command, life{-1}, target{-1};
+};
+TileAction tile_action(const Game&, i16 plane, i16 x, i16 y);
+
 // Returns false for the ordinary local ant selection already handled by Session.
 bool other_edit_selection(Game& g, i16 x, i16 y, bool action, ActionInput& input);
 void wait_for_click(ActionInput& input);

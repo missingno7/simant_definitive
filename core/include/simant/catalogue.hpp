@@ -5,7 +5,7 @@
 
 #include "simant/session.hpp"
 
-namespace simant::oracle {
+namespace simant {
 
 struct SubmenuDomain {
     std::string_view tool, field;
@@ -27,6 +27,9 @@ struct CommandMapping {
     Command command; // fixed selectors only, before supplying parameters and session inputs
     std::span<const CommandParameter> parameters{};
     std::string_view constraints{"[]"};
+    constexpr std::string_view purpose() const { return id.substr(0, id.find('.')); }
+    // How export parameters map to the native command and its narrower domains.
+    std::string_view arguments() const;
 };
 
 struct ExcludedCommand {
@@ -36,4 +39,4 @@ struct ExcludedCommand {
 std::span<const CommandMapping> command_catalogue();
 std::span<const ExcludedCommand> excluded_commands();
 
-}  // namespace simant::oracle
+}  // namespace simant

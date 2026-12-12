@@ -3,6 +3,7 @@
 #include <string>
 
 #include "table.hpp"
+#include "simant/experiment_commands.hpp"
 
 namespace simant::scene {
 namespace {
@@ -77,12 +78,15 @@ u8 nest_colour(const Nest& nest, i16 x, i16 y) {
 
 // recon: map_expand_scent_colours (src/ui/map_window.c)
 // recon: map_render_immediate (src/ui/map_window.c)
-u8 colour(const Game& g, i16 mode, i16 x, i16 y) {
+Colour colour(const Game& g, i16 mode, i16 x, i16 y) {
     const ScentGrid* grid;
     switch (mode.raw()) {
-    case 1: return surface_colour(g.surface, x, y);
-    case 2: return nest_colour(g.black.nest, x, y);
-    case 3: return nest_colour(g.red.nest, x, y);
+    case 1: return {surface_colour(g.surface, x, y), g.surface.life[x][y] ? MapSource::life : MapSource::ground};
+    case 2:
+    case 3: {
+        const auto& nest = mode == 2 ? g.black.nest : g.red.nest;
+        return {nest_colour(nest, x, y), nest.life[x][y] ? MapSource::life : MapSource::ground};
+    }
     case 4: grid = &g.black.home_scent; break;
     case 5: grid = &g.black.trail_scent; break;
     case 6: grid = &g.red.home_scent; break;
@@ -92,8 +96,11 @@ u8 colour(const Game& g, i16 mode, i16 x, i16 y) {
     default: throw Fault("map_render_immediate: expected MapMode 1..8");
     }
     const u8 c = (*grid)[x >> 1][y >> 1];
-    if (!c) return 11;
-    return u8((c >> 5) + 16);
+    constexpr auto sources = table<MapSource>({MapSource::black_home, MapSource::black_trail, MapSource::red_home,
+                                           MapSource::red_trail, MapSource::alarm});
+    u8 index = 11;
+    if (c) index = u8((c >> 5) + 16);
+    return {index, sources[mode - 4], c};
 }
 
 }  // namespace
@@ -111,14 +118,26 @@ DrawList map(const Game& g, i16 mode, Rect viewport) {
     const bool actors = g.view.plane == 1 && !g.view.hide_map_actors;
     bool pending = actors && spider.enabled;
     for (i16 y = 0; y < 64; ++y) {
-        for (i16 x = 0; x < width; ++x)
-            out.push_back({Layer::terrain, {x, y}, Colour{colour(g, mode, x, y)}});
+        for (i16 x = 0; x < width; ++x) {
+            const auto sample = colour(g, mode, x, y);
+            out.push_back({Layer::terrain, {x, y}, sample});
+            auto& cell = out.back();
+            if (sample.source == MapSource::life) {
+                const auto [life, activity] = experiment::inspect(g, x, y, mode);
+                cell.actor = ant(g, life, activity);
+            } else if (sample.source == MapSource::ground) {
+                cell.ground = ground_at(g, mode, x, y);
+                cell.actor = creature_at(g, mode, x, y);
+            }
+        }
         if (pending && ((spider.y >> 4) + 4 <= y || y == 63)) {
             if (spider.direction < 0 || spider.direction > 7)
                 // stop: invalid
                 throw Fault("DrawMapSpider: SpidDir " + std::to_string(spider.direction.raw()));
             out.push_back({Layer::actor, {spider.x >> 4, spider.y >> 4, -12, -12},
-                           Resource{"HCEGANT", 2, 1100 + spider.direction}});
+                           Resource{"HCEGANT", 2, 1100 + spider.direction}, 0,
+                           Actor{Species::spider, spider.direction, spider.cycle, {}, Caste::none,
+                                 Load::none, {}, g.player.mode == 1, false, spider.mode}});
             pending = false;
         }
     }
@@ -127,10 +146,12 @@ DrawList map(const Game& g, i16 mode, Rect viewport) {
             // stop: invalid
             throw Fault("DrawMapFoot: BoyDir " + std::to_string(yard.boy_direction.raw()));
         out.push_back({Layer::actor, {yard.foot_x, yard.foot_y},
-                       Resource{"HCEGANT", 2, 1200 + yard.boy_direction}});
+                       Resource{"HCEGANT", 2, 1200 + yard.boy_direction}, 0,
+                       Actor{Species::foot, yard.boy_direction, yard.foot_toggle}});
         if (yard.boy_here == 3 || yard.boy_here == 4)
             out.push_back({Layer::actor, {yard.mow_x, yard.mow_y},
-                           Resource{"HCEGANT", 2, 1210 + (yard.boy_direction & 1)}});
+                           Resource{"HCEGANT", 2, 1210 + (yard.boy_direction & 1)}, 0,
+                           Actor{Species::mower, yard.boy_direction, yard.boy_frame}});
     }
     out.push_back({Layer::cursor, {viewport.x, viewport.y}, Outline{viewport.columns, viewport.rows}});
     if (g.view.map_message)

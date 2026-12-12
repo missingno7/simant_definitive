@@ -4,6 +4,10 @@
 
 namespace simant {
 
+struct Request;
+void post_message(const Game&, u32 token, std::optional<Anchor>);
+void post_human_message(const Game&);
+Request notice_request(const Game&, i16 picture, i16 list, i16 prompt, u16 ticks);
 void finish_load(Game& g);
 void select_file(Game& g, bool loading);
 void forced_picture(Game& g, i16 text);

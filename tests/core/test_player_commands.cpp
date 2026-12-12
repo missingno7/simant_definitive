@@ -1,3 +1,4 @@
+#include "../../core/src/session_internal.hpp"
 #include <memory>
 
 #include "check.hpp"
@@ -251,11 +252,18 @@ static void nested_relocation() {
     g.player.health = 0;
     g.player.health_countdown = 99;
     g.water_table = 64;
+    auto content = std::make_shared<Content>();
+    content->lists[i16{1010}].resize(26, "prompt");
+    for (int id : {10006, 10007, 10040, 10058})
+        content->lists[i16::wrap(id)].push_back("event");
+    g.content = content;
     struct Input final : SessionInput {
         int calls{};
-        u16 picture(PictureWait p) override { return p.ticks; }
-        Command relocate(const Game& state) override {
+        u16 notice(const Request& p) override { return p.ticks; }
+        Command relocate(const Game& state, const Request& request) override {
             CHECK(state.schedule.relocating);
+            CHECK(request.kind == RequestKind::relocate && request.choices.size() == 1);
+            CHECK(request.choices.front().command.value == 2 && request.choices.front().command.y == 4);
             if (++calls == 1) return {Kind::yard_relocate_after_death, 0, 0};
             CHECK(calls == 2 && state.view.edit_message == 20);
             return {Kind::yard_relocate_after_death, 2, 4};

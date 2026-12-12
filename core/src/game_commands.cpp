@@ -66,7 +66,8 @@ void run_picture_window(Game& g, u16 elapsed, i16 bitmap, i16 strings) {
             if (!timed_out) effect(g, "snd_service_pending");
         }
     };
-    if (g.input) elapsed = g.input->animation({bitmap, strings, -1, u16(clock.dialog_delay)}, advance);
+    if (g.input) elapsed = g.input->animation(
+        notice_request(g, bitmap, strings, -1, clock.dialog_delay), advance);
     // PictureDialog checks DialogAbortOrCont before the first event.
     advance(std::max(elapsed, u16{1}));
     close_window(g, Window::other);
@@ -91,6 +92,7 @@ void continue_end_dialog(Game& g, u16 elapsed) {
     bool played = false;
     auto poll = [&] {
         effect(g, "mySongIsDone");
+        // effect: artifact modal-rng
         if (!theme) theme = g.sim.rand2() + 0x2713;
         if (!played && (!g.controls.music || g.audio.playback.done())) {
             effect(g, "myBeginSong", {theme, 0x7e});
@@ -108,23 +110,25 @@ void continue_end_dialog(Game& g, u16 elapsed) {
             if (!timed_out) poll();
         }
     };
-    if (g.input) elapsed = g.input->end_dialog(elapsed, advance);
+    if (g.input) elapsed = g.input->end_dialog(pending_request(g).value(), elapsed, advance);
     advance(elapsed);
     // An immediate dismissal or timeout exposes windows before the final
     // poll. Those draws can consume S before the first theme selection.
     close_window(g, Window::end_game);
     if (!elapsed || timed_out) poll();
+    // effect: rule outcome-commands
     s.end_chooser = true;
 }
 
 // recon: win_toggle_zoom (src/window/move_resize.c)
-// The layout layer supplies the object extent after win_constrain_drag_rect.
+// Swap between the two reference extents after win_constrain_drag_rect.
 void zoom_edit(Game& g) {
     auto& v = g.view;
     auto& rect = v.alternate_edit_rect;
     if (rect[2] <= rect[0] || rect[3] <= rect[1])
         // stop: invalid
         throw Fault("win_toggle_zoom: missing alternate Edit extent");
+    // effect: rule view-commands
     std::swap(v.edit_rect, rect);
     v.edit_zoomed = !v.edit_zoomed;
     window_changed(g);
@@ -137,6 +141,7 @@ void return_patch(Game& g, EditInput& edit) {
     if (s.open(Window::map)) return;
     if (s.open(Window::yard)) {
         set_view_plane(g, 1, edit);
+        // effect: rule view-commands
         std::erase(s.windows, Window::yard);
         window_changed(g);
     } else if (g.view.mode == 0) {
@@ -186,6 +191,7 @@ void choose_game(Game& g, const Command& c) {
     window_changed(g); // chooser opens
     window_changed(g); // chooser closes
     redraw_windows(g);
+    // effect: rule outcome-commands
     if (cancel) {
         s.cancelled = fresh || after_end; // MenuQuit sees a clean game
         if (fresh) s.first_step = false;
@@ -196,7 +202,10 @@ void choose_game(Game& g, const Command& c) {
         if (!c.buffer) throw Fault("LoadGame: missing chooser input");
         if (c.file_select) select_file(g, true);
         load(g, *c.buffer);
-    } else prepare_new_game(g, c.value);
+    } else {
+        // effect: rule outcome-commands
+        prepare_new_game(g, c.value);
+    }
     s.started = true;
     if (!loading && !fresh && g.type == game_type::tutorial) raise_window(g, Window::edit);
     raise_window(g, Window::caste);

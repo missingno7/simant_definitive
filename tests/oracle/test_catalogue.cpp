@@ -1,4 +1,4 @@
-#include "simant/oracle/catalogue.hpp"
+#include "simant/catalogue.hpp"
 #include "simant/oracle/json.hpp"
 
 #include <cstdlib>
@@ -7,6 +7,7 @@
 #include <stdexcept>
 
 namespace {
+using namespace simant;
 using namespace simant::oracle;
 using std::string;
 

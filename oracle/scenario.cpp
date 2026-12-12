@@ -1,5 +1,7 @@
+#include "../core/src/session_internal.hpp"
 #include "simant/oracle/scenario.hpp"
-#include "simant/oracle/catalogue.hpp"
+#include "simant/catalogue.hpp"
+#include "simant/session_resources.hpp"
 #include "simant/oracle/json.hpp"
 #include "simant/oracle/snapshot.hpp"
 #include <algorithm>
@@ -18,29 +20,12 @@ Data::Data(const fs::path& path)
 void Data::prepare(Game& g) const {
     namespace res = simant::resources;
     if (config.mode != 8) throw Fault("logical-v2: expected VGA display mode V");
-    auto& view = g.view;
-    view.display_mode = i8::wrap(config.mode);
-    const auto& sine = std::get<res::Sine>(shared.at(9, 1000).value).q15;
-    for (std::size_t i = 0; i < sine.size(); ++i) g.sine[i] = i16::wrap(sine[i]);
-    auto messages = [&](res::SignedWord id) {
-        const auto& list = std::get<res::Strings>(shared.at(4, id).value).strings;
-        if (list.empty() || list.size() > 255)
-            throw Fault("invalid string count for SHARED " + std::to_string(id));
-        return MessageList{u32::wrap(id) << 16, i16::wrap(static_cast<int>(list.size()))};
-    };
-    view.prompts = messages(1010);
-    view.advice = messages(1020);
-    auto& b = view.balloons;
-    b.spider.messages = messages(1210);
-    b.black.messages = messages(1220);
-    b.red.messages = messages(1230);
-    b.eggs.messages = messages(1240);
-    b.queens.messages = messages(1250);
-    b.resting.messages = messages(1260);
-
+    res::prepare_session(g, shared, graphics);
+    const auto& view = g.view;
     const auto& edit = std::get<res::Window>(graphics.at(0, 0).value);
     const auto& rect = edit.objects.at(4).bounds;
-    for (std::size_t i = 0; i < rect.size(); ++i) view.edit_rect[i] = i16::wrap(rect[i]);
+    for (std::size_t i = 0; i < rect.size(); ++i)
+        if (view.edit_rect[i] != i16::wrap(rect[i])) throw Fault("logical-v2: unexpected Edit extent");
     // win_toggle_zoom / win_constrain_drag_rect (src/window/move_resize.c).
     // On VGA the move to (0, menu bottom) rounds to zero on both grids.
     // menu_layout_bar uses the planar 14-pixel font plus 3.
@@ -49,12 +34,13 @@ void Data::prepare(Game& g) const {
     const i16 left = i16::wrap(edit.bounds[0]), top = i16::wrap(edit.bounds[1]);
     if (gx <= 0 || gy <= 0 || left < 0 || left >= gx || top <= 17 || top - 17 >= gy)
         throw Fault("logical-v2: unsupported VGA Edit zoom geometry");
-    view.alternate_edit_rect = view.edit_rect;
-    view.alternate_edit_rect[2] += (640 - i16::wrap(edit.bounds[2])) / gx * gx;
-    view.alternate_edit_rect[3] += (480 - i16::wrap(edit.bounds[3])) / gy * gy;
+    auto enlarged = view.edit_rect;
+    enlarged[2] += (640 - i16::wrap(edit.bounds[2])) / gx * gx;
+    enlarged[3] += (480 - i16::wrap(edit.bounds[3])) / gy * gy;
     const auto& knob = std::get<res::Picture>(graphics.at(2, 1400).value).image;
-    view.knob_size[0] = i16::wrap(knob.width);
-    view.knob_size[1] = i16::wrap(knob.height);
+    if (view.alternate_edit_rect != enlarged || view.knob_size[0] != i16::wrap(knob.width) ||
+        view.knob_size[1] != i16::wrap(knob.height))
+        throw Fault("logical-v2: unexpected reference control geometry");
 }
 
 namespace {
@@ -219,7 +205,6 @@ Command Script::parse(const Json& row) {
     }
     if (op == "tool") {
         fields({"tool", "subtype"});
-        if (game != game_type::experimental) throw Fault("tool requires Experimental");
         tool = selection(row.at("tool"), {"magnify", "wall", "dig", "ant", "food", "scent", "kill"});
         Command c{Kind::experiment_select_tool, tool};
         if (const auto* sub = row.find("subtype"); sub && !sub->null()) {
@@ -230,9 +215,6 @@ Command Script::parse(const Json& row) {
     }
     const bool patch = op == "place_queen" || op == "transfer_patch" || op == "select_patch" ||
                        (saved && op == "relocate_after_death");
-    if ((patch || op == "queen_placement_mode" || op == "mating_flight" ||
-         op == "queen_become_worker") && game != game_type::full)
-        throw Fault(op + " requires Full Game");
     if (op == "queen_placement_mode") {
         fields({"mode"});
         return {Kind::yard_queen_placement_mode, selection(row.at("mode"), {"place", "drop"})};
@@ -256,8 +238,6 @@ Command Script::parse(const Json& row) {
         if (tool < 0) throw Fault("experiment requires a selected tool");
         return tile(actions[tool.raw()]);
     }
-    if (op.starts_with("spider_") && game == game_type::experimental)
-        throw Fault("spider control requires a player");
     if (op == "spider_walk") return tile(Kind::spider_walk);
     if (op == "spider_target") return tile(Kind::spider_target);
     if (op == "walk") return tile(Kind::walk);
@@ -350,7 +330,10 @@ void dispatch(Game& g, const Command& c, std::size_t index) {
     auto require = [&](bool ok) {
         if (!ok) throw NotAdmitted("logical-v2: command " + std::to_string(index) + " not admitted");
     };
-    auto front = [&](Window w) { return !s.windows.empty() && s.windows.front() == w; };
+    const auto admission = availability(g, c);
+    if (!admission.allowed())
+        throw NotAdmitted("logical-v2: command " + std::to_string(index) + " not admitted: " +
+                    std::string(admission.reason));
     auto visible = [&](i16 x, i16 y) {
         return x >= v.origin[0] && x < v.origin[0] + v.columns &&
                y >= v.origin[1] && y < v.origin[1] + v.rows;
@@ -371,44 +354,7 @@ void dispatch(Game& g, const Command& c, std::size_t index) {
     case Kind::dig: requested = 2; break;
     case Kind::attack: requested = 3; break;
     case Kind::request_food: requested = 4; break;
-    case Kind::cheat:
-        if (c.cheat >= Cheat::add_ants) require(front(Window::map));
-        break;
-    case Kind::spider_target_begin_or_cancel:
-    case Kind::spider_hunt_toggle: case Kind::spider_laser_toggle:
-        require(game != game_type::experimental && p.mode == 1); break;
-    case Kind::focus_player: require(front(Window::edit)); break;
-    case Kind::queen_become_worker:
-        require(p.type == 0x40 && !p.nest_started && p.plane == 2 && p.y >= 3);
-        [[fallthrough]];
-    case Kind::exchange_begin_or_cancel: case Kind::recruit: require(!p.mode); break;
-    case Kind::yard_mating_flight: require(front(Window::yard) && !g.black.fly_away); break;
-    case Kind::yard_place_queen: require(front(Window::yard) && queens > 0); break;
-    case Kind::yard_transfer_patch:
-        require(g.yard.patch[0] != c.value || g.yard.patch[1] != c.y);
-        [[fallthrough]];
-    case Kind::yard_queen_placement_mode: case Kind::yard_select_patch:
-        require(game == game_type::full && front(Window::yard)); break;
-    case Kind::experiment_select_tool: require(game == game_type::experimental && front(Window::edit)); break;
-    case Kind::health_warning: case Kind::colony_health_warning: require(front(Window::edit)); break;
-    case Kind::behavior_preset: case Kind::behavior_automatic: case Kind::behavior_weights:
-        require(front(Window::behavior)); break;
-    case Kind::caste_preset: case Kind::caste_automatic: case Kind::caste_weights:
-        require(front(Window::caste)); break;
     default: break;
-    }
-    const bool experiment = c.kind >= Kind::experiment_inspect && c.kind <= Kind::experiment_kill;
-    const bool spider_tile = c.kind == Kind::spider_walk || c.kind == Kind::spider_target;
-    if (requested >= 0 || experiment || spider_tile || c.kind == Kind::exchange) {
-        i16 expected_tool = game_tool::normal;
-        if (c.kind == Kind::exchange) expected_tool = game_tool::life_transfer;
-        if (c.kind == Kind::spider_target) expected_tool = game_tool::spider_target;
-        require(s.open(Window::edit) && visible(c.value, c.y) &&
-                plane >= (c.kind == Kind::dig ? i16{2} : i16{1}) && c.value < (plane == 1 ? i16{128} : i16{64}) &&
-                tool == expected_tool && experiment == (game == game_type::experimental));
-        if (experiment) require(front(Window::edit));
-        else if (spider_tile) require(p.mode == 1 && plane == 1);
-        else require(!p.mode);
     }
     apply_command(g, c);
     if (requested >= 0) {
@@ -569,14 +515,7 @@ bool Run::pass(Game& g, std::ostream* snapshots,
         if (when != head) break;
         if (cmd.kind == Kind::new_game) chooser = &cmd;
         else if (cmd.kind == Kind::yard_relocate_after_death) {
-            if (g.type != game_type::full || g.clocks.paused ||
-                (g.yard.patch[0] == cmd.value && g.yard.patch[1] == cmd.y))
-                throw Fault("relocation requires a running Full Game and a different patch");
-            // Only SpecialXfer consumes the choice, after raising strategic Yard.
-            // It checks the colony population there, inside DoAntSim.
-            auto& target = g.schedule.relocation_choices.emplace_back();
-            target[0] = cmd.value;
-            target[1] = cmd.y;
+            queue_relocation(g, cmd);
             relocation = &cmd;
         } else dispatch(g, cmd, next + 1);
         ++next;
@@ -600,7 +539,7 @@ bool Run::pass(Game& g, std::ostream* snapshots,
             if (chooser && g.type != chooser->value) throw Fault("wrong end-game choice");
         } else if (ended && chooser) {
             Command dismiss{Kind::end_game_continue};
-            dismiss.elapsed = 100 * 18; // DialogWaitInit(100), no input
+            dismiss.elapsed = pending_request(g).value().ticks;
             apply_command(g, dismiss);
             apply_command(g, *chooser);
             if (g.type != chooser->value) throw Fault("wrong end-game choice");

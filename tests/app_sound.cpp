@@ -1,3 +1,4 @@
+#include "../core/src/session_internal.hpp"
 #include "check.hpp"
 #include "sound.hpp"
 #include "simant/game_commands.hpp"
@@ -18,7 +19,7 @@ struct Waits final : SessionInput {
 
     Waits(Game& g, app::Sound* output, u16 cap) : game(g), sound(output), limit(cap) {}
 
-    u16 picture(PictureWait p) override {
+    u16 notice(const Request& p) override {
         const auto ticks = std::min(p.ticks, limit);
         const auto before = game.schedule.clock.tick;
         if (sound) {
@@ -29,9 +30,9 @@ struct Waits final : SessionInput {
         return ticks;
     }
 
-    u16 animation(PictureWait p, const Progress& advance) override {
-        if (p.bitmap == 9200 || p.bitmap == 12000 || p.bitmap == 16200)
-            animations.push_back(p.bitmap.raw());
+    u16 animation(const Request& p, const Progress& advance) override {
+        if (p.illustration.key == 9200 || p.illustration.key == 12000 || p.illustration.key == 16200)
+            animations.push_back(static_cast<int>(p.illustration.key.raw()));
         const auto ticks = std::min(p.ticks, limit);
         if (sound) {
             sound->submit(game);
@@ -43,9 +44,9 @@ struct Waits final : SessionInput {
                 CHECK(game.schedule.clock.tick == before + i);
             }
             // Secondary effects must already be issued while the card is up.
-            if (p.bitmap == 9200 || p.bitmap == 12000) {
+            if (p.illustration.key == 9200 || p.illustration.key == 12000) {
                 i16 id = 45;
-                if (p.bitmap == 9200) id = 37;
+                if (p.illustration.key == 9200) id = 37;
                 auto later = std::span(game.audio.requests).subspan(first);
                 CHECK(std::ranges::any_of(later, [&](const AudioRequest& r) {
                     return r.api == "myBeginSound" && r.args[0] == id;
@@ -55,11 +56,12 @@ struct Waits final : SessionInput {
         return ticks;
     }
 
-    u16 end_dialog(u16 ticks, const Progress& advance) override {
+    u16 end_dialog(const Request& request, u16 ticks, const Progress& advance) override {
         animations.push_back(-1);
-        return animation({0, 0, -1, ticks}, advance);
+        CHECK(request.kind == RequestKind::result && request.ticks == ticks);
+        return animation(request, advance);
     }
-    Command relocate(const Game&) override { throw Fault("unexpected relocation"); }
+    Command relocate(const Game&, const Request&) override { throw Fault("unexpected relocation"); }
 };
 
 static auto recording(const char* assets, bool incremental, u16 limit) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -207,12 +208,16 @@ struct Balloons {
     Array<u32, 6> tokens;
 };
 
+// Logical state read and changed by the original schedule. Physical cameras,
+// visible panels, display dimensions and frame cadence are never stored here.
+// See logical_view() for a single read-only projection including open views
+// (Schedule) and effect switches (Controls), kept in their bound storage.
 struct View {
     Array<i16, 16> info_cards;
     i16 info_index, info_card{0x80};
     i16 plane, mode{1}, yard_mode, scent_layer{-1}, edit_mode;
     Point origin, surface, black, red, yard;
-    i16 columns, rows; // logical viewport supplied by the caller
+    i16 columns, rows; // reference viewport in tiles
     i16 edit_columns, edit_rows, scroll_max_x;
     Point knob_size;
     Point eating_offset;
@@ -285,6 +290,7 @@ struct Schedule {
     bool started{};
     bool end_chooser{};
     std::optional<Prompt> prompt;
+    bool quitting{}; // selects the dirty-game question
     // mode is absent where the original has no activity to name (MagnifyMenu.yard-plane).
     struct Inspection { i16 list, index; std::optional<i16> mode; i16 load; };
     std::optional<Inspection> inspection;
@@ -370,10 +376,12 @@ struct Tables {
 
 struct EffectSink;
 struct SessionInput;
+struct Content;
 
 struct Game {
     EffectSink* effects = nullptr; // borrowed for the duration of a call
     SessionInput* input = nullptr; // borrowed, optional synchronous modal replies
+    std::shared_ptr<const Content> content; // immutable decoded game text
     Game();
 
     Surface surface;

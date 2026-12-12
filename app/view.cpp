@@ -38,22 +38,6 @@ scene::DrawList edit_scene(const Game& g, scene::Rect cells) {
     return list;
 }
 
-// recon: GetTriLatDist (src/ui/colony_controls.c)
-Array<u16, 3> weights(i16 dx, i16 dy, i16 width, i16 height) {
-    Array<u16, 3> result;
-    auto& apex = result[0];
-    auto& right = result[2];
-    if (u16(dy) <= u16(height-2)) apex = i32(height-dy-2) * 65535 / (height-2);
-    const u16 inset = u32(apex) * (width/2) / 65535;
-    const i16 row = width - inset*2;
-    if (row <= 2) return result;
-    dx -= i16(inset);
-    if (dx >= row-2) right = u16{65535} - apex;
-    else if (dx > 2) right = (i32{65535}-apex) * dx / (row-2);
-    result[1] = u16{65535}-right-apex;
-    return result;
-}
-
 // recon: DrawControlLevels, SetTriLatPoint, ProcModeEvent, ProcCasteEvent (src/ui/colony_controls.c)
 void colony(Screen& s, Canvas c, const Renderer& r, const Game& g, bool help) {
     const bool caste = s.controls == Window::caste;
@@ -67,7 +51,7 @@ void colony(Screen& s, Canvas c, const Renderer& r, const Game& g, bool help) {
     s.bind(art.box(4),{automatic,1});
     s.bind(art.box(5),{automatic,0});
     art.invert(c,a.automatic ? 4 : 5);
-    const auto values = control_labels(g,s.controls);
+    const auto values = control_labels(g,caste ? AllocationKind::caste : AllocationKind::behavior);
     const auto bars = art.box(12);
     const int w = bars.w/5;
     constexpr int colours[2][3] = {{40,43,39},{36,38,34}};
@@ -525,7 +509,7 @@ void Screen::click(std::vector<Command>& queue, int x, int y, bool action, bool 
             auto cmd = b.cmd;
             // recon: DoHealthSetY, DoWarnSetB (src/ui/editor_menus.c)
             if (!menu && (cmd.kind == Kind::health_warning || cmd.kind == Kind::colony_health_warning))
-                cmd.value = i16::wrap(b.bottom-ly)*100/i16::wrap(b.bottom-b.y);
+                cmd.value = warning_percent(u16::wrap((b.bottom-ly)*65535/(b.bottom-b.y)));
             if (menu) {
                 if (mods.shift && cmd.kind == Kind::recruit && cmd.value == 10) cmd.value = 1000;
                 if (mods.alt && cmd.kind == Kind::spider_hunt_toggle) cmd.kind = Kind::spider_laser_toggle;
@@ -543,14 +527,12 @@ void Screen::click(std::vector<Command>& queue, int x, int y, bool action, bool 
     }
     if (ly >= bar_y || large_map || (!yard && lx < edit_left)) return;
     if (controls != Window::other && colony_panel.contains(lx,ly)) {
-        // recon: IsPointInIsoTri, BoundPointToTri (src/ui/colony_controls.c)
         const int dx = lx-triangle.x, dy = ly-triangle.y;
-        const int w = triangle.w, h = triangle.h, mid = w/2;
-        if (dy >= 0 && dy < h && dx >= mid*(h-dy)/h && dx <= mid+(w-mid)*dy/h) {
-            Command cmd{controls == Window::caste ? Kind::caste_weights : Kind::behavior_weights};
-            const int bounded = std::clamp(dx,mid*(h-1-dy)/(h-1),mid+(w-mid)*dy/(h-1));
-            cmd.weights = weights(i16::wrap(bounded),i16::wrap(dy),i16::wrap(w),i16::wrap(h));
-            queue.push_back(cmd);
+        if (dx >= 0 && dx < triangle.w && dy >= 0 && dy < triangle.h) {
+            const auto group = controls == Window::caste ? AllocationKind::caste : AllocationKind::behavior;
+            const auto cmd = allocation_at(group, u16::wrap(dx*65535/(triangle.w-1)),
+                                            u16::wrap(dy*65535/(triangle.h-1)));
+            if (cmd) queue.push_back(*cmd);
         }
         return;
     }
@@ -566,7 +548,7 @@ void Screen::click(std::vector<Command>& queue, int x, int y, bool action, bool 
         }
         return;
     }
-    Command cmd{action ? Kind::dig : Kind::walk, cells.x + i16::wrap((x/zoom-left)/16),
+    Command cmd{action ? Kind::interact : Kind::walk, cells.x + i16::wrap((x/zoom-left)/16),
                 cells.y + i16::wrap((y/zoom-top)/16)};
     cmd.plane = plane;
     if (context) {
@@ -583,51 +565,6 @@ void Screen::click(std::vector<Command>& queue, int x, int y, bool action, bool 
     if (controls != Window::other)
         queue.push_back({Kind::open_view, 0, 0, Window::edit});
     queue.push_back(cmd);
-}
-
-void dispatch(Game& g, std::span<const Command> queue) {
-    for (const auto& cmd : queue) {
-        const bool focus = (cmd.kind == Kind::plane && cmd.window != Window::map) ||
-            (cmd.kind >= Kind::focus_player && cmd.kind <= Kind::focus_red_queen);
-        if (g.schedule.open(Window::yard) && cmd.kind == Kind::switch_primary) {
-            apply_command(g,{Kind::return_patch});
-            apply_command(g,cmd);
-            continue;
-        }
-        if (cmd.kind == Kind::cheat && cmd.cheat >= Cheat::add_ants) {
-            if (g.schedule.open(Window::yard)) apply_command(g, {Kind::return_patch});
-            apply_command(g, {Kind::open_view, 0, 0, Window::map});
-        }
-        if (cmd.kind == Kind::yard_mating_flight || cmd.kind == Kind::yard_queen_placement_mode ||
-            cmd.kind == Kind::yard_select_patch || cmd.kind == Kind::yard_transfer_patch ||
-            cmd.kind == Kind::yard_place_queen || (cmd.kind == Kind::yard_mode && cmd.window == Window::yard)) {
-            if (!g.schedule.open(Window::yard)) apply_command(g, {Kind::yard_mode});
-            else if (g.schedule.windows.front() != Window::yard)
-                apply_command(g, {Kind::open_view, 0, 0, Window::map});
-        }
-        const bool edit = focus || cmd.kind == Kind::minimap || cmd.kind == Kind::edit_scent ||
-            cmd.kind == Kind::experiment_enter || cmd.kind == Kind::experiment_leave ||
-            cmd.kind == Kind::experiment_select_tool;
-        if (g.schedule.open(Window::yard) &&
-            (edit || (cmd.kind == Kind::open_view && cmd.window != Window::map)))
-            apply_command(g, {Kind::return_patch});
-        if (cmd.kind == Kind::map_traces_toggle || cmd.kind == Kind::population || cmd.kind == Kind::map_mode) {
-            if (g.schedule.open(Window::yard)) apply_command(g, {Kind::return_patch});
-            apply_command(g, {Kind::open_view, 0, 0, Window::map});
-        }
-        if (edit)
-            apply_command(g, {Kind::open_view, 0, 0, Window::edit});
-        // processEdit admits only visible targets. Reveal extra tiles using
-        // normal scroll commands, accounting for earlier input in this batch.
-        const auto& v = g.view;
-        if (cmd.kind != Kind::center_tile && cmd.plane == v.plane) {
-            const i16 dx = cmd.value - v.origin[0], dy = cmd.y - v.origin[1];
-            if (dx < 0 || dx >= v.columns) apply_command(g, {Kind::scroll, dx-v.columns/2});
-            if (dy < 0 || dy >= v.rows) apply_command(g, {Kind::scroll, 0, dy-v.rows/2});
-        }
-        apply_command(g, cmd);
-        if (cmd.kind == Kind::return_patch) apply_command(g, {Kind::open_view, 0, 0, Window::edit});
-    }
 }
 
 }  // namespace simant::app

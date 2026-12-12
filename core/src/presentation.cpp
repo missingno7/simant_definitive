@@ -79,6 +79,7 @@ std::int64_t reply(const Game& g, std::string_view callee, std::initializer_list
 // recon: ExchangeLives, EatMyFood (src/simulation/life_tiles.c)
 void wait_for_sound(Game& g) {
     // recon: mySoundIsDone (src/sound/game_interface.c)
+    // effect: artifact music-service-and-irq
     for (;;) {
         audio_request(g, "mySoundIsDone");
         // sink: only myDelay(5) between sound polls. The sound-off schedule completes on the first poll.
@@ -95,14 +96,17 @@ void edit_message(Game& g, u32 token, i32 duration, i16 mode, i32 edit_tick, i32
 }
 
 // recon: EditMessage (src/ui/ribbon_messages.c)
-void timed_message(Game& g, u32 token, i32 duration, i16 mode, EditInput& input) {
+void timed_message(Game& g, u32 token, i32 duration, i16 mode, EditInput& input,
+                   std::optional<Anchor> anchor) {
     auto& view = g.view;
     constexpr i32 indefinite{0x7fffffff};
     // OptionStates[4] belongs to AdviceFeedbackEnabled.
+    // effect: rule ribbons-and-colony-redraw
     if (mode == 0 && (!g.controls.messages || view.edit_message)) {
         if (token || view.edit_deadline != indefinite) return;
     }
     view.edit_deadline = duration >= 0 ? next_tick(input) + duration * 3 / 2 : indefinite;
+    const bool changed = token != view.edit_message || token != u32(view.map_message);
     if (token != view.edit_message) {
         view.edit_message = token;
         view.edit_dirty = 1;
@@ -112,6 +116,7 @@ void timed_message(Game& g, u32 token, i32 duration, i16 mode, EditInput& input)
         view.map_message = token;
         view.map_pending = 1;
     }
+    if (changed && token && g.input) post_message(g, token, anchor);
 }
 
 // recon: SetDefaultWindPrompt (src/ui/scenario_dialogs.c)
@@ -139,6 +144,7 @@ void pause_game(Game& g, i16 value) {
         else if (g.controls.tool == game_tool::spider_target)
             end_target_mode(g);
     }
+    // effect: rule input-and-controls
     g.clocks.paused = value;
     set_default_prompt(g);
     // clip_SetWin, win_SetObjSelectedState, clip_Off, SetMenuEntries.
@@ -162,7 +168,7 @@ void yellow_dialog(Game& g, ActionInput& input, i16 bitmap, i16 prompt) {
         auto end = clock;
         end.delay(300);
         u16 polls = end.tick - clock.tick;
-        if (g.input) polls = g.input->picture({bitmap, 1010, 23 + prompt, polls});
+        if (g.input) polls = g.input->notice(notice_request(g, bitmap, 1010, 23 + prompt, polls));
         if (polls >= end.tick - clock.tick) clock.delay(300, &g);
         else for (u16 i = 0; i < polls; ++i) {
             clock.advance();
@@ -243,7 +249,7 @@ void eating_dialog(Game& g, ActionInput& input) {
         if (edit.clock && g.input && !pending) {
             auto end = timer;
             end.delay(45);
-            polls = g.input->picture({picture, 0, -1, u16(end.tick - timer.tick)});
+            polls = g.input->notice(notice_request(g, picture, 0, -1, end.tick - timer.tick));
             if (polls < end.tick - timer.tick) pending = true;
         }
         i32 start = next_tick(edit);
@@ -413,7 +419,7 @@ void lion_dialog(Game& g, ActionInput& input) {
                 if (!ended) draw_frame();
             }
         };
-        if (g.input) polls = g.input->animation({9200, 0, -1, polls}, advance);
+        if (g.input) polls = g.input->animation(notice_request(g, 9200, 0, -1, polls), advance);
         advance(polls);
         if (!ended) next_event(g, input); // dismissal before the deadline
         return close_window(g, Window::other);
@@ -462,8 +468,9 @@ void spider_dialog(Game& g, ActionInput& input) {
                 }
             }
         };
-        if (g.input) polls = g.input->animation({12000, 0, -1, polls}, advance);
+        if (g.input) polls = g.input->animation(notice_request(g, 12000, 0, -1, polls), advance);
         advance(std::max(polls, u16{1}));
+        // effect: artifact modal-rng
         const i16 text = 10047 + g.sim.below(2);
         run_picture_window(g, 15 * 18, 0, text);
         close_window(g, Window::animation);
@@ -488,6 +495,7 @@ void spider_dialog(Game& g, ActionInput& input) {
         // myDelay(1)
     }
     modal_draws(g, input);
+    // effect: artifact modal-rng
     g.sim.below(2);
     modal_draws(g, input); // PictStrnDialog
 }
@@ -519,6 +527,7 @@ void enqueue(View& view, i16 x, i16 y, i16 plane, i16 style, u32 token) {
 // recon: PreDrawBalloons (src/ui/edit_view.c)
 // recon: DrawCurBalloons (src/ui/edit_view.c)
 void ant_speech(Game& g, EditInput& input) {
+    // effect: rule ant-speech
     if (!g.controls.silly || g.view.scent_layer != -1) return;
     auto& b = g.view.balloons;
     auto adopt = [](SpeechTarget& target) {
@@ -531,6 +540,7 @@ void ant_speech(Game& g, EditInput& input) {
     auto roll = [&](SpeechChannel& c, i16 delay, auto jitter, auto chance) {
         if (c.deadline < next_tick(input)) {
             const i32 now = next_tick(input);
+            // effect: artifact ant-speech
             c.deadline = now + (g.sim.*jitter)() + delay;
             if ((g.sim.*chance)() == 0) {
                 c.want = 1;
@@ -605,10 +615,13 @@ void spider_speech(Game& g, EditInput& input) {
     auto& b = g.view.balloons;
     auto& c = b.spider;
     if (spider.mode != 5 && !(spider.mode <= 1 && spider.command < 6))
+        // effect: artifact spider-palps
         g.view.palp_variant = g.sim.below(4);
+    // effect: rule spider-speech
     if (!g.controls.silly) return;
     if (!g.clocks.paused && c.deadline < next_tick(input)) {
         const i32 now = next_tick(input);
+        // effect: artifact spider-speech
         c.deadline = now + g.sim.rand64() + 180;
         if (g.sim.rand2() == 0) {
             c.want = 1;
@@ -623,6 +636,7 @@ void spider_speech(Game& g, EditInput& input) {
                     message_token(c.messages, spider.mode * 5 + c.index));
     } else {
         const i32 now = next_tick(input);
+        // effect: artifact spider-speech
         c.deadline = now + g.sim.rand32() + 30;
         c.want = 0;
         b.last_spider_mode = spider.mode;
@@ -639,17 +653,23 @@ void edit_update_draw(Game& g, EditInput& input) {
     if (g.effects) return effect(g, "DoEditUpdateDraw");
     if (!input.open) return;
     auto& view = g.view;
+    // effect: artifact ribbons-and-colony-redraw
     if (view.edit_message && next_tick(input) > view.edit_deadline) {
         view.edit_dirty = 1;
         view.edit_message = 0;
     }
     const bool spider = spider_visible(g);
     view.palp_variant.reset();
+    const auto previous = view.balloons.tokens[0];
+    const auto position = view.balloons.points[0];
+    const auto plane = view.balloons.planes[0];
+    const bool shown = view.balloon_shown;
     ant_speech(g, input);
     if (spider) spider_speech(g, input);
     // DrawBalloons consumes the producer-valid queue, leaving its slot contents.
     // A hidden prefix can make the original index its one-element handle array
     // past the end. See game-model/fields.json, render_review/DrawBalloons.
+    // effect: artifact balloon-composite
     view.balloon_shown = false;
     for (i16 i = 0; i < view.balloons.count; ++i) {
         const auto& q = view.balloons;
@@ -660,6 +680,12 @@ void edit_update_draw(Game& g, EditInput& input) {
         // stop: excluded DrawBalloons.hidden-prefix
         if (i != 0) throw Fault("DrawBalloons.hidden-prefix: stale queue reaches out-of-range handle slot");
         view.balloon_shown = true;
+        if (g.input && (!shown || previous != q.tokens[i] || plane != q.planes[i] ||
+                        position != q.points[i])) {
+            const auto speaker = q.styles[i] == 10 ? Anchor::Kind::spider : Anchor::Kind::ant;
+            post_message(g, q.tokens[i], Anchor{speaker, q.planes[i], q.points[i][0] / view.tile_width,
+                                                q.points[i][1] / view.tile_height});
+        }
         break;
     }
     view.balloons.count = 0;
@@ -729,6 +755,7 @@ void end_game_dialog(Game& g, std::optional<EndGameInput> input) {
     if (!input) throw Fault("EndGameDialog: missing song completion and scenario choice");
     if (g.controls.music) effect(g, "myBeginSong", {g.black_won ? 0x2718 : 0x271a, 0x7e});
     audio_request(g, "mySongIsDone");
+    // effect: artifact modal-rng
     if (input->song_completed) effect(g, "myBeginSong", {g.sim.rand2() + 0x2713, 0x7e});
     new_game(g, input->scenario);
 }
@@ -740,6 +767,7 @@ namespace {
 void draw_swarm(Game& g) {
     if (g.view.mode != 0) return;
     auto& yard = g.yard;
+    // effect: rule yard-swarms
     yard.swarm_center_y = yard.patch[1] * 10 + 0x2e;
     yard.swarm_center_x = yard.patch[0] * 28 - yard.patch[1] * 10 + 0xb2;
     for (Colony* colony : {&g.black, &g.red}) {
@@ -750,12 +778,14 @@ void draw_swarm(Game& g) {
             // Signed byte view over the unsigned SaveRec owners.
             if (i8(x) > 15 || i8(x) < -15 || i8(y) > 15 || i8(y) < -15) {
                 if (colony == &g.black) {
+                    // effect: artifact yard-swarms
                     x = g.sim.rand16() - 10;
                     y = g.sim.rand16() - 10;
                 } else {
                     y = x = 0;
                 }
             }
+            // effect: artifact yard-swarms
             x += g.sim.below(3) - 1;
             y += g.sim.below(3) - 1;
         }
@@ -764,6 +794,7 @@ void draw_swarm(Game& g) {
 
 // recon: yard_update_message (src/ui/yard_window.c)
 void yard_message(View& v, EditInput& input) {
+    // effect: artifact ribbons-and-colony-redraw
     if (v.map_message && next_tick(input) > v.map_deadline) {
         v.map_pending = 1;
         v.map_message = 0;
@@ -795,12 +826,15 @@ void redraw_yard(Game& g, YardViewInput& input, i16 flags) {
     yard_message(v, input.action.edit);
     v.raindrops.reset();
     if (v.yard_mode <= 1) {
+        // effect: artifact yard-human-message
         if ((v.yard_mode || yard.boy_here) && yard.boy_frame >= 0 && !g.clocks.paused &&
             next_tick(input.action.edit) * 3 > yard.boy_message_count)
             yard.boy_message = 0;
         // recon: DrawMower (src/ui/yard_window.c)
+        // effect: artifact human-text-and-audio
         if ((yard.boy_here == 3 || yard.boy_here == 4) && !g.clocks.paused)
             effect(g, "myBeginSound", {36, 0, 0x40});
+        // effect: artifact yard-rain
         if (yard.rain) {
             auto& drops = v.raindrops.emplace();
             for (auto& drop : drops) {
@@ -810,6 +844,7 @@ void redraw_yard(Game& g, YardViewInput& input, i16 flags) {
         }
         draw_swarm(g);
     } else {
+        // effect: artifact ribbons-and-colony-redraw
         yard.colony_update = 0;
     }
     v.map_pending = v.map_force;
@@ -844,10 +879,12 @@ void select_yard_plane(Game& g, YardViewInput& input) {
     v.edit_mode = g.tables.edit_modes[0];
     v.old_plane = v.plane;
     v.yard = g.yard.patch;
+    // effect: rule view-commands
     v.mode = 0;
     // SetYardMode can swap windows before MapToYard performs its own swap.
     if (!input.yard_open && input.map_open) open_yard(g, input);
     redraw_yard(g, input);
+    // effect: rule view-commands
     v.mode = 0;
     redraw_yard(g, input);
     edit_update_draw(g, input.action.edit);
@@ -870,6 +907,7 @@ void draw_transfer_map(Game& g, YardViewInput input) {
         map_to_yard(g, input);
     } else {
         v.map_force = 0;
+        // effect: artifact ribbons-and-colony-redraw
         if (v.map_message && next_tick(input.action.edit) > v.map_deadline)
             v.map_message = 0;
         if (v.plane == 1 && !v.hide_map_actors && g.yard.foot_here)
@@ -883,11 +921,13 @@ void draw_transfer_map(Game& g, YardViewInput input) {
 // recon: SetYardMode (src/ui/view_commands.c)
 static void prepare_sim_payoff(Game& g, YardViewInput& samples) {
     map_to_yard(g, samples);
+    // effect: rule full-game-payoff-view
     if (g.view.yard_mode) {
         g.view.yard_mode = 0;
         redraw_yard(g, samples);
     }
     if (g.view.plane) select_yard_plane(g, samples);
+    // effect: artifact full-game-payoff-view
     redraw_yard(g, samples);
 }
 
@@ -929,7 +969,8 @@ static void run_payoff_window(Game& g, u16 elapsed) {
             timed_out = clock.waited_enough(clock.dialog_stamp, clock.dialog_delay);
         }
     };
-    if (g.input) elapsed = g.input->animation({16200, 0, -1, u16(clock.dialog_delay)}, advance);
+    if (g.input) elapsed = g.input->animation(
+        notice_request(g, 16200, 0, -1, clock.dialog_delay), advance);
     advance(std::max(elapsed, u16{1}));
     clock.delay(300, &g);
     close_window(g, Window::other);
@@ -951,6 +992,7 @@ void draw_sim_payoff(Game& g, const YardViewInput* input, u16 elapsed) {
     i16 song = 0x4e23;
     while (!dialog_abort(action)) {
         if (mac_tick(action.edit) >= deadline) break;
+        // effect: artifact full-game-payoff-view
         if (song_done(g, action) && song < 0x4e25) effect(g, "myBeginSong", {song++, 0x7e});
         if (mac_tick(action.edit) >= next_frame)
             next_frame = mac_tick(action.edit) + 8;
@@ -960,6 +1002,7 @@ void draw_sim_payoff(Game& g, const YardViewInput* input, u16 elapsed) {
 // recon: mySongIsDone (src/sound/game_interface.c)
 bool song_done(Game& g, ActionInput& input) {
     audio_request(g, "mySongIsDone");
+    // effect: artifact music-service-and-irq
     if (input.edit.clock) return true; // logical-v2 uses sound mode zero
     // stop: invalid
     if (input.song_done.empty()) throw Fault("mySongIsDone: missing completion input");
@@ -983,10 +1026,12 @@ void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionIn
     auto& p = g.player;
     const i16 save = g.controls.effects;
     const i16 old_type = p.type;
+    // effect: artifact birth-animation
     g.controls.effects = 0;
     p.mode = 0;
     if (mode == 0) {
         p.egg = 1;
+        // effect: rule birth-animation
         set_player_life(g, plane, x, y, 0, p.direction, 0xff);
     } else {
         clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
@@ -1010,6 +1055,7 @@ void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionIn
     effect(g, "myDelay", {45});
     if (input.edit.clock) input.edit.clock->delay(45, &g);
     reset_yellow_vars(g, p.plane, p.x, p.y);
+    // effect: rule birth-animation
     p.nest_started = 1;
     set_player_health(g, 100);
     if (!mode) p.direction = old_type == 0x60 ? i16{2} : i16{6};
@@ -1021,6 +1067,7 @@ void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionIn
         } else {
             set_life(g, p.plane, x, y, i);
         }
+        // effect: artifact birth-animation
         edit_update_draw(g, input.edit);
         while (sample_mac_tick(g, input.edit) < t && !event()) {
             effect(g, "myDelay", {1});
@@ -1059,6 +1106,7 @@ void yellow_death(Game& g, i16 cause, ActionInput& input) {
     set_default_prompt(g);
     if (!p.mode && (p.type & 8)) {
         const i16 save = g.controls.effects;
+        // effect: artifact modal-rng
         g.controls.effects = 0;
         if (!drop_player_object(g, p.plane, p.x, p.y, p.x, p.y, input.modifiers))
             p.type = (p.type & 0x80) | (g.tables.uncarry[(p.type & 0x78) >> 3] << 3);
@@ -1069,6 +1117,7 @@ void yellow_death(Game& g, i16 cause, ActionInput& input) {
     if (cause >= 7 && cause < 10)
         anim_yellow_insane(g, p.plane, p.x, p.y, p.direction, p.type, input);
     effect(g, "SetSimCursor");
+    // effect: artifact modal-rng
     auto song = [&] { effect(g, "myBeginSong", {g.sim.below(5) + 0x4e27, 0x7e}); };
     auto dialog = [&](i16 picture, i16 text) {
         if (g.controls.picture_dialogs) picture_dialog(g, input, picture, text, 1);

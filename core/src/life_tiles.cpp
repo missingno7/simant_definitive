@@ -429,6 +429,7 @@ void end_life_transfer_mode(Game& g) {
 
 // recon: ExchangeLives (src/simulation/life_tiles.c)
 void exchange_lives(Game& g, i16 a, i16 b, i16 c, ActionInput& input) {
+    // effect: rule tutorial-observations
     g.lesson_temp = 1;
     if (do_life_exchange(g, a, b, c, input.modifiers) == 1) {
         end_life_transfer_mode(g);

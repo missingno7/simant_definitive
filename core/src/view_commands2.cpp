@@ -95,6 +95,7 @@ void open_view(Game& g, Window window, EditInput& edit) {
 // recon: MapToYard (src/ui/view_dialog_helpers.c)
 // recon: ProcYardEvent (src/ui/yard_window.c)
 void yard_mode(Game& g, const Command& c, ActionInput& action) {
+    // effect: rule view-commands
     const i16 mode = c.value;
     // stop: invalid
     if (mode < 0 || mode > 3) throw Fault("SetYardMode: invalid mode");
@@ -227,11 +228,11 @@ i32 calc_score(const Game& g, Array<i16, 8>& scores) {
 }
 
 // recon: DrawControlLevels (src/ui/colony_controls.c)
-Array<i32, 3> control_labels(const Game& g, Window window) {
-    const auto& a = window == Window::behavior ? g.controls.activity : g.controls.caste;
+Array<i32, 3> control_labels(const Game& g, AllocationKind allocation) {
+    const auto& a = allocation == AllocationKind::behavior ? g.controls.activity : g.controls.caste;
     const auto& counts = g.black.activity_counts;
     i32 total = g.black.castes[0];
-    if (window == Window::behavior) total = i32(counts[2]) + counts[1] + counts[0];
+    if (allocation == AllocationKind::behavior) total = i32(counts[2]) + counts[1] + counts[0];
     Array<i32, 3> labels;
     for (i16 i = 0; i < 3; ++i) {
         if (a.display_percent) labels[i] = (i32{100} * a.levels[i] + 0x3fff) / 65535;
@@ -308,6 +309,7 @@ void open_prompt(Game& g, Prompt prompt) {
     // stop: invalid
     if (modal_window(g)) throw Fault("ui_choice_prompt: nested prompt");
     s.prompt = prompt;
+    s.quitting = false;
     s.dialog_result.reset();
     // Generic choices save a screen rectangle. Only the dirty-game prompt
     // opens a window and redraws the exposed views on close.
@@ -396,6 +398,7 @@ void view_command(Game& g, const Command& c, ActionInput& a) {
         v.scent_layer = c.value;
         return edit_update_draw(g, edit);
     case Kind::center_tile: return center_tile(g, c, a);
+    // effect: rule view-commands
     case Kind::scroll: scroll_view(g, c.value, c.y, edit); return;
     case Kind::focus_player:
         // recon: YellowCommandKey (src/ui/yellow_commands.c)
@@ -419,11 +422,14 @@ void view_command(Game& g, const Command& c, ActionInput& a) {
         return;
     case Kind::score: {
         Array<i16, 8> scores;
+        // effect: rule score-dialog
+        // effect: artifact score-dialog
         g.history.score = calc_score(g, scores);
         return raise_window(g, Window::score);
     }
     case Kind::population:
         if (a.front != Window::map) return;
+        // effect: rule tutorial-observations
         g.lesson_temp = 1;
         raise_window(g, Window::population);
         return close_window(g, Window::population);
@@ -438,6 +444,7 @@ void view_command(Game& g, const Command& c, ActionInput& a) {
             return;
         }
         if (a.front != c.window || windows.empty()) return;
+        // effect: rule tutorial-observations
         if (a.front == Window::map) g.lesson_temp = 1;
         window_changed(g);
         return window_draw(g, a.front);

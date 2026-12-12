@@ -31,17 +31,21 @@ def handoff():
     return Path(os.environ.get("SIMANT_HANDOFF", reconstruction() / "build/current/handoff"))
 
 
-def exclusions(package, lock):
+def pinned_export(package, lock, name):
     raw = (package / "manifest.json").read_bytes()
     manifest = json.loads(raw)
     if (sha256(raw).hexdigest() != lock["manifest_sha256"] or
             any(lock[k] != manifest[k] for k in ("git_revision", "format_version"))):
         raise ValueError(f"{package} does not match recon.lock.json")
-    path = package / "export/contracts.json"
+    path = package / "export" / name
     data = path.read_bytes()
     if sha256(data).hexdigest() != manifest["components"]["export"]["files"][path.name]:
         raise ValueError(f"{path} does not match the pinned manifest")
-    return {e["id"] for e in json.loads(data)["edge_cases"] if e["verdict"] == "excluded"}
+    return json.loads(data)
+
+
+def exclusions(package, lock):
+    return {e["id"] for e in pinned_export(package, lock, "contracts.json")["edge_cases"] if e["verdict"] == "excluded"}
 
 
 # Tokenize the C++ spellings used in core. Strings and comments are atomic so
@@ -52,7 +56,8 @@ TAG = re.compile(r"//\s*(stop|sink):\s*(.*)")
 CONTROL = {"if", "while", "for", "switch", "catch", "requires"}
 
 
-def scan(path, source, excluded):
+def scan(path, source, excluded, effects=None):
+    annotations = defaultdict(list)
     tags, tokens, lines, offsets = {}, [], [], []
     line, last = 1, 0
     for m in TOKEN.finditer(source):
@@ -61,6 +66,8 @@ def scan(path, source, excluded):
         word = m[0]
         if tag := TAG.fullmatch(word):
             tags[line] = tag.groups()
+        elif effects is not None and re.match(r"//\s*effect:", word):
+            annotations[len(tokens)].append((line, word))
         elif not word.startswith(("//", "/*")):
             tokens.append(word)
             lines.append(line)
@@ -95,6 +102,10 @@ def scan(path, source, excluded):
     function = ""
     factory = False
     for i, t in enumerate(tokens):
+        for number, comment in annotations.pop(i, ()):
+            if not function or t == "}":
+                raise ValueError(f"{path}:{number}: misplaced effect")
+            effects.append((path, number, function, comment))
         if t == "{":
             scopes.append((function, factory))
             # Skip qualifiers, including trailing return types on lambdas.
@@ -179,6 +190,8 @@ def scan(path, source, excluded):
         elif kind not in CLASSES or note:
             raise ValueError(f"{location}: invalid stop classification {kind} {note}")
         yield kind, path, lines[i], function, message, note
+    if annotations:
+        raise ValueError(f"{path}: trailing effect annotation")
     if tags:
         raise ValueError(f"{path}:{min(tags)}: unused annotation")
 

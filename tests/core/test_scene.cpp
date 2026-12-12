@@ -18,9 +18,21 @@ static void cells() {
     auto list = edit(g, 1, {2, 2, 2, 1});
     CHECK(list.size() == 4);
     CHECK(std::get<Resource>(list.at(0).content).index == 241);
+    CHECK(list.at(1).actor && list.at(1).actor->player && list.at(1).actor->caste == Caste::queen);
+    CHECK(list.at(1).actor->facing == 6 && list.at(3).actor->segment == Segment::tail);
     const auto head = std::get<Resource>(list.at(1).content);
     CHECK(head.database == "HCEGANT" && head.kind == 9 && head.id == 17 && head.index == 102);
     CHECK(std::get<Resource>(list.at(3).content).index == 110);
+    g.surface.terrain[2][2] = 0x48;
+    const auto overlay = world(g, 1, {2, 2, 1, 1});
+    CHECK(overlay.front().ground && overlay.front().ground->food);
+    CHECK(overlay.front().ground->overlay == MapSource::black_trail && overlay.front().ground->intensity == 17);
+    const auto unscented = edit(g, 1, {2, 2, 1, 1}, false);
+    CHECK(unscented.front().ground->overlay == MapSource::ground && g.view.scent_layer == 2);
+    CHECK(std::get<Resource>(overlay.front().content).index == 241);
+    g.surface.terrain[2][2] = 0x6e;
+    const auto tail = world(g, 1, {2, 2, 1, 1}).front();
+    CHECK(tail.actor && tail.actor->species == Species::caterpillar && tail.actor->segment == Segment::tail);
     g.black.trail_scent[1][1] = 16;
     g.surface.terrain[2][2] = 80;
     CHECK(std::get<Resource>(edit(g, 1, {2, 2, 1, 1}).at(0).content).index == 80);
@@ -32,6 +44,8 @@ static void cells() {
     g.red.nest.life[0][0] = 255;
     auto overview = map(g, 3, {2, 3, 5, 6});
     CHECK(overview.size() == 4097);
+    CHECK(std::get<Colour>(overview.front().content).source == MapSource::life);
+    CHECK(overview.front().actor->player && overview.at(1).ground.has_value());
     CHECK(std::get<Colour>(overview.front().content).index == 1);
     CHECK(overview.back().at.x == 2 && std::get<Outline>(overview.back().content).rows == 6);
     // map_expand_scent_colours doubles each sample in both directions.
@@ -39,6 +53,8 @@ static void cells() {
     g.black.home_scent[1][0] = 255;
     overview = map(g, 4, {});
     CHECK(std::get<Colour>(overview.at(0).content).index == 17);
+    CHECK(std::get<Colour>(overview.at(0).content).source == MapSource::black_home);
+    CHECK(std::get<Colour>(overview.at(0).content).intensity == 33);
     CHECK(std::get<Colour>(overview.at(2).content).index == 23);
     CHECK(std::get<Colour>(overview.at(4).content).index == 11);
     g.surface.terrain[0][0] = 144;
@@ -60,6 +76,9 @@ static void redraws() {
     s.mode = 2;
     Rect rect{0, 0, 10, 10};
     CHECK_FAULT(edit(g, 1, rect)); // active palps need an admitted draw
+    const auto actor = world(g, 1, rect).back();
+    CHECK(actor.actor && actor.actor->species == Species::spider && actor.actor->state == s.mode);
+    CHECK(actor.at.x == 5 && actor.at.y == 6 && !g.view.palp_variant);
     EditInput input{true, {}};
     edit_update_draw(g, input);
     const auto after = g.sim.state();
@@ -67,6 +86,7 @@ static void redraws() {
     auto b = edit(g, 1, rect);
     CHECK(a.size() == 121 && b.size() == a.size());
     CHECK(std::get<Line>(a.back().content).dx == std::get<Line>(b.back().content).dx);
+    CHECK(std::get<Line>(a.back().content).part == Part::palp);
     CHECK(g.sim.state() == after);
     s.mode = 5;
     s.cycle = 4;
@@ -93,6 +113,10 @@ static void yard_order() {
     g.view.mode = 0;
     y.rain = 1;
     CHECK_FAULT(yard(g, 0));
+    const auto passive = yard_overview(g, 0);
+    CHECK(passive.raining && !g.view.raindrops);
+    CHECK(std::get<Resource>(passive.entries.front().content).scenery == Scenery::yard);
+    CHECK(std::get<Patch>(passive.entries.back().content).marker == Marker::current_patch);
     ActionInput action{};
     YardViewInput view{true, false, false, action};
     redraw_yard(g, view);
@@ -116,7 +140,9 @@ static void yard_order() {
     y.boy_frame = 12;
     CHECK_FAULT(yard(g, 1));
     y.black[0][0] = 255;
-    CHECK(std::get<Bar>(yard(g, 3).at(3).content).height == 64);
+    const auto bar = std::get<Bar>(yard(g, 3).at(3).content);
+    CHECK(bar.height == 64 && bar.side == Side::black && bar.strength == 255);
+    CHECK(std::get<Patch>(yard(g, 2).at(3).content).black == 255);
 }
 
 int main() {

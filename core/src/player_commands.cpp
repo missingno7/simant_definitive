@@ -9,6 +9,7 @@ namespace simant {
 
 // recon: CenterAnt (src/ui/view_commands.c)
 void center_ant(Game& g, EditInput& edit) {
+    // effect: rule tutorial-observations
     g.lesson_temp = 1;
     const auto& p = g.player;
     if (p.plane != g.view.plane) set_view_plane(g, p.plane, edit);
@@ -86,6 +87,20 @@ void wait_for_click(ActionInput& input) {
 }
 
 // recon: processEdit (src/ui/yellow_commands.c)
+TileAction tile_action(const Game& g, i16 plane, i16 x, i16 y) {
+    const auto& p = g.player;
+    const i16 life = get_life(g, plane, x, y);
+    if (life >= 0 && (life & 0x7f) >= 8 && !is_yellow_ant(life))
+        return {((p.color ^ life) & 0x80) ? i16{3} : i16{4}, life, find_ant_index(g, plane, x, y, life)};
+    if (plane <= 1) return {1};
+    if (is_diggable(g, plane, x, y) == 1 ||
+        (p.plane >= 2 && y <= 0 && is_this_grass(plane, get_map(g, plane, x, y)) == 1))
+        return {2};
+    if ((p.type & 8) || is_liftable(g, plane, x, y)) return {1};
+    return {2};
+}
+
+// recon: processEdit (src/ui/yellow_commands.c)
 // recon: SetGoalsY (src/ui/yellow_commands.c)
 // Additional paths outside the local single-click and nest action in select_tile.
 bool other_edit_selection(Game& g, i16 x, i16 y, bool action, ActionInput& input) {
@@ -117,17 +132,18 @@ bool other_edit_selection(Game& g, i16 x, i16 y, bool action, ActionInput& input
         process_spider(g, x, y, action ? i16{1} : i16{0});
         return true;
     }
-    i16 life = -1;
-    if (action && !p.mode) life = get_life(g, plane, x, y);
-    if (life >= 0 && (life & 0x7f) >= 8 && !is_yellow_ant(life)) {
-        p.target_index = find_ant_index(g, plane, x, y, life);
+    TileAction goal{0};
+    if (action && !p.mode) goal = tile_action(g, plane, x, y);
+    else if (action) goal.command = 1;
+    if (goal.life >= 0) {
+        p.target_index = goal.target;
         if (p.target_index < 0) return true;
-        p.command = ((p.color ^ life) & 0x80) ? i16{3} : i16{4};
-        p.target_life = life;
+        p.command = goal.command;
+        p.target_life = goal.life;
         p.target_plane = plane ? plane : surface;
         p.target_x = x;
         p.target_y = y;
-    } else p.command = action ? i16{1} : i16{0};
+    } else p.command = goal.command;
     p.goal_plane = plane ? plane : surface;
     p.goal_x = x;
     p.goal_y = y;

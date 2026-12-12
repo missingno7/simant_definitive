@@ -502,6 +502,7 @@ void clear_history(Game& g, i16 fresh) {
         g.history.killed[i] = 0;
     }
     if (fresh == 1) {
+        // effect: rule score-dialog
         g.history.score = 0;
         g.black.colonies_started = 1;
         g.red.colonies_started = 1;

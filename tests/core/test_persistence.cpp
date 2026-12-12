@@ -1,3 +1,4 @@
+#include "../../core/src/session_internal.hpp"
 #include <string_view>
 
 #include "check.hpp"
