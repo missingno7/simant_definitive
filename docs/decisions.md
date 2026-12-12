@@ -81,7 +81,37 @@ Consequences:
 - The presentation technology is chosen by evaluation on its suitability; no engine or
   large framework is added for appearance.
 
+## D7. The view's effects on the simulation stay, as explicit logical state; the renderer is passive (owner, 2026-12-12)
+
+In the original, what is shown feeds the simulation (26 documented effects,
+`simant_recon/docs/presentation-effects.md`). The owner's decision:
+
+- The original's presentation-dependent behaviour is retained for now as explicit logical
+  state in `core/`, with the deterministic reference scheduling. No separate modern
+  gameplay mode is introduced.
+- This must not dictate or constrain the interface design. The frontend may show any
+  number of views at once (surface, both nests, strategic map, inspectors). Opening an
+  inspector, resizing a panel, changing the layout, rendering additional views, zoom,
+  resolution and frame rate consume no simulation random numbers and change no game state.
+  The renderer is entirely passive.
+- A logical primary view is acceptable as an internal compatibility concept if it
+  represents the original's scheduling and visibility conditions accurately. The
+  original's logical view states can hold at the same time (selected plane, edit origin,
+  map mode, yard mode, which views are logically open, options); they are not collapsed
+  into one enumeration where that would lose behaviour.
+- The implementation keeps three kinds apart, visibly, so that an individual artifact can
+  be reconsidered later without restructuring the engine:
+  1. **rule**: a genuine gameplay rule that depends on a logical game mode or a player
+     action;
+  2. **artifact**: a historical presentation side effect, including incidental
+     consumption of the simulation's random stream by drawing, sound selection or
+     animation;
+  3. **physical**: visibility on the real screen, window layout, viewport size, zoom,
+     resolution, frame rate. These have no path into `Game`.
+  Each of the reconstruction's effects is assigned one of the first two kinds at the place
+  where the core implements it.
+
 ## Owner decisions
 
-D1 (language) and D6 (presentation) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
+D1 (language), D6 (presentation) and D7 (logical view) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
 evidence, alternatives and a recommendation.

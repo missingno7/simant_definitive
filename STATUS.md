@@ -189,17 +189,7 @@ uncommitted; the supervising session reviews, verifies and publishes.
    recordings (`--dump-audio`) and can say whether the DAC rendering is the sound you
    want; (c) not planned. Not blocking.
 
-4. **What the player looks at is an input to the simulation.** In the original, 26
-   documented effects tie the simulation to the view (`simant_recon/docs/presentation-effects.md`):
-   the spider's palp animation draws from the simulation's random stream only while the
-   spider is in the edit view; rain and swarm positions are drawn only when the graphical
-   yard is redrawn; the cat's meow roll depends on the selected yard view; tutorial
-   lessons observe the camera. Taken as an engineering decision: this stays in the core as
-   explicit *logical view state* changed only by semantic commands, so that the same
-   inputs give the original's results at any frame rate, resolution or layout, and a
-   design that shows several views has one logical primary view. The alternative is to
-   move the cosmetic draws to a separate random stream: rules and probabilities stay, but
-   a game no longer replays the original step for step, and all 41 whole-game comparisons
-   would need a second, weaker profile. Recommendation: keep the exact behaviour; revisit
-   only if the selected design shows the primary-view rule to be a real burden on the
-   player. Not blocking.
+4. *(Decided, decision D7.)* The view's effects on the simulation stay as explicit logical
+   state with the reference scheduling; the renderer is passive; rules and historical
+   artifacts are kept apart in the implementation; the interface design is not
+   constrained by it.
