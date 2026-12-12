@@ -1,5 +1,6 @@
 #include "simant/food_water_counts.hpp"
 #include "simant/ant_lists.hpp"
+#include "simant/presentation.hpp"
 
 namespace simant {
 
@@ -11,7 +12,7 @@ void do_water(Game& g) {
     i16 v;
 
     if (g.yard.rain && !g.surface.terrain_set) {
-        g.sim.below(50); // myBeginSound(SND_RAIN) on zero
+        if (g.sim.below(50) == 0) effect(g, "myBeginSound", {41, 0, 0x40});
         g.surface.clear_rain = 1;
         if (g.sim.below(10) == 0 && g.water_table > 4) {
             --g.water_table;
@@ -100,7 +101,8 @@ void add_water(Game& g, i16 y) {
         else
             t = v + 0x2f;
         g.red.nest.terrain[x][y] = t;
-        // ZapEuMapAt for both nests.
+        effect(g, "ZapEuMapAt", {2, x, y});
+        effect(g, "ZapEuMapAt", {3, x, y});
     }
 }
 
@@ -123,7 +125,8 @@ void drop_water(Game& g, i16 y) {
         else
             t = v - 0x2f;
         g.red.nest.terrain[x][y] = t;
-        // ZapEuMapAt for both nests.
+        effect(g, "ZapEuMapAt", {2, x, y});
+        effect(g, "ZapEuMapAt", {3, x, y});
     }
 }
 

@@ -1,4 +1,5 @@
 #include "simant/ant_lists.hpp"
+#include "simant/presentation.hpp"
 #include "simant/life_tiles.hpp"
 
 namespace simant {
@@ -80,7 +81,10 @@ void count_ants(Game& g) {
     g.black.castes[3] = g.census[4];
     g.black.castes[4] = g.census[8];
     if (g.black.castes[5] && g.census[12] == 0 && g.just_transferred == 0) {
+        effect(g, "myBeginSong", {11020, 0x7e});
+        effect(g, "PictStrnDialog", {0, 10010, 1});
         if (g.type <= game_type::quick) {
+            effect(g, "PictStrnDialog", {0, 10011, 1});
             g.over = 1;
             g.black_won = 0;
         }
@@ -92,7 +96,10 @@ void count_ants(Game& g) {
     g.red.castes[3] = g.census[20];
     g.red.castes[4] = g.census[24];
     if (g.red.castes[5] && g.census[28] == 0 && g.just_transferred == 0) {
+        effect(g, "myBeginSong", {11021, 0x7e});
+        effect(g, "PictStrnDialog", {0, 10012, 1});
         if (g.type <= game_type::quick) {
+            effect(g, "PictStrnDialog", {0, 10013, 1});
             g.over = 1;
             g.black_won = 1;
         }
@@ -147,14 +154,21 @@ void remove_surface_ant(Game& g, i16 index) {
     i32 count = ants.end - index;
     i16 next = index + 1;
     // BlockMove reads the low unsigned word of the long argument.
-    auto move = [&](auto& slots) {
+    auto move = [&](auto& slots, std::string_view name) {
+        if (g.effects) {
+            const EffectArg args[] = {{name, next}, {name, index}, count};
+            const auto data = g.effects->call("BlockMove", args).out;
+            if (data.size() != u16(count).raw()) throw Fault("BlockMove: missing source bytes");
+            for (u16 i = 0; i < u16(count); ++i) slots[index + i] = u8::wrap(data[i.raw()]);
+            return;
+        }
         for (u16 i = 0; i < u16(count); ++i) slots[index + i] = slots[next + i];
     };
-    move(ants.x);
-    move(ants.y);
-    move(ants.mode);
-    move(ants.type);
-    move(ants.status);
+    move(ants.x, "AlistX");
+    move(ants.y, "AlistY");
+    move(ants.mode, "AlistM");
+    move(ants.type, "AlistT");
+    move(ants.status, "AlistS");
 }
 
 // recon: FindInAList (src/simulation/ant_lists.c)

@@ -1,7 +1,28 @@
 #include "simant/presentation.hpp"
 #include "simant/life_tiles.hpp"
 
+#include <string>
+
 namespace simant {
+
+void effect(const Game& g, std::string_view callee, std::initializer_list<EffectArg> args) {
+    if (g.effects) g.effects->call(callee, args);
+}
+
+std::int64_t reply(const Game& g, std::string_view callee) {
+    if (g.effects) {
+        auto result = g.effects->call(callee, {}).result;
+        if (result) return *result;
+    }
+    throw Fault("missing reply for " + std::string(callee));
+}
+
+// recon: ExchangeLives, EatMyFood (src/simulation/life_tiles.c)
+void wait_for_sound(const Game& g) {
+    // The local DOS mySoundIsDone always returns 1. An external call can block.
+    if (g.effects)
+        while (!i16::wrap(reply(g, "mySoundIsDone"))) effect(g, "myDelay", {5});
+}
 
 // recon: EditMessage (src/ui/ribbon_messages.c)
 void edit_message(Game& g, u32 token, i32 duration, i16 mode, i32 edit_tick, i32 map_tick) {
@@ -25,6 +46,7 @@ void edit_message(Game& g, u32 token, i32 duration, i16 mode, i32 edit_tick, i32
 
 // recon: SetDefaultWindPrompt (src/ui/scenario_dialogs.c)
 void set_default_prompt(Game& g) {
+    if (g.effects) return effect(g, "SetDefaultWindPrompt", {1});
     if (!g.clocks.paused)
         edit_message(g, 0, -2, 1, 0, 0);
     else if (g.controls.tool == game_tool::normal)
@@ -38,6 +60,7 @@ void set_default_prompt(Game& g) {
 // recon: PauseGame (src/ui/game_menu.c)
 // recon: SetPause (src/ui/game_menu.c)
 void pause_game(Game& g, i16 value) {
+    if (g.effects) return effect(g, "PauseGame", {value});
     if (!value) {
         if (g.controls.tool == game_tool::life_transfer)
             end_life_transfer_mode(g);
@@ -51,6 +74,7 @@ void pause_game(Game& g, i16 value) {
 
 // recon: YellowDialog (src/ui/yellow_commands.c)
 void eating_dialog(const Game& g) {
+    if (g.effects) return effect(g, "YellowDialog", {9110, -1});
     if (g.controls.picture_dialogs)
         throw Fault("YellowDialog: eating needs modal event and redraw admissions");
 }
@@ -208,6 +232,7 @@ void spider_speech(Game& g, EditInput& input) {
 // recon: edit_render_viewport (src/ui/edit_view.c)
 // recon: DrawBalloons (src/ui/edit_view.c)
 void edit_update_draw(Game& g, EditInput& input) {
+    if (g.effects) return effect(g, "DoEditUpdateDraw");
     if (!input.open) return;
     auto& view = g.view;
     if (view.edit_message && next_tick(input) > view.edit_deadline) {

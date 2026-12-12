@@ -26,4 +26,16 @@ target_link_libraries(test_sim_base PRIVATE simant_core)
 simant_test(test_nests core/test_nests.cpp)
 target_link_libraries(test_nests PRIVATE simant_core)
 
+simant_test(test_json oracle/test_json.cpp)
+target_link_libraries(test_json PRIVATE simant_oracle)
+
+simant_test(test_runner oracle/test_runner.cpp)
+target_link_libraries(test_runner PRIVATE simant_oracle)
+
+simant_test(test_vectors oracle/vectors.cpp)
+target_link_libraries(test_vectors PRIVATE simant_oracle)
+target_compile_definitions(test_vectors PRIVATE SIMANT_ROOT="${PROJECT_SOURCE_DIR}"
+    $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>) # std::getenv
+set_tests_properties(test_vectors PROPERTIES SKIP_RETURN_CODE 77)
+
 add_subdirectory(resources)

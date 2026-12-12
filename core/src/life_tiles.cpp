@@ -85,6 +85,7 @@ void set_map(Game& g, i16 plane, i16 x, i16 y, i16 value) {
             g.red.nest.terrain[x][y] = value;
             break;
         }
+        effect(g, "ZapEuMapAt", {plane, x, y});
     }
 }
 
@@ -165,15 +166,18 @@ void set_life(Game& g, i16 plane, i16 x, i16 y, i16 value) {
             g.black.nest.life[x][y] = value;
             if (value > 0 && is_diggable(g, plane, x, y) == 1) {
                 dig_my_tile(g, plane, x, y);
+                effect(g, "myBeginSound", {19, 0, 0x3f});
             }
             break;
         case 3:
             g.red.nest.life[x][y] = value;
             if (value > 0 && is_diggable(g, plane, x, y) == 1) {
                 dig_my_tile(g, plane, x, y);
+                effect(g, "myBeginSound", {19, 0, 0x3f});
             }
             break;
         }
+        effect(g, "ZapEuMapAt", {plane, x, y});
     }
 }
 
@@ -351,7 +355,7 @@ i16 is_nest_food(i16 value) {
 void clear_life(Game& g, i16 plane, i16 x, i16 y, i16 value) {
     if (valid_location(plane, x, y) == 1) {
         if (get_life(g, plane, x, y) == value) set_life(g, plane, x, y, 0);
-        // ZapEuMapAt(plane, x, y);
+        effect(g, "ZapEuMapAt", {plane, x, y});
     }
 }
 
@@ -413,17 +417,17 @@ void exchange_lives(Game& g, i16 a, i16 b, i16 c, ActionInput input) {
     g.lesson_temp = 1;
     if (do_life_exchange(g, a, b, c, input.modifiers) == 1) {
         end_life_transfer_mode(g);
-        // myBeginSound(SND_COMMAND_ACK)
+        effect(g, "myBeginSound", {15, 0, 0x7e});
         if (g.player.type == 0x60) {
             edit_update_draw(g, input.edit);
-            // mySoundIsDone always returns 1 in DOS, so myDelay never runs.
-            // myBeginSong(SONG_BODY_EXCHANGE)
+            wait_for_sound(g);
+            effect(g, "myBeginSong", {0x2afe, 0x7e});
         }
-    } // Failure plays myBeginSound(SND_REJECT)
+    } else effect(g, "myBeginSound", {1, 0, 0x7e});
 }
 
 // recon: DoLifeExchange (src/simulation/life_tiles.c)
-i16 do_life_exchange(Game& g, i16 plane, i16 x, i16 y, u8 modifiers) {
+i16 do_life_exchange(Game& g, i16 plane, i16 x, i16 y, std::optional<u8> modifiers) {
     i16 new_life;
     i16 t;
     i16 index;
@@ -510,11 +514,12 @@ i16 do_life_exchange(Game& g, i16 plane, i16 x, i16 y, u8 modifiers) {
         }
         new_life = (u << 3) | g.player.direction | (life & 0x80);
         if (life & 0x80) {
-            if (!(modifiers & 8) || !(modifiers & 3)) return 0;
+            if (!(keyboard_flags(modifiers) & 8) || !(keyboard_flags(modifiers) & 3)) return 0;
         }
         c = (life & 0x78) >> 3;
         if (c <= 0 || c > 0xd || c == 0xa || c == 0xb) {
-            if (!(modifiers & 8) || !(modifiers & 3) || !g.controls.special_actions) return 0;
+            if (!(keyboard_flags(modifiers) & 8) || !(keyboard_flags(modifiers) & 3) ||
+                !g.controls.special_actions) return 0;
         }
         if (c == 5 || c == 9)
             life = (g.tables.uncarry[(life & 0x78) >> 3] << 3) | (life & 7);
@@ -523,7 +528,12 @@ i16 do_life_exchange(Game& g, i16 plane, i16 x, i16 y, u8 modifiers) {
             g.player.egg_carried = direction;
         }
         t = (g.player.type == 0x60) ? i16{9} : i16{0};
-        // ZapEuMapAt for the old and new footprints.
+        effect(g, "ZapEuMapAt", {g.player.plane, g.player.x, g.player.y});
+        if (t)
+            effect(g, "ZapEuMapAt", {g.player.plane, g.player.x + g.tables.dx[g.player.direction ^ 4],
+                                     g.player.y + g.tables.dy[g.player.direction ^ 4]});
+        effect(g, "ZapEuMapAt", {plane, x, y});
+        if (caste == 0xc) effect(g, "ZapEuMapAt", {plane, x2, y2});
         set_ant_index(g, plane, index, 0, 0, 0, 0, 0);
         if (caste == 0xc) set_ant_index(g, plane, index2, 0, 0, 0, 0, 0);
         if (!add_ant_to_list(g, g.player.plane, g.player.x, g.player.y, new_life, t, egg)) return 0;
@@ -537,11 +547,12 @@ i16 do_life_exchange(Game& g, i16 plane, i16 x, i16 y, u8 modifiers) {
         i16 c;
 
         if (life & 0x80) {
-            if (!(modifiers & 8) || !(modifiers & 3)) return 0;
+            if (!(keyboard_flags(modifiers) & 8) || !(keyboard_flags(modifiers) & 3)) return 0;
         }
         c = (life & 0x78) >> 3;
         if (c <= 0 || c > 0xd || c == 0xa || c == 0xb) {
-            if (!(modifiers & 8) || !(modifiers & 3) || !g.controls.special_actions) return 0;
+            if (!(keyboard_flags(modifiers) & 8) || !(keyboard_flags(modifiers) & 3) ||
+                !g.controls.special_actions) return 0;
         }
         if (c == 5 || c == 9)
             life = (g.tables.uncarry[(life & 0x78) >> 3] << 3) | (life & 7);
@@ -563,7 +574,7 @@ i16 do_life_exchange(Game& g, i16 plane, i16 x, i16 y, u8 modifiers) {
 }
 
 // recon: DropMyEgg (src/simulation/life_tiles.c)
-i16 drop_player_egg(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, u8 modifiers) {
+i16 drop_player_egg(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers) {
     i16 i;
     i16 done;
     i16 dir;
@@ -600,13 +611,13 @@ i16 drop_player_egg(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, u8 modifie
     if (done) done = add_ant_to_list(g, plane, nx, ny, g.player.egg_carried, 8, 0);
     if (done) {
         g.player.direction = d;
-        if (!((modifiers & 3) && (modifiers & 8))) {
+        if (!((keyboard_flags(modifiers) & 3) && (keyboard_flags(modifiers) & 8))) {
             g.player.type = 0x10;
             g.player.egg_carried = 0xfd;
         }
         set_player_life(g, g.player.plane, g.player.x, g.player.y, g.player.type,
                         g.player.direction, 0xff);
-        // myBeginSound(SND_EGG_ACTION, 0, 0x7e);
+        effect(g, "myBeginSound", {28, 0, 0x7e});
     }
     return done;
 }
@@ -661,7 +672,7 @@ i16 pickup_player_rock(Game& g, i16 plane, i16 x, i16 y) {
             g.player.type = 0x28;
         else
             g.player.type = 0x48;
-        // myBeginSound(SND_ROCK_ACTION, 0, 0x7e);
+        effect(g, "myBeginSound", {30, 0, 0x7e});
     }
     return done;
 }
@@ -716,25 +727,32 @@ i16 find_life_at(const Game& g, i16& index, i16 plane, i16 x, i16 y) {
 
 // recon: EatMyFood (src/simulation/life_tiles.c)
 void eat_player_food(Game& g, i16 kind, ActionInput input) {
+    auto message = [&](i16 index, i16 duration) {
+        if (g.effects)
+            effect(g, "EditMessage", {EffectArg("WindPromptStrs", index), duration, 0});
+        else
+            edit_message(g, message_token(g.view.prompts, index), duration, 0,
+                         input.edit_tick, input.map_tick);
+    };
     switch (kind.raw()) {
     case 0:
-        // myBeginSound(SND_EAT, 0, 0x7e);
+        effect(g, "myBeginSound", {44, 0, 0x7e});
         set_default_prompt(g);
         break;
     case 1:
         eating_dialog(g);
         g.view.message_delay = i32{0};
-        edit_message(g, message_token(g.view.prompts, 11), 120, 0, input.edit_tick, input.map_tick);
+        message(11, 120);
         break;
     case 2:
-        edit_message(g, message_token(g.view.prompts, 12), 120, 0, input.edit_tick, input.map_tick);
+        message(12, 120);
         break;
     case 3:
-        // myBeginSound(SND_EAT, 0, 0x7e);
-        // mySoundIsDone always returns 1 in DOS, so myDelay never runs.
-        // myBeginSound(SND_FOOD_OR_WALL_ACTION, 0, 0x7e);
+        effect(g, "myBeginSound", {44, 0, 0x7e});
+        wait_for_sound(g);
+        effect(g, "myBeginSound", {10, 0, 0x7e});
         g.view.message_delay = i32{0};
-        edit_message(g, message_token(g.view.prompts, 13), 180, 0, input.edit_tick, input.map_tick);
+        message(13, 180);
         break;
     }
     if (kind != 2) {
@@ -759,7 +777,7 @@ i16 pickup_player_egg(Game& g, i16 plane, i16 x, i16 y) {
             set_ant_index(g, plane, index, 0, 0, 0, 0, 0);
             if (x != g.player.x || y != g.player.y) set_life(g, plane, x, y, 0);
             if (g.player.health >= 10) {
-                // myBeginSound(SND_EGG_ACTION, 0, 0x7e);
+                effect(g, "myBeginSound", {28, 0, 0x7e});
                 g.player.egg_carried = egg;
                 g.player.type = 8;
             } else

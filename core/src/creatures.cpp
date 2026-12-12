@@ -1,6 +1,5 @@
 #include "simant/creatures.hpp"
 #include "simant/life_tiles.hpp"
-#include "table.hpp"
 
 namespace simant {
 
@@ -62,7 +61,7 @@ void add_rand_ant_lion(Game& g) {
 // recon: AddAntLion (src/simulation/yard_creatures.c)
 void add_ant_lion(Game& g, i16 x, i16 y) {
     i16 i;
-    constexpr auto ring = table<u8>({1, 2, 4, 7, 6, 5, 3, 0});
+    const auto& ring = g.tables.lion_ring;
     i16 lx;
     i16 ly;
 

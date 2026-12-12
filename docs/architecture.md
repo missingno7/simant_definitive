@@ -129,6 +129,18 @@ outputs. It receives initial state, seeds and commands. A failing comparison is 
 as the first differing step, subsystem and field, and is investigated; comparators are not
 weakened. An unbound name in a vector is an error, not a skip.
 
+The C++ `test_vectors` executable runs portable cases from a handoff package using
+`simant_oracle`. Pass the package directory followed by optional function names, or
+set `SIMANT_VECTORS` and select names with `--function NAME`. The default is the sibling
+`simant_recon/build/current/handoff/vectors`. Use `--summary FILE` for JSON counts.
+CTest skips the package test when the package is absent.
+
+Each case starts with a fresh `Game`, the recorded inputs and both seeds. Per-game
+hooks check external calls and supply only declared replies. The runner compares
+draws, effects, returns, outputs, all listed writes and both final seeds. A snapshot
+of every binding catches extra changes. Write-only destinations may be absent from
+`pre`, so their recorded final values are checked even in `unchanged_writes`.
+
 ## What is not here
 
 No DOS memory model, segments, heap handles, VGA registers, interrupt timing, overlay

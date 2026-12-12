@@ -1,5 +1,4 @@
-"""World generation compared with the original machine code. Interim: the function-vector
-runner replaces this once simant_recon publishes its vector package.
+"""Live world generation checks, including NewGame outside the vector boundary.
 
 Each case starts the C++ implementation (worldgen_compare.exe, built from
 worldgen_compare.cpp) and the original routine (NewGame, RandYard or RandWorld, executed
@@ -33,7 +32,30 @@ def machine(n):
  return b.Machine(types.SimpleNamespace(function=b.functions.get(n),vectors={b.exe.MANAGER_SEG * 16 + x.offset: x for x in b.exe.load().vectors}))
 import subprocess,collections
 sine=next(struct.unpack('>64h',a.payload) for a in formats.database((r/'assets/SHARED.NDX').read_bytes(),(r/'assets/SHARED.DAT').read_bytes()) if a.kind==9 and a.id==1000)
+# File-local byte arrays are outside globals.json. Follow oracle/vector_layout.py:
+# require complete _DATA coverage in declaration order, with MSC word alignment.
+private = {}
+for module in b.modules.load_manifest()["modules"].values():
+ path = module["source"]
+ if path not in ("src/simulation/map_patches.c", "src/simulation/yard_creatures.c"):
+  continue
+ slot = module["placements"]["_DATA"]
+ base = slot["seg"] * 16 + slot["off"]
+ source = (r / path).read_text(encoding="latin1")
+ pos = 0
+ for name, dims in re.findall(r"^static unsigned char (\w+)((?:\[\d+\])+)", source, re.M):
+  size = 1
+  for dim in re.findall(r"\d+", dims):
+   size *= int(dim)
+  pos += pos % 2
+  key = path + "::" + name
+  private[key] = base + pos
+  g[key] = {"size_bytes": {"bytes": size}}
+  pos += size
+ assert pos == slot["size"], path
+
 def address(n):
+ if n in private:return private[n]
  if n=='runtime_lcg':return b.match.DGROUP_SEG*16+0x7bbe
  if n=='sine_quadrant_resource':return 0x90000
  return b.symbol_address(n)
@@ -72,7 +94,7 @@ def compare(*args):
  entries=[(address(n),v) for n,v in pre.items()]
  entries.append((b.symbol_address('sine_quadrant_resource'),b.words(0,0x9000)))
  for n,v in pre.items():
-  if n in ('Dx8','Dy8','SowTab','RT3','RT5','hole_border_tile_ids','IdealCaste','MapMode','MapPlane2EditTab','GameSpeed','gGameNeedsSaving','modeLevelDefaults','casteLevelDefaults','modeSetLevels','casteSetLevels'):
+  if n in private or n in ('Dx8','Dy8','SowTab','RT3','RT5','hole_border_tile_ids','IdealCaste','MapMode','MapPlane2EditTab','GameSpeed','gGameNeedsSaving','modeLevelDefaults','casteLevelDefaults','modeSetLevels','casteSetLevels'):
    assert vm.read(address(n),len(v))==v, (n,vm.read(address(n),len(v)),v)
  cbs={k:b.Callback(0,lambda *_:None,pop=4 if k=='win_GetObjRect' else 0) for k in ('win_GetObjRect','gr_BitMapSize','win_ModeControlChanged','win_CasteControlChanged','InvalEuMap','ZapEuMapAt','myBeginSound','edit_load_terrain_tiles')}
  if fn=='NewGame':

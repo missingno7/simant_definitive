@@ -46,11 +46,11 @@ void end_target_mode(Game& g);
 void start_life_transfer(Game& g);
 void end_life_transfer_mode(Game& g);
 void exchange_lives(Game& g, i16 a, i16 b, i16 c, ActionInput input);
-i16 do_life_exchange(Game& g, i16 plane, i16 x, i16 y, u8 modifiers);
-i16 drop_player_food(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, u8 modifiers);
+i16 do_life_exchange(Game& g, i16 plane, i16 x, i16 y, std::optional<u8> modifiers);
+i16 drop_player_food(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers);
 void drop_pebble(Game& g, i16 plane, i16 x, i16 y);
-i16 drop_player_rock(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, u8 modifiers);
-i16 drop_player_egg(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, u8 modifiers);
+i16 drop_player_rock(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers);
+i16 drop_player_egg(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers);
 i16 pickup_player_rock(Game& g, i16 plane, i16 x, i16 y);
 i16 find_egg_at(const Game& g, i16& index, i16 plane, i16 x, i16 y);
 i16 find_life_at(const Game& g, i16& index, i16 plane, i16 x, i16 y);
@@ -58,7 +58,7 @@ void eat_player_food(Game& g, i16 kind, ActionInput input);
 i16 pickup_player_egg(Game& g, i16 plane, i16 x, i16 y);
 i16 pickup_player_food(Game& g, i16 plane, i16 x, i16 y);
 i16 drop_player_object(Game& g, i16 first, i16 second, i16 third, i16 fourth, i16 fifth,
-                       u8 modifiers);
+                       std::optional<u8> modifiers);
 i16 pickup_player_object(Game& g, i16 plane, i16 x, i16 y);
 i16 tile_can_be_moved_on(const Game& g, i16 plane, i16 x, i16 y, i16 from_plane, i16 from_x,
                          i16 from_y, i16 digging);

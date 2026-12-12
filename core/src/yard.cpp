@@ -1,4 +1,5 @@
 #include "simant/world_generation.hpp"
+#include "simant/presentation.hpp"
 
 namespace simant {
 
@@ -149,6 +150,16 @@ void convert_ideal_caste(Controls& controls) {
 
 // recon: initControls (src/ui/colony_controls.c)
 void init_controls(Game& g) {
+    if (g.effects) {
+        const EffectArg size[] = {EffectArg("knobSize"), 1400};
+        const auto dimensions = g.effects->call("gr_BitMapSize", size).out;
+        if (dimensions.size() != 2) throw Fault("gr_BitMapSize: missing knob dimensions");
+        g.view.knob_size[0] = i16::wrap(dimensions[0]);
+        g.view.knob_size[1] = i16::wrap(dimensions[1]);
+        const EffectArg rect[] = {4621, EffectArg("local")};
+        if (g.effects->call("win_GetObjRect", rect).out.size() != 4)
+            throw Fault("win_GetObjRect: missing rectangle");
+    }
     auto& activity = g.controls.activity;
     auto& caste = g.controls.caste;
     activity.automatic = 1;
@@ -163,6 +174,8 @@ void init_controls(Game& g) {
         caste.levels[i] = caste.defaults[i];
         caste.presets[0][i] = caste.defaults[i];
     }
+    effect(g, "win_ModeControlChanged");
+    effect(g, "win_CasteControlChanged");
     convert_ideal_caste(g.controls);
 }
 

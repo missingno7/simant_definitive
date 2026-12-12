@@ -5,6 +5,8 @@
 #include "simant/binding.hpp"
 #include "simant/creatures.hpp"
 #include "simant/life_tiles.hpp"
+#include "simant/digging.hpp"
+#include "simant/map_patches.hpp"
 #include "simant/world_generation.hpp"
 
 using namespace simant;
@@ -292,6 +294,18 @@ static void food_attempts() {
 
 static void edge_cases() {
     Game g;
+    // FillMapLegs-002 crosses the MapA / YMapSeeds boundary by one byte.
+    g.yard.seeds[15][11] = 0x1234;
+    fill_map_legs(g, 30, 3, 35, 2, 4);
+    CHECK(u16(g.yard.seeds[15][11]) == 0xc034);
+    CHECK(g.surface.terrain[29][63] == 0xc0);
+    // DigTileThemB-002 and DigTileThemR-002 smooth (20,-1).
+    for (Nest* nest : {&g.black.nest, &g.red.nest}) {
+        for (auto& column : nest->terrain) column.fill(32);
+        nest->terrain[20][0] = tile_ids::nest_hole;
+        smooth_edges(g, *nest, 20, -1);
+        CHECK(nest->terrain[19][63] == 42);
+    }
     CHECK_FAULT(new_game(g, 4));
     CHECK_FAULT(frac_sin(g, 0));
     CHECK(frac_sin(g, 64) == 32767 && frac_cos(g, 128) == -32767);

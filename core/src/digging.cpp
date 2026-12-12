@@ -3,8 +3,6 @@
 
 namespace simant {
 
-namespace {
-
 // recon: CanBeHouseHole (src/simulation/digging.c)
 i16 can_be_house_hole(i16 v) {
     if (v == 0) return 0x86;
@@ -51,8 +49,13 @@ void smooth_edges(Game& g, Nest& nest, i16 x, i16 y) {
         if (nest.terrain[x][y] < 0x30) nest.terrain[x][y] = tile_ids::nest_hole;
         return;
     }
-    // The original has no negative-y guard. Generation enters at row 1 or deeper.
-    v = nest.terrain[x][y];
+    // DigTileThem at row zero smooths row -1. The original addresses
+    // column * 64 - 1, but still uses y == -1 for the neighbour tests.
+    auto cell = [&](i16 column) -> u8& {
+        if (y == -1) return nest.terrain[column - 1][63];
+        return nest.terrain[column][y];
+    };
+    v = cell(x);
     if (v < tile_ids::dirt_first) return;
     if (v > tile_ids::smooth_dry_last && v < 0x4f) return;
     v = v > 0x4d ? i16{0x2f} : i16{0};
@@ -63,7 +66,7 @@ void smooth_edges(Game& g, Nest& nest, i16 x, i16 y) {
         bits = 1;
     if (x > 0x3e)
         bits |= 2;
-    else if (smoothing_solid(nest.terrain[x + 1][y]))
+    else if (smoothing_solid(cell(x + 1)))
         bits |= 2;
     if (y > 0x3e)
         bits |= 4;
@@ -71,17 +74,15 @@ void smooth_edges(Game& g, Nest& nest, i16 x, i16 y) {
         bits |= 4;
     if (x < 1)
         bits |= 8;
-    else if (smoothing_solid(nest.terrain[x - 1][y]))
+    else if (smoothing_solid(cell(x - 1)))
         bits |= 8;
     if (bits)
-        nest.terrain[x][y] = bits + v + 0x1f;
+        cell(x) = bits + v + 0x1f;
     else if (v == 0)
-        nest.terrain[x][y] = g.sim.rand8();
+        cell(x) = g.sim.rand8();
     else
-        nest.terrain[x][y] = 0x4e;
+        cell(x) = 0x4e;
 }
-
-}  // namespace
 
 // recon: FixExitMapR (src/simulation/digging.c)
 // recon: FixExitMapB (src/simulation/digging.c)
@@ -111,13 +112,11 @@ void fix_exit_map(const Game& g, Nest& nest, i16 x, i16 y) {
         nest.exits[x][y] = 0;
 }
 
-namespace {
-
 // recon: DigTileB (src/simulation/digging.c)
 // recon: DigTileR (src/simulation/digging.c)
 // recon: DigTileThemB (src/simulation/digging.c)
 // recon: DigTileThemR (src/simulation/digging.c)
-void count_dig(Nest& nest, i16 x, i16 y) {
+static void count_dig(Nest& nest, i16 x, i16 y) {
     nest.total_x += x;
     nest.total_y += y;
     ++nest.dug;
@@ -131,15 +130,13 @@ void count_dig(Nest& nest, i16 x, i16 y) {
 // recon: DigTileR (src/simulation/digging.c)
 // recon: DigTileThemB (src/simulation/digging.c)
 // recon: DigTileThemR (src/simulation/digging.c)
-void finish_dig(Game& g, Nest& nest, i16 x, i16 y) {
+static void finish_dig(Game& g, Nest& nest, i16 x, i16 y) {
     smooth_edges(g, nest, x, y - 1);
     smooth_edges(g, nest, x + 1, y);
     smooth_edges(g, nest, x, y + 1);
     smooth_edges(g, nest, x - 1, y);
     fix_exit_map(g, nest, x, y);
 }
-
-}  // namespace
 
 // recon: DigTileB (src/simulation/digging.c)
 // recon: DigTileR (src/simulation/digging.c)

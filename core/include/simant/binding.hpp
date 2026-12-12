@@ -22,6 +22,10 @@ struct Binding {
     std::int64_t (*read)(const Game&, std::size_t);
     void (*write)(Game&, std::size_t, std::int64_t);
 
+    // Each named leaf occupies one element of the flattened record.
+    std::span<const std::string_view> fields{};
+    bool (*present)(const Game&, std::size_t) = nullptr;
+
     std::int64_t get(const Game& game, std::size_t index) const;
     void set(Game& game, std::size_t index, std::int64_t value) const;
 };

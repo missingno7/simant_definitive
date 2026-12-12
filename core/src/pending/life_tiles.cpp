@@ -23,7 +23,7 @@ i16 is_food_at(const Game& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: DropMyFood (src/simulation/life_tiles.c)
-i16 drop_player_food(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, u8 modifiers) {
+i16 drop_player_food(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers) {
     i16 i;
     i16 dir;
     i16 done;
@@ -83,8 +83,8 @@ i16 drop_player_food(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, u8 modifi
             else
                 g.red.food++;
         }
-        if (!((modifiers & 3) && (modifiers & 8))) g.player.type &= 0xf7;
-        // myBeginSound(SND_FOOD_ACTION, 0, 0x7e);
+        if (!((keyboard_flags(modifiers) & 3) && (keyboard_flags(modifiers) & 8))) g.player.type &= 0xf7;
+        effect(g, "myBeginSound", {29, 0, 0x7e});
     }
     return done;
 }
@@ -110,7 +110,7 @@ void drop_pebble(Game& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: DropMyRock (src/simulation/life_tiles.c)
-i16 drop_player_rock(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, u8 modifiers) {
+i16 drop_player_rock(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers) {
     i16 tile;
     i16 i;
     i16 dir;
@@ -162,10 +162,10 @@ i16 drop_player_rock(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, u8 modifi
     if (done) {
         g.player.direction = d;
         drop_pebble(g, plane, nx, ny);
-        if (!((modifiers & 3) && (modifiers & 8))) {
+        if (!((keyboard_flags(modifiers) & 3) && (keyboard_flags(modifiers) & 8))) {
             if (g.player.type == 0x28 || g.player.type == 0x48) g.player.type -= 0x18;
         }
-        // myBeginSound(SND_ROCK_ACTION, 0, 0x7e);
+        effect(g, "myBeginSound", {30, 0, 0x7e});
     }
     return done;
 }
@@ -206,7 +206,7 @@ i16 pickup_player_food(Game& g, i16 plane, i16 x, i16 y) {
     if (eat)
         g.player.food_kind = 0;
     else {
-        // myBeginSound(SND_FOOD_ACTION, 0, 0x7e);
+        effect(g, "myBeginSound", {29, 0, 0x7e});
         g.player.type += 8;
     }
     return 1;
@@ -214,7 +214,7 @@ i16 pickup_player_food(Game& g, i16 plane, i16 x, i16 y) {
 
 // recon: DropMyObject (src/simulation/life_tiles.c)
 i16 drop_player_object(Game& g, i16 first, i16 second, i16 third, i16 fourth, i16 fifth,
-                       u8 modifiers) {
+                       std::optional<u8> modifiers) {
     switch (g.player.type.raw()) {
     case 8:
         return drop_player_egg(g, first, second, third, fourth, fifth, modifiers);

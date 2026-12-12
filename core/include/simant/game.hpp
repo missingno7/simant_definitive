@@ -176,7 +176,8 @@ struct View {
     i16 plane, mode{1}, yard_mode, scent_layer{-1}, edit_mode;
     Point origin, surface, black, red, yard;
     i16 columns, rows; // logical viewport supplied by the caller
-    i16 edit_columns, scroll_max_x;
+    i16 edit_columns, edit_rows, scroll_max_x;
+    Point knob_size;
     u32 message_delay;
     // Logical text identities, zero means no ribbon.
     u32 edit_message;
@@ -204,6 +205,10 @@ struct Tables {
     Array<i8, 48> red_hatch_castes;
     Array<u8, 4> food_dx, food_dy;
     Array<u8, 8> hole_border, sow;
+    Array<u8, 8> lion_ring;
+    Array<u8, 25> knob;
+    Array<u8, 9> penny, clip;
+    Array<u8, 20> plug_v, plug_h;
     Array<u8, 150> rocks5;
     Array<u8, 54> rocks3;
     Array<i16, 4> edit_modes;
@@ -213,7 +218,10 @@ struct Tables {
     Array<u8, 74> dirty_tail;
 };
 
+struct EffectSink;
+
 struct Game {
+    EffectSink* effects = nullptr; // borrowed for the duration of a call
     Game();
 
     Surface surface;

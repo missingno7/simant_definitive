@@ -1,6 +1,6 @@
 #include "simant/map_patches.hpp"
 #include "simant/creatures.hpp"
-#include "table.hpp"
+#include "simant/presentation.hpp"
 
 namespace simant {
 
@@ -11,6 +11,10 @@ namespace {
 // Tile uploads are presentation. The selected terrain and movement
 // threshold are simulation state. Call only when the set changes.
 void select_terrain(Game& g, i16 id) {
+    if (g.effects) {
+        effect(g, "OverlayTileSet", {0, id});
+        return;
+    }
     if (id == 1001) {
         g.surface.terrain_set = 1;
         g.surface.barrier = 0x90;
@@ -22,13 +26,24 @@ void select_terrain(Game& g, i16 id) {
     }
 }
 
+}  // namespace
+
 // recon: FillMap (src/simulation/map_patches.c)
 void fill_map(Game& g, i16 x1, i16 x2, i16 y1, i16 y2, i16 tile) {
     i16 x, y;
 
     for (x = x1; x <= x2; x++)
-        for (y = y1; y <= y2; y++)
-            g.surface.terrain[x][y] = tile;
+        for (y = y1; y <= y2; y++) {
+            // FillMapLegs can begin a leg at row -1. MapA immediately
+            // follows the seed bytes (src/simulation/maps_lists.c).
+            if (y == -1 && x == 0) {
+                auto& seed = g.yard.seeds[15][11];
+                seed = (u16(seed) & 0xff) | (u16(tile) << 8);
+            } else if (y == -1)
+                g.surface.terrain[x - 1][63] = tile;
+            else
+                g.surface.terrain[x][y] = tile;
+        }
 }
 
 // recon: FillMapLegs (src/simulation/map_patches.c)
@@ -71,9 +86,7 @@ void tile_frame2(Game& g, i16 x1, i16 x2, i16 y1, i16 y2) {
 
 // recon: MakeKnob (src/simulation/map_patches.c)
 void make_knob(Game& g, i16 x, i16 y) {
-    constexpr auto stamp =
-        table<u8>({0x40, 0x41, 0x41, 0x41, 0x42, 0x43, 0x4e, 0x4e, 0x4e, 0x44, 0x43, 0x4e, 0x4c,
-                   0x4e, 0x44, 0x43, 0x4e, 0x4e, 0x4e, 0x44, 0x46, 0x47, 0x47, 0x47, 0x49});
+    const auto& stamp = g.tables.knob;
     i16 i, j;
 
     for (i = 0; i < 5; i++)
@@ -83,7 +96,7 @@ void make_knob(Game& g, i16 x, i16 y) {
 
 // recon: MakePenny (src/simulation/map_patches.c)
 void make_penny(Game& g, i16 x, i16 y) {
-    constexpr auto stamp = table<u8>({0x28, 0x29, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x30});
+    const auto& stamp = g.tables.penny;
     i16 i, j;
 
     for (i = 0; i < 3; i++)
@@ -93,7 +106,7 @@ void make_penny(Game& g, i16 x, i16 y) {
 
 // recon: MakeClip (src/simulation/map_patches.c)
 void make_clip(Game& g, i16 x, i16 y) {
-    constexpr auto stamp = table<u8>({0x00, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x00});
+    const auto& stamp = g.tables.clip;
     i16 i, j;
 
     for (i = 0; i < 3; i++)
@@ -103,8 +116,7 @@ void make_clip(Game& g, i16 x, i16 y) {
 
 // recon: MakePlugV (src/simulation/map_patches.c)
 void make_plug_v(Game& g, i16 x, i16 y) {
-    constexpr auto stamp = table<u8>({0x6b, 0x6c, 0x6c, 0x6c, 0x6d, 0x71, 0x78, 0x64, 0x78, 0x72,
-                                      0x71, 0x79, 0x74, 0x79, 0x72, 0x6e, 0x6f, 0x6f, 0x6f, 0x70});
+    const auto& stamp = g.tables.plug_v;
     i16 i, j;
 
     for (i = 0; i < 5; i++)
@@ -114,8 +126,7 @@ void make_plug_v(Game& g, i16 x, i16 y) {
 
 // recon: MakePlugH (src/simulation/map_patches.c)
 void make_plug_h(Game& g, i16 x, i16 y) {
-    constexpr auto stamp = table<u8>({0x6b, 0x6c, 0x6c, 0x6d, 0x71, 0x76, 0x77, 0x72, 0x71, 0x64,
-                                      0x64, 0x72, 0x71, 0x76, 0x77, 0x72, 0x6e, 0x6f, 0x6f, 0x70});
+    const auto& stamp = g.tables.plug_h;
     i16 i, j;
 
     for (i = 0; i < 4; i++)
@@ -298,8 +309,6 @@ void add_rocks(Game& g) {
         }
     }
 }
-
-}  // namespace
 
 // recon: MakeHousePatch (src/simulation/map_patches.c)
 void make_house_patch(Game& g, i16 n) {

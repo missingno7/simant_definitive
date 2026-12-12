@@ -84,6 +84,7 @@ void set_start_plane(Game& g) {
 // recon: GotoMapPoint (src/ui/view_commands.c)
 // Only the non-yard player planes. Reuse CenterEdit's exact fractional scroll.
 void goto_my_ant(Game& g, EditInput input) {
+    if (g.effects) return effect(g, "GotoMyAnt");
     g.lesson_temp = 1;
     if (g.type == game_type::experimental) return; // myBeginSound(SND_REJECT)
     const auto& p = g.player;

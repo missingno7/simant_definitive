@@ -7,8 +7,6 @@
 
 namespace simant {
 
-namespace {
-
 // recon: MakeBlkQueen (src/simulation/world_generation.c)
 // recon: MakeRedQueen (src/simulation/world_generation.c)
 void make_queen(Game& g, Side side, i16 x, i16 y, i16 dir) {
@@ -23,8 +21,6 @@ void make_queen(Game& g, Side side, i16 x, i16 y, i16 dir) {
                  ant_ids::queen_mode, 0);
     ++colony.queens;  // Even if a full list refused either append.
 }
-
-}  // namespace
 
 // recon: PlaceBlackQueen (src/simulation/world_generation.c)
 void place_black_queen(Game& g) {
@@ -146,9 +142,10 @@ i16 frac_sin(const Game& g, i16 angle) {
 i16 frac_cos(const Game& g, i16 angle) { return frac_sin(g, angle + 0x40); }
 
 // recon: AddFood (src/simulation/world_generation.c)
-void add_food(Game& g, i16 count) {
+void add_food(Game& g, i16 count, i16 sound) {
     i16 x, y, angle, r, i, radius, cx, cy;
 
+    if (sound == 1) effect(g, "myBeginSound", {32, 0, 0x7e});
     if (count < 0) {
         cx = 0x40;
         cy = g.sim.below(0x30) + 8;
@@ -195,7 +192,7 @@ void add_food(Game& g, i16 count) {
 void rand_world(Game& g, u16 seed, i16 black_size, i16 red_size, i16 patch_x, i16 patch_y) {
     i16 count, roll, tries, lim1, lim2, x, n;
 
-    g.sim = SimRng(seed);
+    g.sim.seed(seed);
     init_spider(g);
     // Ant lion placement still sees the previous Life grid here.
     make_map(g, patch_x, patch_y);
@@ -353,6 +350,7 @@ void rand_world(Game& g, u16 seed, i16 black_size, i16 red_size, i16 patch_x, i1
     clear_history(g, 0);
     count_ants(g);
 
+    effect(g, "InvalEuMap", {0, 0, g.view.edit_columns, g.view.edit_rows});
     g.view.origin[0] = 0x40;
     g.view.surface[0] = 0x40;
     g.view.origin[1] = 0x20;

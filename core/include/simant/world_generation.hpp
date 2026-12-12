@@ -4,6 +4,9 @@
 
 namespace simant {
 
+enum class Side;
+void make_queen(Game& g, Side side, i16 x, i16 y, i16 dir);
+
 // Startup defaults are applied by Game's constructor. Supply the decoded
 // sine words before generating any world with automatic food.
 void init_sim_vars(Game& g);
@@ -22,6 +25,6 @@ void place_black_queen(Game& g);
 void place_red_queen(Game& g);
 i16 frac_sin(const Game& g, i16 angle);
 i16 frac_cos(const Game& g, i16 angle);
-void add_food(Game& g, i16 count);
+void add_food(Game& g, i16 count, i16 sound = 0);
 
 }  // namespace simant
