@@ -340,6 +340,12 @@ bool spider_visible(const Game& g) {
 // recon: DrawPalps (src/ui/edit_view.c)
 void spider_speech(Game& g, EditInput& input) {
     const auto& spider = g.creatures.spider;
+    // DrawSpider looks up the body offsets before drawing palps.
+    if (spider.mode == 5) {
+        if (spider.cycle < 0 || spider.cycle >= 4) throw Fault("DrawSpider: Scycle outside DBodX");
+    } else if (spider.direction < 0 || spider.direction >= 8) {
+        throw Fault("DrawSpider: SpidDir outside BodX");
+    }
     auto& b = g.view.balloons;
     auto& c = b.spider;
     if (spider.mode != 5 && !(spider.mode <= 1 && spider.command < 6))

@@ -1,6 +1,7 @@
 #include "simant/tutorial.hpp"
 #include "simant/life_tiles.hpp"
 #include "simant/world_generation.hpp"
+#include "session_view.hpp"
 
 namespace simant {
 
@@ -52,7 +53,10 @@ void give_lesson(Game& g, i16 lesson, ActionInput& input) {
     // All 56 cards force PictStrnDialog. On 55 LessonTemp selects only the text.
     if (lesson < 1 || lesson > 56) return;
     if (lesson == 23) add_black_ants(g, 10);
-    modal_draws(g, input);
+    if (input.edit.clock)
+        redraw_after_picture(g);
+    else
+        modal_draws(g, input);
     const auto& levels = g.controls.activity.levels;
     switch (lesson.raw()) {
     case 3:
@@ -146,6 +150,8 @@ i16 lesson_done(Game& g, i16 lesson, ActionInput& input) {
     case 49:
         return result(input.front == Window::edit);
     case 13:
+        if (p.plane == 1 && !valid_surface(p.x, p.y))
+            throw Fault("LessonDone: MeLocX/MeLocY outside MapA");
         return result(p.plane == 1 && g.surface.terrain[p.x][p.y] > 0x47);
     case 14:
         return result(p.health > 0x5a);

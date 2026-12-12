@@ -4,6 +4,7 @@
 
 namespace simant {
 
+void select_terrain(Game&, i16 id);
 void fill_map(Game&, i16, i16, i16, i16, i16);
 void fill_map_legs(Game&, i16, i16, i16, i16, i16);
 void tile_frame1(Game&, i16, i16, i16, i16);

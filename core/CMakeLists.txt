@@ -10,6 +10,7 @@ add_library(simant_core STATIC
     src/life_tiles.cpp
     src/map_patches.cpp
     src/new_game.cpp
+    src/persistence.cpp
     src/pheromones.cpp
     src/presentation.cpp
     src/random.cpp

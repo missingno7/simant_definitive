@@ -4,8 +4,6 @@
 
 namespace simant {
 
-namespace {
-
 // recon: OverlayTileSet (src/ui/edit_view.c)
 // recon: edit_load_terrain_tiles (src/ui/edit_view.c)
 // Tile uploads are presentation. The selected terrain and movement
@@ -25,8 +23,6 @@ void select_terrain(Game& g, i16 id) {
         throw Fault("OverlayTileSet: unknown terrain ID");
     }
 }
-
-}  // namespace
 
 // recon: FillMap (src/simulation/map_patches.c)
 void fill_map(Game& g, i16 x1, i16 x2, i16 y1, i16 y2, i16 tile) {

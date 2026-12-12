@@ -1,6 +1,7 @@
 #pragma once
 
 #include "simant/game.hpp"
+#include "simant/persistence.hpp"
 
 namespace simant {
 
@@ -15,10 +16,11 @@ struct SessionSeeds {
 void start_quick(Game& g, const SessionSeeds& seeds);
 
 struct Command {
-    enum class Kind { speed, pause, plane, map_mode, open, close, walk, dig, silly };
+    enum class Kind { speed, pause, plane, map_mode, open, close, walk, dig, silly, save, load };
     Kind kind;
     i16 value{}, y{}; // speed, plane, scent, or tile x and y
     Window window{Window::other};
+    SaveBytes* buffer{}; // save output or load input, borrowed during apply_command
 };
 
 // Apply zero or more commands, then begin one pass. True is the after_step

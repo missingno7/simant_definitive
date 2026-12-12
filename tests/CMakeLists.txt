@@ -38,6 +38,9 @@ target_link_libraries(test_yard PRIVATE simant_core)
 simant_test(test_session core/test_session.cpp)
 target_link_libraries(test_session PRIVATE simant_core)
 
+simant_test(test_persistence core/test_persistence.cpp)
+target_link_libraries(test_persistence PRIVATE simant_core)
+
 simant_test(test_json oracle/test_json.cpp)
 target_link_libraries(test_json PRIVATE simant_oracle)
 

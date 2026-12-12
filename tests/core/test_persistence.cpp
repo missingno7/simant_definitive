@@ -1,0 +1,190 @@
+#include <string_view>
+
+#include "check.hpp"
+#include "simant/session.hpp"
+#include "simant/world_generation.hpp"
+
+namespace {
+using namespace simant;
+using Kind = Command::Kind;
+
+// Synthetic resource inputs, as in test_session.
+Game recipient() {
+    Game g;
+    for (i16 i = 0; i < 64; ++i) g.sine[i] = i * 512;
+    g.view.edit_rect[2] = 320;
+    g.view.edit_rect[3] = 192;
+    g.view.prompts = {1, 26};
+    g.view.advice = {100, 6};
+    return g;
+}
+
+Game world() {
+    Game g = recipient();
+    start_quick(g, {12345, 0x12345678, {}});
+    return g;
+}
+
+void records() {
+    auto from = world();
+    from.dirty = 1;
+    from.surface.terrain[0][0] = 0xa5;
+    from.yard.red[2][0] = 0x80;
+    from.yard.red[11][15] = 0xee;
+    from.yard.seeds[15][11] = -2;
+    from.black.eaten = -1234567;
+    from.clocks.game_time = u32{0x89abcdef};
+    from.view.surface[0] = -2;
+    from.view.surface[1] = 0x1234;
+    from.history.graph_colors[19] = 20;
+    from.history.graph_colors[20] = 21;
+    from.history.graph_colors[39] = 40;
+    from.history.graph_colors[40] = 41;
+    from.controls.autotrack = -1;
+    from.controls.music = 0;
+    from.controls.effects = 3;
+    from.controls.picture_dialogs = 4;
+    from.controls.messages = 5;
+    from.controls.silly = 6;
+    from.surface.next_feed = -70;
+    from.initiator.active = 9;
+    const auto expected = save(from);
+    CHECK(from.dirty == 1);
+    SaveBytes data;
+    CHECK_FAULT(apply_command(from, {Kind::save}));
+    apply_command(from, {.kind = Kind::save, .buffer = &data});
+    CHECK(from.dirty == 0 && data == expected);
+    CHECK(data.size() == 48386);
+    CHECK(data.at(0) == 0xa5);
+    CHECK(data.at(45168) == 0x80 && data.at(45327) == 0xee);
+    CHECK(data.at(45710) == 0xfe && data.at(45711) == 0xff);
+    CHECK(data.at(45740) == 0xef && data.at(45743) == 0x89);
+    CHECK(data.at(45784) == 0xfe && data.at(45785) == 0xff);
+    CHECK(data.at(45786) == 0x34 && data.at(45787) == 0x12);
+    CHECK(data.at(47942) == 21 && data.at(47961) == 40);
+    CHECK(data.at(47962) == 255 && data.at(47963) == 255);
+    CHECK(data.at(47964) == 0 && data.at(47966) == 3 && data.at(47968) == 4);
+    CHECK(data.at(47970) == 5 && data.at(47972) == 6);
+    CHECK(data.at(48220) == 186 && data.at(48378) == 9);
+
+    auto g = recipient();
+    g.dirty = 1;
+    g.history.graph_colors[19] = 111;
+    g.history.graph_colors[40] = 112;
+    g.controls.silly_tail[0] = 77;
+    data.push_back(42); // overwriting a longer file leaves a tail
+    CHECK_FAULT(apply_command(g, {Kind::load}));
+    apply_command(g, {.kind = Kind::load, .buffer = &data});
+    CHECK(g.type == game_type::quick && g.clocks.paused && !g.dirty);
+    CHECK(g.clocks.game_time == from.clocks.game_time && g.black.eaten == -1234567);
+    CHECK(g.view.surface == from.view.surface && g.yard.seeds == from.yard.seeds);
+    CHECK(g.yard.red == from.yard.red);
+    CHECK(g.history.graph_colors[19] == 111 && g.history.graph_colors[40] == 112);
+    CHECK(g.history.graph_colors[20] == 21 && g.history.graph_colors[39] == 40);
+    CHECK(g.controls.silly == 6 && g.controls.silly_tail[0] == 77);
+    CHECK(g.surface.next_feed == -70 && g.initiator.active == 9);
+    CHECK(g.schedule.open(Window::map) && g.schedule.windows.front() == Window::edit);
+    CHECK(g.view.edit_message == g.view.prompts.first + 2);
+    CHECK(!begin_pass(g));
+    CHECK_FAULT(apply_command(g, {.kind = Kind::load, .buffer = &data}));
+    CHECK_FAULT(apply_command(g, {.kind = Kind::save, .buffer = &data}));
+    finish_pass(g);
+}
+
+void lists() {
+    auto from = world();
+    auto& a = from.surface.ants;
+    a.end = 1000;
+    a.x.fill(0);
+    a.y.fill(0);
+    a.type.fill(0);
+    a.x[1] = a.x[2] = 12;
+    a.y[1] = a.y[2] = 13;
+    a.type[2] = 19; // overwritten by tombstone 1 on rebuild
+    a.x[999] = 127;
+    a.y[999] = 63;
+    a.type[999] = 0x93;
+    const auto data = save(from);
+    a.x[1000] = 25;
+    a.y[1000] = 31;
+    a.type[1000] = 19;
+    CHECK(save(from) == data);
+    auto fresh = recipient();
+    load(fresh, data);
+    CHECK(fresh.surface.life[25][31] == 0);
+    load(from, data);
+    CHECK(from.surface.life[25][31] == 19);
+    CHECK(from.surface.life[12][13] == 0);
+    CHECK(from.surface.life[127][63] == 0x93);
+    CHECK(from.black.nest.life[from.player.x][from.player.y] == 255);
+    CHECK(from.census == fresh.census); // CountAnts uses the exclusive bound
+    CHECK(!from.just_transferred);
+}
+
+void errors() {
+    auto from = world();
+    auto bytes = save(from);
+    bytes.resize(45741);
+    bytes.back() = 0xab;
+    auto g = recipient();
+    auto before = g.runtime;
+    CHECK_FAULT(load(g, bytes));
+    CHECK(g.type == -1 && g.runtime != before);
+    CHECK(g.clocks.game_time == 0xab && !g.clocks.paused);
+
+    auto bad = [&](std::size_t offset, std::uint8_t lo, std::string_view field) {
+        auto file = save(from);
+        file.at(offset) = lo;
+        try {
+            load(g, file);
+            CHECK(false);
+        } catch (const Fault& e) {
+            CHECK(std::string_view(e.what()).find(field) != std::string_view::npos);
+        }
+    };
+    bad(48133, 4, "ListIndexA");
+    bad(48135, 2, "ListIndexB");
+    bad(48137, 2, "ListIndexR");
+    bad(24576, 128, "AlistX");
+    bad(25576, 64, "AlistY");
+    bad(48054, 4, "CurGameType");
+    bad(48142, 4, "MapPlane");
+    bad(48342, 5, "YardMode");
+    bad(48211, 1, "MeType");
+    from.player.type = 0x60;
+    bad(48156, 8, "MeDir");
+
+    from = world();
+    from.type = game_type::tutorial;
+    from.tutor_count = 7;
+    from.lesson = 13;
+    from.lesson_given = 1;
+    from.player.plane = 1;
+    bad(48180, 128, "MeLocX");
+
+    from = world();
+    from.view.plane = 1;
+    from.player.plane = 1;
+    auto& spider = from.creatures.spider;
+    spider.enabled = 1;
+    spider.x = from.player.x * 16;
+    spider.y = from.player.y * 16;
+    bad(48282, 8, "SpidDir");
+    spider.mode = 5;
+    bad(48278, 4, "Scycle");
+
+    // GameSpeed is consumed only when advancing, never during the transfer.
+    from = world();
+    from.clocks.speed = 4;
+    load(g, save(from));
+    apply_command(g, {Kind::pause});
+    CHECK_FAULT(begin_pass(g));
+}
+}  // namespace
+
+int main() {
+    records();
+    lists();
+    errors();
+    return simant_test::result();
+}

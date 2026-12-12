@@ -4,6 +4,8 @@
 
 namespace simant {
 
+void finish_load(Game& g);
+void redraw_after_picture(Game& g);
 void prepare_new_game(Game& g, i16 type);
 void set_view_plane(Game& g, i16 plane, EditInput& input);
 void center_view(Game& g, i16 x, i16 y, EditInput& input);

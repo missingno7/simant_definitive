@@ -144,6 +144,7 @@ struct Yard {
 };
 
 struct History {
+    Array<u8, 72> graph_colors; // Only bytes 20..39 travel in SaveRec 99.
     Array<i16, 64> black_population, red_population, black_food, red_food;
     Array<i16, 64> black_health, red_health, surface_food, expired, eaten, killed;
     i16 start, count{63};

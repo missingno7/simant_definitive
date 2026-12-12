@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "session_view.hpp"
+#include "simant/food_water_counts.hpp"
 #include "simant/life_tiles.hpp"
 #include "simant/random.hpp"
 #include "simant/surface_ants.hpp"
@@ -206,6 +207,65 @@ void select_tile(Game& g, i16 x, i16 y, bool dig, ActionInput& action) {
 
 }  // namespace
 
+// recon: PictureDialog (src/ui/scenario_dialogs.c)
+// recon: win_redraw_exposed_windows (src/window/drawing.c)
+// Closing the temporary picture exposes the persistent windows. Even a
+// clipped Edit gets the content hook, which can draw spider palps.
+void redraw_after_picture(Game& g) {
+    auto& order = g.schedule.windows;
+    if (order.empty() || g.effects) return;
+    window_changed(g);
+    for (auto it = order.rbegin(); it != order.rend(); ++it) window_draw(g, *it);
+}
+
+// recon: DoLoadInitializations (src/ui/save_load.c)
+// recon: SetDefaultWindows (src/startup/game_session.c)
+// recon: YardToMap, MapToYard (src/ui/view_dialog_helpers.c)
+void finish_load(Game& g) {
+    auto action = inputs(g);
+    full_count(g, action);
+    raise_window(g, Window::caste);
+    raise_window(g, Window::behavior);
+    // SetEditWinTitle and SetMapTitle index STRS 1001 and 1000.
+    if (g.type < 0 || g.type > 3) throw Fault("SetEditWinTitle: CurGameType");
+    auto& v = g.view;
+    if (v.plane < 0 || v.plane > 3) throw Fault("SetMapPlane: MapPlane");
+    auto& s = g.schedule;
+    if (v.plane == 0) {
+        if (v.yard_mode < 0 || v.yard_mode > 3) throw Fault("SetYardMode: YardMode");
+        const i16 draws[] = {3};
+        auto a = inputs(g);
+        YardViewInput yard{s.open(Window::yard), a.map_open, false, a, draws};
+        if (!yard.yard_open && yard.map_open) {
+            std::erase(s.windows, Window::map);
+            window_changed(g);
+            s.windows.insert(s.windows.begin(), Window::yard);
+        }
+        select_yard_plane(g, yard);
+    } else {
+        set_view_plane(g, v.plane, action.edit);
+        if (v.yard_mode + 9 < 0 || v.yard_mode + 9 >= 13)
+            throw Fault("SetMapTitle: YardMode");
+    }
+    if (!s.open(Window::map)) {
+        if (s.open(Window::yard)) {
+            open_window(g, Window::map, action.edit);
+        } else if (v.mode == 0) {
+            // Opening Map with mode zero immediately invokes MapToYard.
+            window_changed(g);
+            s.windows.insert(s.windows.begin(), Window::yard);
+            const i16 draws[] = {3, 3};
+            draw_transfer_map(g, {false, true, false, action, draws});
+        } else {
+            raise_window(g, Window::map);
+        }
+    }
+    raise_window(g, Window::edit);
+    auto open = inputs(g);
+    center_view(g, g.player.x, g.player.y, open.edit);
+    set_default_prompt(g, 1);
+}
+
 // recon: main (src/startup/main.c)
 // recon: IBMInitStuff (src/startup/dos_config.c)
 // recon: initStuff (src/resources/game_strings.c)
@@ -252,10 +312,22 @@ void start_quick(Game& g, const SessionSeeds& seeds) {
 // recon: SetMapModeAnt (src/ui/view_commands.c)
 void apply_command(Game& g, Command c) {
     using Kind = Command::Kind;
+    // recon: LoadGame (src/ui/save_load.c), also available at startup.
+    if (c.kind == Kind::load && !g.schedule.deadline) {
+        if (!c.buffer) throw Fault("session.load: missing input buffer");
+        load(g, *c.buffer);
+        return;
+    }
     if (g.schedule.deadline || g.schedule.windows.empty())
         throw Fault("command outside pass head");
     auto a = inputs(g);
     switch (c.kind) {
+    // recon: SaveGame (src/ui/save_load.c)
+    case Kind::save:
+        if (!c.buffer) throw Fault("session.save: missing output buffer");
+        *c.buffer = save(g);
+        g.dirty = 0;
+        break;
     case Kind::speed:
         if (c.value < 0 || c.value > 3) throw Fault("ProcMenu: invalid speed");
         g.clocks.speed = c.value;
