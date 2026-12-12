@@ -11,15 +11,15 @@ Last update: 2026-12-12.
 
 | Check | Result |
 |---|---|
-| `simant_recon` gate (`python tools/validate.py`) at `a491816c` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (13 skipped: opt-in live DOS runs) |
+| `simant_recon` gate (`python tools/validate.py`) at `39789da2` | PASS: 1,639 of 1,644 game functions byte-exact, 53 code generation rules reproduced, reconstruction tests OK (13 skipped: opt-in live DOS runs) |
 | Semantic export (`python tools/export.py`) | 14 topics, 1,734 functions, 978 globals |
 | `simant_definitive` `python tools/check.py` | 36 of 36 tests pass under GCC 12.2 (with SDL3), 33 of 33 under MSVC 19.50 (application skipped: the SDL3 SDK on this machine is a MinGW package), with the original game files and the vector package |
-| Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 4,947 calls of 400 functions, all bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
+| Live comparison with the original machine code (`tests/oracle/sim_compare.py`) | 4,980 calls of 400 functions, all bindings, returns, outputs and clock reads equal; three one-constant mutations detected |
 | Whole games (`oracle/compare.py`, `test_scenarios`) | all eight `logical-v2` Quick Game scenarios: 3,700 snapshots of the whole semantic state identical to the original after every simulation step (speeds Slow to Ultra, pause, view and tile commands, yard view); a mutated random draw is reported at step 10 with the element |
-| Whole games against the original's captures (`oracle/compare.py` in `tools/check.py`, the 31 scenarios of the pinned package) | all 20,115 steps identical: Tutorial, Quick, Full and Experimental games, rain, mower, spider, ant lions, caterpillar, raids, mating flight, founding, the house, colony loss, death and rebirth, victory and the end-of-game chooser, six cases that save and reload; a changed swarm limit is reported at step 2,154 of the Full House game |
+| Whole games against the original's captures (`oracle/compare.py` in `tools/check.py`, the 41 scenarios of the pinned package) | all 31,008 steps identical, among them a Full Game won without cheats in 8,385 steps (red eliminated, 25 house colonies, payoff, score 3,712,990, chooser), the player's transfer to another colony when the queen dies, spider control, the Experimental submenus, Yard queen placement, weights, health warnings and all 28 cheats; also Tutorial, Quick, Full and Experimental games, rain, mower, spider, ant lions, caterpillar, raids, mating flight, founding, the house, colony loss, death and rebirth, victory and the end-of-game chooser, six cases that save and reload; a changed swarm limit is reported at step 2,154 of the Full House game, and a house eviction threshold lowered by one at step 8,097 of the Full Game victory |
 | Recorded original calls (`test_vectors`, package 1.1) | all 2,593 calls of all 361 functions pass; three one-constant mutations detected |
 
-The verification package is pinned in `recon.lock.json` (reconstruction revision `6128804c`: 14 export topics, 2,593 function vectors, 31 scenarios with 20,115 steps):
+The verification package is pinned in `recon.lock.json` (reconstruction revision `39789da2`: 14 export topics, 2,593 function vectors, 41 scenarios with 31,008 steps):
 `python tools/check.py` refuses a package that is not the pinned one. It is built and
 verified in `simant_recon` with `python tools/handoff.py`.
 
@@ -42,7 +42,7 @@ verified in `simant_recon` with `python tools/handoff.py`.
 | Scenes (`simant/scene.hpp`): what the Edit, Map and Yard views show for a game state, as ordered draw lists of resource identities, colours and logical positions; ribbon texts and speech balloons. The application draws from these; it does not replay the DOS program's blits or windows | Edit (terrain, scents, every life value, player, spider), Map modes 1..8, Yard modes 0..3, for the colour VGA profile | side by side with the original's drawing routines, their pixel services intercepted: 676 cases, 315,077 ordered draw entries equal; `DoCalcTile` 50 of 52 blocks (the other two need an invalid plane); a wrong colour table entry is detected at the first draw |
 | The four game types and the rest of the command surface (82 further catalogue entries): new game and cancel from the chooser, at the end of a game and during one; speed, pause and options; behaviour and caste controls with presets; opening, closing, ordering and zooming the logical windows; planes, scents, yard modes, centring, scrolling and the focus commands; score, population, help, history and information cards; 23 cheat sequences and the Map's add and remove icons; the end-of-game, choice and save-decision dialogs | yes; the four `debug.*` commands (DOS memory statistics) are machine artifacts and are not implemented; About and help page contents are presentation | each handler side by side with the original machine code; startup of every game type from the chooser through its first passes with the original running its own chooser, generation, draw hooks and outer loop (Tutorial through pass 10 with its first timed picture); a wrong Map width is detected |
 | Renderer (`render/`, no SDL): draws a scene list with the decoded original artwork, palette and font into an RGBA buffer, integer-scaled | Edit, Map and Yard lists, ribbons, balloons | headless tests against pixels decoded at test time; two renders identical |
-| Application (`app/`, SDL3): the whole game. A chooser for Tutorial, Quick, Full and Experimental games and Load; resizable Edit view with an inset Map, the Yard, both nests; menus for player, Yard, Experimental, colony, history, information, help, options and cheat commands; timed picture dialogs and the 56 tutorial lessons; end-of-game score and return to the chooser; eight save slots in the original format; sound. Runs unattended with `--script`, `--frames`, `--cadence`, `--dump-frame`, `--snapshot`, `--saves`, `--no-audio`, `--dump-audio` (the mixed sound as a WAV file); `python tools/screens.py DIR` writes 52 screens for review | the Edit, Map, Yard, House, History, Behavior and Caste windows are composed from the original's window definitions and control bitmaps, placed by our own layout; help callouts sit over the window they explain; the menu, cheats, options, save slots, inspection and information cards are still plain panels; no text field (the save slots have fixed names, so the original's file name entry and its five warning sounds are excluded); nobody has played it or listened to it yet | all 31 scenarios (20,115 steps) played through the application at two frame cadences equal the replay and the original's captures; the four game types start from the chooser; a Quick Game won and lost restarts; save, load and continue from disk; all 56 tutorial lessons in sequence in one scripted game (1,288 passes); sound while a dialog waits is played once and the audio dump is identical at different cadences, with two dispatch-order mutations detected by the worker; 125 of the 132 catalogue commands are bound to a control, 7 DOS-only ones excluded by a test; every run uses the dummy video and audio drivers |
+| Application (`app/`, SDL3): the whole game. A chooser for Tutorial, Quick, Full and Experimental games and Load; resizable Edit view with an inset Map, the Yard, both nests; menus for player, Yard, Experimental, colony, history, information, help, options and cheat commands; timed picture dialogs and the 56 tutorial lessons; end-of-game score and return to the chooser; eight save slots in the original format; sound. Runs unattended with `--script`, `--frames`, `--cadence`, `--dump-frame`, `--snapshot`, `--saves`, `--no-audio`, `--dump-audio` (the mixed sound as a WAV file); `python tools/screens.py DIR` writes 52 screens for review | the Edit, Map, Yard, House, History, Behavior and Caste windows are composed from the original's window definitions and control bitmaps, placed by our own layout; help callouts sit over the window they explain; the menu, cheats, options, save slots, inspection and information cards are still plain panels; no text field (the save slots have fixed names, so the original's file name entry and its five warning sounds are excluded); nobody has played it or listened to it yet | all 41 scenarios (31,008 steps) played through the application at two frame cadences equal the replay and the original's captures; the four game types start from the chooser; a Quick Game won and lost restarts; save, load and continue from disk; all 56 tutorial lessons in sequence in one scripted game (1,288 passes); sound while a dialog waits is played once and the audio dump is identical at different cadences, with two dispatch-order mutations detected by the worker; 125 of the 132 catalogue commands are bound to a control, 7 DOS-only ones excluded by a test; every run uses the dummy video and audio drivers |
 | Sound: the core emits the original's sound and song requests in order (176 of the audio model's 181 request sites; the other five are in the text field editor, which has no native input path) and keeps the logical playback state; `audio/` (no SDL) mixes the recorded samples into PCM deterministically; the application plays it through SDL3 (`--no-audio` to disable) | the parallel-port DAC mode only, which plays recorded samples for every instrument; PC speaker, Tandy, AdLib and MT-32 modes are not rendered (they need synthesis or chip emulation) | request order against the recorded function vectors; first sound hits of all 31 scenarios (193) against the original's hit logs; mixer determinism across buffer sizes; all 31 scenarios unchanged with sound on. Nobody has listened to it yet |
 
 Conditions where the code stops with `Fault` because the source does not settle the
@@ -55,8 +55,8 @@ Published since the reimplementation started, each with a verifier in the gate:
 | Artifact | Content |
 |---|---|
 | Function vectors (`python -m oracle vectors`) | 2,593 single calls of 361 functions recorded from the original, 6,871 of 6,909 basic blocks |
-| Coverage matrix (`python tools/coverage.py`) | 2,080 behaviour rows: 1,286 executed exactly by a scenario, 788 not executed by any, each with a reason (`tools/scenario_gaps.py` ranks them) |
-| Game-level profile `logical-v2` | one logical clock, explicit seeds, commands at pass boundaries; 31 scenarios whose 20,115 snapshots are identical on the original, a repeat and the canonical DOS build; a Full Game victory is not captured yet |
+| Coverage matrix (`python tools/coverage.py`) | 2,080 behaviour rows: 1,554 executed exactly by a scenario, 521 not executed by any, each with a reason (`tools/scenario_gaps.py` ranks them) |
+| Game-level profile `logical-v2` | one logical clock, explicit seeds, commands at pass boundaries; 41 scenarios whose 31,008 snapshots are identical on the original, a repeat and the canonical DOS build, including a Full Game won |
 | Command catalogue | 132 operations, 107 parameters with cited bounds |
 | Edge cases and host-dependent values (`contracts.edge_cases`) | 22 records, each reachable with a rule or excluded, with a case on the original |
 | Globals | 1,345, including 367 file-level objects the symbol registry does not hold |
@@ -69,12 +69,14 @@ Published since the reimplementation started, each with a verifier in the gate:
 ## Work queue
 
 **Running**
-1. `directed-2`: replay the ten new scenarios of the reconstruction (a Full Game won, a
-   colony lost while another exists, Yard queen placement, spider commands, Experimental
-   subtypes, weights, health warnings, all cheats), which needs their commands in the
-   scenario vocabulary.
+1. `msvc-cond`: a conditional expression mixing two of the integer types compiled without
+   a diagnostic under MSVC and gave an uninitialised value (found in the application's Yard
+   toggle, fixed there). Isolate the trigger, make it a compile error on both compilers,
+   fix every instance, and report whether any instance in the core computed differently.
 
 **Next in this repository**
+6. The remaining plain panels (menu, cheats, options, save slots, inspection, information
+   cards) from the original's window definitions.
 7. A resumable save of our own (the original format does not carry the random generators
    or clocks).
 
@@ -153,3 +155,16 @@ uncommitted; the supervising session reviews, verifies and publishes.
    the course of a game. Recommendation: (a). It is deterministic, verified on 31 whole
    games, and the differences in (b) are the lengths of a few pauses, not rules. Not
    blocking.
+
+3. **Which sound hardware the game should sound like.** The original plays through one of
+   several devices chosen at setup: PC speaker, Tandy, AdLib, Sound Blaster, Roland MT-32
+   and a parallel-port DAC, and its music sounds different on each. The reimplementation
+   renders the parallel-port DAC mode, because that mode plays the game's recorded samples
+   for every instrument and needs nothing but the original data; the result is exact and
+   deterministic. Most players of 1991 heard AdLib or Sound Blaster. Rendering those needs
+   an FM synthesis (OPL2) emulator, a third-party component or a substantial one of our
+   own, and MT-32 needs the Roland ROMs or a stand-in. Options: (a) the DAC mode only
+   (current); (b) add AdLib/Sound Blaster through an OPL2 emulator as a second selectable
+   device; (c) also MT-32. Recommendation: (a) now, (b) once you have listened to the two
+   recordings (`--dump-audio`) and can say whether the DAC rendering is the sound you
+   want; (c) not planned. Not blocking.

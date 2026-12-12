@@ -881,7 +881,7 @@ void draw_transfer_map(Game& g, YardViewInput input) {
 
 // recon: DrawSimPayoff (src/ui/intro_credits.c)
 // recon: SetYardMode (src/ui/view_commands.c)
-void prepare_sim_payoff(Game& g, YardViewInput& samples) {
+static void prepare_sim_payoff(Game& g, YardViewInput& samples) {
     map_to_yard(g, samples);
     if (g.view.yard_mode) {
         g.view.yard_mode = 0;
@@ -892,9 +892,54 @@ void prepare_sim_payoff(Game& g, YardViewInput& samples) {
 }
 
 // recon: DrawSimPayoff (src/ui/intro_credits.c)
-void draw_sim_payoff(Game& g, const YardViewInput* input) {
+static void run_payoff_window(Game& g, u16 elapsed) {
+    auto a = inputs(g);
+    auto& s = g.schedule;
+    const i16 draws[] = {3, 3};
+    YardViewInput view{s.open(Window::yard), a.map_open, false, a, draws};
+    if (!view.yard_open) {
+        std::erase(s.windows, Window::map);
+        window_changed(g);
+        s.windows.insert(s.windows.begin(), Window::yard);
+    }
+    // The logical redraw path ends at panel entry. The sound-off pass
+    // clock advances only at charged polls, including the two delays.
+    prepare_sim_payoff(g, view);
+    auto& clock = s.clock;
+    clock.delay(150, &g);
+    raise_window(g, Window::other);
+    const i32 deadline = clock.mac() + 0x258;
+    i16 song = 0x4e23;
+    clock.dialog_stamp = clock.tick;
+    clock.dialog_delay = 180;
+    u16 completed = 0;
+    bool timed_out = false;
+    auto advance = [&](u16 target) {
+        while (completed < target && !timed_out) {
+            // Only another poll proves the previous DialogAbortOrCont
+            // was nonterminal. Dismissal skips its song check.
+            if (completed) {
+                if (clock.mac() >= deadline) break;
+                effect(g, "mySongIsDone");
+                if ((!g.controls.music || g.audio.playback.done()) && song < 0x4e25)
+                    effect(g, "myBeginSong", {song++, 0x7e});
+            }
+            ++completed;
+            clock.advance();
+            timed_out = clock.waited_enough(clock.dialog_stamp, clock.dialog_delay);
+        }
+    };
+    if (g.input) elapsed = g.input->animation({16200, 0, -1, u16(clock.dialog_delay)}, advance);
+    advance(std::max(elapsed, u16{1}));
+    clock.delay(300, &g);
+    close_window(g, Window::other);
+}
+
+// recon: DrawSimPayoff (src/ui/intro_credits.c)
+void draw_sim_payoff(Game& g, const YardViewInput* input, u16 elapsed) {
     // sink: native
     if (g.effects) return effect(g, "DrawSimPayoff");
+    if (!input && g.schedule.started) return run_payoff_window(g, elapsed);
     // stop: invalid
     if (!input) throw Fault("DrawSimPayoff: missing window state and redraw ticks");
     auto samples = *input;

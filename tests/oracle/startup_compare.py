@@ -17,7 +17,7 @@ session_handlers = set("""
     ScoreDialog DrawCastePopUp PictureDialog CountAnts YellowDialog YellowBirth SpiderDialog
     win_Close win_lower_or_dismiss win_track_move win_track_resize win_toggle_zoom
     win_step_object_focus win_dispatch_desktop_click DoWinHelp
-    DrawSimPayoff DialogWaitInit DialogAbortOrCont YellowHelp myDelay MapToYard
+    SimColonies DrawSimPayoff DialogWaitInit DialogAbortOrCont YellowHelp myDelay MapToYard
     win_redraw_current_clip ProcHistoryEvent EndGameDialog ProcYardEvent ui_prompt_save_discard_cancel
 """.split())
 
@@ -313,6 +313,13 @@ def startup(c, original, messages, leaders):
                         argv = [9110, -1]
                     elif name == "YellowBirth":
                         argv = [2, 18, 20, 16, 0]
+                if name == "SimColonies":
+                    # A Full census with populated house patches and no reds.
+                    # Run eviction, the forced pictures and DrawSimPayoff live.
+                    self.set_word(address("YardCycle"), 32)
+                    self.set_word(address("RpopT"), 0)
+                    self.write(address("YMapPopR"), bytes(192))
+                    self.write(address("YMapPopB"), bytes([1]) * 192)
                 if name == "CountAnts":
                     # Previously counted red queen, now no live entries.
                     for letter in "ABR":
@@ -418,7 +425,8 @@ def startup(c, original, messages, leaders):
     dialogs = ["YellowDialog", "YellowBirth", "SpiderDialog", "CountAnts"]
     for script in [
             (-1, 0, -2, []), (0, 10, 1, []), (1, 3, 0, views), (2, 3, -1, views),
-            (3, 3, 2, views), (1, 1, -2, dialogs), (2, 2, 1, [], True)]:
+            (3, 3, 2, views), (1, 1, -2, dialogs), (2, 2, 1, [], True),
+            (2, 1, -2, ["ProcMenu 2", "SimColonies", "EndGameDialog"])]:
         vm = Desktop(types.SimpleNamespace(function=b.functions.get("main"),
                      vectors={b.exe.MANAGER_SEG * 16 + v.offset: v for v in b.exe.load().vectors}))
         vm.scenario(*script)

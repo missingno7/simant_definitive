@@ -499,7 +499,7 @@ void play(const Options& o) {
         const auto json = oracle::read_json(o.script);
         if (std::holds_alternative<oracle::Json::Array>(json.value))
             commands = oracle::read_pass_commands(json);
-        else script = oracle::read_scenario(json);
+        else script = oracle::read_scenario(json, data);
         if (!script.steps && commands.empty() && !o.frames)
             throw Fault("empty command list requires --frames");
     }

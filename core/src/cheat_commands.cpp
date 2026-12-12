@@ -1,7 +1,5 @@
 #include "simant/cheat_commands.hpp"
 
-#include <algorithm>
-
 #include "session_view.hpp"
 #include "simant/ant_lists.hpp"
 #include "simant/digging.hpp"
@@ -74,51 +72,6 @@ void riddles(Game& g, const Command& c, ActionInput& a) {
     if (c.cheat == Cheat::riddle_messages) redraw_windows(g);
     effect(g, "snd_cheat_request_noop", {c.cheat == Cheat::riddle_messages ? 0 : 1});
     picture(g, 0x2728, c.second_elapsed, a);
-}
-
-// recon: DrawSimPayoff (src/ui/intro_credits.c)
-void payoff_animation(Game& g, const Command& c, ActionInput& a, const YardViewInput* supplied) {
-    if (supplied) return draw_sim_payoff(g, supplied);
-    auto& s = g.schedule;
-    const i16 draws[] = {3, 3};
-    YardViewInput view{s.open(Window::yard), a.map_open, false, a, draws};
-    if (!view.yard_open) {
-        std::erase(s.windows, Window::map);
-        window_changed(g);
-        s.windows.insert(s.windows.begin(), Window::yard);
-    }
-    // The logical redraw path ends at panel entry. The sound-off pass
-    // clock advances only at charged polls, including the two delays.
-    prepare_sim_payoff(g, view);
-    auto& clock = s.clock;
-    clock.delay(150, &g);
-    raise_window(g, Window::other);
-    const i32 deadline = clock.mac() + 0x258;
-    i16 song = 0x4e23;
-    clock.dialog_stamp = clock.tick;
-    clock.dialog_delay = 180;
-    u16 elapsed = c.elapsed;
-    u16 completed = 0;
-    bool timed_out = false;
-    auto advance = [&](u16 target) {
-        while (completed < target && !timed_out) {
-            // Only another poll proves the previous DialogAbortOrCont
-            // was nonterminal. Dismissal skips its song check.
-            if (completed) {
-                if (clock.mac() >= deadline) break;
-                effect(g, "mySongIsDone");
-                if ((!g.controls.music || g.audio.playback.done()) && song < 0x4e25)
-                    effect(g, "myBeginSong", {song++, 0x7e});
-            }
-            ++completed;
-            clock.advance();
-            timed_out = clock.waited_enough(clock.dialog_stamp, clock.dialog_delay);
-        }
-    };
-    if (g.input) elapsed = g.input->animation({16200, 0, -1, u16(clock.dialog_delay)}, advance);
-    advance(std::max(elapsed, u16{1}));
-    clock.delay(300, &g);
-    close_window(g, Window::other);
 }
 
 // recon: CheatKeys (src/ui/cheats.c)
@@ -245,7 +198,7 @@ void cheat_command(Game& g, const Command& c, ActionInput& a, const YardViewInpu
             }
         break;
     }
-    case Cheat::payoff_animation: payoff_animation(g, c, a, payoff); break;
+    case Cheat::payoff_animation: draw_sim_payoff(g, payoff, c.elapsed); break;
     case Cheat::hunger_toggle: toggle(g, o.never_hungry, &p.health); break;
     case Cheat::colony_health_toggle: toggle(g, o.always_healthy, &g.black.health); break;
     // stop: invalid

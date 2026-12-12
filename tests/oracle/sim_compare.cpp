@@ -626,6 +626,7 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
         if (a(1) >= 0) subtype = a(1);
         if (fn == "DoExpMenu") std::cout << experiment::choose_tool(g, a(0), subtype).raw();
         else experiment::tools_menu(g, a(0), subtype);
+        std::cout << ' ' << g.schedule.clock.tick.raw();
     } else if (fn == "SetExpTool") experiment::set_tool(g, a(0));
     else if (fn == "MagnifyMenu") std::cout << experiment::inspect(g, a(0), a(1), a(2)).life.raw();
     else if (fn == "processExp") {
@@ -728,6 +729,12 @@ int main() try {
                     if (op == "YellowDialog") eating_dialog(g, action);
                     else if (op == "YellowBirth") yellow_birth(g, 2, 18, 20, 16, 0, action);
                     else spider_dialog(g, action);
+                } else if (op == "SimColonies") {
+                    g.clocks.yard_cycle = 32;
+                    g.red.adults = 0;
+                    for (auto& column : g.yard.red) column.fill(0);
+                    for (auto& column : g.yard.black) column.fill(1);
+                    sim_colonies(g);
                 } else if (op == "CountAnts") {
                     g.surface.ants.end = g.black.nest.ants.end = g.red.nest.ants.end = 0;
                     g.red.castes[5] = 1;

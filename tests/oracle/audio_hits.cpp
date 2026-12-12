@@ -18,7 +18,7 @@ int main() {
     std::size_t hits = 0;
     for (const auto& [name, entry] : results.at("cases").object()) {
         const auto dir = root / name;
-        const auto scenario = oracle::read_scenario(oracle::read_json(dir / "scenario.json"));
+        const auto scenario = oracle::read_scenario(oracle::read_json(dir / "scenario.json"), data);
         Game g;
         data.prepare(g);
         oracle::start(g, scenario);

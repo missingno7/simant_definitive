@@ -389,6 +389,8 @@ class Original(b.Machine):
         for _ in range(1, repeat):
             result = self.run(case, original_entry=f, preserve=True)
         values = [] if kind == "void" else [result["return"]]
+        if name in ("DoExpMenu", "EditToolsMenu", "MapToolsMenu"):
+            values.append(self.button_polls)
         if name == "EatMyFood" and len(args) > 1:
             assert self.sounds[:2] == [42, 45]
             assert self.overlays in ([], [0x2397])
@@ -541,7 +543,9 @@ class Original(b.Machine):
             return [*args[:2], 0]
         if name not in ("DoExpMenu", "EditToolsMenu", "MapToolsMenu"):
             return list(args)
-        item, subtype = args
+        item, subtype = args[:2]
+        accept = len(args) > 2
+        self.button_polls = 0
         callbacks["win_DoProxMenu"] = b.Callback(0, lambda *_: item)
         callbacks["kbd_poll_bios_key"] = b.Callback(0, lambda *_: int(item == -1))
         callbacks["kbd_read_key_code"] = b.Callback(0, lambda *_: 27)
@@ -553,13 +557,20 @@ class Original(b.Machine):
             events = iter([0x902 + item])
         else:
             submenu = (-1, 12, 15, 16, 17, 13, 14)[item]
-            events = iter([0xfa09, 0xfa00 + submenu])
+            events = iter([0xfa09, 0xfa00 + submenu, (submenu << 8) + subtype + 2])
             choices = iter([item + 2, subtype + 2])
-            buttons = iter([1, 0])
+            # Each proximity event reaches ButtonHeld+7. In logical-v2 the
+            # submenu accepts a third event instead of releasing the button.
+            def button(vm, argv):
+                self.button_polls += 1
+                return int(accept or self.button_polls == 1)
+
             callbacks["win_GetProxEvent"] = b.Callback(0, lambda *_: next(choices))
-            callbacks["ButtonHeld"] = b.Callback(0, lambda *_: next(buttons))
+            callbacks["ButtonHeld"] = b.Callback(0, button)
 
         def menu_event(vm, ptr):
+            if accept and self.button_polls:
+                vm.write(address("clip_window_z_order"), b.words(submenu << 8))
             vm.write(ptr[1] * 16 + ptr[0], b.words(0, 0, 0, 0, 0, 0, next(events), 0))
             return 1
         callbacks["win_GetEvent"] = b.Callback(2, menu_event, pop=4)
@@ -2534,6 +2545,7 @@ def experiment_commands(run):
     for game in (1, 3):
         run("InitYelloAnt", **(p | dict(CurGameType=game, RebornX=12, RebornY=9)))
     run("DoExpMenu", -1, -1)
+    run("DoExpMenu", 1, 0, 1, CurExpTool=1, ExpSubStates={1: 1})
     for tool in range(8):
         run("SetExpTool", tool)
         run("DoExpMenu", tool, -1, CurExpTool=3)

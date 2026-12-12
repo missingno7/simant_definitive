@@ -1,4 +1,5 @@
 #include "simant/oracle/scenario.hpp"
+#include "simant/oracle/catalogue.hpp"
 #include "simant/oracle/json.hpp"
 #include "simant/oracle/snapshot.hpp"
 #include <algorithm>
@@ -72,7 +73,7 @@ i16 selection(const Json& value, std::initializer_list<std::string_view> names) 
 // logical_v2.prepare and code. The only file slot belongs to this replay.
 struct Script {
     i16 game;
-    i16 tool{};
+    i16 tool{-1};
     SaveBytes* saved{}; // the scenario's one file, absent in pass scripts
     bool save_seen{}, load_seen{};
 
@@ -91,7 +92,7 @@ Command Script::parse(const Json& row) {
     if (op == "new_game" && row.find("on_game_over") == nullptr && !saved) {
         fields({"game"});
         game = selection(row.at("game"), {"tutorial","quick","full","experimental"});
-        tool = 0;
+        tool = -1;
         return {Kind::new_game,game};
     }
     if (op == "new_game") {
@@ -171,14 +172,43 @@ Command Script::parse(const Json& row) {
         return {op == "behavior" ? Kind::behavior_preset : Kind::caste_preset,
                 i16::wrap(natural(value, 2))};
     }
-    if (op == "caste_weights") {
+    if (op == "behavior_weights" || op == "caste_weights") {
         fields({"weights"});
         const auto& weights = row.at("weights").array();
-        if (weights.size() != 3 || natural(weights[0]) != 65535 || natural(weights[1]) || natural(weights[2]))
-            throw Fault("expected reproductive apex");
-        Command c{Kind::caste_weights};
-        c.weights[0] = 65535;
+        Command c{op == "behavior_weights" ? Kind::behavior_weights : Kind::caste_weights};
+        if (weights.size() != c.weights.size()) throw Fault("expected three triangle weights");
+        std::uint32_t total = 0;
+        for (std::size_t i = 0; i < weights.size(); ++i) {
+            auto weight = natural(weights[i], UINT16_MAX);
+            total += weight;
+            c.weights[i] = u16::wrap(weight);
+        }
+        if (total != UINT16_MAX) throw Fault("triangle weights must sum to 65535");
         return c;
+    }
+    if (op == "player_health_warning" || op == "colony_health_warning") {
+        fields({"percent"});
+        const auto percent = natural(row.at("percent"), 100);
+        if (!percent) throw Fault("expected warning percent 1..100");
+        return {op == "player_health_warning" ? Kind::health_warning : Kind::colony_health_warning,
+                i16::wrap(percent)};
+    }
+    if (op == "cheat") {
+        const auto id = "cheat." + row.at("name").str();
+        for (const auto& mapping : command_catalogue()) {
+            if (mapping.id != id) continue;
+            Command c = mapping.command;
+            if (c.cheat == Cheat::add_ants || c.cheat == Cheat::remove_ants) {
+                fields({"name", "color"});
+                c.value = selection(row.at("color"), {"red", "black"});
+            } else fields({"name"});
+            // No dismissal input for DrawSimPayoff or either PictureDialog.
+            if (c.cheat == Cheat::payoff_animation) c.elapsed = 10 * 18;
+            if (c.cheat == Cheat::money_message || c.cheat == Cheat::riddle_messages ||
+                c.cheat == Cheat::mystery) c.elapsed = c.second_elapsed = 15 * 18;
+            return c;
+        }
+        throw Fault("unknown catalogue command: " + id);
     }
     if (op == "recruit") {
         fields({"count"});
@@ -188,29 +218,48 @@ Command Script::parse(const Json& row) {
         return {Kind::recruit, 1000};
     }
     if (op == "tool") {
-        fields({"tool"});
+        fields({"tool", "subtype"});
         if (game != game_type::experimental) throw Fault("tool requires Experimental");
-        tool = 1 + selection(row.at("tool"), {"wall", "dig", "ant", "food", "scent", "kill"});
-        return {Kind::experiment_select_tool, tool};
+        tool = selection(row.at("tool"), {"magnify", "wall", "dig", "ant", "food", "scent", "kill"});
+        Command c{Kind::experiment_select_tool, tool};
+        if (const auto* sub = row.find("subtype"); sub && !sub->null()) {
+            if (!tool) throw Fault("magnify has no submenu");
+            c.subtype = i16::wrap(natural(*sub, tool == 5 ? 4 : 1));
+        }
+        return c;
     }
-    if ((op == "place_queen" || op == "transfer_patch" || op == "mating_flight" ||
+    const bool patch = op == "place_queen" || op == "transfer_patch" || op == "select_patch" ||
+                       (saved && op == "relocate_after_death");
+    if ((patch || op == "queen_placement_mode" || op == "mating_flight" ||
          op == "queen_become_worker") && game != game_type::full)
         throw Fault(op + " requires Full Game");
-    if (op == "place_queen" || op == "transfer_patch") {
+    if (op == "queen_placement_mode") {
+        fields({"mode"});
+        return {Kind::yard_queen_placement_mode, selection(row.at("mode"), {"place", "drop"})};
+    }
+    if (patch) {
         fields({"x", "y"});
-        return {op == "place_queen" ? Kind::yard_place_queen : Kind::yard_transfer_patch,
-                i16::wrap(natural(row.at("x"), 11)), i16::wrap(natural(row.at("y"), 15))};
+        Kind kind = Kind::yard_select_patch;
+        if (op == "place_queen") kind = Kind::yard_place_queen;
+        if (op == "transfer_patch") kind = Kind::yard_transfer_patch;
+        if (op == "relocate_after_death") kind = Kind::yard_relocate_after_death;
+        return {kind, i16::wrap(natural(row.at("x"), 11)), i16::wrap(natural(row.at("y"), 15))};
     }
     auto tile = [&](Kind kind) {
         fields({"x", "y"});
         return Command{kind, i16::wrap(natural(row.at("x"), 127)), i16::wrap(natural(row.at("y"), 63))};
     };
     if (op == "experiment") {
-        constexpr Kind actions[] = {Kind::experiment_wall, Kind::experiment_dig, Kind::experiment_add_ant,
+        constexpr Kind actions[] = {Kind::experiment_inspect, Kind::experiment_wall,
+                                    Kind::experiment_dig, Kind::experiment_add_ant,
                                     Kind::experiment_add_food, Kind::experiment_scent, Kind::experiment_kill};
-        if (!tool) throw Fault("experiment requires a selected tool");
-        return tile(actions[tool.raw() - 1]);
+        if (tool < 0) throw Fault("experiment requires a selected tool");
+        return tile(actions[tool.raw()]);
     }
+    if (op.starts_with("spider_") && game == game_type::experimental)
+        throw Fault("spider control requires a player");
+    if (op == "spider_walk") return tile(Kind::spider_walk);
+    if (op == "spider_target") return tile(Kind::spider_target);
     if (op == "walk") return tile(Kind::walk);
     if (op == "dig") return tile(Kind::dig);
     if (op == "pick_up") return tile(Kind::pick_up);
@@ -219,6 +268,9 @@ Command Script::parse(const Json& row) {
     if (op == "request_food") return tile(Kind::request_food);
     if (op == "exchange") return tile(Kind::exchange);
     fields({});
+    if (op == "spider_target_begin_or_cancel") return {Kind::spider_target_begin_or_cancel};
+    if (op == "spider_hunt_toggle") return {Kind::spider_hunt_toggle};
+    if (op == "spider_laser_toggle") return {Kind::spider_laser_toggle};
     if (op == "exchange_begin_or_cancel") return {Kind::exchange_begin_or_cancel};
     if (op == "queen_become_worker") return {Kind::queen_become_worker};
     if (op == "mating_flight") return {Kind::yard_mating_flight};
@@ -235,6 +287,39 @@ Command Script::parse(const Json& row) {
     if (op == "pause") return {Kind::pause};
     if (op == "silly") return {Kind::silly};
     throw Fault("unsupported command: " + op);
+}
+
+// logical_observer.inc::rect_event and triangle. The profile only moves
+// these controls. Translation leaves their attainable rows and points intact.
+void check_control_geometry(const Data& data, const Command& c) {
+    if (c.kind == Kind::health_warning || c.kind == Kind::colony_health_warning) {
+        const auto& edit = std::get<resources::Window>(data.graphics.at(0, 0).value);
+        const auto& rect = edit.objects.at(c.kind == Kind::health_warning ? 17 : 18).bounds;
+        const int height = rect[3] - rect[1];
+        for (int row = height; row > 0; --row)
+            if (row * 100 / height == c.value.raw()) return;
+        throw Fault("logical-v2: unreachable Edit warning percent");
+    }
+    if (c.kind != Kind::behavior_weights && c.kind != Kind::caste_weights) return;
+    const auto& window = std::get<resources::Window>(
+        data.graphics.at(0, c.kind == Kind::behavior_weights ? 0x12 : 0x13).value);
+    const auto& rect = window.objects.at(13).bounds;
+    const int width = rect[2] - rect[0], height = rect[3] - rect[1];
+    if (width <= 2 || width > 640 || height <= 2 || height > 480)
+        throw Fault("logical-v2: invalid triangle geometry");
+    // Invert GetTriLatDist over integer points accepted by IsPointInIsoTri.
+    for (int y = 0; y < height; ++y) {
+        const int apex = std::max(height - y - 2, 0) * 65535 / (height - 2);
+        if (apex != c.weights[0].raw()) continue;
+        const int half = width / 2, inset = apex * half / 65535, row = width - 2 * inset;
+        for (int x = half * (height - y) / height; x <= half + (width - half) * y / height; ++x) {
+            int right = 0;
+            if (row > 2 && x - inset >= row - 2) right = 65535 - apex;
+            else if (row > 2 && x - inset > 2) right = (65535 - apex) * (x - inset) / (row - 2);
+            if (right == c.weights[2].raw()) return;
+        }
+    }
+    throw Fault("logical-v2: unreachable triangle weights");
 }
 
 // logical_observer.inc::boundary and logical_v2.command_result. A translated
@@ -257,6 +342,9 @@ void dispatch(Game& g, const Command& c, std::size_t index) {
     const i16 paused = g.clocks.paused;
     const i16 mode = v.mode;
     const i16 silly = g.controls.silly;
+    const i16 game = g.type;
+    const auto& spider = g.creatures.spider;
+    const i16 old_command = spider.command;
     i16 requested = -1;
     switch (c.kind) {
     case Kind::walk: requested = 0; break;
@@ -264,6 +352,12 @@ void dispatch(Game& g, const Command& c, std::size_t index) {
     case Kind::dig: requested = 2; break;
     case Kind::attack: requested = 3; break;
     case Kind::request_food: requested = 4; break;
+    case Kind::cheat:
+        if (c.cheat >= Cheat::add_ants) require(front(Window::map));
+        break;
+    case Kind::spider_target_begin_or_cancel:
+    case Kind::spider_hunt_toggle: case Kind::spider_laser_toggle:
+        require(game != game_type::experimental && p.mode == 1); break;
     case Kind::focus_player: require(front(Window::edit)); break;
     case Kind::queen_become_worker:
         require(p.type == 0x40 && !p.nest_started && p.plane == 2 && p.y >= 3);
@@ -271,20 +365,31 @@ void dispatch(Game& g, const Command& c, std::size_t index) {
     case Kind::exchange_begin_or_cancel: case Kind::recruit: require(!p.mode); break;
     case Kind::yard_mating_flight: require(front(Window::yard) && !g.black.fly_away); break;
     case Kind::yard_place_queen: require(front(Window::yard) && queens > 0); break;
-    case Kind::yard_transfer_patch: require(front(Window::yard)); break;
-    case Kind::experiment_select_tool: require(front(Window::edit)); break;
-    case Kind::behavior_preset: case Kind::behavior_automatic: require(front(Window::behavior)); break;
+    case Kind::yard_transfer_patch:
+        require(g.yard.patch[0] != c.value || g.yard.patch[1] != c.y);
+        [[fallthrough]];
+    case Kind::yard_queen_placement_mode: case Kind::yard_select_patch:
+        require(game == game_type::full && front(Window::yard)); break;
+    case Kind::experiment_select_tool: require(game == game_type::experimental && front(Window::edit)); break;
+    case Kind::health_warning: case Kind::colony_health_warning: require(front(Window::edit)); break;
+    case Kind::behavior_preset: case Kind::behavior_automatic: case Kind::behavior_weights:
+        require(front(Window::behavior)); break;
     case Kind::caste_preset: case Kind::caste_automatic: case Kind::caste_weights:
         require(front(Window::caste)); break;
     default: break;
     }
-    const bool experiment = c.kind >= Kind::experiment_wall && c.kind <= Kind::experiment_kill;
-    if (requested >= 0 || experiment || c.kind == Kind::exchange) {
+    const bool experiment = c.kind >= Kind::experiment_inspect && c.kind <= Kind::experiment_kill;
+    const bool spider_tile = c.kind == Kind::spider_walk || c.kind == Kind::spider_target;
+    if (requested >= 0 || experiment || spider_tile || c.kind == Kind::exchange) {
+        i16 expected_tool = game_tool::normal;
+        if (c.kind == Kind::exchange) expected_tool = game_tool::life_transfer;
+        if (c.kind == Kind::spider_target) expected_tool = game_tool::spider_target;
         require(s.open(Window::edit) && visible(c.value, c.y) &&
                 plane >= (c.kind == Kind::dig ? i16{2} : i16{1}) && c.value < (plane == 1 ? i16{128} : i16{64}) &&
-                tool == (c.kind == Kind::exchange ? game_tool::life_transfer : game_tool::normal) &&
-                experiment == (g.type == game_type::experimental) &&
-                (experiment ? front(Window::edit) : !p.mode));
+                tool == expected_tool && experiment == (game == game_type::experimental));
+        if (experiment) require(front(Window::edit));
+        else if (spider_tile) require(p.mode == 1 && plane == 1);
+        else require(!p.mode);
     }
     apply_command(g, c);
     if (requested >= 0) {
@@ -295,6 +400,27 @@ void dispatch(Game& g, const Command& c, std::size_t index) {
     }
     const auto& a = g.controls;
     switch (c.kind) {
+    case Kind::cheat: require(g.type == game); break;
+    case Kind::spider_target_begin_or_cancel:
+        require(p.mode == 1 &&
+                ((tool == game_tool::normal && a.tool == game_tool::spider_target && g.clocks.paused == 1) ||
+                 (tool == game_tool::spider_target && a.tool == game_tool::normal)));
+        break;
+    case Kind::spider_hunt_toggle: case Kind::spider_laser_toggle: {
+        i16 command = 7;
+        if (c.kind == Kind::spider_laser_toggle) command = 8;
+        if (old_command == command) command = 0;
+        require(p.mode == 1 && a.tool == tool && spider.command == command);
+        break;
+    }
+    case Kind::spider_walk:
+        require(a.tool == tool && spider.target == -2 && spider.target_life == -1 &&
+                !spider.mode && spider.user_x == c.value && spider.user_y == c.y);
+        break;
+    case Kind::spider_target:
+        require(a.tool == game_tool::normal && spider.mode == 2 && spider.target >= 0 &&
+                spider.target_life && spider.command == 6);
+        break;
     case Kind::speed: require(g.clocks.speed == c.value); break;
     case Kind::pause: require(g.clocks.paused == (paused ^ 1)); break;
     case Kind::silly: require(a.silly == (silly ^ 1)); break;
@@ -310,18 +436,34 @@ void dispatch(Game& g, const Command& c, std::size_t index) {
         require((tool == -1 && a.tool == 10) || (tool == 10 && a.tool == -1)); break;
     case Kind::exchange: require(a.tool == game_tool::normal); break;
     case Kind::queen_become_worker: require(p.nest_started && p.type == 0x10 && p.plane == 2); break;
-    case Kind::experiment_select_tool: require(a.experimental_tool == c.value); break;
+    case Kind::experiment_select_tool:
+        require(a.experimental_tool == c.value && (!c.subtype || a.experiment_subtypes[c.value] == *c.subtype));
+        break;
+    case Kind::health_warning: require(p.warn_health == c.value); break;
+    case Kind::colony_health_warning: require(g.warn_black_health == c.value); break;
     case Kind::behavior_preset: require(!a.activity.automatic && a.activity.preset == c.value); break;
     case Kind::behavior_automatic: require(a.activity.automatic == 1); break;
     case Kind::caste_preset: require(!a.caste.automatic && a.caste.preset == c.value); break;
     case Kind::caste_automatic: require(a.caste.automatic == 1); break;
-    case Kind::caste_weights:
-        require(!a.caste.automatic && !a.ideal_caste[0] && !a.ideal_caste[1] &&
-                a.ideal_caste[2] == 50 && a.ideal_caste[3] == 50); break;
+    case Kind::behavior_weights:
+        require(!a.activity.automatic && a.activity.levels == c.weights); break;
+    case Kind::caste_weights: {
+        auto target = [](u16 weight, int scale) { return (scale * weight.raw() + 0x3fff) / 65535; };
+        const int half = target(c.weights[0], 50);
+        require(!a.caste.automatic && a.caste.levels == c.weights &&
+                a.ideal_caste[0].raw() == target(c.weights[1], 100) &&
+                a.ideal_caste[1].raw() == target(c.weights[2], 100) &&
+                a.ideal_caste[2].raw() == half && a.ideal_caste[3].raw() == half);
+        break;
+    }
+    case Kind::yard_queen_placement_mode: require(a.lay_down_queen == c.value); break;
     case Kind::yard_mating_flight: require(g.black.fly_away == 200); break;
     case Kind::yard_place_queen:
         require(v.yard[0] == c.value && v.yard[1] == c.y && g.black.stored_queens == queens - 1); break;
-    case Kind::yard_transfer_patch: require(g.yard.patch[0] == c.value && g.yard.patch[1] == c.y); break;
+    case Kind::yard_transfer_patch:
+        require(g.yard.patch[0] == c.value && g.yard.patch[1] == c.y);
+        [[fallthrough]];
+    case Kind::yard_select_patch: require(v.yard[0] == c.value && v.yard[1] == c.y); break;
     case Kind::save: require(!g.dirty && !c.buffer->empty()); break;
     case Kind::load: require(!g.dirty && g.clocks.paused == 1); break;
     default: break;
@@ -346,7 +488,7 @@ PassCommands read_pass_commands(const Json& rows) {
     return script;
 }
 
-Scenario read_scenario(const Json& scenario) {
+Scenario read_scenario(const Json& scenario, const Data& data) {
     if (scenario.at("profile").str() != "logical-v2") throw Fault("expected profile logical-v2");
     const auto steps = natural(scenario.at("steps"), 999999);
     if (!steps) throw Fault("scenario requires at least one step");
@@ -378,6 +520,10 @@ Scenario read_scenario(const Json& scenario) {
         if (!result.commands.empty() && when < result.commands.back().first)
             throw Fault("out-of-order command " + std::to_string(i));
         auto cmd = parser.parse(row);
+        check_control_geometry(data, cmd);
+        if (cmd.kind == Kind::yard_relocate_after_death && i + 1 < commands.size() &&
+            natural(commands[i + 1].at("after_step")) == when.first)
+            throw Fault("relocation must be the last command at its step");
         if (cmd.kind == Kind::new_game && (i + 1 != commands.size() || when != Boundary{steps - 1, 0}))
             throw Fault("end-game chooser must be armed on the final pass");
         result.commands.emplace_back(when, cmd);
@@ -399,17 +545,36 @@ bool Run::pass(Game& g, std::ostream* snapshots,
     if (scenario.steps && idle > 4096) throw Fault("logical-v2: paused without a step");
     const Scenario::Boundary head{completed, idle};
     const Command* chooser = nullptr;
+    const Command* relocation = nullptr;
     while (next < script.size()) {
         const auto& [when, cmd] = script[next];
         if (when < head) throw Fault("missed command " + std::to_string(next + 1));
         if (when != head) break;
         if (cmd.kind == Kind::new_game) chooser = &cmd;
-        else dispatch(g, cmd, next + 1);
+        else if (cmd.kind == Kind::yard_relocate_after_death) {
+            if (g.type != game_type::full || g.clocks.paused ||
+                (g.yard.patch[0] == cmd.value && g.yard.patch[1] == cmd.y))
+                throw Fault("relocation requires a running Full Game and a different patch");
+            // Only SpecialXfer consumes the choice, after raising strategic Yard.
+            // It checks the colony population there, inside DoAntSim.
+            auto& target = g.schedule.relocation_choices.emplace_back();
+            target[0] = cmd.value;
+            target[1] = cmd.y;
+            relocation = &cmd;
+        } else dispatch(g, cmd, next + 1);
         ++next;
     }
     if (begin_pass(g)) {
+        if (relocation && (g.yard.patch[0] != relocation->value || g.yard.patch[1] != relocation->y))
+            throw Fault("SpecialXfer did not reach the requested patch in this step");
         const bool ended = g.schedule.open(Window::end_game);
         if (ended && !chooser && scenario.steps) throw Fault("EndGameDialog needs a chooser answer");
+        if (ended && chooser) {
+            if (!g.over || g.type != scenario.game || (g.black_won != 0 && g.black_won != 1))
+                throw Fault("invalid EndGameDialog outcome");
+            if (g.type == game_type::full && g.black_won && (!g.yard.for_sale || g.yard.red_colonies))
+                throw Fault("Full victory requires eviction and no red colonies");
+        }
         if (ended && end_dialog) {
             end_dialog(chooser);
             if (g.schedule.cancelled) return true;

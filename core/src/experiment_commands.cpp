@@ -26,7 +26,12 @@ i16 choose_tool(Game& g, i16 tool, std::optional<i16> subtype) {
         if (tool < 1 || tool > 6 || (tool != 5 && (*subtype < 0 || *subtype > 1)))
             // stop: invalid
             throw Fault("DoExpMenu: invalid submenu choice");
+        // logical-v2 sends one proximity event for the tool and one for
+        // the submenu before accepting the item. Each reaches ButtonHeld
+        // (src/window/menu_helpers.c), charged at its first TickCount.
+        g.schedule.clock.advance();
         g.controls.experiment_subtypes[tool] = *subtype;
+        g.schedule.clock.advance();
     }
     return tool;
 }

@@ -12,8 +12,9 @@ int main(int argc, char** argv) {
         if (argc != 2) throw simant::Fault("usage: replay SCENARIO.json (set SIMANT_ASSETS)");
         const auto* assets = std::getenv("SIMANT_ASSETS");
         if (!assets || !*assets) throw simant::Fault("set SIMANT_ASSETS to the original game directory");
-        simant::oracle::Data(assets).prepare(g);
-        scenario = simant::oracle::read_scenario(simant::oracle::read_json(argv[1]));
+        const simant::oracle::Data data(assets);
+        data.prepare(g);
+        scenario = simant::oracle::read_scenario(simant::oracle::read_json(argv[1]), data);
         simant::oracle::start(g, scenario);
         while (!run.pass(g, &std::cout)) g.audio.requests.clear();
         std::cout.flush();

@@ -29,7 +29,7 @@ struct Scenario {
 };
 
 struct Json;
-Scenario read_scenario(const Json&);
+Scenario read_scenario(const Json&, const Data&);
 // Start the scenario's game from its seeds through the chooser.
 void start(Game&, const Scenario&);
 // Unattended application scripts may instead use absolute outer pass numbers.

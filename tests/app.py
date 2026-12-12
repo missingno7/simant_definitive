@@ -86,12 +86,19 @@ def main(app, replay):
         if not captures.is_dir():
             return 77
         cases = json.loads((captures / "results.json").read_bytes())["cases"]
-        if len(cases) != 31:
-            raise ValueError(f"expected 31 pinned cases, got {len(cases)}")
+        if len(cases) != 41:
+            raise ValueError(f"expected 41 pinned cases, got {len(cases)}")
 
         def check_case(name):
             scenario = captures / name / "scenario.json"
-            steps = json.loads(scenario.read_bytes())["steps"]
+            recipe = json.loads(scenario.read_bytes())
+            steps = recipe["steps"]
+            result = None
+            if recipe["commands"][-1].get("on_game_over"):
+                choice = json.loads((scenario.parent / "schedule.json").read_bytes())["commands"][-1]
+                result = f'end {int(choice["outcome"]["black_won"])} score '
+                if "victory" in choice:
+                    result += str(choice["victory"]["score"]) + "\n"
             if steps != cases[name]["steps"]:
                 raise ValueError(f"{name} step count differs from package")
             baseline = path / f"{name}-baseline.jsonl"
@@ -99,12 +106,10 @@ def main(app, replay):
                 subprocess.run([replay, scenario], stdout=stream, check=True)
             for cadence in ("1", "0,0,5,0,2"):
                 actual = path / f"{name}-{cadence}.jsonl"
-                run = subprocess.run([app, "--script", scenario, "--cadence", cadence,
-                                "--snapshot", actual], check=True, stdout=subprocess.PIPE)
-                if name in ("full-loss", "player-queen-victory"):
-                    result = b"end 0 score " if name == "full-loss" else b"end 1 score "
-                    if result not in run.stdout or not run.stdout.rstrip().endswith(b"chooser 1"):
-                        raise ValueError(f"{name} missed end dialog or next choice")
+                output = subprocess.check_output([app, "--script", scenario, "--cadence", cadence,
+                                                  "--snapshot", actual], text=True)
+                if result and (result not in output or not output.rstrip().endswith("chooser 1")):
+                    raise ValueError(f"{name} missed expected result {result.strip()} or next choice")
                 with (scenario.parent / "snapshots.jsonl").open("rb") as ref, actual.open("rb") as out:
                     count = compare(ref, out, steps)
                 if not filecmp.cmp(baseline, actual, shallow=False):

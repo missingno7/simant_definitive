@@ -224,6 +224,8 @@ void map_to_yard(Game& g, YardViewInput& input);
 // ribbons and speech, draw 14 S(400)/S(150) rain pairs, update swarm
 // offsets with S(3) pairs and conditional black S(16) pairs, and update Edit.
 // The animation consumes clock, dismissal and music completion observations.
-void draw_sim_payoff(Game& g, const YardViewInput* input);
+// A running session supplies the window state and times out after ten
+// seconds unless a dismissal is supplied by the caller or SessionInput.
+void draw_sim_payoff(Game& g, const YardViewInput* input, u16 elapsed = 10 * 18);
 
 }  // namespace simant
