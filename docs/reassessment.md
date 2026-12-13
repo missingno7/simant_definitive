@@ -1,6 +1,6 @@
 # Reassessment of the direction (2026-12-13)
 
-Status: **proposal for the owner. Nothing here is decided or implemented.** It responds to
+Status: **accepted by the owner on 2026-12-13; the decisions are recorded as D11 to D17 in [decisions.md](decisions.md).** Written as a proposal: It responds to
 the owner's request to reassess the project now that the Windows edition is reconstructed
 byte-exactly. Decisions D7 and D9 stay in force until the owner replaces them.
 

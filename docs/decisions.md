@@ -81,7 +81,7 @@ Consequences:
 - The presentation technology is chosen by evaluation on its suitability; no engine or
   large framework is added for appearance.
 
-## D7. The view's effects on the simulation stay, as explicit logical state; the renderer is passive (owner, 2026-12-12)
+## D7. (Superseded in part by D11 and D12) The view's effects on the simulation stay, as explicit logical state; the renderer is passive (owner, 2026-12-12)
 
 In the original, what is shown feeds the simulation (26 documented effects,
 `simant_recon/docs/presentation-effects.md`). The owner's decision:
@@ -122,7 +122,7 @@ In the original, what is shown feeds the simulation (26 documented effects,
   the modern presentation; it does not need to be a prominent option on the new-game
   screen.
 
-## D9. One deterministic, sound-independent timeline (owner, 2026-12-12)
+## D9. (Schedule superseded by D11 and D14) One deterministic, sound-independent timeline (owner, 2026-12-12)
 
 The goal is to preserve the original game, not its historical hardware architecture.
 
@@ -163,7 +163,84 @@ effects disabled) to learn which mechanisms were platform-specific. The findings
 our understanding; they do not replace the DOS reference schedule. The Windows edition's
 help mode (click anything to learn about it) goes into the Guide of the new interface.
 
+## D11. The product engine has no desktop; the DOS schedule is a development-only reference (owner, 2026-12-13)
+
+Supersedes the parts of D7 that kept the original's logical view state in `core/` and the
+part of D9 that made the DOS schedule the product's timeline. Evidence and reasoning:
+[reassessment.md](reassessment.md).
+
+- **One maintained implementation of the shared simulation.** 364 of 374 paired simulation
+  functions are the same in DOS and Windows; nothing is rewritten from Windows source.
+- **A development-only reference library** holds the DOS schedule, the logical desktop and
+  the redraw-time effects. It drives the same simulation functions; every comparison with
+  the DOS original keeps running against the code the product ships.
+- **The product engine has no historical desktop, viewport or redraw scheduling,** and the
+  product has no selectable legacy gameplay mode.
+- Historical differences are expressed by the simplest means that keeps them out of the
+  simulation's structure: small explicit policies, compile-time configuration or isolated
+  adapters. No pervasive legacy flag, no abstraction framework, no duplicated simulation
+  logic.
+- The verified state before this change is tagged `dos-reference-2026-12-13` (reconstruction
+  tag `definitive-baseline-2026-12-13`).
+- Passing the historical reference tests is not product correctness. The product
+  configuration is tested directly.
+
+## D12. What may influence the simulation (owner, 2026-12-13)
+
+The distinction is not gameplay randomness against cosmetic randomness, but whether an
+external presentation decision can influence the simulation. A random draw made
+deterministically inside a simulation operation, independent of presentation and audio
+settings, stays where it is. Anything gated on view state, redraw, focus, zoom, the host
+clock or audio leaves the engine. Camera, inspectors, additional views, resolution, frame
+rate, focus, music and effects never alter the simulation; the whole game runs with no
+renderer, audio backend or interface.
+
+Approved individually:
+
+- The walking cat's meow interruption always applies.
+- Fight and insanity animations are visual. They no longer modify terrain or unrelated
+  ants. All intentional combat, death and other gameplay consequences are preserved.
+- A move through a nest entrance completes on crossing, whatever level is displayed.
+- The uncalled colony-migration helpers stay documented and are not exposed as mechanics.
+
+## D13. Windows differences are adopted one by one (owner, 2026-12-13)
+
+Windows corrections are adopted; where the Windows difference looks like a regression the
+DOS behaviour stays. Each is documented individually with both editions' behaviour and
+source reference, and has its own test. Automatic queen dispersal is the default for a new
+game (Windows), with the manual choice still available to the player. The DDE link and the
+network server/client mode are documented in the reconstruction and not implemented.
+
+## D14. One deterministic simulation clock (owner, 2026-12-13)
+
+A single clock advanced by simulation progress, independent of presentation, hardware and
+audio. DOS Normal calibration is the starting point; resulting event frequencies, balance
+and progression are verified by controlled comparisons, not assumed. Intentional
+pause-walking is preserved. Game speed determines how quickly simulation time passes; it
+does not change the rules.
+
+## D15. Historical defects are defined robustly (owner, 2026-12-13)
+
+The robust corrections of [reassessment.md](reassessment.md) section 6 proceed, each
+documented with the original behaviour. For the two cases whose intent is not established
+(egg payload of a controlled carrier; the tile of a hole dug in the house) the observable
+original behaviour is kept where it is safe and well defined; no unsafe memory access is
+retained because its meaning is uncertain. Stable entity identities must not change the
+original iteration order, compaction or targeting.
+
+## D16. Frontend: working client, technology open (owner, 2026-12-13)
+
+The current frontend stays as a working client and prototype; substantial visual polishing
+is paused. SDL3 with a custom painter is not a commitment: SDL3 may stay as the world
+renderer while an existing UI technology carries the interface. Decided when the engine
+contract is complete.
+
+## D17. Reconstruction serves the engine (owner, 2026-12-13)
+
+The DOS whole-image match and the remaining non-exact functions are paused unless a
+specific engine question needs them.
+
 ## Owner decisions
 
-D1 (language), D6 (presentation), D7 (logical view), D8 (desktop first, chatter default), D9 (one sound-independent timeline) and D10 (audio boundary) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
+D1 (language), D6 (presentation), D7 (logical view), D8 (desktop first, chatter default), D9 (one sound-independent timeline), D10 (audio boundary) and D11 to D17 (engine-first direction, 2026-12-13) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
 evidence, alternatives and a recommendation.
