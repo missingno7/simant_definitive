@@ -110,8 +110,8 @@ static void water() {
 // uses scent coordinates. AlarmHere alone caps at 200.
 static void scents() {
     Game g;
-    jam_scent(g.red.trail_scent, 7, 5, 9);
-    jam_scent(g.red.trail_scent, 6, 4, 7);
+    jam_scent(g, Scent::red_trail, 7, 5, 9);
+    jam_scent(g, Scent::red_trail, 6, 4, 7);
     CHECK(get_smell_t(g, 2, 2, 2, 1) == 9);
     CHECK(get_smell_t(g, 2, 2, 2, 0) == 0);
     CHECK(get_smell_t(g, 0, 0, 7, 1) == 0);

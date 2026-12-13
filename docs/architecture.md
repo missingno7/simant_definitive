@@ -3,7 +3,9 @@
 SimAnt Definitive is a native implementation of the 1991 game: the original algorithms,
 content and behaviour, without the original machine. The reconstructed DOS source in
 `simant_recon` is the description of the algorithms. The original `SIMANT.EXE` is the
-development oracle. Neither is needed at runtime.
+development oracle. At runtime the resource reader can also take a small block
+of data from that file for red trail accesses beyond the grid (see [random play](#random-play)).
+The game never runs DOS code.
 
 This page fixes the boundaries. Decisions and their reasons are in
 [decisions.md](decisions.md); verified progress is in [../STATUS.md](../STATUS.md).
@@ -321,7 +323,7 @@ Each seed starts an independent session. SplitMix64 generates inputs, including
 occasional new games and modal replies. The runner tries commands on a copy because
 the scenario dispatcher checks the result as well as the preconditions. Counters
 cover the 122 session operations. Refusals include unavailable commands and cancelled
-prompts. Zero-seed stops are reported separately. The generator submits queen
+prompts. The runner reports zero-seed stops and named machine-byte exclusions separately. The generator submits queen
 cheats at the right edge and surface walk clicks with the player in a nest.
 
 `CheatKeys.queen-right-edge` and `processEdit.cross-plane-walk` share the named
@@ -333,12 +335,31 @@ descending from each inclusive end. A walk probes the player's plane with the
 clicked coordinates. Both 254 and 255 centre the view because the subsequent
 bounds-checked `GetLife` returns -1 for a nest column beyond 63.
 
-The reconstruction only establishes continued play for the witnessed spills.
-If a queen overwrites a live surface coordinate, the surface `live_position`
-check still applies. Seed 139, pass 118 reproduces a live X of 234 at index 96.
-Seed 464, pass 208 reaches `GetNestDir` with X of 226 before that check.
-Seed 1287, pass 468 puts 226 into surface Y at index 12. These cases are
-unresolved reconstruction questions and fail the run.
+Under `DoAntSimA.queen-live-slot` a red queen can change a live surface
+coordinate without clearing the old marker. A turn uses the stored unsigned
+bytes. Current and proposed tiles use `64*x+y` in the terrain or life arrays,
+continuing through the black and red nests into black exits or surface X.
+Movement narrows the new coordinates only on storing them. Scent reads and
+deposits use `32*(x>>1)+(y>>1)` with the actual arguments, including the
+already halved arguments of a failed forage. Only the eight direction-search
+neighbours mask the axes. Writes change the named destination, including
+the reserved scent grid and individual bytes of yard seeds.
+
+The live-position check allows a displaced axis only for the matching byte
+of a live queen stamp or its continuation. The diagnostic follows movement,
+shifts and compaction and ends on replacement, clearing or return to range.
+For reload the runner keeps that history alongside each save, outside the
+original file format.
+
+`DoAntSimA.queen-machine-bytes` excludes the alignment byte at BT+4096
+or RN+2048 and the gap at RT+2610 through RT+2623. For the other red trail
+neighbours the resource reader verifies the S27 data in `SIMANT.EXE` and
+loads the header, shortage format and reachable save descriptors. It applies
+the reference launch paragraph `0824h` to the segment words. These bytes are
+mutable. Access without the resource and save or load after a descriptor
+changes raise a `Fault` naming the same record. The headless test checks the
+descriptor bytes against original memory samples in `queen-live-homing`
+because the logical captures omit them.
 
 After each pass, including idle passes, the runner checks the non-hypothesis rules
 from `oracle/invariants.py` in the reconstruction. It loads a save into a fresh

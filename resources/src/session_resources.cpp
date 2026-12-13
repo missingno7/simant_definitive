@@ -2,10 +2,45 @@
 #include "simant/content.hpp"
 
 #include <algorithm>
+#include <fstream>
 
 namespace simant::resources {
 
-void prepare_session(Game& g, const Database& shared, const Database& graphics) {
+// recon: save_record_table (src/ui/save_load.c)
+// DoAntSimA.queen-machine-bytes. Decode just the named data following
+// PherMapRT in the pinned S27 layout (simant_recon/docs/exe-format.md).
+// Without this resource the core faults at the first access to these bytes.
+static std::optional<TrailNeighbours> read_trail_neighbours(const std::filesystem::path& directory) {
+    const auto path = directory / "SIMANT.EXE";
+    if (directory.empty() || !std::filesystem::exists(path)) return std::nullopt;
+    std::ifstream input(path, std::ios::binary);
+    std::array<Byte, 576 + 1601> data{};
+    input.seekg(0x6b530);
+    input.read(reinterpret_cast<char*>(data.data()), data.size());
+    std::uint32_t hash = 2166136261u;
+    for (Byte b : data) hash = (hash ^ b) * 16777619u;
+    if (!input || hash != 0xf3081764u)
+        throw Error(path, {}, "DoAntSimA.queen-machine-bytes: original S27 red trail neighbours");
+    TrailNeighbours result;
+    for (std::size_t i = 0; i < result.header.size(); ++i) result.header[i] = u8::wrap(data[i]);
+    for (std::size_t i = 0; i < result.shortage_format.size(); ++i)
+        result.shortage_format[i] = u8::wrap(data[256 + i]);
+    auto& table = result.descriptors;
+    for (std::size_t i = 0; i < table.size(); ++i) table[i] = u8::wrap(data[576 + i]);
+    // D5 reference launch (docs/data-adjacency.md T09). Each segment
+    // word is relocated, including the ones that DecTSmell may change.
+    constexpr u16 paragraph = 0x0824;
+    for (std::size_t i = 6; i + 1 < table.size(); i += 8) {
+        const u16 segment = (table[i] | (table[i + 1] << 8)) + paragraph;
+        table[i] = segment;
+        table[i + 1] = segment >> 8;
+    }
+    return result;
+}
+
+void prepare_session(Game& g, const Database& shared, const Database& graphics,
+                     const std::filesystem::path& directory) {
+    g.trail_neighbours = read_trail_neighbours(directory);
     const auto& words = std::get<Sine>(shared.at(9, 1000).value).q15;
     Array<i16, 64> sine;
     for (std::size_t i = 0; i < sine.size(); ++i) sine[i] = i16::wrap(words[i]);
@@ -87,7 +122,7 @@ void prepare_session(Game& g, const Database& shared, const Database& graphics) 
 }
 
 void prepare_session(Game& g, const std::filesystem::path& directory) {
-    prepare_session(g, read_database(directory, "SHARED"), read_database(directory, "HCEGANT"));
+    prepare_session(g, read_database(directory, "SHARED"), read_database(directory, "HCEGANT"), directory);
 }
 
 }  // namespace simant::resources

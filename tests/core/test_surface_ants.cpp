@@ -2,6 +2,10 @@
 #include "simant/ant_lists.hpp"
 #include "simant/binding.hpp"
 #include "simant/red_initiator.hpp"
+#include "simant/life_tiles.hpp"
+#include "simant/pheromones.hpp"
+#include "simant/persistence.hpp"
+#include "simant/world_generation.hpp"
 #include "simant/cheat_commands.hpp"
 #include "simant/surface_ants.hpp"
 
@@ -174,7 +178,93 @@ static void high_modes() {
     }
 }
 
+// DoAntSimA.queen-live-slot. Follow the record, not its former list index.
+static void live_slot() {
+    Game g;
+    ActionInput action{};
+    auto& s = g.surface;
+    auto& a = s.ants;
+    s.barrier = 80;
+    g.black.health = g.red.health = 100;
+    add_surface_ant(g, 1, 1, 17, 2, 0);
+    add_surface_ant(g, 2, 2, 17, 2, 0);
+    add_surface_ant(g, 3, 26, 17, 2, 0);
+    make_queen(g, Side::red, 65, 2, 2);
+    CHECK(a.x[2] == 234 && s.displaced[2].x == 234 && !s.displaced[2].y);
+    CHECK(s.life[3][26] == 17);
+    a.type[1] = 0;
+    compact_surface_list(g);
+    CHECK(a.end == 2 && s.displaced[1].x == 234 && !s.displaced[2].x);
+    remove_surface_ant(g, 0);
+    CHECK(a.end == 1 && s.displaced[0].x == 234 && !s.displaced[1].x);
+    g.sim.seed(12345);
+    do_ant_sim_a(g, action);
+    CHECK(a.x[0] == 234 && a.y[0] == 25 && a.type[0] == 16);
+    CHECK(g.red.nest.life[42][25] == 16 && s.life[3][26] == 17);
+    move_surface_slot(s, 0, 235, 25);
+    CHECK(s.displaced[0].x == 235);
+    move_surface_slot(s, 0, 256, 25);
+    CHECK(!a.x[0] && !s.displaced[0].x);
+    CHECK(&surface_map_byte(g, 256, 27) == &g.black.nest.exits[0][27]);
+    CHECK(&surface_life_byte(g, 256, 256) == &a.x[256]);
+    CHECK(&surface_life_byte(g, 22, 226) == &s.life[25][34]);
+    CHECK(&surface_map_byte(g, 127, 64) == &g.black.nest.terrain[0][0]);
+    make_queen(g, Side::red, 79, 41, 2);
+    CHECK(a.y[0] == 226 && s.displaced[0].y == 226 && !s.displaced[0].x);
+    set_ant_index(g, 1, 0, 10, 10, 17, 2, 0);
+    CHECK(!s.displaced[0].y);
+    make_queen(g, Side::red, 64, 0, 2);
+    CHECK(s.displaced[0].x == 226);
+    start_fight_a(g, 0, 226, 10, 227, 10);
+    CHECK(!a.type[0] && !s.displaced[0].x && !g.red.nest.life[34][10]);
+}
+
+// world-model/queen_live.py. Access only executed branches. Gaps and
+// unavailable machine data must stop before any substitute byte is used.
+static void scent_windows() {
+    Game g;
+    auto excluded = [](auto call) {
+        try {
+            call();
+            CHECK(false);
+        } catch (const Fault& e) {
+            CHECK(std::string_view(e.what()).starts_with("DoAntSimA.queen-machine-bytes:"));
+        }
+    };
+    alarm_here2(g, 226, 54, 40);
+    CHECK(g.surface.reserved_scent[49][27] == 40);
+    jam_scent(g, Scent::black_home, 256, 256, 121);
+    CHECK(g.red.home_scent[4][0] == 121);
+    jam_scent(g, Scent::black_trail, 256, 2, 50);
+    CHECK(g.red.trail_scent[0][0] == 50);
+    dec_trail(g, 256, 2, 0);
+    CHECK(g.red.trail_scent[0][0] == 49);
+    g.yard.seeds[0][6] = 0x1234;
+    jam_scent(g, Scent::red_home, 246, 29, 0x45);
+    CHECK(g.yard.seeds[0][6] == 0x4534);
+    CHECK(scent_at(g, Scent::red_home, 246, 26) == 0x34);
+    excluded([&] { dec_trail(g, 256, 0, 0); });
+    excluded([&] { jam_scent(g, Scent::red_home, 128, 1, 10); });
+    excluded([&] { dec_trail(g, 162, 36, 1); });
+    excluded([&] { dec_trail(g, 162, 63, 1); });
+    excluded([&] { dec_trail(g, 226, 15, 1); });
+    auto& data = g.trail_neighbours.emplace();
+    jam_scent(g, Scent::red_trail, 128, 0, 33);
+    jam_scent(g, Scent::red_trail, 144, 0, 34);
+    CHECK(data.header[0] == 33 && data.shortage_format[0] == 34 && !data.changed);
+    data.descriptors[999] = 69;
+    jam_scent(g, Scent::red_trail, 226, 15, 50);
+    CHECK(!data.changed);
+    const auto bytes = save(g);
+    dec_trail(g, 226, 15, 1);
+    CHECK(data.descriptors[999] == 68 && data.changed);
+    excluded([&] { save(g); });
+    excluded([&] { load(g, bytes); });
+}
+
 int main() {
+    live_slot();
+    scent_windows();
     high_modes();
     terrain();
     initiator();

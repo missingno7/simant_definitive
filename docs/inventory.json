@@ -13696,7 +13696,7 @@
         "live:MoveSpider",
         "live:DoAntSimA"
       ],
-      "note": "Removal changes gameplay for reachable border accesses including row minus one smoothing, high-row footsteps, border pits, right-edge queen writes and walk clicks across planes."
+      "note": "Removal changes gameplay for reachable border accesses including row minus one smoothing, high-row footsteps, border pits, right-edge queen writes, subsequent displaced surface turns and walk clicks across planes."
     },
     {
       "id": "stack-life",
@@ -13842,13 +13842,121 @@
       "note": "Removal preserves gameplay within the supported domain. The reconstruction excludes GetSM.invalid-scent and core stops at this boundary."
     },
     {
+      "id": "stop.trail-black-gap",
+      "area": "Gameplay mechanics and simulation subsystems",
+      "title": "Black trail access to the alignment byte after the red home grid",
+      "class": 4,
+      "original": [
+        "fn:DecTSmell",
+        "stop:core/src/pheromones.cpp:119"
+      ],
+      "here": [
+        "core/src/pheromones.cpp"
+      ],
+      "state": "not-applicable",
+      "verified": [
+        "none"
+      ],
+      "note": "Removal preserves gameplay within the supported domain. DoAntSimA.queen-machine-bytes excludes this access."
+    },
+    {
+      "id": "stop.home-red-gap",
+      "area": "Gameplay mechanics and simulation subsystems",
+      "title": "Red home scent access to the alignment byte before the red trail",
+      "class": 4,
+      "original": [
+        "fn:GetNestDir",
+        "stop:core/src/pheromones.cpp:125"
+      ],
+      "here": [
+        "core/src/pheromones.cpp"
+      ],
+      "state": "not-applicable",
+      "verified": [
+        "none"
+      ],
+      "note": "Removal preserves gameplay within the supported domain. DoAntSimA.queen-machine-bytes excludes this access."
+    },
+    {
+      "id": "stop.trail-red-gap",
+      "area": "Gameplay mechanics and simulation subsystems",
+      "title": "Red trail access to the gap before the save descriptors",
+      "class": 4,
+      "original": [
+        "fn:JamScentRT",
+        "stop:core/src/pheromones.cpp:140"
+      ],
+      "here": [
+        "core/src/pheromones.cpp"
+      ],
+      "state": "not-applicable",
+      "verified": [
+        "none"
+      ],
+      "note": "Removal preserves gameplay within the supported domain. DoAntSimA.queen-machine-bytes excludes this access."
+    },
+    {
+      "id": "stop.trail-red-data",
+      "area": "Gameplay mechanics and simulation subsystems",
+      "title": "Red trail access without the original loaded data",
+      "class": 4,
+      "original": [
+        "fn:GetForageDir",
+        "stop:core/src/pheromones.cpp:143"
+      ],
+      "here": [
+        "core/src/pheromones.cpp"
+      ],
+      "state": "not-applicable",
+      "verified": [
+        "none"
+      ],
+      "note": "Removal preserves gameplay within the supported domain. DoAntSimA.queen-machine-bytes excludes this access."
+    },
+    {
+      "id": "stop.queen-save",
+      "area": "Gameplay mechanics and simulation subsystems",
+      "title": "Save through a descriptor altered by red trail activity",
+      "class": 4,
+      "original": [
+        "fn:SaveGame",
+        "stop:core/src/persistence.cpp:211"
+      ],
+      "here": [
+        "core/src/persistence.cpp"
+      ],
+      "state": "not-applicable",
+      "verified": [
+        "none"
+      ],
+      "note": "Removal preserves gameplay within the supported domain. DoAntSimA.queen-machine-bytes excludes this access."
+    },
+    {
+      "id": "stop.queen-load",
+      "area": "Gameplay mechanics and simulation subsystems",
+      "title": "Load through a descriptor altered by red trail activity",
+      "class": 4,
+      "original": [
+        "fn:LoadGame",
+        "stop:core/src/persistence.cpp:227"
+      ],
+      "here": [
+        "core/src/persistence.cpp"
+      ],
+      "state": "not-applicable",
+      "verified": [
+        "none"
+      ],
+      "note": "Removal preserves gameplay within the supported domain. DoAntSimA.queen-machine-bytes excludes this access."
+    },
+    {
       "id": "stop.plane",
       "area": "Gameplay mechanics and simulation subsystems",
       "title": "Look for the player on an invalid plane",
       "class": 4,
       "original": [
         "fn:IsItYellow",
-        "stop:core/src/life_tiles.cpp:911"
+        "stop:core/src/life_tiles.cpp:912"
       ],
       "here": [
         "core/src/life_tiles.cpp"
@@ -13867,7 +13975,7 @@
       "original": [
         "fn:EatMyFood",
         "fn:TryMyDropOrLift",
-        "stop:core/src/life_tiles.cpp:1207"
+        "stop:core/src/life_tiles.cpp:1208"
       ],
       "here": [
         "core/src/life_tiles.cpp"
@@ -13922,7 +14030,7 @@
       "class": 1,
       "original": [
         "fn:GetOutR",
-        "stop:core/src/red_nest.cpp:811"
+        "stop:core/src/red_nest.cpp:817"
       ],
       "here": [
         "core/src/red_nest.cpp#get_out_r"
@@ -14030,7 +14138,7 @@
       "class": 4,
       "original": [
         "fn:StartMigrate",
-        "stop:core/src/yard.cpp:976"
+        "stop:core/src/yard.cpp:977"
       ],
       "here": [
         "core/src/yard.cpp"

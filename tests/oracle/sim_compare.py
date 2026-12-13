@@ -22,8 +22,8 @@ import types
 
 from capstone import Cs, CS_ARCH_X86, CS_MODE_16
 
-from worldgen_compare import (address, b, e, formats, g as globals_by_name, private, r, read,
-                              sine, terrain_services)
+from worldgen_compare import (address, b, formats, function_name, functions, g as globals_by_name,
+                              private, r, read, sine, terrain_services)
 from startup_compare import session_handlers, startup
 
 
@@ -71,7 +71,7 @@ def inventory():
     files += "yellow_ant tutorial spider yard_creatures".split()
     paths = {f"src/simulation/{name}.c" for name in files}
     actions = {"reimplement_behaviour", "preserve_algorithm", "extract_side_effects"}
-    for f in read(e / "functions.json")["functions"]:
+    for f in functions.values():
         decl = f["signature"].get("declaration", {})
         if ((decl.get("path") in paths and f["disposition"] in actions)
                 or f["name"] in hooks):
@@ -456,7 +456,7 @@ class Original(b.Machine):
             clip_SubExclude=b.Callback(2, lambda *_: 0),
             win_DrawBitMap=b.Callback(0, lambda vm, _: self.overlays.append(vm.reg("bx"))),
             myBeginSound=b.Callback(3, lambda vm, args: self.sounds.append(args[0])))
-        neutral = b.symbol("snd_yellow_ant_hook_noop")
+        neutral = b.symbol(function_name("snd_yellow_ant_hook_noop"))
         for off in (0x62e4, 0x62e8, 0x62f4, 0x62e0):
             self.cpu.mem_write(dg + off, b.words(neutral["off"], neutral["seg"]))
         hook = b.symbol("win_DrawEditWindow")
@@ -2782,6 +2782,32 @@ def edge_cases(run):
             run("processEdit", 2, 3, 0, 1, opened=True, front=front, **state)
     run("processEdit", 2, 3, 0, 1, opened=True, front=1,
         **(yard | dict(CurGameType=3, CurExpTool=0, LifeA={131: 16})))
+
+    # DoAntSimA.queen-live-slot. queen_live.py isolated turns and
+    # carry through 255, with both generators and all written grids checked.
+    empty = dict(MapA=bytes(8192), LifeA=bytes(8192), MapB=bytes(4096), LifeB=bytes(4096),
+                 MapR=bytes(4096), LifeR=bytes(4096), ExitMapB=bytes(4096),
+                 HealthB=100, HealthR=100, PherMapF=bytes(2048), TERRAINset=0,
+                 PherMapBN=bytes(2048), PherMapRN=bytes(2048), PherMapBT=bytes(2048),
+                 PherMapRT=bytes(2048))
+    for x, y, mode, t, status, extra in (
+            (234, 26, 2, 17, 0, {}), (226, 29, 4, 148, 0, {}),
+            (22, 226, 2, 51, 0, {}), (226, 54, 6, 51, 0, {}),
+            (234, 11, 7, 179, 0, {}), (234, 17, 2, 21, 120, {}),
+            (234, 26, 2, 17, 0, dict(PherMapF={1709: 1})),
+            (234, 26, 2, 17, 0, dict(MapR={2713: 73})),
+            (226, 29, 4, 148, 0, dict(MapR={2142: 90})),
+            (255, 26, 4, 18, 0, {}), (22, 255, 2, 51, 0, {}),
+            (246, 29, 4, 148, 0, {})):
+        run("DoAntSimA", **ant(t, mode, status, seed=12345, AlistX={0: x}, AlistY={0: y},
+                               **(empty | extra)))
+    run("IsItYellow", 1, 234, 26, MePlane=1, MeMode=0, LifeR={2714: 255})
+    run("AlarmHere2", 226, 54, 40, PherMapF=bytes(2048))
+    run("JamScentRN", 246, 29, 119, YMapSeeds=bytes(384))
+    run("JamScentBT", 256, 2, 119, PherMapRT=bytes(2048))
+    run("DecTSmell", 234, 26, 0, PherMapRN={1709: 82})
+    run("ForceModeA", 0, 3, 2, **ant(26, AlistX={0: 234}, AlistY={0: 26}, MapR=bytes(4096)))
+    run("DeadAntHere", 234, 26, 0, **empty)
 
     # contracts.edge_cases. The cheat stamps 64*x+y-6098 in the surface modes.
     for t, mode in itertools.product((19, 147), (226, 234)):

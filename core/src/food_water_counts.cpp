@@ -1,3 +1,4 @@
+#include "simant/life_tiles.hpp"
 #include "simant/food_water_counts.hpp"
 #include "simant/ant_lists.hpp"
 #include "simant/presentation.hpp"
@@ -136,17 +137,17 @@ void drop_water(Game& g, i16 y) {
 void pickup_surface_food(Game& g, i16 x, i16 y) {
     i16 v;
 
-    v = g.surface.terrain[x][y];
+    v = surface_map_byte(g, x, y);
     if (!g.surface.terrain_set) {
         if (v == 0x48)
-            g.surface.terrain[x][y] = g.sim.rand16();
+            surface_map_byte(g, x, y) = g.sim.rand16();
         else
-            g.surface.terrain[x][y]--;
+            surface_map_byte(g, x, y)--;
     } else {
         if (v % 4 == 0)
-            g.surface.terrain[x][y] = (v - 0x18) >> 2;
+            surface_map_byte(g, x, y) = (v - 0x18) >> 2;
         else
-            g.surface.terrain[x][y]--;
+            surface_map_byte(g, x, y)--;
     }
     if (g.surface.food > 0) g.surface.food--;
 }

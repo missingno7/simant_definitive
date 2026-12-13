@@ -22,6 +22,8 @@ void make_queen(Game& g, Side side, i16 x, i16 y, i16 dir) {
     auto append = [&](i16 column, i16 row, i16 type) {
         u8* spill = nullptr;
         if (column > 63) spill = &nest_life_byte(g, side, column, row);
+        if (spill && side == Side::red && colony.nest.ants.end < ant_ids::nest_limit)
+            track_queen_stamp(g.surface, column, row, type);
         append_nest_slot(colony.nest, column, row, type, ant_ids::queen_mode, 0, spill);
     };
     append(x, y, dir + head);
@@ -415,6 +417,7 @@ void init_sim_yard(Game& g) {
 
 // recon: ClrArrays (src/simulation/world_generation.c)
 void clear_arrays(Game& g) {
+    g.surface.displaced = {};
     i16 x, y, v;
 
     v = 0;

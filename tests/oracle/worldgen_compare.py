@@ -13,12 +13,14 @@ sine resource; nothing computed by the original is fed to it.
     python worldgen_compare.py TYPE,SEED,BLACK,RED,PATCH_X,PATCH_Y ...
 
 SEED -2 runs NewGame(TYPE), SEED -1 runs RandYard, any other value RandWorld.
-simant_recon is expected at D:/Prog/simant_recon with its assets and a current semantic
+simant_recon is expected at D:/Prog/simant_recon with its assets and the pinned handoff
 export. Verified 2026-12-11 at simant_recon 9d704528: 61 cases, no difference.
 """
 import json,re,pathlib
 r=pathlib.Path('D:/Prog/simant_recon')
-e=r/'build/current/semantic/export'
+# The reconstruction checkout can be ahead of the pinned handoff (renames).
+# Address globals and resolve callback identities from the same package as vectors.
+e=r/'build/current/handoff/export'
 s=r/'src/simulation'
 m=r/'evidence/semantic'
 def read(p):return json.loads(p.read_bytes())
@@ -77,10 +79,18 @@ for key, (location, size) in local_tables.items():
  private[key] = location
  g[key] = {"size_bytes": {"bytes": size}}
 
+functions = {f["name"]: f for f in read(e/"functions.json")["functions"]}
+
+def function_name(name):
+ return b.functions.get(functions[name]["id"])["name"]
+
 def address(n):
  if n in private:return private[n]
  if n=='runtime_lcg':return b.match.DGROUP_SEG*16+0x7bbe
  if n=='sine_quadrant_resource':return 0x90000
+ if n in g:
+  location=g[n]["address"]
+  return location["segment"]*16+location["offset"]
  return b.symbol_address(n)
 def decode(lines):
  out={}

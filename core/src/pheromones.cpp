@@ -90,51 +90,110 @@ void smooth_alarm(Game& g) {
     }
 }
 
+// recon: GetNestDir (src/simulation/strategy.c)
+// recon: GetForageDir (src/simulation/strategy.c)
+// DoAntSimA.queen-live-slot. Only the eight neighbouring reads in the
+// direction searches mask their coordinates. Resolve the current byte
+// once, including for a conditional write.
+template<class Operation>
+static u8 visit_scent(Game& g, Scent field, i16 x, i16 y, Operation op) {
+    if (x < 0 || x > 256 || y < 0 || y > 256)
+        // stop: invalid
+        throw Fault("DoAntSimA.queen-live-slot: scent coordinates");
+    const i16 h = 32 * (x >> 1) + (y >> 1);
+    auto grid = [&](ScentGrid& cells, i16 offset) { return op(cells[offset >> 5][offset & 31]); };
+    switch (field) {
+    case Scent::alarm:
+        if (h < 2048) return grid(g.surface.alarm, h);
+        if (h < 4096) return grid(g.surface.reserved_scent, h - 2048);
+        return grid(g.black.home_scent, h - 4096);
+    case Scent::black_home:
+        if (h < 2048) return grid(g.black.home_scent, h);
+        if (h < 4096) return grid(g.black.trail_scent, h - 2048);
+        return grid(g.red.home_scent, h - 4096);
+    case Scent::black_trail:
+        if (h < 2048) return grid(g.black.trail_scent, h);
+        if (h < 4096) return grid(g.red.home_scent, h - 2048);
+        if (h == 4096)
+            // stop: excluded DoAntSimA.queen-machine-bytes
+            throw Fault("DoAntSimA.queen-machine-bytes: PherMapBT+4096 alignment byte");
+        return grid(g.red.trail_scent, h - 4097);
+    case Scent::red_home: {
+        if (h < 2048) return grid(g.red.home_scent, h);
+        if (h == 2048)
+            // stop: excluded DoAntSimA.queen-machine-bytes
+            throw Fault("DoAntSimA.queen-machine-bytes: PherMapRN+2048 alignment byte");
+        if (h < 3937) return grid(g.red.trail_scent, h - 2049);
+        // The offset wraps in the RN frame. YMapSeeds is little-endian.
+        const i16 k = h - 3937;
+        auto& word = g.yard.seeds[k / 24][k / 2 % 12];
+        const i16 shift = (k & 1) * 8;
+        u8 byte = word >> shift;
+        const u8 result = op(byte);
+        if (byte != u8(word >> shift)) word = (word & ~(i16{0xff} << shift)) | (byte << shift);
+        return result;
+    }
+    case Scent::red_trail: {
+        if (h < 2048) return grid(g.red.trail_scent, h);
+        if (h >= 2610 && h < 2624)
+            // stop: excluded DoAntSimA.queen-machine-bytes
+            throw Fault("DoAntSimA.queen-machine-bytes: gap before save_record_table");
+        if (!g.trail_neighbours)
+            // stop: excluded DoAntSimA.queen-machine-bytes
+            throw Fault("DoAntSimA.queen-machine-bytes: missing loaded PherMapRT neighbours");
+        auto& bytes = *g.trail_neighbours;
+        if (h < 2304) return op(bytes.header[h - 2048]);
+        if (h < 2610) return op(bytes.shortage_format[h - 2304]);
+        auto& byte = bytes.descriptors[h - 2624];
+        const u8 before = byte;
+        const u8 result = op(byte);
+        if (byte != before) bytes.changed = true;
+        return result;
+    }
+    }
+    // stop: invalid
+    throw Fault("Unknown scent grid");
+}
+
+// recon: GetNestDir (src/simulation/strategy.c)
+u8 scent_at(Game& g, Scent field, i16 x, i16 y) {
+    return visit_scent(g, field, x, y, [](u8 value) { return value; });
+}
+
 // recon: AlarmHere (src/simulation/pheromones.c)
 void alarm_here(Game& g, i16 x, i16 y, i16 level) {
-    i16 v;
-
-    x >>= 1;
-    y >>= 1;
-    v = g.surface.alarm[x][y] + level;
-    if (v > 200) v = 200;
-    g.surface.alarm[x][y] = v;
+    visit_scent(g, Scent::alarm, x, y, [&](u8& byte) {
+        i16 v = byte + level;
+        if (v > 200) v = 200;
+        return byte = v;
+    });
 }
 
 // recon: AlarmHere2 (src/simulation/pheromones.c)
 void alarm_here2(Game& g, i16 x, i16 y, i16 level) {
-    i16 v;
-
-    x >>= 1;
-    y >>= 1;
-    v = g.surface.alarm[x][y];
-    if (v > level) return;
-    g.surface.alarm[x][y] = level;
+    visit_scent(g, Scent::alarm, x, y, [&](u8& byte) {
+        if (byte <= level) byte = level;
+        return byte;
+    });
 }
 
 // recon: JamScentBN (src/simulation/pheromones.c)
 // recon: JamScentRN (src/simulation/pheromones.c)
 // recon: JamScentBT (src/simulation/pheromones.c)
 // recon: JamScentRT (src/simulation/pheromones.c)
-void jam_scent(ScentGrid& grid, i16 x, i16 y, i16 scent) {
-    i16 v;
-
-    v = grid[x >> 1][y >> 1];
-    if (v < scent) grid[x >> 1][y >> 1] = scent;
+void jam_scent(Game& g, Scent field, i16 x, i16 y, i16 scent) {
+    visit_scent(g, field, x, y, [&](u8& byte) {
+        if (byte < scent) byte = scent;
+        return byte;
+    });
 }
 
 // recon: DecTSmell (src/simulation/pheromones.c)
 void dec_trail(Game& g, i16 x, i16 y, i16 red) {
-    i16 xh;
-    i16 yh;
-
-    xh = x >> 1;
-    yh = y >> 1;
-    if (red) {
-        if (g.red.trail_scent[xh][yh] != 0) g.red.trail_scent[xh][yh]--;
-    } else {
-        if (g.black.trail_scent[xh][yh] != 0) g.black.trail_scent[xh][yh]--;
-    }
+    visit_scent(g, red ? Scent::red_trail : Scent::black_trail, x, y, [](u8& byte) {
+        if (byte) --byte;
+        return byte;
+    });
 }
 
 // recon: GetSmellT (src/simulation/pheromones.c)

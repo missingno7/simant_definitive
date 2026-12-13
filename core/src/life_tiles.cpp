@@ -271,6 +271,7 @@ void set_ant_index(Game& g, i16 list, i16 index, i16 life, i16 column, i16 attri
                    i16 direction) {
     auto slot = [&](auto& ants) {
         if (index < 0 || index >= ants.end) return;
+        if (list <= 1) g.surface.displaced[index] = {};
         ants.x[index] = life;
         ants.y[index] = column;
         ants.type[index] = attribute;
@@ -898,7 +899,7 @@ i16 is_player_at(const Game& g, i16 plane, i16 x, i16 y) {
     switch (plane.raw()) {
     case 0:
     case 1:
-        life = g.surface.life[x][y];
+        life = surface_life_byte(g, x, y);
         break;
     case 2:
         life = nest_life_byte(g, Side::black, x, y);
@@ -1109,7 +1110,7 @@ i16 pickup_player_food(Game& g, i16 plane, i16 x, i16 y) {
             g.player.distance =
                 u32(get_dis(x, y, g.black.nest.last_hole[0], g.black.nest.last_hole[1]));
             g.player.previous_distance = g.player.distance + 1;
-            jam_scent(g.black.trail_scent, x, y, g.player.scent);
+            jam_scent(g, Scent::black_trail, x, y, g.player.scent);
         }
     } else {
         tile = get_map(g, plane, x, y);

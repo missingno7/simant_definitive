@@ -11,6 +11,7 @@ using simant::Game;
 using K = Command::Kind;
 
 struct Assets {
+    std::filesystem::path directory;
     simant::resources::Database graphics, shared;
     simant::resources::Font first, second, third, fourth, bios;
     simant::render::Renderer renderer;

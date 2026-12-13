@@ -11,6 +11,7 @@ namespace simant::oracle {
 
 // Decode once. The logical session and renderer use the same databases.
 struct Data {
+    std::filesystem::path directory;
     resources::Config config;
     resources::Database shared, graphics;
     explicit Data(const std::filesystem::path&);

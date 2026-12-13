@@ -12,6 +12,7 @@ void build_surface_list(Game& g) {
     i16 ant;
     auto& ants = g.surface.ants;
 
+    g.surface.displaced = {};
     ants.end = 0;
     for (x = 0; x < 128; x++) {
         for (y = 0; y < 64; y++) {
@@ -130,12 +131,13 @@ void count_ants(Game& g) {
 // recon: CompactListB (src/simulation/ant_lists.c)
 // recon: CompactListR (src/simulation/ant_lists.c)
 template <std::size_t N>
-static void compact(AntList<N>& ants) {
+static void compact(AntList<N>& ants, Surface* surface = nullptr) {
     i16 shift = 0;
     for (i16 i = 0; i < ants.end; i++) {
         if (ants.type[i]) {
             if (shift) {
                 i16 j = shift + i;
+                if (surface) surface->displaced[j] = surface->displaced[i];
                 ants.type[j] = ants.type[i];
                 ants.x[j] = ants.x[i];
                 ants.y[j] = ants.y[i];
@@ -145,11 +147,13 @@ static void compact(AntList<N>& ants) {
         } else
             shift--;
     }
+    if (surface)
+        for (i16 i = ants.end + shift; i < ants.end; ++i) surface->displaced[i] = {};
     ants.end += shift;
 }
 
 // recon: CompactListA (src/simulation/ant_lists.c)
-void compact_surface_list(Game& g) { compact(g.surface.ants); }
+void compact_surface_list(Game& g) { compact(g.surface.ants, &g.surface); }
 
 // recon: CompactListB (src/simulation/ant_lists.c)
 // recon: CompactListR (src/simulation/ant_lists.c)
@@ -160,7 +164,7 @@ void remove_surface_ant(Game& g, i16 index) {
     auto& ants = g.surface.ants;
     // stop: invalid
     if (index < 0 || index >= ants.end) throw Fault("RemoveFromAList: inactive index");
-    g.surface.life[ants.x[index]][ants.y[index]] = 0;
+    surface_life_byte(g, ants.x[index], ants.y[index]) = 0;
     if (ants.end > 0) ants.end--;
     i32 count = ants.end - index;
     i16 next = index + 1;
@@ -177,6 +181,8 @@ void remove_surface_ant(Game& g, i16 index) {
         }
         for (u16 i = 0; i < u16(count); ++i) slots[index + i] = slots[next + i];
     };
+    for (i16 i = index; i < ants.end; ++i) g.surface.displaced[i] = g.surface.displaced[i + 1];
+    g.surface.displaced[ants.end] = {};
     move(ants.x, "AlistX");
     move(ants.y, "AlistY");
     move(ants.mode, "AlistM");
@@ -233,6 +239,7 @@ i16 exit_hole(Game& g, i16 x, i16 y, i16 type, i16 mode, i16 status) {
     }
     if (i == 8) return 0;
     // Write even slot 1000 before compaction. No Life stamp here.
+    g.surface.displaced[ants.end] = {};
     ants.x[ants.end] = nx;
     ants.y[ants.end] = ny;
     ants.type[ants.end] = type;
@@ -262,12 +269,13 @@ void add_surface_ant(Game& g, i16 x, i16 y, i16 type, i16 mode, i16 status) {
     auto& ants = g.surface.ants;
     if (ants.end >= ant_ids::surface_limit) return;
     i16 n = ants.end;
+    g.surface.displaced[n] = {};
     ants.x[n] = x;
     ants.y[n] = y;
     ants.mode[n] = mode;
     ants.type[n] = type;
     ants.status[n] = status;
-    g.surface.life[x][y] = type;
+    surface_life_byte(g, x, y) = type;
     ants.end++;
 }
 

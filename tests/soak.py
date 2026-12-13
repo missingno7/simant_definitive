@@ -78,7 +78,7 @@ def main():
                     if stop == "ok":
                         if int(length) != args.passes:
                             raise ValueError(f"incomplete game for seed {seed}")
-                    elif stop in ("InitSow", "GetOutB", "GetOutR"):
+                    elif stop in ("InitSow", "GetOutB", "GetOutR", "DoAntSimA.queen-machine-bytes"):
                         stops[stop] += 1
                     else:
                         raise ValueError(f"unexpected stop for seed {seed}: {stop}")
@@ -104,7 +104,7 @@ def main():
         print(f"{kind:37} {admitted[kind]:8} {refused[kind]:8}")
     print(f"{args.games} games from seed {args.seed}, {passes} passes, {steps} steps, "
           f"{admitted.total()} admitted, {refused.total()} refused, "
-          f"{stops.total()} zero-seed stops {dict(stops)}")
+          f"{stops.total()} recorded stops {dict(stops)}")
     if args.compare:
         print(f"All {args.games} game digests match {args.compare}")
     return 0

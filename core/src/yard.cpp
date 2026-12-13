@@ -744,7 +744,7 @@ void foot_fall(Game& g, i16 x, i16 y, ActionInput& action) {
                         a = find_surface_ant(g, i, j);
                         if (a >= 0) {
                             dead_ant_here(g, i, j, g.surface.ants.type[a] & 0x80);
-                            g.surface.ants.type[a] = 0;
+                            clear_surface_slot(g.surface, a);
                         }
                     } else
                         yellow_death(g, 5, action);
@@ -768,7 +768,8 @@ void mower_fall(Game& g, i16 /*x*/, i16 /*y*/, ActionInput& action) {
     while (i > 0) {
         i--;
         if (g.surface.ants.type[i] != 0 && g.sim.rand4() != 0) {
-            g.surface.ants.type[i] = g.surface.life[g.surface.ants.x[i]][g.surface.ants.y[i]] = 0;
+            surface_life_byte(g, g.surface.ants.x[i], g.surface.ants.y[i]) = 0;
+            clear_surface_slot(g.surface, i);
         }
     }
     if (g.creatures.spider.enabled != 0 && g.sim.rand4() != 0) kill_spider(g);

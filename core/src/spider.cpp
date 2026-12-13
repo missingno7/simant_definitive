@@ -236,8 +236,8 @@ void move_spider(Game& g, ActionInput& input) {
                         g.black.eaten++;
                         spider.corpse_base = 0;
                     }
-                    g.surface.life[ants.x[spider.target]][ants.y[spider.target]] = 0;
-                    ants.type[spider.target] = 0;
+                    surface_life_byte(g, ants.x[spider.target], ants.y[spider.target]) = 0;
+                    clear_surface_slot(g.surface, spider.target);
                 } else {
                     spider.target = -2;
                     goto done;
@@ -393,7 +393,6 @@ i16 spider_found_ant(const Game& g) {
 // recon: SpiderScan (src/simulation/spider.c)
 i16 spider_scan(Game& g, const ActionInput& input) {
     auto& spider = g.creatures.spider;
-    auto& ants = g.surface.ants;
     i16 dir = ((spider.direction - 2) & 7) << 5;
     i16 sx = spider.x >> 4;
     i16 sy = spider.y >> 4;
@@ -419,7 +418,7 @@ i16 spider_scan(Game& g, const ActionInput& input) {
                     laser_fire(g, input);
                 if (g.sim.rand4()) {
                     g.surface.life[x][y] = 0;
-                    ants.type[found] = 0;
+                    clear_surface_slot(g.surface, found);
                     dead_ant_here(g, x, y, life & 0x80);
                     killed++;
                 }

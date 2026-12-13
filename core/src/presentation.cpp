@@ -1214,7 +1214,10 @@ void yellow_death(Game& g, i16 cause, ActionInput& input) {
                 p.reborn_y = list.y[i];
                 p.reborn_x = list.x[i];
                 // T < 0x68 includes a black queen head across the right edge.
-                if (plane == 1) g.surface.life[p.reborn_x][p.reborn_y] = 0;
+                if (plane == 1) {
+                    g.surface.displaced[i] = {};
+                    surface_life_byte(g, p.reborn_x, p.reborn_y) = 0;
+                }
                 else nest_life_byte(g, plane == 2 ? Side::black : Side::red, p.reborn_x, p.reborn_y) = 0;
                 found = egg ? i16{1} : i16{2};
                 p.plane = plane;

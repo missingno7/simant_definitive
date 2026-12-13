@@ -403,10 +403,10 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
     else if (fn == "SmoothAlarm") smooth_alarm(g);
     else if (fn == "AlarmHere") alarm_here(g, a(0), a(1), a(2));
     else if (fn == "AlarmHere2") alarm_here2(g, a(0), a(1), a(2));
-    else if (fn == "JamScentBN") jam_scent(g.black.home_scent, a(0), a(1), a(2));
-    else if (fn == "JamScentRN") jam_scent(g.red.home_scent, a(0), a(1), a(2));
-    else if (fn == "JamScentBT") jam_scent(g.black.trail_scent, a(0), a(1), a(2));
-    else if (fn == "JamScentRT") jam_scent(g.red.trail_scent, a(0), a(1), a(2));
+    else if (fn == "JamScentBN") jam_scent(g, Scent::black_home, a(0), a(1), a(2));
+    else if (fn == "JamScentRN") jam_scent(g, Scent::red_home, a(0), a(1), a(2));
+    else if (fn == "JamScentBT") jam_scent(g, Scent::black_trail, a(0), a(1), a(2));
+    else if (fn == "JamScentRT") jam_scent(g, Scent::red_trail, a(0), a(1), a(2));
     else if (fn == "DecTSmell") dec_trail(g, a(0), a(1), a(2));
     else if (fn == "GetSmellT") std::cout << get_smell_t(g, a(0), a(1), a(2), a(3)).raw();
     else if (fn == "SetAntIndex") set_ant_index(g, a(0), a(1), a(2), a(3), a(4), a(5), a(6));

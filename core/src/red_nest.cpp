@@ -356,6 +356,12 @@ void sim_egg_r(Game& g, i16 x, i16 y) {
 }
 
 // recon: SimQueenR (src/simulation/red_nest.c)
+static void stamp_queen_r(Game& g, i16 x, i16 y, u8 type) {
+    nest_life_byte(g, Side::red, x, y) = type;
+    if (x >= 64) track_queen_stamp(g.surface, x, y, type);
+}
+
+// recon: SimQueenR (src/simulation/red_nest.c)
 void sim_queen_r(Game& g, i16 x, i16 y, i16 caste, i16 attr) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
@@ -366,7 +372,7 @@ void sim_queen_r(Game& g, i16 x, i16 y, i16 caste, i16 attr) {
     if (caste == 12) {
         if (g.sim.rand64() == 0) {
             if (g.red.health == 0) {
-                nest_life_byte(g, Side::red, x, y) = ants.type[g.ant_index] = 0;
+                stamp_queen_r(g, x, y, ants.type[g.ant_index] = 0);
                 forced_picture(g, 10016);
                 return;
             }
@@ -378,15 +384,15 @@ void sim_queen_r(Game& g, i16 x, i16 y, i16 caste, i16 attr) {
             ants.type[g.ant_index] = 0;
             g.red.queens--;
         }
-        nest_life_byte(g, Side::red, x, y) = type;
+        stamp_queen_r(g, x, y, type);
         if (g.controls.silly != 0)
             request_balloon(g, "QueenBalloons", g.view.balloons.queen, x, y, 3);
     } else if (caste == 13) {
         type = ants.type[g.ant_index];
-        nest_life_byte(g, Side::red, x, y) = type;
+        stamp_queen_r(g, x, y, type);
         if (g.red.queens > 0 && lost_head_r(g, x, y, type)) {
             g.red.queens--;
-            nest_life_byte(g, Side::red, x, y) = ants.type[g.ant_index] = 0;
+            stamp_queen_r(g, x, y, ants.type[g.ant_index] = 0);
             return;
         }
         nx = x + g.tables.dx[(attr ^ 0xfc) & 7];
@@ -422,13 +428,13 @@ i16 queen_move_r(Game& g, i16 x, i16 y, i16 dir_hint) {
         opp = (dir_hint ^ 0xfc) & 7;
         new_col = x + g.tables.dx[opp];
         new_row = y + g.tables.dy[opp];
-        nest_life_byte(g, Side::red, new_col, new_row) = 0;
+        stamp_queen_r(g, new_col, new_row, 0);
         index = find_nest_ant(nest, new_col, new_row, (dir_hint & 7) + 0xe8);
         if (index >= 0 && ants.type[index] != 0) {
             ants.x[index] = x;
             ants.y[index] = y;
             ants.type[index] = dir - 0x18;
-            nest_life_byte(g, Side::red, x, y) = dir - 0x18;
+            stamp_queen_r(g, x, y, ants.type[index]);
         }
         return 1;
     }
@@ -457,7 +463,7 @@ void kill_tail_r(Game& g, i16 index) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     ants.type[index] = 0;
-    nest_life_byte(g, Side::red, ants.x[index], ants.y[index]) = 0;
+    stamp_queen_r(g, ants.x[index], ants.y[index], 0);
 }
 
 // recon: LostHeadR (src/simulation/red_nest.c)
@@ -517,7 +523,7 @@ i16 try_move_dir_r(Game& g, i16 x, i16 y, i16 dir) {
         return get_out_r(g, x);
     if (nest.terrain[dx][dy] >= 0x1c) return 0;
     nest.life[dx][dy] = (ants.type[g.ant_index] & 0xf8) | dir;
-    nest_life_byte(g, Side::red, x, y) = 0;
+    stamp_queen_r(g, x, y, 0);
     ants.x[g.ant_index] = dx;
     ants.y[g.ant_index] = dy;
     ants.type[g.ant_index] = nest.life[dx][dy];

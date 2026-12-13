@@ -12,7 +12,7 @@ using Kind = Command::Kind;
 namespace fs = std::filesystem;
 
 Data::Data(const fs::path& path)
-    : config(resources::read_config(path)), shared(resources::read_database(path, "SHARED")),
+    : directory(path), config(resources::read_config(path)), shared(resources::read_database(path, "SHARED")),
       graphics(resources::read_database(path, "HCEGANT")) {}
 
 // initStuff / PrepareStrings (src/resources/game_strings.c). Logical IDs
@@ -20,7 +20,7 @@ Data::Data(const fs::path& path)
 void Data::prepare(Game& g) const {
     namespace res = simant::resources;
     if (config.mode != 8) throw Fault("logical-v2: expected VGA display mode V");
-    res::prepare_session(g, shared, graphics);
+    res::prepare_session(g, shared, graphics, directory);
     const auto& view = g.view;
     const auto& edit = std::get<res::Window>(graphics.at(0, 0).value);
     const auto& rect = edit.objects.at(4).bounds;

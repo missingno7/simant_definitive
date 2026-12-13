@@ -31,6 +31,64 @@ auto& nest_life_byte(State& g, Side side, i16 x, i16 y) {
     return ants.status[k - 4 * size];
 }
 
+// recon: DoAntSimA (src/simulation/surface_ants.c)
+// DoAntSimA.queen-live-slot. Both subscripts are still ints here, even
+// on a move through 255. The destination can be a different named object.
+template<class State>
+auto& surface_life_byte(State& g, i16 x, i16 y) {
+    if (x < 128 && y < 64) return g.surface.life[x][y];
+    // stop: invalid
+    if (x < 0 || x > 256 || y < 0 || y > 256) throw Fault("DoAntSimA.queen-live-slot: LifeA coordinates");
+    const i16 d = 64 * x + y;
+    if (d < 8192) return g.surface.life[d >> 6][d & 63];
+    if (d < 12288) return g.black.nest.life[(d - 8192) >> 6][d & 63];
+    if (d < 16384) return g.red.nest.life[(d - 12288) >> 6][d & 63];
+    return g.surface.ants.x[d - 16384];
+}
+
+// recon: DoAntSimA (src/simulation/surface_ants.c)
+inline u8& surface_map_byte(Game& g, i16 x, i16 y) {
+    if (x < 128 && y < 64) return g.surface.terrain[x][y];
+    // stop: invalid
+    if (x < 0 || x > 256 || y < 0 || y > 256) throw Fault("DoAntSimA.queen-live-slot: MapA coordinates");
+    const i16 d = 64 * x + y;
+    if (d < 8192) return g.surface.terrain[d >> 6][d & 63];
+    if (d < 12288) return g.black.nest.terrain[(d - 8192) >> 6][d & 63];
+    if (d < 16384) return g.red.nest.terrain[(d - 12288) >> 6][d & 63];
+    return g.black.nest.exits[(d - 16384) >> 6][d & 63];
+}
+
+// recon: SimQueenR (src/simulation/red_nest.c)
+// A fresh exception requires a live red queen stamp on this exact axis.
+inline void track_queen_stamp(Surface& s, i16 x, i16 y, u8 type) {
+    const i16 k = 64 * (x - 64) + y;
+    constexpr i16 size = ant_ids::surface_limit + 1;
+    if (k < 0 || k >= 2 * size) return;
+    const i16 i = k % size;
+    auto& byte = k < size ? s.displaced[i].x : s.displaced[i].y;
+    byte = 0;
+    if (i < s.ants.end && s.ants.type[i] &&
+        (type == 226 || type == 234 || (x == 64 && type >= 237 && type <= 239)))
+        byte = type;
+}
+
+// recon: DoAntSimA (src/simulation/surface_ants.c)
+inline void move_surface_slot(Surface& s, i16 i, i16 x, i16 y) {
+    auto& mark = s.displaced[i];
+    if (mark.x >= 128 && mark.x == s.ants.x[i] && u8(x) >= 128) mark.x = x;
+    else mark.x = 0;
+    if (mark.y >= 64 && mark.y == s.ants.y[i] && u8(y) >= 64) mark.y = y;
+    else mark.y = 0;
+    s.ants.x[i] = x;
+    s.ants.y[i] = y;
+}
+
+// recon: DoAntSimA (src/simulation/surface_ants.c)
+inline void clear_surface_slot(Surface& s, i16 i) {
+    s.ants.type[i] = 0;
+    s.displaced[i] = {};
+}
+
 // Flat LifeA probes by DoAntLions and FootFall only. Keep the original
 // coordinates for list lookups and all subsequent actions.
 u8 probe_surface_life(const Game& g, i16 x, i16 y);

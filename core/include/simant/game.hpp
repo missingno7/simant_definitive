@@ -44,7 +44,19 @@ struct AntList {
     i16 end; // exclusive, including tombstones
 };
 
+// DoAntSimA.queen-machine-bytes. Only the reachable prefix of the
+// descriptor table is visible to the red trail. None of this is saved.
+struct TrailNeighbours {
+    Array<u8, 256> header;
+    Array<u8, 306> shortage_format;
+    Array<u8, 1601> descriptors;
+    bool changed{};
+};
+
 struct Surface {
+    // Diagnostic only. Follow each displaced byte with its live record.
+    struct Displacement { u8 x, y; };
+    Array<Displacement, ant_ids::surface_limit.raw() + 1> displaced;
     SurfaceGrid terrain, life; // [x][y] on every plane
     AntList<ant_ids::surface_limit.raw()> ants;
     ScentGrid alarm, reserved_scent;
@@ -386,6 +398,7 @@ struct Game {
     Game();
 
     Surface surface;
+    std::optional<TrailNeighbours> trail_neighbours;
     Colony black, red;
     u16 black_mode_residue; // DoAntSimA.high-mode, unowned word after SpidX
     i16 ant_index; // shared descending list cursor

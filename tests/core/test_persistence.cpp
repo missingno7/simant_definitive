@@ -239,6 +239,25 @@ void inactive_coordinates() {
     a.y[1] = 226;
     load(copy, save(g));
     CHECK(copy.black.nest.life[1][34] == 17);
+    // Formerly rejected file bytes are reachable after movement.
+    // The full input pair addresses LifeA linearly, even across a plane.
+    a.type[0] = 17;
+    a.x[0] = 128;
+    a.y[0] = 0;
+    // Keep the inclusive black slot from subsequently clearing (0,0).
+    g.black.nest.ants.x[0] = 1;
+    load(copy, save(g));
+    CHECK(copy.black.nest.life[0][0] == 17 && copy.surface.ants.x[0] == 128);
+    a.x[0] = 0;
+    a.y[0] = 64;
+    load(copy, save(g));
+    CHECK(copy.surface.life[1][0] == 17 && copy.surface.ants.y[0] == 64);
+    // A higher slot can change the next X before the descending read.
+    a.x[1] = 255;
+    a.y[1] = 64;
+    a.type[1] = 31;
+    load(copy, save(g));
+    CHECK(copy.surface.ants.x[0] == 31 && copy.surface.life[32][0] == 17);
     // B deposits first. The unused red slot at (0,0) overwrites its spill.
     g.black.nest.ants.x[0] = 64;
     g.black.nest.ants.type[0] = 98;
@@ -270,8 +289,6 @@ void errors() {
     bad(48133, 4, "ListIndexA");
     bad(48135, 2, "ListIndexB");
     bad(48137, 2, "ListIndexR");
-    bad(24576, 128, "AlistX");
-    bad(25576, 64, "AlistY");
     bad(48054, 4, "CurGameType");
     bad(48142, 4, "MapPlane");
     bad(48342, 5, "YardMode");

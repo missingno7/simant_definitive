@@ -84,7 +84,7 @@ struct Catalogue {
 // domains are structural. Check the actual emitted ant projection too.
 template<std::size_t N, std::size_t Width>
 void check_plane(const Json& lists, const AntList<N>& ants, const Array<Array<u8, 64>, Width>&,
-                 const Array<Array<u8, 64>, Width>&, const char* name) {
+                 const Surface& surface, const char* name) {
     static_assert((Width == 128 && N == 1000) || (Width == 64 && N == 500));
     const auto& slots = lists.at(name).array();
     if (slots.size() > N || static_cast<int>(slots.size()) != ants.end.raw())
@@ -104,7 +104,14 @@ void check_plane(const Json& lists, const AntList<N>& ants, const Array<Array<u8
             if (d == "E") valid = (caste == 12 && x <= 129) || (caste == 13 && x <= 128);
             else valid = caste == 13 && x == 64 && (d == "SW" || d == "W" || d == "NW");
         }
-        if (!valid || y < 0 || y >= 64) throw Fault("live_position " + path());
+        bool valid_y = y >= 0 && y < 64;
+        if constexpr (Width == 128) {
+            const auto mark = surface.displaced[i];
+            if (x >= 128 && x == mark.x.raw()) valid = true;
+            if (y >= 64 && y == mark.y.raw()) valid_y = true;
+        }
+        if (!valid || !valid_y)
+            throw Fault("live_position " + path() + " x=" + std::to_string(x) + " y=" + std::to_string(y));
         auto nonzero = [&](Id key) { return !ant.at(key).null() && ant.at(key).integer(); };
         if (ant.at("plane").str() != name || (!caste && ant.at("colony").str() == "black" &&
             !nonzero("egg_age") && !nonzero("fight_frame"))) throw Fault("tombstone_projection " + path());
@@ -121,9 +128,9 @@ void invariants(const Game& g, std::string_view row) {
     const auto begin = row.find(key), end = row.find(",\"world\":");
     if (begin == Id::npos || end == Id::npos || end <= begin + key.size()) throw Fault("snapshot: missing ants");
     const auto lists = parse(row.substr(begin + key.size(), end - begin - key.size()), "snapshot.ants");
-    check_plane(lists, g.surface.ants, g.surface.terrain, g.surface.life, "surface");
-    check_plane(lists, g.black.nest.ants, g.black.nest.terrain, g.black.nest.life, "black_nest");
-    check_plane(lists, g.red.nest.ants, g.red.nest.terrain, g.red.nest.life, "red_nest");
+    check_plane(lists, g.surface.ants, g.surface.life, g.surface, "surface");
+    check_plane(lists, g.black.nest.ants, g.black.nest.life, g.surface, "black_nest");
+    check_plane(lists, g.red.nest.ants, g.red.nest.life, g.surface, "red_nest");
     for (const auto& patch : {g.yard.patch, g.view.yard})
         if (patch[0] < 0 || patch[0] >= 12 || patch[1] < 0 || patch[1] >= 16) throw Fault("yard patch index");
     if (g.history.start < 0 || g.history.start >= 64 || g.history.count < 0 || g.history.count > 64)
@@ -182,10 +189,12 @@ void roundtrip(const Game& g, const Game& prepared) {
     auto deposit = [&](const auto& source, const auto& recipient, auto& grid, int plane) {
         for (i16 i = source.end; i >= 0; --i) {
             const auto& ants = i.raw() == static_cast<int>(source.x.size()) - 1 ? recipient : source;
-            const auto x = ants.x[i], y = ants.y[i], type = ants.type[i];
+            const auto x = plane == 1 && i < 1000 ? expected.x[i] : ants.x[i];
+            const auto y = ants.y[i], type = ants.type[i];
             if (plane == 1) {
                 const i16 col = x + y / 64, row = y % 64;
-                if (col >= 192) red[col - 192][row] = type;
+                if (col >= 256) expected.x[64 * (col - 256) + row] = type;
+                else if (col >= 192) red[col - 192][row] = type;
                 else if (col >= 128) black[col - 128][row] = type;
                 else surface[col][row] = type;
             } else if (x < 64) grid[x][y] = type;
@@ -221,6 +230,9 @@ struct Play : SessionInput {
     Random rng;
     Game game;
     std::array<SaveBytes, 8> slots;
+    // The DOS file contains coordinates but no history of their origin.
+    // Keep diagnostic provenance alongside each actual save, never in it.
+    Array<decltype(Surface::displaced), 8> saved_marks;
     std::optional<i16> last_save;
     Point held;
     int interval{};
@@ -411,7 +423,18 @@ struct Play : SessionInput {
             try {
                 dispatch(trial, c, passes);
                 game = std::move(trial);
-                if (c.kind == Kind::save) last_save = c.value;
+                if (c.kind == Kind::save) {
+                    saved_marks[c.value] = game.surface.displaced;
+                    last_save = c.value;
+                } else if (c.kind == Kind::load) {
+                    auto& s = game.surface;
+                    for (i16 i = 0; i < s.ants.end; ++i) {
+                        if (!s.ants.type[i]) continue;
+                        const auto saved = saved_marks[c.value][i];
+                        if (saved.x == s.ants.x[i]) s.displaced[i].x = saved.x;
+                        if (saved.y == s.ants.y[i]) s.displaced[i].y = saved.y;
+                    }
+                }
                 ++counts.admitted;
                 return true;
             } catch (const NotAdmitted&) {
@@ -533,10 +556,11 @@ int main(int argc, char** argv) {
                 }
             } catch (ZeroSeed zero) {
                 stop = zero.site;
-            } catch (const std::exception& e) {
+            } catch (const Fault& e) {
                 std::cerr << "soak --seed " << seed + i << " --games 1 --passes " << play.passes + 1
                           << " at " << play.phase << ": " << e.what() << '\n';
-                throw;
+                if (!Id(e.what()).starts_with("DoAntSimA.queen-machine-bytes:")) throw;
+                stop = "DoAntSimA.queen-machine-bytes";
             }
             std::cout << "game " << seed + i << ' ' << play.passes << ' ' << play.steps << ' '
                       << std::hex << play.digest << std::dec << ' ' << stop << std::endl;

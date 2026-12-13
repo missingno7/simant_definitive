@@ -39,7 +39,7 @@ void kill_some(Game& g, i16 kind, ActionInput& a) {
             if (!(type & 0x80) || is_player_at(g, 1, ants.x[i], ants.y[i])) continue;
             dead_ant_here(g, ants.x[i], ants.y[i], 1);
         }
-        ants.type[i] = 0;
+        clear_surface_slot(g.surface, i);
         if (++n > 50) break;
     }
     compact_surface_list(g);

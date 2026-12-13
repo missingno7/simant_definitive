@@ -157,21 +157,19 @@ void rebuild(Game& g, const AntList<N>& ants, char list) {
         throw Fault(std::string("DoLoadInitializations: ListIndex") + list);
     for (i16 i = ants.end; i >= 0; --i) {
         const u8 x = ants.x[i], y = ants.y[i];
-        // LifeR can stamp a red queen segment into AlistX or AlistY,
-        // including a tombstone or the inclusive extra slot.
-        const bool surface = list == 'A';
-        const bool bad_x = surface ? x >= 128 && (x & 0xf0) != 0xe0 : x > 129;
-        if (bad_x || (y >= 64 && !(surface && (y & 0xf0) == 0xe0)))
+        if (list == 'A') {
+            // Displaced records can have moved since the last queen stamp.
+            // Every byte pair is addressable, including the inactive tail.
+            surface_life_byte(g, x, y) = ants.type[i];
+            continue;
+        }
+        if (x > 129 || y >= 64)
             // stop: invalid
             throw Fault(std::string("DoLoadInitializations: ") + list +
-                        (bad_x ? "listX[" : "listY[") + std::to_string(i.raw()) + "]");
-        if (surface) {
-            // LifeA, LifeB and LifeR are consecutive (src/simulation/maps_lists.c).
-            const i16 offset = 64 * x + y;
-            if (offset < 8192) g.surface.life[offset >> 6][offset & 63] = ants.type[i];
-            else if (offset < 12288) g.black.nest.life[(offset - 8192) >> 6][offset & 63] = ants.type[i];
-            else g.red.nest.life[(offset - 12288) >> 6][offset & 63] = ants.type[i];
-        } else nest_life_byte(g, list == 'B' ? Side::black : Side::red, x, y) = ants.type[i];
+                        (x > 129 ? "listX[" : "listY[") + std::to_string(i.raw()) + "]");
+        nest_life_byte(g, list == 'B' ? Side::black : Side::red, x, y) = ants.type[i];
+        if (list == 'R' && x >= 64 && i < ants.end && ants.mode[i] == ant_ids::queen_mode)
+            track_queen_stamp(g.surface, x, y, ants.type[i]);
     }
 }
 
@@ -186,6 +184,7 @@ void post_load(Game& g, i16 cached_terrain) {
 
     auto& black = g.black.nest;
     auto& red = g.red.nest;
+    surface.displaced = {};
     surface.life = {};
     black.life = {};
     red.life = {};
@@ -207,6 +206,9 @@ void post_load(Game& g, i16 cached_terrain) {
 
 // recon: SaveGame (src/ui/save_load.c)
 SaveBytes save(const Game& g) {
+    if (g.trail_neighbours && g.trail_neighbours->changed)
+        // stop: excluded DoAntSimA.queen-machine-bytes
+        throw Fault("DoAntSimA.queen-machine-bytes: changed save_record_table");
     SaveBytes result;
     result.reserve(stream_size());
     for (auto r : records) {
@@ -220,6 +222,9 @@ SaveBytes save(const Game& g) {
 
 // recon: LoadGame (src/ui/save_load.c)
 void load(Game& g, std::span<const std::uint8_t> bytes) {
+    if (g.trail_neighbours && g.trail_neighbours->changed)
+        // stop: excluded DoAntSimA.queen-machine-bytes
+        throw Fault("DoAntSimA.queen-machine-bytes: changed save_record_table");
     g.dirty = 0;
     pre_load(g);
     const i16 cached_terrain = g.surface.terrain_set;

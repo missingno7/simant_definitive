@@ -1,3 +1,5 @@
+#include "simant/life_tiles.hpp"
+#include "simant/pheromones.hpp"
 #include "simant/strategy.hpp"
 #include "simant/food_water_counts.hpp"
 #include "simant/presentation.hpp"
@@ -171,8 +173,8 @@ void force_mode_a(Game& g, i16 index, i16 caste, i16 mode) {
     case 3:
     case 7:
         g.surface.ants.type[index] -= 8;
-        if (g.surface.terrain[g.surface.ants.x[index]][g.surface.ants.y[index]] < 0x48)
-            g.surface.terrain[g.surface.ants.x[index]][g.surface.ants.y[index]] = 0x48;
+        if (surface_map_byte(g, g.surface.ants.x[index], g.surface.ants.y[index]) < 0x48)
+            surface_map_byte(g, g.surface.ants.x[index], g.surface.ants.y[index]) = 0x48;
         [[fallthrough]];
     case 2:
     case 6:
@@ -400,9 +402,9 @@ i16 get_forage_dir(Game& g, i16 x, i16 y, i16 dir, i16 attribute) {
     yCell = y >> 1;
     plane = attribute & 0x80;
     if (plane)
-        current = g.red.trail_scent[xCell][yCell];
+        current = scent_at(g, Scent::red_trail, x, y);
     else
-        current = g.black.trail_scent[xCell][yCell];
+        current = scent_at(g, Scent::black_trail, x, y);
 
     best = 0;
     bestDir = g.sim.rand8();
@@ -446,9 +448,9 @@ i16 get_nest_dir(Game& g, i16 x, i16 y, i16 dir, i16 type) {
     nx = bounce(g, x, y);
     if (nx) return (nx - 1) & 7;
     if (plane)
-        current = g.red.home_scent[xCell][yCell];
+        current = scent_at(g, Scent::red_home, x, y);
     else
-        current = g.black.home_scent[xCell][yCell];
+        current = scent_at(g, Scent::black_home, x, y);
     if (current) {
         best = 0;
         bestDir = 0;

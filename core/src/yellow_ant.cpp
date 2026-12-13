@@ -75,9 +75,9 @@ void do_ant_move_y(Game& g, ActionInput& input) {
     if (p.plane == 1) {
         if (p.scent > 0 && (p.type == 0x18 || p.type == 0x38)) {
             if (p.color == 0)
-                jam_scent(g.black.trail_scent, p.x, p.y, p.scent);
+                jam_scent(g, Scent::black_trail, p.x, p.y, p.scent);
             else
-                jam_scent(g.red.trail_scent, p.x, p.y, p.scent);
+                jam_scent(g, Scent::red_trail, p.x, p.y, p.scent);
             if (p.scent > 10) p.scent--;
         }
         if (p.drop_alarm != 0) alarm_here(g, p.x, p.y, 50);
@@ -632,6 +632,7 @@ void yellow_fight(Game& g, i16 list, i16 index, ActionInput& input) {
             set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0xff);
             if (list <= 1) dead_ant_here(g, x, y, life & 0x80);
             life = 0;
+            if (list <= 1) g.surface.displaced[index] = {};
             if (p.command == 3 && p.plane == p.target_plane && p.target_index == index)
                 reset_yellow_vars(g, p.plane, p.x, p.y);
         } else {

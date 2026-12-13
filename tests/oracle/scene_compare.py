@@ -16,7 +16,7 @@ import sys
 import tempfile
 import types
 
-from sim_compare import address, b, formats, leaders, messages, r, sine
+from sim_compare import address, b, formats, function_name, leaders, messages, r, sine
 
 
 def signed(x):
@@ -108,6 +108,7 @@ class Video(b.Machine):
             self.cb[name] = b.Callback(0, lambda: None)
 
     def hook(self, name, target, words=0, handler=lambda: None):
+        target = function_name(target)
         entry = b.symbol(target)
         self.cpu.mem_write(address(name), b.words(entry["off"], entry["seg"]))
         self.cb[target] = b.Callback(words, handler)

@@ -7,7 +7,7 @@ namespace play {
 using namespace simant;
 
 Assets::Assets(const std::filesystem::path& dir)
-    : graphics(resources::read_database(dir,"HCEGANT")), shared(resources::read_database(dir,"SHARED")),
+    : directory(dir), graphics(resources::read_database(dir,"HCEGANT")), shared(resources::read_database(dir,"SHARED")),
       first(resources::read_font(dir,1)), second(resources::read_font(dir,2)),
       third(resources::read_font(dir,3)), fourth(resources::read_font(dir,4)),
       bios(resources::read_bios_font(dir)), renderer(graphics,shared,first,second,third,fourth,bios) {
@@ -38,7 +38,7 @@ int mode_number(std::string_view mode) {
 
 Session::Session(const Assets& assets, int mode, unsigned seed)
     : storage(std::make_unique<Game>()), art(assets) {
-    resources::prepare_session(*storage,assets.shared,assets.graphics);
+    resources::prepare_session(*storage,assets.shared,assets.graphics,assets.directory);
     articles=information_cards(game());
     for (const auto& entry:articles)
         for (const auto& link:entry.second.links)

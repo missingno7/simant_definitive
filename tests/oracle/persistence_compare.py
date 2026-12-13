@@ -325,6 +325,14 @@ def suite(exe):
     # Terrain cache miss, paused spider palp draw and scent -> normal view.
     offsets = {n: pos for _, pos, _, _, n in formats.save_layout()}
 
+    # DoAntSimA.queen-live-slot. Moved X and Y bytes are no longer
+    # necessarily queen codes. Include the first AlistX alias of LifeA.
+    for x, y in ((128, 0), (0, 64), (225, 29), (22, 255), (255, 65)):
+        data = bytearray(saved)
+        for key, value in (("AlistX", x), ("AlistY", y), ("AlistT", 17)):
+            data[offsets[key]] = value
+        compare(exe, data=bytes(data))
+
     def directed(game=1, **changes):
         data = bytearray(saved)
         for name, value in changes.items():

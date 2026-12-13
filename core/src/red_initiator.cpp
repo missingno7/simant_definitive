@@ -65,20 +65,19 @@ void do_red_initiator(Game& g, i16 i, ActionInput& action) {
     if (dir < 0) {
         if (g.sim.below(10) == 0)
             g.initiator.task = 0;
-        g.surface.life[x][y] = ants.type[i];
+        surface_life_byte(g, x, y) = ants.type[i];
     } else {
         nx = g.tables.dx[dir] + x;
         ny = g.tables.dy[dir] + y;
-        if ((life = g.surface.life[nx][ny]) == 0) {
-            ants.type[i] = g.surface.life[nx][ny] = caste | dir;
-            g.surface.life[x][y] = 0;
-            ants.x[i] = nx;
-            ants.y[i] = ny;
+        if ((life = surface_life_byte(g, nx, ny)) == 0) {
+            ants.type[i] = surface_life_byte(g, nx, ny) = caste | dir;
+            surface_life_byte(g, x, y) = 0;
+            move_surface_slot(g.surface, i, nx, ny);
         } else if (is_yellow_ant(life) == 1) {
             yellow_fight(g, 1, i, action);
         } else if (life > 0x7f) {
             ants.type[i] = rand_turn(g, t & 7) | caste;
-            g.surface.life[x][y] = ants.type[i];
+            surface_life_byte(g, x, y) = ants.type[i];
         }
     }
 }
