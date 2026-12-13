@@ -131,7 +131,7 @@ void invariants(const Game& g, std::string_view row) {
     check_plane(lists, g.surface.ants, g.surface.life, g.surface, "surface");
     check_plane(lists, g.black.nest.ants, g.black.nest.life, g.surface, "black_nest");
     check_plane(lists, g.red.nest.ants, g.red.nest.life, g.surface, "red_nest");
-    for (const auto& patch : {g.yard.patch, g.view.yard})
+    for (const auto& patch : {g.yard.patch, g.yard.selected})
         if (patch[0] < 0 || patch[0] >= 12 || patch[1] < 0 || patch[1] >= 16) throw Fault("yard patch index");
     if (g.history.start < 0 || g.history.start >= 64 || g.history.count < 0 || g.history.count > 64)
         throw Fault("history index");

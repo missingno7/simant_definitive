@@ -1,3 +1,4 @@
+#include "simant/world_generation.hpp"
 #include "session_internal.hpp"
 #include "simant/session.hpp"
 
@@ -227,19 +228,6 @@ void open_window(Game& g, Window window, EditInput& edit) {
     }
 }
 
-// recon: SetGoalsY (src/ui/yellow_commands.c)
-void set_goals(Player& p, i16 plane, i16 x, i16 y) {
-    constexpr i16 surface = 1;
-    p.goal_plane = plane ? plane : surface;
-    p.goal_x = x;
-    p.goal_y = y;
-    p.crazy_count = -2;
-    if (plane >= 2 && y < 2) {
-        if (x <= 0) p.goal_x = 1;
-        else if (x >= 63) p.goal_x = 62;
-    }
-}
-
 // recon: processEdit (src/ui/yellow_commands.c)
 // Single or double selection on a visible tile with the normal tool.
 void select_tile(Game& g, i16 x, i16 y, bool dig, ActionInput& action) {
@@ -265,32 +253,7 @@ void select_tile(Game& g, i16 x, i16 y, bool dig, ActionInput& action) {
         // recon: myButton (src/ui/view_dialog_helpers.c)
         trace_audio(g, "snd_service_pending");
     }
-    p.died = 0;
-    if (!dig) {
-        if (is_player_at(g, p.plane, x, y) == 1) {
-            if (get_life(g, p.plane, x, y) != 0xfe) {
-                // effect: rule tutorial-observations
-                g.lesson_temp = 1;
-                if (p.plane != v.plane) set_view_plane(g, p.plane, action.edit);
-                center_view(g, p.x, p.y, action.edit);
-            }
-            return;
-        }
-        p.command = 0;
-    } else {
-        const auto goal = tile_action(g, v.plane, x, y);
-        if (goal.life >= 0) {
-            p.target_index = goal.target;
-            if (p.target_index < 0) return;
-            p.command = goal.command;
-            p.target_life = goal.life;
-            p.target_plane = v.plane;
-            p.target_x = x;
-            p.target_y = y;
-        } else p.command = goal.command;
-    }
-    set_goals(p, v.plane, x, y);
-    p.move = 1;
+    if (order_player(g, v.plane, x, y, dig, action)) center_ant(g, action.edit);
 }
 
 }  // namespace
@@ -373,7 +336,7 @@ void start_quick(Game& g, const SessionSeeds& seeds) {
     } while (!s.clock.waited_enough(logo, 72));
     show_intro(g);
     window_changed(g); // DoScenario opens and closes the chooser
-    prepare_new_game(g, game_type::quick);
+    generate_game(g, game_type::quick);
     s.started = true;
     raise_window(g, Window::caste);
     raise_window(g, Window::behavior);
@@ -465,7 +428,7 @@ void apply_command(Game& g, Command c) {
     case Kind::window_move: case Kind::window_resize: case Kind::window_zoom: case Kind::window_close:
     case Kind::window_lower: case Kind::window_focus_step: case Kind::window_focus_or_dismiss:
     case Kind::dialog_continue: case Kind::cancel_popup: return view_command(g, c, a);
-    case Kind::option_toggle: return toggle_option(g, c.value);
+    case Kind::option_toggle: toggle_option(g, c.value); effect(g, "SetMenuEntries"); break;
     case Kind::behavior_automatic:
     case Kind::behavior_preset:
     case Kind::behavior_weights:
@@ -475,13 +438,11 @@ void apply_command(Game& g, Command c) {
     case Kind::caste_weights:
     case Kind::caste_display_toggle: return control_event(g, c, Window::caste);
     case Kind::speed:
-        // stop: invalid
-        if (c.value < 0 || c.value > 3) throw Fault("ProcMenu: invalid speed");
-        g.clocks.speed = c.value;
+        set_speed(g, c.value);
         effect(g, "SetMenuEntries");
         break;
     case Kind::pause: pause_game(g, g.clocks.paused ^ 1); break;
-    case Kind::silly: g.controls.silly = g.controls.silly ? i16{0} : i16{1}; break;
+    case Kind::silly: toggle_option(g, option::silly); break;
     case Kind::plane: set_view_plane(g, c.value, a.edit); break;
     case Kind::map_mode:
         if (!a.map_open) return;

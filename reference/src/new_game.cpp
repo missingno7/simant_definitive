@@ -142,7 +142,7 @@ void goto_my_ant(Game& g, EditInput& input) {
     // sink: native
     if (g.effects) return effect(g, "GotoMyAnt");
     // effect: rule tutorial-observations
-    g.lesson_temp = 1;
+    record_lesson_action(g);
     if (g.type == game_type::experimental) return effect(g, "myBeginSound", {1, 0, 0x7e});
     const auto& p = g.player;
     // stop: invalid
@@ -184,37 +184,16 @@ void edit_changed(Game& g) {
 }
 
 // recon: GenerateTutorial (src/simulation/world_generation.c)
-void generate_tutorial(Game& g, ActionInput& action) {
-    g.type = game_type::quick;
-    rand_yard(g);
-    add_black_ants(g, 32);
-    add_red_ants(g, 32);
-    full_count(g, action);
-    g.type = game_type::full;
-    EditInput closed{false, {}};
-    set_view_plane(g, g.player.plane, closed);
-    for (i16 i = 0; i < 30; ++i) {
-        const i16 x = g.tables.tutorial_x[i], y = g.tables.tutorial_y[i];
-        g.yard.black[x][y] = g.tables.tutorial_black[i] << 5;
-        g.yard.red[x][y] = g.tables.tutorial_red[i] << 5;
-    }
-}
-
 // recon: NewGame (src/startup/game_session.c)
-void prepare_new_game(Game& g, i16 type) {
-    generate_game(g, type);
-    EditInput edit{g.schedule.open(Window::edit), {}, &g.schedule.clock};
-    set_view_plane(g, g.player.plane, edit);
-    if (g.type == game_type::tutorial) {
-        g.lesson = 1;
-        g.lesson_given = 0;
-    }
+void Game::on_new_player(bool setup) {
+    EditInput edit{setup && schedule.open(Window::edit), {}, setup ? &schedule.clock : nullptr};
+    set_view_plane(*this, player.plane, edit);
 }
 
 // recon: NewGame (src/startup/game_session.c)
 // Standalone function comparison with window operations external.
 void new_game(Game& g, i16 type) {
-    prepare_new_game(g, type);
+    generate_game(g, type);
     EditInput closed{false, {}};
     set_view_plane(g, g.view.plane, closed);  // SetDefaultWindows
     set_view_plane(g, g.player.plane, closed);

@@ -192,7 +192,7 @@ static void tutorial() {
     const i32 ticks[] = {100, 101};
     input.edit.ticks = ticks;
     g.lesson_wait = 15;
-    g.view.time_temp = 300;
+    g.lesson_threshold = 300;
     for (int i = 0; i < 8; ++i) run_tutor(g, input);
     CHECK(g.lesson_given && g.lesson_wait == 16);
     for (int i = 0; i < 8; ++i) run_tutor(g, input);

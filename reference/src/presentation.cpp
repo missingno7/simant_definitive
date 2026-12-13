@@ -233,21 +233,14 @@ i32 sample_mac_tick(const Game& g, EditInput& input) {
 }
 
 // recon: SetAlarmDropState (src/ui/yellow_commands.c)
-void set_alarm_drop_state(Game& g, i16 state, i16 quiet) {
-    if (state) {
-        if (g.player.plane == 1 && g.player.mode == 0) {
-            g.view.scent_layer = 0;
-            effect(g, "win_SetObjSelectedState", {0x10, state});
-            g.player.drop_alarm = 1;
-            if (!quiet) effect(g, "myBeginSound", {15, 0, 0x7e});
-        } else if (!quiet) effect(g, "myBeginSound", {1, 0, 0x7e});
-    } else {
-        g.player.drop_alarm = 0;
-        effect(g, "win_SetObjSelectedState", {0x10, 0});
-        g.view.scent_layer = -1;
-        if (!quiet) effect(g, "myBeginSound", {15, 0, 0x7e});
-    }
-    effect(g, "InvalEuMap", {0, 0, g.view.edit_columns, g.view.edit_rows});
+void Game::on_alarm(i16 state) {
+    if (state) view.scent_layer = 0;
+    effect(*this, "win_SetObjSelectedState", {0x10, state});
+    if (!state) view.scent_layer = -1;
+}
+
+void Game::alarm_changed() {
+    effect(*this, "InvalEuMap", {0, 0, view.edit_columns, view.edit_rows});
 }
 
 // recon: DoLaserFire (src/ui/yellow_commands.c)
@@ -762,7 +755,7 @@ void select_yard_plane(Game& g, YardViewInput& input) {
     v.scroll_max_x = 64 - v.edit_columns;
     v.edit_mode = g.tables.edit_modes[0];
     v.old_plane = v.plane;
-    v.yard = g.yard.patch;
+    g.yard.selected = g.yard.patch;
     // effect: rule view-commands
     v.mode = 0;
     // SetYardMode can swap windows before MapToYard performs its own swap.
@@ -895,200 +888,68 @@ bool isolated_song_done(Game& g, ActionInput& input) {
 }
 
 // recon: YellowBirth (src/ui/yellow_commands.c)
-void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionInput& input) {
+void Game::birth_song(StepInput a, bool closing) {
+    auto& g = *this;
+    auto& action = action_samples(a);
     // sink: native
-    auto event = [&] { return g.effects ? reply(g, "win_Events") != 0 : next_event(g, input); };
+    auto event = [&] { return g.effects ? reply(g, "win_Events") != 0 : next_event(g, action); };
     auto done = [&] {
         // sink: native
-        if (!g.effects) return isolated_song_done(g, input);
+        if (!g.effects) return isolated_song_done(g, action);
         trace_audio(g, "mySongIsDone");
         return reply(g, "mySongIsDone") != 0;
     };
     // sink: native
-    auto tick = [&] { return g.effects ? i32::wrap(reply(g, "TickCount")) : next_tick(input.edit); };
-    auto& p = g.player;
-    const i16 save = g.controls.effects;
-    const i16 old_type = p.type;
-    // effect: artifact birth-animation
-    g.controls.effects = 0;
-    p.mode = 0;
-    if (mode == 0) {
-        p.egg = 1;
-        // effect: rule birth-animation
-        set_player_life(g, plane, x, y, 0, p.direction, 0xff);
+    auto tick = [&] { return g.effects ? i32::wrap(reply(g, "TickCount")) : next_tick(action.edit); };
+    if (closing) {
+        if (action.edit.clock) trace_audio(g, "mySongIsDone");
+        else while (!done()) effect(g, "myDelay", {5});
     } else {
-        clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
-        set_player_life(g, p.plane, p.x, p.y, 0x60, p.direction, 0xff);
-    }
-    if (!mode) goto_my_ant(g, input.edit);
-    edit_and_map_update_draw(g, input.edit);
-    if (mode) {
-        effect(g, "myBeginSong", {0x4e20, 0x7e});
         const i32 t = tick() + 300;
-        if (input.edit.clock) trace_audio(g, "mySongIsDone");
+        if (action.edit.clock) trace_audio(g, "mySongIsDone");
         else while (!done()) {
             if (tick() >= t || event()) break;
             effect(g, "myDelay", {1});
         }
-        set_life(g, plane, x, y, 1);
-        edit_and_map_update_draw(g, input.edit);
     }
-    effect(g, "win_FlushEvents");
-    g.controls.effects = save;
-    effect(g, "myBeginSound", {28, 0, 0x7e});
+}
+
+// recon: YellowBirth (src/ui/yellow_commands.c)
+void Game::birth_delay(StepInput a) {
+    auto& g = *this;
+    auto& action = action_samples(a);
     effect(g, "myDelay", {45});
-    if (input.edit.clock) input.edit.clock->delay(45, &g);
-    reset_yellow_vars(g, p.plane, p.x, p.y);
-    // effect: rule birth-animation
-    p.nest_started = 1;
-    set_player_health(g, 100);
-    if (!mode) p.direction = old_type == 0x60 ? i16{2} : i16{6};
-    for (i16 i = 2; i <= 7; ++i) {
-        const i32 t = sample_mac_tick(g, input.edit) + 10;
-        if (!mode) {
-            p.egg = i;
-            set_player_life(g, p.plane, p.x, p.y, 0, p.direction, 0xff);
-        } else {
-            set_life(g, p.plane, x, y, i);
-        }
-        // effect: artifact birth-animation
-        edit_update_draw(g, input.edit);
-        while (sample_mac_tick(g, input.edit) < t && !event()) {
-            effect(g, "myDelay", {1});
-            if (input.edit.clock) input.edit.clock->advance(); // the charged event poll
-        }
+    if (action.edit.clock) action.edit.clock->delay(45, &g);
+}
+
+// recon: YellowBirth (src/ui/yellow_commands.c)
+void Game::birth_frame(StepInput a, i32 t) {
+    auto& g = *this;
+    auto& action = action_samples(a);
+    // sink: native
+    auto event = [&] { return g.effects ? reply(g, "win_Events") != 0 : next_event(g, action); };
+    while (sample_mac_tick(g, action.edit) < t && !event()) {
+        effect(g, "myDelay", {1});
+        if (action.edit.clock) action.edit.clock->advance(); // the charged event poll
     }
-    effect(g, "win_FlushEvents");
-    if (mode) {
-        if (input.edit.clock) trace_audio(g, "mySongIsDone");
-        else while (!done()) effect(g, "myDelay", {5});
-    }
-    effect(g, "myBeginSound", {49, 0, 0x7e});
-    finish_birth(g, x, y, type, mode);
-    edit_update_draw(g, input.edit);
-    trace_effect_wait(g);
-    effect(g, "myBeginSong", {mode ? 0x4e21 : 0x2afd, 0x7e});
-    effect(g, "SetSimCursor");
-    yellow_dialog(g, input, 9101, mode + 1);
 }
 
 // recon: YellowDeath (src/ui/yellow_commands.c)
-void yellow_death(Game& g, i16 cause, ActionInput& input) {
-    auto& p = g.player;
-    effect(g, "SetSimCursor");
-    set_default_prompt(g);
-    release_cargo(g, input.modifiers);
-    goto_my_ant(g, input.edit);
-    edit_and_map_update_draw(g, input.edit);
-    if (cause >= 7 && cause < 10)
-        anim_yellow_insane(g, p.plane, p.x, p.y, p.direction, p.type, input);
-    effect(g, "SetSimCursor");
-    // effect: artifact modal-rng
-    auto song = [&] { effect(g, "myBeginSong", {g.sim.below(5) + 0x4e27, 0x7e}); };
-    auto dialog = [&](i16 picture, i16 text) {
-        if (g.controls.picture_dialogs) picture_dialog(g, input, picture, text, 1);
-    };
-    switch (cause.raw()) {
-    case 0:
-        song();
-        dialog(9156, p.started_fight ? i16{10030} : i16{10032});
-        break;
-    case 1:
-    case 2:
-        if (g.controls.picture_dialogs) {
-            if (cause == 1)
-                spider_dialog(g, input);
-            else
-                lion_dialog(g, input);
-        }
-        ++g.black.eaten;
-        song();
-        anim_yellow_fight(g, p.plane, p.x, p.y, p.direction, p.type, cause, input);
-        break;
-    case 3:
-    case 4:
-        effect(g, "myBeginSound", {1, 0, 0x7e});
-        dialog(0, cause == 3 ? i16{10026} : i16{10028});
-        ++g.black.killed;
-        break;
-    case 5:
-        song();
-        dialog(9155, 10034);
-        ++g.black.killed;
-        break;
-    case 6:
-        song();
-        dialog(9152, 10036);
-        ++g.black.killed;
-        break;
-    case 7:
-        song();
-        dialog(9150, 10038);
-        ++g.black.killed;
-        break;
-    case 8:
-        song();
-        dialog(9154, 10040);
-        ++g.black.expired;
-        break;
-    case 9:
-        song();
-        dialog(9151, 10042);
-        ++g.black.killed;
-        break;
-    case 10:
-        ++g.black.killed;
-        anim_yellow_fight(g, p.plane, p.x, p.y, p.direction, p.type, 10, input);
-        dialog(9156, 10045);
-        break;
-    }
-    if (cause >= 1 && cause <= 2) yellow_dialog(g, input, 9100, 0);
+void Game::death_exposure(StepInput a) {
+    auto& g = *this;
+    auto& action = action_samples(a);
     // sink: native
     if (g.effects) effect(g, "UpdateEverything");
-    else if (input.edit.clock) redraw_windows(g);
-    else modal_draws(g, input);
-    if (!p.mode) clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
-    effect(g, "SetSimCursor");
-    unrecruit(g, 1);
-    if (p.drop_alarm) set_alarm_drop_state(g, 0, 1);
-    i16 life;
-    const i16 found = find_replacement(g, life);
-    if (!found) {
-        if (g.type <= game_type::quick) {
-            g.over = 1;
-            g.black_won = 0;
-            return;
-        }
-        if (g.type == game_type::full) {
-            if (g.yard.black_colonies < 2) {
-                g.over = 1;
-                g.black_won = 0;
-                picture_dialog(g, input, 0, 10056, 1);
-            } else {
-                picture_dialog(g, input, 0, 10058, 1);
-                special_transfer(g, input);
-            }
-            return;
-        }
-        // stop: invalid
-        if (g.type != game_type::experimental) throw Fault("YellowDeath: unknown game type");
-        // YellowDeath.experimental-empty. The stack check left its return
-        // IP at BP-4. No successful search replaced the low byte.
-        life = 0x2c;
-    }
-    if (found == 1) {
-        if (p.type == 0x60) p.type = 0x10;
-        yellow_birth(g, p.plane, p.reborn_x, p.reborn_y, p.type, 0, input);
-    } else {
-        p.mode = 0;
-        set_player_life(g, p.plane, p.reborn_x, p.reborn_y, life & 0xf8, p.direction,
-                        (life & 0xf8) + p.direction);
-        reset_yellow_vars(g, p.plane, p.reborn_x, p.reborn_y);
-        set_player_health(g, 100);
-        goto_my_ant(g, input.edit);
-        edit_and_map_update_draw(g, input.edit);
-        picture_dialog(g, input, 0, 10059, 1);
-    }
+    else if (action.edit.clock) redraw_windows(g);
+    else modal_draws(g, action);
+}
+
+void Game::on_predator(StepInput a, i16 cause) {
+    if (cause == 1) spider_dialog(*this, action_samples(a));
+    else lion_dialog(*this, action_samples(a));
+}
+void Game::on_yellow_notice(StepInput a, i16 picture, i16 mode) {
+    yellow_dialog(*this, action_samples(a), picture, mode);
 }
 
 }  // namespace simant

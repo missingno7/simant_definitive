@@ -9,6 +9,7 @@ namespace simant {
 // sine words before generating any world with automatic food.
 void init_sim_vars(Simulation& g);
 void generate_game(Simulation& g, i16 type);
+void generate_tutorial(Simulation&, StepInput);
 void rand_yard(Simulation& g);
 // Patch coordinates select the terrain. The caller owns the yard phase,
 // elapsed game time, transfer flag and player nest-started flag.
@@ -29,5 +30,15 @@ void place_red_queen(Simulation& g);
 i16 frac_sin(const Simulation& g, i16 angle);
 i16 frac_cos(const Simulation& g, i16 angle);
 void add_food(Simulation& g, i16 count, i16 sound = 0);
+
+// The platform sample at 046C:0000 is independent of the software clock and LCG.
+u32 get_runtime_seed(u32 sample);
+void set_runtime_seed();
+
+// Separate software clock samples supplied by the schedule.
+void seed_sim(Simulation& g, u32 tick);
+void seed_runtime(Simulation& g, u32 sim_tick, u32 runtime_tick);
+
+void warm_runtime(Simulation&, std::optional<u32> tick);
 
 }  // namespace simant

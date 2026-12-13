@@ -528,11 +528,11 @@ void dispatch(Game& g, const Command& c, std::size_t index) {
     case Kind::yard_queen_placement_mode: require(a.lay_down_queen == c.value); break;
     case Kind::yard_mating_flight: require(g.black.fly_away == 200); break;
     case Kind::yard_place_queen:
-        require(v.yard[0] == c.value && v.yard[1] == c.y && g.black.stored_queens == queens - 1); break;
+        require(g.yard.selected[0] == c.value && g.yard.selected[1] == c.y && g.black.stored_queens == queens - 1); break;
     case Kind::yard_transfer_patch:
         require(g.yard.patch[0] == c.value && g.yard.patch[1] == c.y);
         [[fallthrough]];
-    case Kind::yard_select_patch: require(v.yard[0] == c.value && v.yard[1] == c.y); break;
+    case Kind::yard_select_patch: require(g.yard.selected[0] == c.value && g.yard.selected[1] == c.y); break;
     case Kind::save: require(!g.dirty && !c.buffer->empty()); break;
     case Kind::load: require(!g.dirty && g.clocks.paused == 1); break;
     default: break;

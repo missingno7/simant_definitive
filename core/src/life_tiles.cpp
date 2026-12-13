@@ -431,7 +431,7 @@ void end_life_transfer_mode(Simulation& g) {
 // recon: ExchangeLives (src/simulation/life_tiles.c)
 void exchange_lives(Simulation& g, i16 a, i16 b, i16 c, StepInput input) {
     // effect: rule tutorial-observations
-    g.lesson_temp = 1;
+    record_lesson_action(g);
     if (do_life_exchange(g, a, b, c, input.modifiers) == 1) {
         end_life_transfer_mode(g);
         effect(g, "myBeginSound", {15, 0, 0x7e});

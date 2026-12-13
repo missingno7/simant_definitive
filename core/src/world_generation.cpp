@@ -1,5 +1,6 @@
 #include "simant/world_generation.hpp"
 #include "simant/step.hpp"
+#include "simant/food_water_counts.hpp"
 #include "simant/ant_lists.hpp"
 #include "simant/creatures.hpp"
 #include "simant/spider.hpp"
@@ -522,8 +523,7 @@ void init_controls(Simulation& g) {
         caste.levels[i] = caste.defaults[i];
         caste.presets[0][i] = caste.defaults[i];
     }
-    effect(g, "win_ModeControlChanged");
-    effect(g, "win_CasteControlChanged");
+    g.on_controls_ready();
     convert_ideal_caste(g.controls);
 }
 
@@ -551,6 +551,8 @@ void rand_yard(Simulation& g) {
     g.controls.invincible = 0;
     g.clocks.game_time = 0;
 
+    g.yard.selected = g.yard.patch;
+    g.lesson_threshold = 0;
     g.reset_yard();
 
     for (i = 0; i < 192; i++)
@@ -625,6 +627,53 @@ void generate_game(Simulation& g, i16 type) {
     g.just_transferred = 1;
     g.black.stored_queens = 0;
     rand_yard(g);
+    g.on_new_player(true);
+    if (g.type == game_type::tutorial) {
+        g.lesson = 1;
+        g.lesson_given = 0;
+    }
+}
+
+// recon: GenerateTutorial (src/simulation/world_generation.c)
+void generate_tutorial(Simulation& g, StepInput action) {
+    g.type = game_type::quick;
+    rand_yard(g);
+    add_black_ants(g, 32);
+    add_red_ants(g, 32);
+    full_count(g, action);
+    g.type = game_type::full;
+    g.on_new_player(false);
+    for (i16 i = 0; i < 30; ++i) {
+        const i16 x = g.tables.tutorial_x[i], y = g.tables.tutorial_y[i];
+        g.yard.black[x][y] = g.tables.tutorial_black[i] << 5;
+        g.yard.red[x][y] = g.tables.tutorial_red[i] << 5;
+    }
+}
+
+// recon: GetRRandSeed (src/simulation/random.c)
+u32 get_runtime_seed(u32 sample) { return sample; }
+
+// recon: SetRRandSeed (src/simulation/random.c)
+// The original entry returns immediately, without touching either stream.
+void set_runtime_seed() {}
+
+// recon: SeedSRand (src/simulation/random.c)
+void seed_sim(Simulation& g, u32 tick) {
+    g.sim.seed(u16(tick) ^ 0x3751);
+}
+
+// recon: SeedRRand (src/simulation/random.c)
+void warm_runtime(Simulation& g, std::optional<u32> tick) {
+    i16 count = g.sim.rand128();
+    if (!tick) tick = u32::wrap(reply(g, "TickCount"));
+    g.runtime.seed(u16(*tick));
+    for (i16 i = 0; i < count; i++) g.runtime.rand();
+}
+
+// recon: SeedRRand (src/simulation/random.c)
+void seed_runtime(Simulation& g, u32 sim_tick, u32 runtime_tick) {
+    seed_sim(g, sim_tick);
+    warm_runtime(g, runtime_tick);
 }
 
 }  // namespace simant

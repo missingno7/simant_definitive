@@ -52,7 +52,7 @@ static void fresh_game(i16 type) {
     check_equal(g, replay);
 
     CHECK(g.yard.patch[0] == 11 && g.yard.patch[1] == 8);
-    CHECK(g.view.yard == g.yard.patch);
+    CHECK(g.yard.selected == g.yard.patch);
     RuntimeRng expected(424242);
     for (const auto& row : g.yard.seeds) {
         for (i16 seed : row) {

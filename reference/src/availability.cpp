@@ -1,5 +1,6 @@
 #include "session_internal.hpp"
 #include "simant/session.hpp"
+#include "simant/yard.hpp"
 
 #include <string>
 #include "simant/life_tiles.hpp"
@@ -104,7 +105,7 @@ Availability yard(const Game& g, const Command& c, Window front) {
         if (g.black.stored_queens <= 0) return {"No stored queen", true};
         // The handler validates subsequent held positions as it reaches them,
         // stopping as soon as the stock runs out.
-        if (!patch(x, y) || x < here[0]-3 || x > here[0]+3 || y < here[1]-3 || y > here[1]+3)
+        if (!within_queen_range(g, x, y))
             return {"Queen placement is limited to three patches on each axis", true};
     }
     if (!patch(x, y)) return {"Patch outside the yard"};

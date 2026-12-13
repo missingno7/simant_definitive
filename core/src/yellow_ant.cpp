@@ -1,4 +1,5 @@
 #include "simant/yellow_ant.hpp"
+#include "simant/strategy.hpp"
 #include "simant/world_generation.hpp"
 #include "simant/black_nest.hpp"
 #include "simant/food_water_counts.hpp"
@@ -156,7 +157,7 @@ done:
     reset_yellow_vars(g, p.plane, p.x, p.y);
     if (g.surface.terrain_set != 0 && p.plane == 1) {
         tile = g.surface.terrain[p.x][p.y];
-        if (tile == 0x76 || tile == 0x78) g.on_death(10, input);
+        if (tile == 0x76 || tile == 0x78) yellow_death(g, 10, input);
     }
 }
 
@@ -193,9 +194,9 @@ void do_ant_sim_y(Simulation& g, StepInput input) {
     if (p.health <= 0) {
         if (++p.health_countdown >= 100) {
             if (p.plane >= 2 && mapval >= 0x4e)
-                g.on_death(7, input);
+                yellow_death(g, 7, input);
             else
-                g.on_death(8, input);
+                yellow_death(g, 8, input);
         }
     }
 }
@@ -204,7 +205,7 @@ void do_ant_sim_y(Simulation& g, StepInput input) {
 void enter_nest(Simulation& g, StepTime edit) {
     auto& p = g.player;
     g.on_theme(edit);
-    if (p.drop_alarm != 0) g.on_alarm(0, 1);
+    if (p.drop_alarm != 0) set_alarm_drop_state(g, 0, 1);
     clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
     if (p.x > 0x40)
         p.plane = 3;
@@ -511,7 +512,7 @@ void yellow_fight(Simulation& g, i16 list, i16 index, StepInput input) {
         clear_life(g, list, x, y, life);
         const i16 type = get_winner(g, p.type, life);
         if (p.type != type) g.on_track(input.time);
-        g.on_fight(input);
+        g.on_fight(input, 0x70, 0);
         if (p.type == type) {
             set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0xff);
             if (list <= 1) dead_ant_here(g, x, y, life & 0x80);
@@ -522,7 +523,7 @@ void yellow_fight(Simulation& g, i16 list, i16 index, StepInput input) {
         } else {
             set_life(g, list, x, y, life);
             if (list <= 1) dead_ant_here(g, p.x, p.y, p.color);
-            g.on_death(0, input);
+            yellow_death(g, 0, input);
         }
     };
     if (list <= 1)
@@ -596,4 +597,186 @@ void finish_birth(Simulation& g, i16 x, i16 y, i16 type, i16 mode) {
     }
 }
 
+// recon: SetAlarmDropState (src/ui/yellow_commands.c)
+void set_alarm_drop_state(Simulation& g, i16 state, i16 quiet) {
+    if (state) {
+        if (g.player.plane == 1 && g.player.mode == 0) {
+            g.on_alarm(state);
+            g.player.drop_alarm = 1;
+            if (!quiet) effect(g, "myBeginSound", {15, 0, 0x7e});
+        } else if (!quiet) effect(g, "myBeginSound", {1, 0, 0x7e});
+    } else {
+        g.player.drop_alarm = 0;
+        g.on_alarm(0);
+        if (!quiet) effect(g, "myBeginSound", {15, 0, 0x7e});
+    }
+    g.alarm_changed();
+}
+
+// recon: YellowBirth (src/ui/yellow_commands.c)
+void yellow_birth(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, StepInput input) {
+    auto& p = g.player;
+    const i16 save = g.controls.effects;
+    const i16 old_type = p.type;
+    // effect: artifact birth-animation
+    g.controls.effects = 0;
+    p.mode = 0;
+    if (mode == 0) {
+        p.egg = 1;
+        // effect: rule birth-animation
+        set_player_life(g, plane, x, y, 0, p.direction, 0xff);
+    } else {
+        clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
+        set_player_life(g, p.plane, p.x, p.y, 0x60, p.direction, 0xff);
+    }
+    if (!mode) g.on_track(input.time);
+    edit_and_map_update_draw(g, input.time);
+    if (mode) {
+        effect(g, "myBeginSong", {0x4e20, 0x7e});
+        g.birth_song(input, false);
+        set_life(g, plane, x, y, 1);
+        edit_and_map_update_draw(g, input.time);
+    }
+    g.birth_flush();
+    g.controls.effects = save;
+    effect(g, "myBeginSound", {28, 0, 0x7e});
+    g.birth_delay(input);
+    reset_yellow_vars(g, p.plane, p.x, p.y);
+    // effect: rule birth-animation
+    p.nest_started = 1;
+    set_player_health(g, 100);
+    if (!mode) p.direction = old_type == 0x60 ? i16{2} : i16{6};
+    for (i16 i = 2; i <= 7; ++i) {
+        const i32 t = g.animal_time(input.time) + 10;
+        if (!mode) {
+            p.egg = i;
+            set_player_life(g, p.plane, p.x, p.y, 0, p.direction, 0xff);
+        } else {
+            set_life(g, p.plane, x, y, i);
+        }
+        // effect: artifact birth-animation
+        g.on_edit(input.time);
+        g.birth_frame(input, t);
+    }
+    g.birth_flush();
+    if (mode) g.birth_song(input, true);
+    effect(g, "myBeginSound", {49, 0, 0x7e});
+    finish_birth(g, x, y, type, mode);
+    g.on_edit(input.time);
+    trace_effect_wait(g);
+    effect(g, "myBeginSong", {mode ? 0x4e21 : 0x2afd, 0x7e});
+    g.on_body_transition(false);
+    g.on_yellow_notice(input, 9101, mode + 1);
+}
+
+// recon: YellowDeath (src/ui/yellow_commands.c)
+void yellow_death(Simulation& g, i16 cause, StepInput input) {
+    auto& p = g.player;
+    g.on_body_transition(false);
+    g.on_default_prompt();
+    release_cargo(g, input.modifiers);
+    g.on_track(input.time);
+    edit_and_map_update_draw(g, input.time);
+    if (cause >= 7 && cause < 10)
+        g.on_insanity(input);
+    g.on_body_transition(false);
+    // effect: artifact modal-rng
+    auto song = [&] { effect(g, "myBeginSong", {g.sim.below(5) + 0x4e27, 0x7e}); };
+    auto dialog = [&](i16 picture, i16 text) {
+        if (g.controls.picture_dialogs) g.on_picture(input, picture, text, 1);
+    };
+    switch (cause.raw()) {
+    case 0:
+        song();
+        dialog(9156, p.started_fight ? i16{10030} : i16{10032});
+        break;
+    case 1:
+    case 2:
+        if (g.controls.picture_dialogs) g.on_predator(input, cause);
+        ++g.black.eaten;
+        song();
+        g.on_fight(input, p.type, cause);
+        break;
+    case 3:
+    case 4:
+        effect(g, "myBeginSound", {1, 0, 0x7e});
+        dialog(0, cause == 3 ? i16{10026} : i16{10028});
+        ++g.black.killed;
+        break;
+    case 5:
+        song();
+        dialog(9155, 10034);
+        ++g.black.killed;
+        break;
+    case 6:
+        song();
+        dialog(9152, 10036);
+        ++g.black.killed;
+        break;
+    case 7:
+        song();
+        dialog(9150, 10038);
+        ++g.black.killed;
+        break;
+    case 8:
+        song();
+        dialog(9154, 10040);
+        ++g.black.expired;
+        break;
+    case 9:
+        song();
+        dialog(9151, 10042);
+        ++g.black.killed;
+        break;
+    case 10:
+        ++g.black.killed;
+        g.on_fight(input, p.type, 10);
+        dialog(9156, 10045);
+        break;
+    }
+    if (cause >= 1 && cause <= 2) g.on_yellow_notice(input, 9100, 0);
+    g.death_exposure(input);
+    if (!p.mode) clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
+    g.on_body_transition(false);
+    unrecruit(g, 1);
+    if (p.drop_alarm) set_alarm_drop_state(g, 0, 1);
+    i16 life;
+    const i16 found = find_replacement(g, life);
+    if (!found) {
+        if (g.type <= game_type::quick) {
+            g.over = 1;
+            g.black_won = 0;
+            return;
+        }
+        if (g.type == game_type::full) {
+            if (g.yard.black_colonies < 2) {
+                g.over = 1;
+                g.black_won = 0;
+                g.on_picture(input, 0, 10056, 1);
+            } else {
+                g.on_picture(input, 0, 10058, 1);
+                g.on_relocation(input);
+            }
+            return;
+        }
+        // stop: invalid
+        if (g.type != game_type::experimental) throw Fault("YellowDeath: unknown game type");
+        // YellowDeath.experimental-empty. The stack check left its return
+        // IP at BP-4. No successful search replaced the low byte.
+        life = 0x2c;
+    }
+    if (found == 1) {
+        if (p.type == 0x60) p.type = 0x10;
+        yellow_birth(g, p.plane, p.reborn_x, p.reborn_y, p.type, 0, input);
+    } else {
+        p.mode = 0;
+        set_player_life(g, p.plane, p.reborn_x, p.reborn_y, life & 0xf8, p.direction,
+                        (life & 0xf8) + p.direction);
+        reset_yellow_vars(g, p.plane, p.reborn_x, p.reborn_y);
+        set_player_health(g, 100);
+        g.on_track(input.time);
+        edit_and_map_update_draw(g, input.time);
+        g.on_picture(input, 0, 10059, 1);
+    }
+}
 }  // namespace simant

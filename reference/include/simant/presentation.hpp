@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "simant/content.hpp"
+#include "simant/world_generation.hpp"
 
 namespace simant {
 
@@ -89,10 +90,6 @@ i32 next_tick(EditInput& input);
 i32 mac_tick(EditInput& input);
 i32 sample_mac_tick(const Game& g, EditInput& input);
 
-// recon: SetAlarmDropState (src/ui/yellow_commands.c)
-// Sets drop mode and the scent layer. Quiet affects sound only. No RNG.
-void set_alarm_drop_state(Game& g, i16 state, i16 quiet);
-
 // recon: DoLaserFire (src/ui/yellow_commands.c)
 // recon: win_EditChanged (src/ui/edit_view.c)
 // Refreshes Edit dimensions, bounds and dirty bit, invalidates Map. No RNG.
@@ -111,15 +108,6 @@ void picture_dialog(Game& g, ActionInput& input, i16 picture, i16 text, i16 forc
 // recon: SpiderDialog (src/ui/scenario_dialogs.c)
 // Takes S(2) for the text variant before the forced dialog.
 void spider_dialog(Game& g, ActionInput& input);
-
-// recon: YellowBirth (src/ui/yellow_commands.c)
-// Restores health, commands, Life, queen and caste counts. Digging and redraws draw S.
-void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionInput& input);
-
-// recon: YellowDeath (src/ui/yellow_commands.c)
-// Releases cargo, records losses and selects rebirth. S(5) on 0,1,2,5..9,
-// plus animation, dialog, terrain and redraw draws.
-void yellow_death(Game& g, i16 cause, ActionInput& input);
 
 // recon: SpecialXfer (src/ui/yellow_commands.c)
 // Needs an interactive colony selection and patch change, with redraw/patch draws.
@@ -182,7 +170,7 @@ void draw_sim_payoff(Game& g, const YardViewInput* input, u16 elapsed = 10 * 18)
 
 void try_ant_theme(Game& g, EditInput& input);
 void new_game(Game& g, i16 type);
-void generate_tutorial(Game& g, ActionInput& action);
+
 void anim_yellow_fight(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, i16 kind,
                        ActionInput& input);
 void anim_yellow_insane(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, ActionInput& input);

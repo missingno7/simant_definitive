@@ -181,7 +181,7 @@ void do_ant_lions(Simulation& g, StepInput input) {
                 if (is_yellow_ant(tile) == 1) {
                     move_player_life(g, 1, lions.x[i], lions.y[i], g.player.type,
                                      g.player.direction);
-                    g.on_death(2, input);
+                    yellow_death(g, 2, input);
                 } else {
                     // effect: artifact in-step-sound-rng
                     if (g.sim.rand8() == 0) effect(g, "myBeginSoundSection", {0x26, 0, 0, 0, 6000, 10});
@@ -206,7 +206,7 @@ void do_ant_lions(Simulation& g, StepInput input) {
                                        lions.y[i] + g.tables.dy[dir]) != 0)
                     count++;
             if (count >= 7) {
-                g.on_picture(input, 10050);
+                g.on_picture(input, 0, 10050, 0);
                 kill_ant_lion(g, i);
                 continue;
             }

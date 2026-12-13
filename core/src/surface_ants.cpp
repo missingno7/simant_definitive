@@ -1,3 +1,4 @@
+#include "simant/lessons.hpp"
 #include "simant/surface_ants.hpp"
 #include "simant/ant_lists.hpp"
 #include "simant/food_water_counts.hpp"
@@ -40,7 +41,7 @@ void do_ant_sim(Simulation& g, YardInput& yard, const EndGameInput* end) {
     do_ant_sim_y(g, action);
     tally_mode_pop(g);
     do_ant_move_y(g, action);
-    g.on_feedback(action);
+    feedback(g, action);
     if (g.over)
         g.on_result(end);
     g.dirty = 1;
@@ -345,7 +346,7 @@ void do_repo_fly(Simulation& g, i16 index) {
                 if (g.sim.rand16() == 0) {
                     if (red == 0) {
                         g.black.stored_queens++;
-                        effect(g, "InvalQueenStorageDisp");
+                        g.on_queen_stock();
                     } else
                         g.red.stored_queens++;
                 }

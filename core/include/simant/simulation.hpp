@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <memory>
 #include <vector>
 
 #include "simant/array.hpp"
@@ -133,7 +134,7 @@ struct Creatures {
 };
 
 struct Yard {
-    Point patch;
+    Point patch, selected;
     Array<Array<i16, 12>, 16> seeds; // [y][x], populations use [x][y]
     PopulationGrid black, red;
     i16 black_colonies, colony_update{1}, rain_count;
@@ -268,6 +269,7 @@ struct Tables {
     Array<u8, 74> dirty_tail;
 };
 
+struct Content;
 struct EffectSink;
 struct AudioTrace;
 struct StepTime;
@@ -275,12 +277,14 @@ struct StepInput;
 struct YardViewInput;
 struct EndGameInput;
 
+enum class LessonGoal;
 enum class Speech { fight, egg, rest, queen };
 
 struct Simulation {
     Simulation();
     virtual ~Simulation() = default;
     EffectSink* effects = nullptr; // isolated probes only
+    std::shared_ptr<const Content> content;
     Surface surface;
     std::optional<TrailNeighbours> trail_neighbours;
     Colony black, red;
@@ -300,6 +304,7 @@ struct Simulation {
     Clocks clocks;
     i16 type, just_transferred, dirty, over, black_won, forced_attacks;
     i16 lesson{1}, lesson_given;
+    i32 lesson_threshold;
     i16 lesson_temp, tutor_count, lesson_wait;
 
     SimRng sim;
@@ -325,20 +330,45 @@ struct Simulation {
     virtual void begin_speech() {}
     virtual void speech(Speech, i16, i16, i16) {}
     virtual void human_message() {}
-    virtual void on_feedback(StepInput);
     virtual void on_prompt(i16, i16, StepTime);
     virtual void on_attack(StepTime);
     virtual void on_default_prompt() {}
-    virtual void on_alarm(i16, i16);
+    virtual void on_alarm(i16);
+    virtual void birth_song(StepInput, bool);
+    virtual void birth_flush();
+    virtual void birth_delay(StepInput);
+    virtual void birth_frame(StepInput, i32);
+    virtual void death_exposure(StepInput);
+    virtual void on_insanity(StepInput);
+    virtual void on_predator(StepInput, i16);
+    virtual void on_yellow_notice(StepInput, i16, i16);
+    virtual void alarm_changed();
+    virtual void on_experiment();
+    virtual void on_dig_refused(StepTime, i16, i16, i16);
+    virtual void on_inspect(StepInput, i16, i16, i16);
+    virtual void on_tool_sample();
+    virtual void on_tool_applied(StepInput, i16);
+    virtual void on_transfer(const YardViewInput*);
+    virtual i32 lesson_time(StepTime) const;
+    virtual i16 lesson_navigation() const;
+    virtual bool lesson_action(LessonGoal, StepInput) const;
+    virtual void on_lesson(StepInput, i16);
+    virtual void on_advice(StepTime, i16, i16);
+    virtual void on_new_player(bool);
+    virtual void on_tool_choice();
+    virtual void on_body_transition(bool);
+    virtual void on_queen_stock();
+    virtual void on_controls_ready();
+    virtual void on_patch_lost(YardViewInput*);
     virtual void on_laser(StepInput);
     virtual void on_theme(StepTime);
     virtual void on_track(StepTime);
     virtual void on_edit(StepTime);
     virtual void on_eating(StepInput);
-    virtual void on_picture(StepInput, i16);
+    virtual void on_picture(StepInput, i16, i16, i16);
     virtual void on_forced_picture(i16);
-    virtual void on_fight(StepInput);
-    virtual void on_death(i16, StepInput);
+    virtual void on_fight(StepInput, i16, i16);
+    virtual void on_relocation(StepInput);
     virtual void on_payoff(const YardViewInput*);
     virtual void on_result(const EndGameInput*);
 };

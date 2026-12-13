@@ -18,8 +18,8 @@ EXCLUDED = {
 }
 
 
-def enum(file, name):
-    text = (ROOT / "reference/include/simant" / file).read_text()
+def enum(file, name, library="reference"):
+    text = (ROOT / library / "include/simant" / file).read_text()
     block = re.search(r"enum class " + name + r" \{([^}]+)}", text)[1]
     return [word.strip() for word in block.split(",")]
 
@@ -34,7 +34,9 @@ def main(probe):
     if not os.environ.get("SIMANT_ASSETS") or not export.is_file():
         return 77
     ids = {row["id"] for row in json.loads(export.read_bytes())["commands"]}
-    kinds, windows, cheats = enum("session.hpp", "Kind"), enum("game.hpp", "Window"), enum("session.hpp", "Cheat")
+    kinds = enum("session.hpp", "Kind")
+    windows = enum("game.hpp", "Window")
+    cheats = enum("controls.hpp", "Cheat", "core")
     output = subprocess.check_output([Path(probe).resolve(), "--bindings"], text=True).splitlines()
     commands = set()
     for line in output:

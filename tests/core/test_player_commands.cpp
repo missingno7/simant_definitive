@@ -116,7 +116,7 @@ static void admission() {
         CHECK(availability(g, {Kind::yard_place_queen, 0, 0}).allowed());
         CHECK(!availability(g, {Kind::yard_place_queen, 4, 0}).allowed());
         submit(g, {Kind::yard_select_patch, 11, 15});
-        CHECK(g.view.yard[0] == 11 && g.view.yard[1] == 15);
+        CHECK(g.yard.selected[0] == 11 && g.yard.selected[1] == 15);
         submit(g, {Kind::yard_queen_placement_mode, 1});
         CHECK(tools(g).automatic_queen_release);
         submit(g, {Kind::yard_place_queen, 0, 0});
@@ -448,10 +448,10 @@ static void yard() {
     g.yard.seeds[6][5] = 1234;
     for (i16 i = 0; i < 64; ++i) g.sine[i] = i * 512;
     apply_command(g, {Kind::yard_select_patch, 1, 2});
-    CHECK(g.view.yard[0] == 0);
+    CHECK(g.yard.selected[0] == 0);
     g.schedule.windows = {Window::yard, Window::edit};
     apply_command(g, {Kind::yard_select_patch, 11, 15});
-    CHECK(g.view.yard[0] == 11 && g.view.yard[1] == 15);
+    CHECK(g.yard.selected[0] == 11 && g.yard.selected[1] == 15);
     apply_command(g, {Kind::yard_transfer_patch, 11, 15});
     CHECK(g.yard.patch[0] == 4);
     apply_command(g, {Kind::yard_mating_flight});

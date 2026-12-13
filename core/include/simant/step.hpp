@@ -92,4 +92,10 @@ void history_update(Simulation&);
 // and post the feeding message.
 void do_troph(Simulation&, i16 x, i16 y, i16 dir, StepInput);
 
+void set_alarm_drop_state(Simulation&, i16 state, i16 quiet);
+void yellow_birth(Simulation&, i16 plane, i16 x, i16 y, i16 type, i16 mode, StepInput);
+void yellow_death(Simulation&, i16 cause, StepInput);
+
+void record_lesson_action(Simulation&);
+
 }  // namespace simant

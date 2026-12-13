@@ -343,7 +343,7 @@ def observation_tests():
         "view.focus_player": ("CHECK(!refusal.allowed() && refusal.feedback && !g.lesson_temp)",
                               "CHECK_FAULT(submit(g,focus))", "CHECK(g.lesson_temp == 1 && g.audio.size() == 1 &&"),
         "yard.queen_placement_mode": ("submit(g,{Kind::yard_queen_placement_mode,1})", "CHECK(tools(g).automatic_queen_release)"),
-        "yard.select_patch": ("submit(g,{Kind::yard_select_patch,11,15})", "CHECK(g.view.yard[0] == 11 && g.view.yard[1] == 15)"),
+        "yard.select_patch": ("submit(g,{Kind::yard_select_patch,11,15})", "CHECK(g.yard.selected[0] == 11 && g.yard.selected[1] == 15)"),
         "yard.mating_flight": ("g.black.fly_away = 72", "submit(g,{Kind::yard_mating_flight})", "CHECK(g.black.fly_away == 200)"),
         "map-action": ("CHECK(dispatch(g,std::span(&action,1)).allowed())", "CHECK(!g.view.origin[0] && !g.view.origin[1])"),
         "player.pick_up": ("CHECK(has(V::pick_up) && !has(V::eat))", "CHECK(has(V::eat) && !has(V::pick_up))"),

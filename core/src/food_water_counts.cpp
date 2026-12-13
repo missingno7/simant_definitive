@@ -1,3 +1,4 @@
+#include "simant/lessons.hpp"
 #include "simant/life_tiles.hpp"
 #include "simant/food_water_counts.hpp"
 #include "simant/ant_lists.hpp"
@@ -350,7 +351,7 @@ void full_count(Simulation& g, StepInput input) {
 
 // recon: CountUpdate (src/simulation/food_water_counts.c)
 void count_update(Simulation& g, StepInput input) {
-    g.on_feedback(input);
+    feedback(g, input);
 }
 
 }  // namespace simant

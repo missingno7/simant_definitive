@@ -142,7 +142,7 @@ void transfer(Record r, Transfer byte) {
 void pre_load(Game& g) {
     g.just_transferred = 1;
     g.view.last_theme_time = 0;
-    g.view.time_temp = 300;
+    g.lesson_threshold = 300;
     g.view.message_delay = 0;
     rand_yard(g);
 }

@@ -199,8 +199,8 @@ i32 calc_score(const Simulation& g, Array<i16, 8>& scores) {
     return time + score;
 }
 
-// A bare simulation has no presentation consumer. Stop at any operation
-// that still requires a historical decision or mutates the world inside a wait.
+// Bare steps accept explicit time and have no presentation consumer.
+// Mandatory relocation and unrepresented storage still require a host.
 i32 Simulation::animal_time(StepTime time) const { return time.mac; }
 void Simulation::on_edit(StepTime) {}
 void Simulation::on_track(StepTime) {}
@@ -210,54 +210,49 @@ void Simulation::on_attack(StepTime) {}
 void Simulation::on_laser(StepInput) {}
 void Simulation::on_forced_picture(i16) {}
 
-void Simulation::on_feedback(StepInput) {
-    // stop: host
-    if (type == game_type::tutorial) throw Fault("RunTutor: missing lesson observations");
-}
-
-bool Simulation::showing_plane(i16) const {
-    // stop: host
-    throw Fault("DoAntMoveY: missing displayed plane");
-}
+// With no tracking consumer, finish the crossing at the destination.
+bool Simulation::showing_plane(i16) const { return false; }
 
 void Simulation::high_mode_spill() {
     // stop: host
     throw Fault("DoAntSimA: missing scroll neighbour");
 }
 
-void Simulation::on_alarm(i16, i16) {
+void Simulation::on_alarm(i16) {}
+void Simulation::alarm_changed() {}
+void Simulation::birth_song(StepInput, bool) {}
+void Simulation::birth_flush() {}
+void Simulation::birth_delay(StepInput) {}
+void Simulation::birth_frame(StepInput, i32) {}
+void Simulation::death_exposure(StepInput) {}
+void Simulation::on_insanity(StepInput) {}
+void Simulation::on_predator(StepInput, i16) {}
+void Simulation::on_yellow_notice(StepInput, i16, i16) {}
+void Simulation::on_eating(StepInput) {}
+void Simulation::on_picture(StepInput, i16, i16, i16) {}
+void Simulation::on_fight(StepInput, i16, i16) {}
+void Simulation::on_payoff(const YardViewInput*) {}
+void Simulation::on_result(const EndGameInput*) {}
+
+void Simulation::on_relocation(StepInput) {
     // stop: host
-    throw Fault("SetAlarmDropState: missing alarm handler");
+    throw Fault("SpecialXfer: missing replacement patch choice");
 }
 
-void Simulation::on_eating(StepInput) {
-    // stop: host
-    throw Fault("YellowDialog: missing eating inputs");
-}
+void Simulation::on_experiment() {}
+void Simulation::on_dig_refused(StepTime, i16, i16, i16) {}
+void Simulation::on_inspect(StepInput, i16, i16, i16) {}
+void Simulation::on_tool_sample() {}
+void Simulation::on_tool_applied(StepInput, i16) {}
 
-void Simulation::on_picture(StepInput, i16) {
-    // stop: host
-    throw Fault("PictStrnDialog: missing modal inputs");
-}
+void Simulation::on_transfer(const YardViewInput*) {}
 
-void Simulation::on_fight(StepInput) {
-    // stop: host
-    throw Fault("AnimYellowFight: missing fight inputs");
-}
+void Simulation::on_tool_choice() {}
 
-void Simulation::on_death(i16, StepInput) {
-    // stop: host
-    throw Fault("YellowDeath: missing death handler");
-}
+void Simulation::on_body_transition(bool) {}
+void Simulation::on_queen_stock() {}
+void Simulation::on_controls_ready() {}
 
-void Simulation::on_payoff(const YardViewInput*) {
-    // stop: host
-    throw Fault("DrawSimPayoff: missing payoff inputs");
-}
-
-void Simulation::on_result(const EndGameInput*) {
-    // stop: host
-    throw Fault("EndGameDialog: missing outcome selection");
-}
+void Simulation::on_patch_lost(YardViewInput*) {}
 
 }  // namespace simant

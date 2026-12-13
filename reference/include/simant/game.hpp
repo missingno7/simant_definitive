@@ -40,7 +40,7 @@ struct View {
     Array<i16, 16> info_cards;
     i16 info_index, info_card{0x80};
     i16 plane, mode{1}, yard_mode, scent_layer{-1}, edit_mode;
-    Point origin, surface, black, red, yard;
+    Point origin, surface, black, red;
     i16 columns, rows; // reference viewport in tiles
     i16 edit_columns, edit_rows, scroll_max_x;
     Point knob_size;
@@ -61,7 +61,7 @@ struct View {
     MessageList prompts, advice;
     i16 old_plane, map_force, last_yard_mode{-1}, hide_map_actors;
     Balloons balloons;
-    i32 last_theme_time, time_temp;
+    i32 last_theme_time;
     i16 last_theme;
     // Presentation-only results of the last admitted draw. No saved DOS globals.
     std::optional<i16> palp_variant;
@@ -123,16 +123,15 @@ struct Schedule {
 };
 
 struct SessionInput;
-struct Content;
 
 // The comparison and session clients own the entire historical state by value.
 struct Game final : Simulation {
     Game();
     SessionInput* input = nullptr; // borrowed, optional synchronous modal replies
-    std::shared_ptr<const Content> content;
     View view;
     Schedule schedule;
 private:
+    ActionInput& action_samples(StepInput) const;
     bool graphical_yard() const override;
     bool showing_plane(i16) const override;
     i32 animal_time(StepTime) const override;
@@ -148,20 +147,45 @@ private:
     void begin_speech() override;
     void speech(Speech, i16, i16, i16) override;
     void human_message() override;
-    void on_feedback(StepInput) override;
     void on_prompt(i16, i16, StepTime) override;
     void on_attack(StepTime) override;
     void on_default_prompt() override;
-    void on_alarm(i16, i16) override;
+    void on_alarm(i16) override;
+    void birth_song(StepInput, bool) override;
+    void birth_flush() override;
+    void birth_delay(StepInput) override;
+    void birth_frame(StepInput, i32) override;
+    void death_exposure(StepInput) override;
+    void on_insanity(StepInput) override;
+    void on_predator(StepInput, i16) override;
+    void on_yellow_notice(StepInput, i16, i16) override;
+    void alarm_changed() override;
+    void on_experiment() override;
+    void on_dig_refused(StepTime, i16, i16, i16) override;
+    void on_inspect(StepInput, i16, i16, i16) override;
+    void on_tool_sample() override;
+    void on_tool_applied(StepInput, i16) override;
+    void on_transfer(const YardViewInput*) override;
+    i32 lesson_time(StepTime) const override;
+    i16 lesson_navigation() const override;
+    bool lesson_action(LessonGoal, StepInput) const override;
+    void on_lesson(StepInput, i16) override;
+    void on_advice(StepTime, i16, i16) override;
+    void on_new_player(bool) override;
+    void on_tool_choice() override;
+    void on_body_transition(bool) override;
+    void on_queen_stock() override;
+    void on_controls_ready() override;
+    void on_patch_lost(YardViewInput*) override;
     void on_laser(StepInput) override;
     void on_theme(StepTime) override;
     void on_track(StepTime) override;
     void on_edit(StepTime) override;
     void on_eating(StepInput) override;
-    void on_picture(StepInput, i16) override;
+    void on_picture(StepInput, i16, i16, i16) override;
     void on_forced_picture(i16) override;
-    void on_fight(StepInput) override;
-    void on_death(i16, StepInput) override;
+    void on_fight(StepInput, i16, i16) override;
+    void on_relocation(StepInput) override;
     void on_payoff(const YardViewInput*) override;
     void on_result(const EndGameInput*) override;
 };

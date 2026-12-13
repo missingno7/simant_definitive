@@ -23,7 +23,7 @@ STATE = {
     "yard-human-message": "yard.boy_here, boy_frame, boy_message_count, clocks.paused, schedule.clock",
     "ribbons-and-colony-redraw": "controls.messages, view.edit_deadline, map_deadline, yard_mode, yard.colony_update",
     "view-commands": "view.plane, origin, edit_zoomed, mode, yard_mode, schedule.windows, controls",
-    "tutorial-observations": "lesson, lesson_temp, view.time_temp, plane, origin, yard_mode, schedule.windows",
+    "tutorial-observations": "lesson, lesson_temp, lesson_threshold, plane, origin, yard_mode, schedule.windows",
     "terrain-resource-setup": "surface.terrain_set, barrier",
     "cat-view-branch": "yard.cat_on, view.mode, yard_mode",
     "cat-clock": "yard.cat_delay, schedule.clock",

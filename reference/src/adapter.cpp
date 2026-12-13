@@ -1,6 +1,8 @@
 #include "simant/presentation.hpp"
 #include "simant/table.hpp"
 #include "simant/tutorial.hpp"
+#include "simant/yard_commands.hpp"
+#include "simant/experiment_commands.hpp"
 
 #include "session_view.hpp"
 
@@ -48,9 +50,7 @@ void Game::reset_patch() {
 
 // recon: RandYard (src/simulation/world_generation.c)
 void Game::reset_yard() {
-    view.yard = yard.patch;
     view.last_theme_time = 0;
-    view.time_temp = 0;
     view.last_theme = 0;
     if (type <= game_type::quick)
         view.plane = 2;
@@ -157,25 +157,93 @@ void Game::on_attack(StepTime time) {
 }
 
 void Game::human_message() { if (input) post_human_message(*this); }
-void Game::on_feedback(StepInput a) { feedback(*this, samples(a)); }
+// recon: RunTutor (src/simulation/tutorial.c)
+i32 Game::lesson_time(StepTime time) const { return mac_tick(samples(time)); }
+
+// recon: Feedback (src/simulation/tutorial.c)
+void Game::on_advice(StepTime time, i16 n, i16 mode) {
+    if (n < 0) return set_default_prompt(*this, 0);
+    std::optional<Anchor> source;
+    if (n >= 2) source = Anchor{Anchor::Kind::black_colony, 0, yard.patch[0], yard.patch[1]};
+    timed_message(*this, message_token(view.advice, n), 120, mode, samples(time), source);
+}
 void Game::on_default_prompt() { set_default_prompt(*this); }
-void Game::on_alarm(i16 state, i16 quiet) { set_alarm_drop_state(*this, state, quiet); }
+ActionInput& Game::action_samples(StepInput a) const { return samples(a); }
 void Game::on_laser(StepInput a) { laser_fire(*this, samples(a)); }
 void Game::on_theme(StepTime time) { try_ant_theme(*this, samples(time)); }
 void Game::on_track(StepTime time) { goto_my_ant(*this, samples(time)); }
 void Game::on_edit(StepTime time) { edit_update_draw(*this, samples(time)); }
 void Game::on_eating(StepInput a) { eating_dialog(*this, samples(a)); }
-void Game::on_picture(StepInput a, i16 text) { picture_dialog(*this, samples(a), 0, text, 0); }
+void Game::on_picture(StepInput a, i16 picture, i16 text, i16 force) {
+    picture_dialog(*this, samples(a), picture, text, force);
+}
 void Game::on_forced_picture(i16 text) { forced_picture(*this, text); }
 // recon: YellowFight (src/simulation/yellow_ant.c)
-void Game::on_fight(StepInput a) {
-    anim_yellow_fight(*this, player.plane, player.x, player.y, player.direction, 0x70, 0, samples(a));
+void Game::on_fight(StepInput a, i16 body, i16 cause) {
+    anim_yellow_fight(*this, player.plane, player.x, player.y, player.direction, body, cause, samples(a));
 }
-void Game::on_death(i16 cause, StepInput a) { yellow_death(*this, cause, samples(a)); }
+// recon: YellowDeath (src/ui/yellow_commands.c)
+void Game::on_insanity(StepInput a) {
+    anim_yellow_insane(*this, player.plane, player.x, player.y, player.direction, player.type, samples(a));
+}
+void Game::birth_flush() { effect(*this, "win_FlushEvents"); }
+void Game::on_relocation(StepInput a) { special_transfer(*this, samples(a)); }
 void Game::on_payoff(const YardViewInput* payoff) { draw_sim_payoff(*this, payoff); }
 void Game::on_result(const EndGameInput* end) {
     if (end) end_game_dialog(*this, *end);
     else end_game_dialog(*this, std::nullopt);
+}
+
+// recon: EditToolsMenu (src/ui/editor_menus.c)
+void Game::on_experiment() { effect(*this, "SetEditWinTitle", {0, 0}); }
+
+// recon: ExpDig (src/ui/experiment_tools.c)
+void Game::on_dig_refused(StepTime time, i16 x, i16 y, i16 fill) {
+    timed_message(*this, message_token(view.prompts, fill ? i16{21} : i16{22}),
+                  fill ? i32{180} : i32{120}, 1, samples(time), Anchor{Anchor::Kind::cell, 1, x, y});
+}
+
+// recon: DoTool (src/ui/experiment_tools.c)
+void Game::on_inspect(StepInput a, i16 plane, i16 x, i16 y) {
+    experiment::magnify(*this, x, y, plane, samples(a).edit);
+}
+
+// recon: processExp (src/ui/experiment_tools.c)
+void Game::on_tool_sample() { ++schedule.phase; }
+
+// recon: ReDrawMapEdit (src/ui/experiment_tools.c)
+// recon: myButton (src/ui/view_dialog_helpers.c)
+void Game::on_tool_applied(StepInput a, i16 phase) {
+    auto& g = *this;
+    experiment::redraw(g, phase, samples(a));
+    trace_audio(g, "snd_service_pending");
+}
+
+// recon: XferPatch (src/ui/view_commands.c)
+void Game::on_transfer(const YardViewInput* sample) {
+    // stop: host
+    if (!sample) throw Fault("XferPatch: missing transfer inputs");
+    draw_transfer_map(*this, *sample);
+}
+
+// recon: DoExpMenu (src/ui/experiment_menu.c)
+// ButtonHeld charges a poll both before and after the subtype write.
+void Game::on_tool_choice() { schedule.clock.advance(); }
+
+// recon: YellowCommand, YellowDeath, YellowBirth (src/ui/yellow_commands.c)
+void Game::on_body_transition(bool founding) {
+    if (founding) effect(*this, "SetSimCursor", {6});
+    else effect(*this, "SetSimCursor");
+}
+
+// recon: XferPatch (src/ui/view_commands.c)
+// recon: CheatKeys (src/ui/cheats.c)
+void Game::on_queen_stock() { effect(*this, "InvalQueenStorageDisp"); }
+
+// recon: initControls (src/ui/colony_controls.c)
+void Game::on_controls_ready() {
+    effect(*this, "win_ModeControlChanged");
+    effect(*this, "win_CasteControlChanged");
 }
 
 }  // namespace simant

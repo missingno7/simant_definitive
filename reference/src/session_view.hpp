@@ -21,7 +21,6 @@ void accept_proximity_menu(Game& g, const EditInput& edit, u16 polls);
 void raise_window(Game& g, Window window);
 void close_window(Game& g, Window window);
 
-void prepare_new_game(Game& g, i16 type);
 void set_view_plane(Game& g, i16 plane, EditInput& input);
 void center_view(Game& g, i16 x, i16 y, EditInput& input);
 

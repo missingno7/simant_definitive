@@ -102,7 +102,7 @@ void move_spider(Simulation& g, StepInput input) {
         if (r > 8) {
             kill_spider(g);
             if (p.mode != 1) {
-                g.on_picture(input, 10046);
+                g.on_picture(input, 0, 10046, 0);
                 if (spider.revenge < 5) spider.revenge++;
                 if (spider.revenge < 3) return;
                 if (spider.revenge >= 5)
@@ -116,7 +116,7 @@ void move_spider(Simulation& g, StepInput input) {
                 return;
             }
             p.mode = 0;
-            g.on_death(3, input);
+            yellow_death(g, 3, input);
             return;
         }
         if (r > 4) spider.mode = 4;
@@ -246,7 +246,7 @@ void move_spider(Simulation& g, StepInput input) {
                 move_player_life(g, p.plane, (g.tables.seat_x[spider.direction] + x) & 0x7f,
                                  (g.tables.seat_y[spider.direction] + y) & 0x3f, p.type,
                                  p.direction);
-                g.on_death(1, input);
+                yellow_death(g, 1, input);
                 spider.corpse_base = 0;
             }
             spider.target = -2;
@@ -314,7 +314,7 @@ void move_spider(Simulation& g, StepInput input) {
         spider.enabled = 0;
         if (p.mode == 1) {
             p.mode = 0;
-            g.on_death(4, input);
+            yellow_death(g, 4, input);
         }
     }
     // MoveSpider.invalid-house. The final read can only disable the spider.

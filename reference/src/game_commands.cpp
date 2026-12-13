@@ -1,3 +1,4 @@
+#include "simant/world_generation.hpp"
 #include "simant/game_commands.hpp"
 
 #include <algorithm>
@@ -201,7 +202,7 @@ void choose_game(Game& g, const Command& c) {
         load(g, *c.buffer);
     } else {
         // effect: rule outcome-commands
-        prepare_new_game(g, c.value);
+        generate_game(g, c.value);
     }
     s.started = true;
     if (!loading && !fresh && g.type == game_type::tutorial) raise_window(g, Window::edit);

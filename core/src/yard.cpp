@@ -1,4 +1,6 @@
 #include "simant/yard.hpp"
+#include "simant/world_generation.hpp"
+#include <algorithm>
 #include "simant/ant_lists.hpp"
 #include "simant/food_water_counts.hpp"
 #include "simant/life_tiles.hpp"
@@ -21,7 +23,7 @@ void do_sim_yard(Simulation& g, YardInput& input) {
     sim_cat(g, input);
     if (yard.for_sale == 0) sim_dog(g, input);
     sim_rain(g, input);
-    sim_colonies(g, input.payoff);
+    sim_colonies(g, input.samples);
 }
 
 // recon: SendBoyMsg (src/simulation/yard.c)
@@ -479,7 +481,7 @@ void sim_kid_inside(Simulation& g, YardInput& input) {
         if ((g.creatures.spider.x >> 4) == i && (g.creatures.spider.y >> 4) == frame)
             kill_spider(g);
     }
-    if (g.type == game_type::full && g.player.plane == 1 && g.sim.rand4() == 0) g.on_death(9, input.action);
+    if (g.type == game_type::full && g.player.plane == 1 && g.sim.rand4() == 0) yellow_death(g, 9, input.action);
 }
 
 // recon: SimBird (src/simulation/yard.c)
@@ -516,7 +518,7 @@ void sim_bird(Simulation& g) {
         if (g.black.swarm_count > 0) g.black.swarm_count -= (g.black.swarm_count + 7) >> 3;
         if (g.black.stored_queens > 0) {
             g.black.stored_queens -= (g.black.stored_queens + 7) >> 3;
-            effect(g, "InvalQueenStorageDisp");
+            g.on_queen_stock();
         }
         if (g.red.swarm_count > 0) g.red.swarm_count -= (g.red.swarm_count + 7) >> 3;
         if (g.red.stored_queens > 0) g.red.stored_queens -= (g.red.stored_queens + 7) >> 3;
@@ -746,7 +748,7 @@ void foot_fall(Simulation& g, i16 x, i16 y, StepInput action) {
                             clear_surface_slot(g.surface, a);
                         }
                     } else
-                        g.on_death(5, action);
+                        yellow_death(g, 5, action);
                 }
             }
         }
@@ -754,7 +756,7 @@ void foot_fall(Simulation& g, i16 x, i16 y, StepInput action) {
     if (g.creatures.spider.user_x >= x && g.creatures.spider.user_x < x2 &&
         g.creatures.spider.user_y >= y && g.creatures.spider.user_y < y2) {
         kill_spider(g);
-        if (g.player.mode == 1) g.on_death(5, action);
+        if (g.player.mode == 1) yellow_death(g, 5, action);
     }
 }
 
@@ -772,7 +774,7 @@ void mower_fall(Simulation& g, i16 /*x*/, i16 /*y*/, StepInput action) {
         }
     }
     if (g.creatures.spider.enabled != 0 && g.sim.rand4() != 0) kill_spider(g);
-    if (g.player.mode <= 1 && g.player.plane == 1 && g.sim.rand4() != 0) g.on_death(6, action);
+    if (g.player.mode <= 1 && g.player.plane == 1 && g.sim.rand4() != 0) yellow_death(g, 6, action);
 }
 
 // recon: MaintainSwarm (src/simulation/yard.c)
@@ -998,6 +1000,114 @@ void end_migrate(Simulation& g, i16 x, i16 y) {
         yard.black[nx][ny] = sum;
     else
         yard.black[nx][ny] = 0xfa;
+}
+
+// recon: YardArea (src/ui/yard_window.c)
+bool select_patch(Simulation& g, i16 x, i16 y) {
+    if (!is_valid_yard(x, y)) return false;
+    g.yard.selected[0] = x;
+    g.yard.selected[1] = y;
+    return true;
+}
+
+// recon: XferPatch (src/ui/view_commands.c)
+void transfer_patch(Simulation& g, i16 x, i16 y, YardInput input) {
+    auto& yard = g.yard;
+    if (!select_patch(g, x, y)) return;
+    if (x == yard.patch[0] && yard.patch[1] == y) return;
+    auto reject = [&](i16 text) {
+        effect(g, "myBeginSound", {1, 0, 0x7e});
+        g.on_picture(input.action, 0, text, 1);
+    };
+    if (g.type != game_type::full) return reject(0x2710);
+    if (yard.black_colonies <= 1 && g.black.adults <= 1) return reject(0x2712);
+    if (yard.black[x][y] < 1 && (g.player.type != 0x40 || g.player.nest_started != 0))
+        return reject(0x2714);
+
+    effect(g, "myBeginSong", {0x2afa, 0x7e});
+    yard.patch[0] = x;
+    yard.patch[1] = y;
+    g.on_transfer(input.samples);
+    g.just_transferred = 1;
+    g.black.stored_queens = 0;
+    g.red.stored_queens = 0;
+    g.black.swarm_count = 0;
+    g.red.swarm_count = 0;
+    g.on_queen_stock();
+    g.player.nest_started = 1;
+    rand_world(g, yard.seeds[y][x], yard.black[x][y], yard.red[x][y], x, y);
+    if (yard.red[x][y] == 0) g.red.health = 0;
+    g.on_picture(input.action, 0, (x << 4) + y > 0x24 ? i16{0x2716} : i16{0x2717}, 0);
+}
+
+// recon: ProcYardEvent (src/ui/yard_window.c)
+i16 mating_flight(Simulation& g) {
+    if (g.type != game_type::full) {
+        effect(g, "myBeginSound", {1, 0, 0x7e});
+        return 15;
+    }
+    i16 n = g.black.castes[3] + g.black.castes[4];
+    if (g.player.type == 0x40 || g.player.type == 0x20) --n;
+    if (n <= 0) {
+        effect(g, "myBeginSound", {1, 0, 0x7e});
+        return 5;
+    }
+    g.black.fly_away = 200;
+    return 6;
+}
+
+// recon: ProcYardEvent (src/ui/yard_window.c)
+void set_queen_mode(Simulation& g, i16 mode) {
+    // stop: invalid
+    if (mode != 0 && mode != 1) throw Fault("ProcYardEvent: invalid queen mode");
+    g.controls.lay_down_queen = mode;
+}
+
+// recon: PlaceQueenInYard (src/ui/view_commands.c)
+bool begin_placement(Simulation& g) {
+    if (g.black.stored_queens < 1) return false;
+    if (g.controls.lay_down_queen == 1) g.controls.lay_down_queen = 0;
+    return true;
+}
+
+// recon: PlaceQueenInYard (src/ui/view_commands.c)
+bool within_queen_range(const Simulation& g, i16 x, i16 y) {
+    const auto& patch = g.yard.patch;
+    auto bound = [](i16 i, i16 limit) { return std::clamp(i, i16{0}, limit); };
+    const i16 left = bound(patch[0] - 3, 11), right = bound(patch[0] + 3, 11);
+    const i16 top = bound(patch[1] - 3, 15), bottom = bound(patch[1] + 3, 15);
+    return left <= x && x <= right && top <= y && y <= bottom;
+}
+
+// recon: PlaceQueenInYard (src/ui/view_commands.c)
+bool place_queen(Simulation& g, i16 x, i16 y) {
+    if (!begin_placement(g) || !within_queen_range(g, x, y)) return false;
+    select_patch(g, x, y);
+    effect(g, "myBeginSong", {0x2afb, 0x7e});
+    --g.black.stored_queens;
+    ++g.yard.black[x][y];
+    ++g.black.colonies_started;
+    g.yard.colony_update = 1;
+    return true;
+}
+
+// recon: SpecialXfer (src/ui/yellow_commands.c)
+void begin_relocation(Simulation& g, YardViewInput* samples) {
+    const auto& patch = g.yard.patch;
+    g.yard.black[patch[0]][patch[1]] = 0;
+    g.on_patch_lost(samples);
+    g.yard.colony_update = 1;
+}
+
+// recon: SpecialXfer (src/ui/yellow_commands.c)
+i16 relocate(Simulation& g, i16 x, i16 y, YardInput input) {
+    if (!is_valid_yard(x, y) || !g.yard.black[x][y]) {
+        effect(g, "myBeginSound", {1, 0, 0x7e});
+        return is_valid_yard(x, y) ? i16{19} : i16{10};
+    }
+    effect(g, "myBeginSong", {0x2afb, 0x7e});
+    transfer_patch(g, x, y, input);
+    return 0;
 }
 
 }  // namespace simant

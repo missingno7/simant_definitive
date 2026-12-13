@@ -53,7 +53,7 @@ static void draw(Game& g, const std::string& kind, ActionInput& action) {
     } else if (kind == "yard" || kind == "hover") {
         YardViewInput view{true, false, false, action};
         redraw_yard(g, view, 3);
-        list = yard(g, v.yard_mode, kind == "hover" ? std::optional{v.yard} : std::nullopt);
+        list = yard(g, v.yard_mode, kind == "hover" ? std::optional{g.yard.selected} : std::nullopt);
     } else {
         throw Fault("unknown scene");
     }

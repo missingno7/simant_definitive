@@ -272,7 +272,7 @@ static void controls(Game& g, const render::Renderer& renderer, bool report) {
     patch(true,Kind::yard_transfer_patch);
     dispatch(g,std::array{Command{Kind::window_lower}});
     dispatch(g,std::array{Command{Kind::yard_select_patch,4,3}});
-    CHECK(g.view.yard[0] == 4 && g.view.yard[1] == 3);
+    CHECK(g.yard.selected[0] == 4 && g.yard.selected[1] == 3);
     dispatch(g,std::array{Command{Kind::yard_mating_flight}});
     CHECK(scene::edit_ribbon(g,{0,0,32,1}).has_value());
     g.black.stored_queens = 1;

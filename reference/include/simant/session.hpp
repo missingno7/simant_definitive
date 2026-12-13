@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "simant/content.hpp"
+#include "simant/observations.hpp"
 #include "simant/persistence.hpp"
 
 namespace simant {
@@ -36,15 +37,6 @@ LogicalView logical_view(const Game&);
 
 // Fresh Game after resources::prepare_session. No physical input (logical-v2).
 void start_quick(Game& g, const SessionSeeds& seeds);
-
-enum class Cheat {
-    red_queen_stock, restore_player_health, reduce_player_health, money_message, riddle_messages,
-    open_black_nest, open_red_nest, create_black_queen, create_red_queen, black_eggs, red_eggs,
-    restore_black_health, restore_red_health, kill_red_colony, kill_black_colony, black_queen_stock,
-    invincible_toggle, reverse_spider_toggle, black_yard_population, mixed_yard_population,
-    payoff_animation, hunger_toggle, colony_health_toggle,
-    add_ants, remove_ants, add_food, remove_food, mystery
-};
 
 struct Command {
     enum class Kind { speed, pause, plane, map_mode, open, close, walk, dig, silly,
@@ -161,8 +153,6 @@ struct SessionInput {
 void connect_session(Game&, SessionInput&);
 std::vector<AudioRequest> take_audio_requests(Game&);
 
-enum class AllocationKind { behavior, caste };
-Array<i32, 3> control_labels(const Game&, AllocationKind);
 // Optional continuous controls. Each axis is a fraction of its full range,
 // 0..65535. Direct share and percent commands require no control geometry.
 std::optional<Command> allocation_at(AllocationKind, u16 across, u16 down);
@@ -173,15 +163,6 @@ struct HistoryPlot {
 };
 HistoryPlot history_plot(const Game&, i16 series, i16 height);
 
-struct Score {
-    // Percentages in CalcScore order. Mean black health, black food share,
-    // brood survival, black share of losses, black share of new colonies,
-    // black starts / (starts + kills), yard occupancy and house occupancy.
-    Array<i16, 8> components;
-    i32 total;
-    i16 rating;
-};
-Score score_dialog(const Game&);
 i16 player_help_picture(const Game&);
 
 // Apply zero or more commands, then begin one pass. True is the after_step
