@@ -27,7 +27,7 @@
         "fn:SRand256"
       ],
       "here": [
-        "core/src/random.cpp#seed_sim",
+        "reference/src/random.cpp#seed_sim",
         "core/include/simant/rng.hpp#SimRng"
       ],
       "state": "implemented",
@@ -1554,7 +1554,7 @@
       ],
       "here": [
         "core/src/yellow_ant.cpp#do_ant_move_y",
-        "core/src/session.cpp#set_goals",
+        "reference/src/session.cpp#set_goals",
         "core/src/life_tiles.cpp#reset_yellow_vars"
       ],
       "state": "implemented",
@@ -1596,7 +1596,7 @@
       ],
       "here": [
         "core/src/yellow_ant.cpp#enter_nest",
-        "core/src/observe.cpp"
+        "reference/src/observe.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -1642,7 +1642,7 @@
         "fn:SetMyHealth"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_death",
+        "reference/src/presentation.cpp#yellow_death",
         "core/src/life_tiles.cpp#set_player_health"
       ],
       "state": "implemented",
@@ -2129,12 +2129,12 @@
         "command:session.new_game"
       ],
       "here": [
-        "core/src/new_game.cpp#prepare_new_game",
-        "core/src/game_commands.cpp#choose_game",
+        "reference/src/new_game.cpp#prepare_new_game",
+        "reference/src/game_commands.cpp#choose_game",
         "core/src/world_generation.cpp#rand_yard",
-        "core/src/availability.cpp#availability",
-        "core/src/requests.cpp#game_choices",
-        "core/src/observe.cpp",
+        "reference/src/availability.cpp#availability",
+        "reference/src/requests.cpp#game_choices",
+        "reference/src/observe.cpp",
         "resources/src/session_resources.cpp"
       ],
       "state": "implemented",
@@ -2171,10 +2171,10 @@
         "command:session.cancel_new_game"
       ],
       "here": [
-        "core/src/game_commands.cpp#choose_game",
-        "core/src/new_game.cpp#prepare_new_game",
-        "core/src/availability.cpp#availability",
-        "core/src/requests.cpp#game_choices"
+        "reference/src/game_commands.cpp#choose_game",
+        "reference/src/new_game.cpp#prepare_new_game",
+        "reference/src/availability.cpp#availability",
+        "reference/src/requests.cpp#game_choices"
       ],
       "state": "implemented",
       "verified": [
@@ -2199,10 +2199,10 @@
         "command:session.load"
       ],
       "here": [
-        "core/src/persistence.cpp#load",
-        "core/src/session.cpp#select_file",
+        "reference/src/persistence.cpp#load",
+        "reference/src/session.cpp#select_file",
         "app/main.cpp",
-        "core/src/availability.cpp"
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2228,10 +2228,10 @@
         "command:session.save"
       ],
       "here": [
-        "core/src/persistence.cpp#save",
-        "core/src/session.cpp#select_file",
+        "reference/src/persistence.cpp#save",
+        "reference/src/session.cpp#select_file",
         "app/main.cpp",
-        "core/src/availability.cpp"
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2255,9 +2255,9 @@
       ],
       "here": [
         "app/main.cpp",
-        "core/src/catalogue.cpp",
-        "core/src/requests.cpp",
-        "core/src/game_commands.cpp"
+        "reference/src/catalogue.cpp",
+        "reference/src/requests.cpp",
+        "reference/src/game_commands.cpp"
       ],
       "state": "partial",
       "verified": [
@@ -2278,12 +2278,12 @@
         "command:dialog.save_decision"
       ],
       "here": [
-        "core/src/view_commands2.cpp#open_prompt",
-        "core/src/view_commands2.cpp#dismiss_or_center",
+        "reference/src/view_commands2.cpp#open_prompt",
+        "reference/src/view_commands2.cpp#dismiss_or_center",
         "app/main.cpp",
-        "core/src/availability.cpp",
-        "core/src/requests.cpp#save_choices",
-        "core/src/requests.cpp#confirm_changes"
+        "reference/src/availability.cpp",
+        "reference/src/requests.cpp#save_choices",
+        "reference/src/requests.cpp#confirm_changes"
       ],
       "state": "implemented",
       "verified": [
@@ -2305,9 +2305,9 @@
         "command:dialog.choose"
       ],
       "here": [
-        "core/src/view_commands2.cpp#open_prompt",
-        "core/src/availability.cpp",
-        "core/src/requests.cpp#pending_request"
+        "reference/src/view_commands2.cpp#open_prompt",
+        "reference/src/availability.cpp",
+        "reference/src/requests.cpp#pending_request"
       ],
       "state": "implemented",
       "verified": [
@@ -2338,12 +2338,12 @@
         "command:dialog.continue"
       ],
       "here": [
-        "core/src/presentation.cpp#dialog_abort",
-        "core/src/game_commands.cpp#run_picture_window",
-        "core/src/view_commands2.cpp#dismiss_or_center",
-        "core/src/availability.cpp",
-        "core/src/requests.cpp#notice_kind",
-        "core/include/simant/session.hpp"
+        "reference/src/presentation.cpp#dialog_abort",
+        "reference/src/game_commands.cpp#run_picture_window",
+        "reference/src/view_commands2.cpp#dismiss_or_center",
+        "reference/src/availability.cpp",
+        "reference/src/requests.cpp#notice_kind",
+        "reference/include/simant/session.hpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2368,10 +2368,10 @@
         "command:dialog.end_game_continue"
       ],
       "here": [
-        "core/src/game_commands.cpp#continue_end_dialog",
-        "core/src/availability.cpp",
-        "core/src/requests.cpp",
-        "core/src/observe.cpp#standing"
+        "reference/src/game_commands.cpp#continue_end_dialog",
+        "reference/src/availability.cpp",
+        "reference/src/requests.cpp",
+        "reference/src/observe.cpp#standing"
       ],
       "state": "implemented",
       "verified": [
@@ -2398,11 +2398,11 @@
         "command:dialog.cancel_popup"
       ],
       "here": [
-        "core/src/experiment_commands.cpp#choose_tool",
-        "core/src/view_commands2.cpp#view_command",
-        "core/src/player_commands.cpp#player_command",
+        "reference/src/experiment_commands.cpp#choose_tool",
+        "reference/src/view_commands2.cpp#view_command",
+        "reference/src/player_commands.cpp#player_command",
         "app/main.cpp",
-        "core/src/availability.cpp"
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2426,7 +2426,7 @@
       "here": [
         "app/main.cpp",
         "app/panels.cpp#slots",
-        "core/src/catalogue.cpp"
+        "reference/src/catalogue.cpp"
       ],
       "state": "partial",
       "verified": [
@@ -2447,7 +2447,7 @@
       "here": [
         "app/main.cpp",
         "app/panels.cpp#slots",
-        "core/src/catalogue.cpp"
+        "reference/src/catalogue.cpp"
       ],
       "state": "missing",
       "verified": [
@@ -2469,7 +2469,7 @@
       "here": [
         "app/main.cpp",
         "app/panels.cpp#slots",
-        "core/src/catalogue.cpp"
+        "reference/src/catalogue.cpp"
       ],
       "state": "missing",
       "verified": [
@@ -2489,8 +2489,8 @@
       "here": [
         "app/main.cpp",
         "app/panels.cpp#slots",
-        "core/src/catalogue.cpp",
-        "core/src/session.cpp#select_file"
+        "reference/src/catalogue.cpp",
+        "reference/src/session.cpp#select_file"
       ],
       "state": "partial",
       "verified": [
@@ -2510,7 +2510,7 @@
       "here": [
         "app/main.cpp",
         "app/panels.cpp#slots",
-        "core/src/catalogue.cpp"
+        "reference/src/catalogue.cpp"
       ],
       "state": "partial",
       "verified": [
@@ -2530,9 +2530,9 @@
         "command:simulation.speed"
       ],
       "here": [
-        "core/src/session.cpp#apply_command",
+        "reference/src/session.cpp#apply_command",
         "app/menus.cpp",
-        "core/src/availability.cpp"
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2562,9 +2562,9 @@
         "command:simulation.pause_toggle"
       ],
       "here": [
-        "core/src/presentation.cpp#pause_game",
-        "core/src/session.cpp#apply_command",
-        "core/src/availability.cpp"
+        "core/src/step.cpp#pause_game",
+        "reference/src/session.cpp#apply_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2590,10 +2590,10 @@
         "command:options.toggle"
       ],
       "here": [
-        "core/src/control_commands.cpp#toggle_option",
+        "reference/src/control_commands.cpp#toggle_option",
         "app/menus.cpp#command",
         "core/src/yellow_ant.cpp#do_ant_sim_y",
-        "core/src/availability.cpp"
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2621,10 +2621,10 @@
         "command:options.toggle"
       ],
       "here": [
-        "core/src/control_commands.cpp#toggle_option",
+        "reference/src/control_commands.cpp#toggle_option",
         "app/menus.cpp#command",
         "audio/playback.cpp#Playback::stop",
-        "core/src/availability.cpp"
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2646,10 +2646,10 @@
         "command:options.toggle"
       ],
       "here": [
-        "core/src/control_commands.cpp#toggle_option",
+        "reference/src/control_commands.cpp#toggle_option",
         "app/menus.cpp#command",
-        "core/src/presentation.cpp#effect",
-        "core/src/availability.cpp"
+        "core/src/step.cpp#effect",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2671,10 +2671,10 @@
         "command:options.toggle"
       ],
       "here": [
-        "core/src/control_commands.cpp#toggle_option",
+        "reference/src/control_commands.cpp#toggle_option",
         "app/menus.cpp#command",
-        "core/src/presentation.cpp#yellow_death",
-        "core/src/availability.cpp"
+        "reference/src/presentation.cpp#yellow_death",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2699,10 +2699,10 @@
         "command:options.toggle"
       ],
       "here": [
-        "core/src/control_commands.cpp#toggle_option",
+        "reference/src/control_commands.cpp#toggle_option",
         "app/menus.cpp#command",
-        "core/src/tutorial.cpp#feedback",
-        "core/src/availability.cpp"
+        "reference/src/tutorial.cpp#feedback",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2726,11 +2726,11 @@
         "command:options.toggle"
       ],
       "here": [
-        "core/src/control_commands.cpp#toggle_option",
-        "core/src/presentation.cpp#ant_speech",
-        "core/src/presentation.cpp#spider_speech",
-        "core/src/availability.cpp",
-        "core/include/simant/session.hpp"
+        "reference/src/control_commands.cpp#toggle_option",
+        "reference/src/presentation.cpp#ant_speech",
+        "reference/src/presentation.cpp#spider_speech",
+        "reference/src/availability.cpp",
+        "reference/include/simant/session.hpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2751,8 +2751,8 @@
         "command:view.open_edit"
       ],
       "here": [
-        "core/src/view_commands2.cpp#open_view",
-        "core/src/availability.cpp"
+        "reference/src/view_commands2.cpp#open_view",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2771,8 +2771,8 @@
         "command:view.open_map"
       ],
       "here": [
-        "core/src/view_commands2.cpp#open_view",
-        "core/src/availability.cpp"
+        "reference/src/view_commands2.cpp#open_view",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2791,8 +2791,8 @@
         "command:view.open_behavior"
       ],
       "here": [
-        "core/src/view_commands2.cpp#open_view",
-        "core/src/availability.cpp"
+        "reference/src/view_commands2.cpp#open_view",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2811,8 +2811,8 @@
         "command:view.open_caste"
       ],
       "here": [
-        "core/src/view_commands2.cpp#open_view",
-        "core/src/availability.cpp"
+        "reference/src/view_commands2.cpp#open_view",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2831,8 +2831,8 @@
         "command:view.open_history"
       ],
       "here": [
-        "core/src/view_commands2.cpp#open_view",
-        "core/src/availability.cpp"
+        "reference/src/view_commands2.cpp#open_view",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2851,8 +2851,8 @@
         "command:view.open_info"
       ],
       "here": [
-        "core/src/view_commands2.cpp#open_view",
-        "core/src/availability.cpp"
+        "reference/src/view_commands2.cpp#open_view",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2873,11 +2873,11 @@
         "command:view.score"
       ],
       "here": [
-        "core/src/view_commands2.cpp#score_dialog",
+        "reference/src/view_commands2.cpp#score_dialog",
         "app/panels.cpp#details",
-        "core/src/availability.cpp",
-        "core/src/observe.cpp#standing",
-        "core/src/requests.cpp"
+        "reference/src/availability.cpp",
+        "reference/src/observe.cpp#standing",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2900,10 +2900,10 @@
         "command:view.population"
       ],
       "here": [
-        "core/src/view_commands2.cpp#view_command",
+        "reference/src/view_commands2.cpp#view_command",
         "app/view.cpp",
-        "core/src/availability.cpp",
-        "core/src/observe.cpp",
+        "reference/src/availability.cpp",
+        "reference/src/observe.cpp",
         "app/panels.cpp#population",
         "app/main.cpp"
       ],
@@ -2928,9 +2928,9 @@
       ],
       "here": [
         "app/panels.cpp#credits",
-        "core/src/view_commands2.cpp",
+        "reference/src/view_commands2.cpp",
         "app/view.cpp",
-        "core/src/availability.cpp",
+        "reference/src/availability.cpp",
         "resources/src/session_resources.cpp",
         "app/main.cpp"
       ],
@@ -2951,8 +2951,8 @@
         "command:view.switch_primary"
       ],
       "here": [
-        "core/src/view_commands2.cpp#view_command",
-        "core/src/availability.cpp"
+        "reference/src/view_commands2.cpp#view_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -2974,9 +2974,9 @@
         "command:view.plane"
       ],
       "here": [
-        "core/src/new_game.cpp#set_view_plane",
-        "core/src/view_commands2.cpp",
-        "core/src/availability.cpp"
+        "reference/src/new_game.cpp#set_view_plane",
+        "reference/src/view_commands2.cpp",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3001,9 +3001,9 @@
         "command:view.yard_mode"
       ],
       "here": [
-        "core/src/view_commands2.cpp#yard_mode",
-        "core/src/presentation.cpp#map_to_yard",
-        "core/src/availability.cpp"
+        "reference/src/view_commands2.cpp#yard_mode",
+        "reference/src/presentation.cpp#map_to_yard",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3027,9 +3027,9 @@
         "command:view.return_patch"
       ],
       "here": [
-        "core/src/game_commands.cpp#return_patch",
-        "core/src/view_commands2.cpp",
-        "core/src/availability.cpp"
+        "reference/src/game_commands.cpp#return_patch",
+        "reference/src/view_commands2.cpp",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3048,9 +3048,9 @@
         "command:view.map_scent"
       ],
       "here": [
-        "core/src/session.cpp#apply_command",
-        "core/src/new_game.cpp#set_view_plane",
-        "core/src/availability.cpp"
+        "reference/src/session.cpp#apply_command",
+        "reference/src/new_game.cpp#set_view_plane",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3072,8 +3072,8 @@
         "command:view.edit_scent"
       ],
       "here": [
-        "core/src/view_commands2.cpp#view_command",
-        "core/src/availability.cpp"
+        "reference/src/view_commands2.cpp#view_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3094,9 +3094,9 @@
         "command:view.center_tile"
       ],
       "here": [
-        "core/src/view_commands2.cpp#center_tile",
-        "core/src/new_game.cpp#center_edit",
-        "core/src/availability.cpp"
+        "reference/src/view_commands2.cpp#center_tile",
+        "reference/src/new_game.cpp#center_edit",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3117,11 +3117,11 @@
         "command:view.scroll"
       ],
       "here": [
-        "core/src/new_game.cpp#scroll",
-        "core/src/session.cpp#apply_command",
-        "core/src/view_commands2.cpp",
-        "core/src/availability.cpp",
-        "core/include/simant/session.hpp"
+        "reference/src/new_game.cpp#scroll",
+        "reference/src/session.cpp#apply_command",
+        "reference/src/view_commands2.cpp",
+        "reference/src/availability.cpp",
+        "reference/include/simant/session.hpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3140,9 +3140,9 @@
         "command:view.focus_player"
       ],
       "here": [
-        "core/src/new_game.cpp#goto_my_ant",
-        "core/src/view_commands2.cpp",
-        "core/src/availability.cpp"
+        "reference/src/new_game.cpp#goto_my_ant",
+        "reference/src/view_commands2.cpp",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3162,8 +3162,8 @@
         "command:view.focus_spider"
       ],
       "here": [
-        "core/src/view_commands2.cpp#view_command",
-        "core/src/availability.cpp"
+        "reference/src/view_commands2.cpp#view_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3182,8 +3182,8 @@
         "command:view.focus_black_queen"
       ],
       "here": [
-        "core/src/view_commands2.cpp#view_command",
-        "core/src/availability.cpp"
+        "reference/src/view_commands2.cpp#view_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3202,8 +3202,8 @@
         "command:view.focus_red_queen"
       ],
       "here": [
-        "core/src/view_commands2.cpp#view_command",
-        "core/src/availability.cpp"
+        "reference/src/view_commands2.cpp#view_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3222,10 +3222,10 @@
         "command:view.minimap"
       ],
       "here": [
-        "core/src/view_commands2.cpp#center_tile",
+        "reference/src/view_commands2.cpp#center_tile",
         "app/panels.cpp",
-        "core/src/availability.cpp",
-        "core/src/requests.cpp"
+        "reference/src/availability.cpp",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3248,12 +3248,12 @@
         "command:view.help"
       ],
       "here": [
-        "core/src/view_commands2.cpp#view_command",
+        "reference/src/view_commands2.cpp#view_command",
         "app/panels.cpp",
         "app/view.cpp",
-        "core/src/availability.cpp",
-        "core/src/view_commands2.cpp#player_help_picture",
-        "core/src/requests.cpp"
+        "reference/src/availability.cpp",
+        "reference/src/view_commands2.cpp#player_help_picture",
+        "reference/src/requests.cpp"
       ],
       "state": "partial",
       "verified": [
@@ -3276,10 +3276,10 @@
         "command:view.map_traces_toggle"
       ],
       "here": [
-        "core/src/view_commands2.cpp#view_command",
-        "core/src/scene_map.cpp#map",
-        "core/src/availability.cpp",
-        "core/include/simant/session.hpp"
+        "reference/src/view_commands2.cpp#view_command",
+        "reference/src/scene_map.cpp#map",
+        "reference/src/availability.cpp",
+        "reference/include/simant/session.hpp"
       ],
       "state": "partial",
       "verified": [
@@ -3301,8 +3301,8 @@
         "command:behavior.automatic"
       ],
       "here": [
-        "core/src/control_commands.cpp#control_event",
-        "core/src/availability.cpp"
+        "reference/src/control_commands.cpp#control_event",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3323,8 +3323,8 @@
         "command:behavior.preset"
       ],
       "here": [
-        "core/src/control_commands.cpp#control_event",
-        "core/src/availability.cpp"
+        "reference/src/control_commands.cpp#control_event",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3345,8 +3345,8 @@
         "command:behavior.weights"
       ],
       "here": [
-        "core/src/control_commands.cpp#control_event",
-        "core/src/availability.cpp"
+        "reference/src/control_commands.cpp#control_event",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3368,9 +3368,9 @@
         "command:behavior.display_toggle"
       ],
       "here": [
-        "core/src/control_commands.cpp#control_event",
-        "core/src/view_commands2.cpp#control_labels",
-        "core/src/availability.cpp"
+        "reference/src/control_commands.cpp#control_event",
+        "reference/src/view_commands2.cpp#control_labels",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3389,8 +3389,8 @@
         "command:caste.automatic"
       ],
       "here": [
-        "core/src/control_commands.cpp#control_event",
-        "core/src/availability.cpp"
+        "reference/src/control_commands.cpp#control_event",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3411,8 +3411,8 @@
         "command:caste.preset"
       ],
       "here": [
-        "core/src/control_commands.cpp#control_event",
-        "core/src/availability.cpp"
+        "reference/src/control_commands.cpp#control_event",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3433,8 +3433,8 @@
         "command:caste.weights"
       ],
       "here": [
-        "core/src/control_commands.cpp#control_event",
-        "core/src/availability.cpp"
+        "reference/src/control_commands.cpp#control_event",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3456,9 +3456,9 @@
         "command:caste.display_toggle"
       ],
       "here": [
-        "core/src/control_commands.cpp#control_event",
-        "core/src/view_commands2.cpp#control_labels",
-        "core/src/availability.cpp"
+        "reference/src/control_commands.cpp#control_event",
+        "reference/src/view_commands2.cpp#control_labels",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3477,8 +3477,8 @@
         "command:history.toggle_series"
       ],
       "here": [
-        "core/src/view_commands2.cpp#toggle_graph",
-        "core/src/availability.cpp"
+        "reference/src/view_commands2.cpp#toggle_graph",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3499,9 +3499,9 @@
       ],
       "here": [
         "app/panels.cpp#graph",
-        "core/src/view_commands2.cpp",
-        "core/src/availability.cpp",
-        "core/src/observe.cpp",
+        "reference/src/view_commands2.cpp",
+        "reference/src/availability.cpp",
+        "reference/src/observe.cpp",
         "app/main.cpp"
       ],
       "state": "implemented",
@@ -3523,10 +3523,10 @@
         "command:info.follow_link"
       ],
       "here": [
-        "core/src/view_commands2.cpp#info_event",
+        "reference/src/view_commands2.cpp#info_event",
         "app/panels.cpp",
-        "core/src/availability.cpp",
-        "core/src/observe.cpp#information"
+        "reference/src/availability.cpp",
+        "reference/src/observe.cpp#information"
       ],
       "state": "implemented",
       "verified": [
@@ -3547,9 +3547,9 @@
         "command:info.back"
       ],
       "here": [
-        "core/src/view_commands2.cpp#info_event",
-        "core/src/availability.cpp",
-        "core/src/observe.cpp#information"
+        "reference/src/view_commands2.cpp#info_event",
+        "reference/src/availability.cpp",
+        "reference/src/observe.cpp#information"
       ],
       "state": "implemented",
       "verified": [
@@ -3570,11 +3570,11 @@
         "command:info.popup"
       ],
       "here": [
-        "core/src/view_commands2.cpp#info_event",
+        "reference/src/view_commands2.cpp#info_event",
         "app/panels.cpp#card",
-        "core/src/availability.cpp",
-        "core/src/observe.cpp#information",
-        "core/src/observe.cpp#glossary_link"
+        "reference/src/availability.cpp",
+        "reference/src/observe.cpp#information",
+        "reference/src/observe.cpp#glossary_link"
       ],
       "state": "implemented",
       "verified": [
@@ -3597,12 +3597,12 @@
         "command:player.walk"
       ],
       "here": [
-        "core/src/session.cpp#select_tile",
-        "core/src/session.cpp#set_goals",
-        "core/src/player_commands.cpp#other_edit_selection",
+        "reference/src/session.cpp#select_tile",
+        "reference/src/session.cpp#set_goals",
+        "reference/src/player_commands.cpp#other_edit_selection",
         "core/src/yellow_ant.cpp",
-        "core/src/availability.cpp#cell",
-        "core/src/observe.cpp#cell_actions"
+        "reference/src/availability.cpp#cell",
+        "reference/src/observe.cpp#cell_actions"
       ],
       "state": "implemented",
       "verified": [
@@ -3628,14 +3628,14 @@
         "command:player.dig"
       ],
       "here": [
-        "core/src/session.cpp#select_tile",
-        "core/src/session.cpp#set_goals",
-        "core/src/player_commands.cpp#other_edit_selection",
+        "reference/src/session.cpp#select_tile",
+        "reference/src/session.cpp#set_goals",
+        "reference/src/player_commands.cpp#other_edit_selection",
         "core/src/yellow_ant.cpp",
-        "core/src/player_commands.cpp#tile_action",
-        "core/src/availability.cpp#cell",
+        "reference/src/player_commands.cpp#tile_action",
+        "reference/src/availability.cpp#cell",
         "core/src/life_tiles.cpp",
-        "core/src/observe.cpp#cell_actions"
+        "reference/src/observe.cpp#cell_actions"
       ],
       "state": "implemented",
       "verified": [
@@ -3666,13 +3666,13 @@
         "command:player.pick_up"
       ],
       "here": [
-        "core/src/session.cpp#select_tile",
-        "core/src/session.cpp#set_goals",
-        "core/src/player_commands.cpp#other_edit_selection",
+        "reference/src/session.cpp#select_tile",
+        "reference/src/session.cpp#set_goals",
+        "reference/src/player_commands.cpp#other_edit_selection",
         "core/src/life_tiles.cpp#try_player_drop_or_lift",
-        "core/src/player_commands.cpp#tile_action",
-        "core/src/availability.cpp#cell",
-        "core/src/observe.cpp#cell_actions"
+        "reference/src/player_commands.cpp#tile_action",
+        "reference/src/availability.cpp#cell",
+        "reference/src/observe.cpp#cell_actions"
       ],
       "state": "implemented",
       "verified": [
@@ -3710,14 +3710,14 @@
         "command:player.drop"
       ],
       "here": [
-        "core/src/session.cpp#select_tile",
-        "core/src/session.cpp#set_goals",
-        "core/src/player_commands.cpp#other_edit_selection",
+        "reference/src/session.cpp#select_tile",
+        "reference/src/session.cpp#set_goals",
+        "reference/src/player_commands.cpp#other_edit_selection",
         "core/src/life_tiles.cpp#try_player_drop_or_lift",
         "app/view.cpp",
-        "core/src/player_commands.cpp#tile_action",
-        "core/src/availability.cpp#cell",
-        "core/src/observe.cpp#cell_actions"
+        "reference/src/player_commands.cpp#tile_action",
+        "reference/src/availability.cpp#cell",
+        "reference/src/observe.cpp#cell_actions"
       ],
       "state": "implemented",
       "verified": [
@@ -3752,12 +3752,12 @@
         "command:player.attack"
       ],
       "here": [
-        "core/src/session.cpp#select_tile",
-        "core/src/session.cpp#set_goals",
-        "core/src/player_commands.cpp#other_edit_selection",
+        "reference/src/session.cpp#select_tile",
+        "reference/src/session.cpp#set_goals",
+        "reference/src/player_commands.cpp#other_edit_selection",
         "core/src/yellow_ant.cpp",
-        "core/src/player_commands.cpp#tile_action",
-        "core/src/availability.cpp#cell"
+        "reference/src/player_commands.cpp#tile_action",
+        "reference/src/availability.cpp#cell"
       ],
       "state": "implemented",
       "verified": [
@@ -3785,12 +3785,12 @@
         "command:player.request_food"
       ],
       "here": [
-        "core/src/session.cpp#select_tile",
-        "core/src/session.cpp#set_goals",
-        "core/src/player_commands.cpp#other_edit_selection",
+        "reference/src/session.cpp#select_tile",
+        "reference/src/session.cpp#set_goals",
+        "reference/src/player_commands.cpp#other_edit_selection",
         "core/src/life_tiles.cpp",
-        "core/src/player_commands.cpp#tile_action",
-        "core/src/availability.cpp#cell"
+        "reference/src/player_commands.cpp#tile_action",
+        "reference/src/availability.cpp#cell"
       ],
       "state": "implemented",
       "verified": [
@@ -3814,9 +3814,9 @@
         "command:player.stop"
       ],
       "here": [
-        "core/src/player_commands.cpp#stop_player",
+        "reference/src/player_commands.cpp#stop_player",
         "core/src/life_tiles.cpp#reset_yellow_vars",
-        "core/src/availability.cpp"
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3837,8 +3837,8 @@
         "command:player.center"
       ],
       "here": [
-        "core/src/player_commands.cpp#center_ant",
-        "core/src/availability.cpp"
+        "reference/src/player_commands.cpp#center_ant",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3861,11 +3861,11 @@
         "fn:input_translate_special_key"
       ],
       "here": [
-        "core/src/player_commands.cpp#yellow_command",
+        "reference/src/player_commands.cpp#yellow_command",
         "core/src/strategy.cpp#recruit",
-        "core/src/observe.cpp",
-        "core/src/availability.cpp#availability",
-        "core/src/player_commands.cpp#player_command"
+        "reference/src/observe.cpp",
+        "reference/src/availability.cpp#availability",
+        "reference/src/player_commands.cpp#player_command"
       ],
       "state": "implemented",
       "verified": [
@@ -3894,10 +3894,10 @@
         "command:player.release"
       ],
       "here": [
-        "core/src/player_commands.cpp#yellow_command",
+        "reference/src/player_commands.cpp#yellow_command",
         "core/src/strategy.cpp#unrecruit",
-        "core/src/availability.cpp#availability",
-        "core/src/observe.cpp"
+        "reference/src/availability.cpp#availability",
+        "reference/src/observe.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3919,9 +3919,9 @@
         "command:player.alarm_toggle"
       ],
       "here": [
-        "core/src/player_commands.cpp#yellow_command",
-        "core/src/presentation.cpp#set_alarm_drop_state",
-        "core/src/availability.cpp#availability"
+        "reference/src/player_commands.cpp#yellow_command",
+        "reference/src/presentation.cpp#set_alarm_drop_state",
+        "reference/src/availability.cpp#availability"
       ],
       "state": "implemented",
       "verified": [
@@ -3943,9 +3943,9 @@
         "command:player.exchange_begin_or_cancel"
       ],
       "here": [
-        "core/src/player_commands.cpp#yellow_command",
+        "reference/src/player_commands.cpp#yellow_command",
         "core/src/life_tiles.cpp#start_life_transfer",
-        "core/src/availability.cpp#availability"
+        "reference/src/availability.cpp#availability"
       ],
       "state": "implemented",
       "verified": [
@@ -3970,8 +3970,8 @@
       ],
       "here": [
         "core/src/life_tiles.cpp#exchange_lives",
-        "core/src/player_commands.cpp",
-        "core/src/availability.cpp"
+        "reference/src/player_commands.cpp",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -3999,9 +3999,9 @@
         "command:player.queen_drop_or_lift"
       ],
       "here": [
-        "core/src/player_commands.cpp#yellow_command",
+        "reference/src/player_commands.cpp#yellow_command",
         "core/src/life_tiles.cpp#try_player_drop_or_lift",
-        "core/src/availability.cpp#availability"
+        "reference/src/availability.cpp#availability"
       ],
       "state": "implemented",
       "verified": [
@@ -4023,9 +4023,9 @@
         "command:player.queen_become_worker"
       ],
       "here": [
-        "core/src/player_commands.cpp#yellow_command",
-        "core/src/presentation.cpp#yellow_birth",
-        "core/src/availability.cpp#availability"
+        "reference/src/player_commands.cpp#yellow_command",
+        "reference/src/presentation.cpp#yellow_birth",
+        "reference/src/availability.cpp#availability"
       ],
       "state": "implemented",
       "verified": [
@@ -4047,10 +4047,10 @@
         "command:player.health_warning"
       ],
       "here": [
-        "core/src/player_commands.cpp#set_health_warning",
-        "core/src/availability.cpp",
-        "core/src/control_commands.cpp#warning_percent",
-        "core/src/observe.cpp"
+        "reference/src/player_commands.cpp#set_health_warning",
+        "reference/src/availability.cpp",
+        "reference/src/control_commands.cpp#warning_percent",
+        "reference/src/observe.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4071,9 +4071,9 @@
         "command:colony.health_warning"
       ],
       "here": [
-        "core/src/player_commands.cpp#set_health_warning",
-        "core/src/availability.cpp",
-        "core/src/control_commands.cpp#warning_percent"
+        "reference/src/player_commands.cpp#set_health_warning",
+        "reference/src/availability.cpp",
+        "reference/src/control_commands.cpp#warning_percent"
       ],
       "state": "implemented",
       "verified": [
@@ -4096,9 +4096,9 @@
         "fn:processEdit"
       ],
       "here": [
-        "core/src/player_commands.cpp#process_spider",
-        "core/src/availability.cpp#cell",
-        "core/src/player_commands.cpp#other_edit_selection"
+        "reference/src/player_commands.cpp#process_spider",
+        "reference/src/availability.cpp#cell",
+        "reference/src/player_commands.cpp#other_edit_selection"
       ],
       "state": "implemented",
       "verified": [
@@ -4122,9 +4122,9 @@
         "command:spider.target_begin_or_cancel"
       ],
       "here": [
-        "core/src/player_commands.cpp#yellow_command",
+        "reference/src/player_commands.cpp#yellow_command",
         "core/src/life_tiles.cpp#target_ant",
-        "core/src/availability.cpp#availability"
+        "reference/src/availability.cpp#availability"
       ],
       "state": "implemented",
       "verified": [
@@ -4147,8 +4147,8 @@
         "command:spider.target"
       ],
       "here": [
-        "core/src/player_commands.cpp#process_spider",
-        "core/src/availability.cpp#cell"
+        "reference/src/player_commands.cpp#process_spider",
+        "reference/src/availability.cpp#cell"
       ],
       "state": "implemented",
       "verified": [
@@ -4169,8 +4169,8 @@
         "command:spider.hunt_toggle"
       ],
       "here": [
-        "core/src/player_commands.cpp#yellow_command",
-        "core/src/availability.cpp#availability"
+        "reference/src/player_commands.cpp#yellow_command",
+        "reference/src/availability.cpp#availability"
       ],
       "state": "implemented",
       "verified": [
@@ -4191,9 +4191,9 @@
         "command:spider.laser_toggle"
       ],
       "here": [
-        "core/src/player_commands.cpp#yellow_command",
+        "reference/src/player_commands.cpp#yellow_command",
         "app/view.cpp",
-        "core/src/availability.cpp#availability"
+        "reference/src/availability.cpp#availability"
       ],
       "state": "implemented",
       "verified": [
@@ -4214,9 +4214,9 @@
         "command:yard.select_patch"
       ],
       "here": [
-        "core/src/yard_commands.cpp#yard_command",
-        "core/src/availability.cpp#yard",
-        "core/src/observe.cpp"
+        "reference/src/yard_commands.cpp#yard_command",
+        "reference/src/availability.cpp#yard",
+        "reference/src/observe.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4237,10 +4237,10 @@
         "command:yard.transfer_patch"
       ],
       "here": [
-        "core/src/view_commands.cpp#xfer_patch",
+        "reference/src/view_commands.cpp#xfer_patch",
         "core/src/world_generation.cpp#rand_world",
-        "core/src/yard_commands.cpp",
-        "core/src/availability.cpp#yard"
+        "reference/src/yard_commands.cpp",
+        "reference/src/availability.cpp#yard"
       ],
       "state": "implemented",
       "verified": [
@@ -4264,10 +4264,10 @@
         "command:yard.relocate_after_death"
       ],
       "here": [
-        "core/src/yard_commands.cpp#special_transfer",
-        "core/src/yard_commands.cpp#select_relocation",
-        "core/src/requests.cpp#pending_request",
-        "core/src/availability.cpp#queue_relocation"
+        "reference/src/yard_commands.cpp#special_transfer",
+        "reference/src/yard_commands.cpp#select_relocation",
+        "reference/src/requests.cpp#pending_request",
+        "reference/src/availability.cpp#queue_relocation"
       ],
       "state": "implemented",
       "verified": [
@@ -4289,8 +4289,8 @@
         "command:yard.mating_flight"
       ],
       "here": [
-        "core/src/yard_commands.cpp#mating_flight",
-        "core/src/availability.cpp#yard"
+        "reference/src/yard_commands.cpp#mating_flight",
+        "reference/src/availability.cpp#yard"
       ],
       "state": "implemented",
       "verified": [
@@ -4312,10 +4312,10 @@
         "command:yard.queen_placement_mode"
       ],
       "here": [
-        "core/src/yard_commands.cpp#yard_command",
-        "core/src/availability.cpp#yard",
+        "reference/src/yard_commands.cpp#yard_command",
+        "reference/src/availability.cpp#yard",
         "app/view.cpp",
-        "core/src/observe.cpp#tools"
+        "reference/src/observe.cpp#tools"
       ],
       "state": "implemented",
       "verified": [
@@ -4335,8 +4335,8 @@
         "command:yard.place_queen"
       ],
       "here": [
-        "core/src/yard_commands.cpp#place_queen_in_yard",
-        "core/src/availability.cpp#yard"
+        "reference/src/yard_commands.cpp#place_queen_in_yard",
+        "reference/src/availability.cpp#yard"
       ],
       "state": "implemented",
       "verified": [
@@ -4359,8 +4359,8 @@
         "command:experiment.enter"
       ],
       "here": [
-        "core/src/experiment_commands.cpp#tools_menu",
-        "core/src/availability.cpp"
+        "reference/src/experiment_commands.cpp#tools_menu",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4382,9 +4382,9 @@
         "command:experiment.leave"
       ],
       "here": [
-        "core/src/experiment_commands.cpp#tools_menu",
+        "reference/src/experiment_commands.cpp#tools_menu",
         "core/src/world_generation.cpp#init_yellow_ant",
-        "core/src/availability.cpp"
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4408,9 +4408,9 @@
         "command:experiment.select_tool"
       ],
       "here": [
-        "core/src/experiment_commands.cpp#choose_tool",
-        "core/src/availability.cpp",
-        "core/src/observe.cpp#tools"
+        "reference/src/experiment_commands.cpp#choose_tool",
+        "reference/src/availability.cpp",
+        "reference/src/observe.cpp#tools"
       ],
       "state": "implemented",
       "verified": [
@@ -4434,11 +4434,11 @@
         "command:experiment.inspect"
       ],
       "here": [
-        "core/src/experiment_commands.cpp#inspect",
-        "core/src/availability.cpp",
-        "core/src/experiment_commands.cpp#magnify",
-        "core/src/observe.cpp#describe",
-        "core/src/observe.cpp#inspect_cell"
+        "reference/src/experiment_commands.cpp#inspect",
+        "reference/src/availability.cpp",
+        "reference/src/experiment_commands.cpp#magnify",
+        "reference/src/observe.cpp#describe",
+        "reference/src/observe.cpp#inspect_cell"
       ],
       "state": "implemented",
       "verified": [
@@ -4459,8 +4459,8 @@
         "command:experiment.wall"
       ],
       "here": [
-        "core/src/experiment_commands.cpp#wall",
-        "core/src/availability.cpp"
+        "reference/src/experiment_commands.cpp#wall",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4487,8 +4487,8 @@
         "command:experiment.dig"
       ],
       "here": [
-        "core/src/experiment_commands.cpp#dig",
-        "core/src/availability.cpp"
+        "reference/src/experiment_commands.cpp#dig",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4513,8 +4513,8 @@
         "command:experiment.add_ant"
       ],
       "here": [
-        "core/src/experiment_commands.cpp#add_ant",
-        "core/src/availability.cpp"
+        "reference/src/experiment_commands.cpp#add_ant",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4536,8 +4536,8 @@
         "command:experiment.add_food"
       ],
       "here": [
-        "core/src/experiment_commands.cpp#add_food",
-        "core/src/availability.cpp"
+        "reference/src/experiment_commands.cpp#add_food",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4564,8 +4564,8 @@
         "command:experiment.scent"
       ],
       "here": [
-        "core/src/experiment_commands.cpp#scent",
-        "core/src/availability.cpp"
+        "reference/src/experiment_commands.cpp#scent",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4590,8 +4590,8 @@
         "command:experiment.kill"
       ],
       "here": [
-        "core/src/experiment_commands.cpp#kill",
-        "core/src/availability.cpp"
+        "reference/src/experiment_commands.cpp#kill",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4613,8 +4613,8 @@
         "command:cheat.add_ants"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4636,8 +4636,8 @@
         "command:cheat.remove_ants"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4659,9 +4659,9 @@
         "command:cheat.add_food"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
+        "reference/src/cheat_commands.cpp#cheat_command",
         "core/src/world_generation.cpp#add_food",
-        "core/src/availability.cpp"
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4684,8 +4684,8 @@
         "command:cheat.remove_food"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4706,8 +4706,8 @@
         "command:cheat.mystery"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#mystery",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#mystery",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4728,8 +4728,8 @@
         "command:cheat.red_queen_stock"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4750,8 +4750,8 @@
         "command:cheat.restore_player_health"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4772,8 +4772,8 @@
         "command:cheat.reduce_player_health"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4794,8 +4794,8 @@
         "command:cheat.money_message"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4816,8 +4816,8 @@
         "command:cheat.riddle_messages"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4838,8 +4838,8 @@
         "command:cheat.open_black_nest"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4860,8 +4860,8 @@
         "command:cheat.open_red_nest"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4882,8 +4882,8 @@
         "command:cheat.create_black_queen"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4904,8 +4904,8 @@
         "command:cheat.create_red_queen"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4926,8 +4926,8 @@
         "command:cheat.black_eggs"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4948,8 +4948,8 @@
         "command:cheat.red_eggs"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4970,8 +4970,8 @@
         "command:cheat.restore_black_health"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -4992,8 +4992,8 @@
         "command:cheat.restore_red_health"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -5014,8 +5014,8 @@
         "command:cheat.kill_red_colony"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -5036,8 +5036,8 @@
         "command:cheat.kill_black_colony"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -5058,8 +5058,8 @@
         "command:cheat.black_queen_stock"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -5080,8 +5080,8 @@
         "command:cheat.invincible_toggle"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -5102,8 +5102,8 @@
         "command:cheat.reverse_spider_toggle"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -5124,8 +5124,8 @@
         "command:cheat.black_yard_population"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -5146,8 +5146,8 @@
         "command:cheat.mixed_yard_population"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -5168,8 +5168,8 @@
         "command:cheat.payoff_animation"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -5191,8 +5191,8 @@
         "command:cheat.hunger_toggle"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -5213,8 +5213,8 @@
         "command:cheat.colony_health_toggle"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/availability.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -5236,7 +5236,7 @@
         "command:debug.memory_statistics"
       ],
       "here": [
-        "core/src/catalogue.cpp"
+        "reference/src/catalogue.cpp"
       ],
       "state": "not-applicable",
       "verified": [
@@ -5255,7 +5255,7 @@
         "command:debug.flush_cache"
       ],
       "here": [
-        "core/src/catalogue.cpp"
+        "reference/src/catalogue.cpp"
       ],
       "state": "not-applicable",
       "verified": [
@@ -5274,7 +5274,7 @@
         "command:debug.heap_report"
       ],
       "here": [
-        "core/src/catalogue.cpp"
+        "reference/src/catalogue.cpp"
       ],
       "state": "not-applicable",
       "verified": [
@@ -5293,7 +5293,7 @@
         "command:debug.version"
       ],
       "here": [
-        "core/src/catalogue.cpp"
+        "reference/src/catalogue.cpp"
       ],
       "state": "not-applicable",
       "verified": [
@@ -5312,7 +5312,7 @@
         "command:window.move"
       ],
       "here": [
-        "core/src/view_commands2.cpp",
+        "reference/src/view_commands2.cpp",
         "app/main.cpp"
       ],
       "state": "not-applicable",
@@ -5332,7 +5332,7 @@
         "command:window.resize"
       ],
       "here": [
-        "core/src/view_commands2.cpp",
+        "reference/src/view_commands2.cpp",
         "app/main.cpp"
       ],
       "state": "not-applicable",
@@ -5352,9 +5352,9 @@
         "command:window.zoom"
       ],
       "here": [
-        "core/src/game_commands.cpp#zoom_edit",
-        "core/src/view_commands2.cpp#view_command",
-        "core/src/availability.cpp"
+        "reference/src/game_commands.cpp#zoom_edit",
+        "reference/src/view_commands2.cpp#view_command",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -5373,10 +5373,10 @@
         "command:window.close"
       ],
       "here": [
-        "core/src/session.cpp#close_window",
-        "core/src/view_commands2.cpp#view_command",
+        "reference/src/session.cpp#close_window",
+        "reference/src/view_commands2.cpp#view_command",
         "app/main.cpp",
-        "core/src/availability.cpp"
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -5396,9 +5396,9 @@
         "command:window.lower"
       ],
       "here": [
-        "core/src/view_commands2.cpp#layout_changed",
+        "reference/src/view_commands2.cpp#layout_changed",
         "app/main.cpp",
-        "core/src/availability.cpp"
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -5437,9 +5437,9 @@
         "command:window.focus_or_dismiss"
       ],
       "here": [
-        "core/src/view_commands2.cpp#view_command",
+        "reference/src/view_commands2.cpp#view_command",
         "app/main.cpp",
-        "core/src/availability.cpp"
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -5459,9 +5459,9 @@
         "fn:RunTutor"
       ],
       "here": [
-        "core/src/new_game.cpp#prepare_new_game",
+        "reference/src/new_game.cpp#prepare_new_game",
         "core/src/world_generation.cpp#init_yellow_ant",
-        "core/src/tutorial.cpp#run_tutor"
+        "reference/src/tutorial.cpp#run_tutor"
       ],
       "state": "implemented",
       "verified": [
@@ -5485,7 +5485,7 @@
         "fn:RandYard"
       ],
       "here": [
-        "core/src/new_game.cpp#prepare_new_game",
+        "reference/src/new_game.cpp#prepare_new_game",
         "core/src/world_generation.cpp#init_yellow_ant"
       ],
       "state": "implemented",
@@ -5511,7 +5511,7 @@
         "fn:RandYard"
       ],
       "here": [
-        "core/src/new_game.cpp#prepare_new_game",
+        "reference/src/new_game.cpp#prepare_new_game",
         "core/src/world_generation.cpp#init_yellow_ant"
       ],
       "state": "implemented",
@@ -5538,7 +5538,7 @@
         "fn:CountAnts"
       ],
       "here": [
-        "core/src/new_game.cpp#prepare_new_game",
+        "reference/src/new_game.cpp#prepare_new_game",
         "core/src/world_generation.cpp#init_yellow_ant",
         "core/src/yard.cpp#sim_colonies"
       ],
@@ -5587,8 +5587,8 @@
         "fn:SpecialXfer"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_death",
-        "core/src/yard_commands.cpp#begin_relocation"
+        "reference/src/presentation.cpp#yellow_death",
+        "reference/src/yard_commands.cpp#begin_relocation"
       ],
       "state": "implemented",
       "verified": [
@@ -5649,7 +5649,7 @@
       ],
       "here": [
         "core/src/yard.cpp#sim_colonies",
-        "core/src/presentation.cpp#prepare_sim_payoff"
+        "reference/src/presentation.cpp#prepare_sim_payoff"
       ],
       "state": "implemented",
       "verified": [
@@ -5690,7 +5690,7 @@
         "fn:GenerateTutorial"
       ],
       "here": [
-        "core/src/new_game.cpp#generate_tutorial"
+        "reference/src/new_game.cpp#generate_tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -5709,9 +5709,9 @@
         "fn:ProcMenu"
       ],
       "here": [
-        "core/src/game_commands.cpp#choose_game",
+        "reference/src/game_commands.cpp#choose_game",
         "app/main.cpp",
-        "core/src/requests.cpp"
+        "reference/src/requests.cpp"
       ],
       "state": "partial",
       "verified": [
@@ -5734,7 +5734,7 @@
       "here": [
         "core/src/ant_lists.cpp#count_ants",
         "core/src/food_water_counts.cpp#full_count",
-        "core/src/observe.cpp#colony_status"
+        "reference/src/observe.cpp#colony_status"
       ],
       "state": "implemented",
       "verified": [
@@ -5766,7 +5766,7 @@
       "here": [
         "core/src/surface_ants.cpp#clear_mode_pop",
         "core/src/strategy.cpp#get_new_mode",
-        "core/src/observe.cpp"
+        "reference/src/observe.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -5891,8 +5891,8 @@
         "fn:DrawControlLevels"
       ],
       "here": [
-        "core/src/view_commands2.cpp#control_labels",
-        "core/src/observe.cpp#allocation"
+        "reference/src/view_commands2.cpp#control_labels",
+        "reference/src/observe.cpp#allocation"
       ],
       "state": "implemented",
       "verified": [
@@ -5915,8 +5915,8 @@
         "content:picture.triangle_knob"
       ],
       "here": [
-        "core/src/control_commands.cpp#weights",
-        "core/src/control_commands.cpp#allocation_at",
+        "reference/src/control_commands.cpp#weights",
+        "reference/src/control_commands.cpp#allocation_at",
         "app/view.cpp"
       ],
       "state": "implemented",
@@ -5937,12 +5937,12 @@
         "fn:ProcMenu"
       ],
       "here": [
-        "core/include/simant/catalogue.hpp",
-        "core/src/catalogue.cpp",
-        "core/src/availability.cpp#availability",
-        "core/src/availability.cpp#submit",
-        "core/src/availability.cpp#dispatch",
-        "core/include/simant/session.hpp"
+        "reference/include/simant/catalogue.hpp",
+        "reference/src/catalogue.cpp",
+        "reference/src/availability.cpp#availability",
+        "reference/src/availability.cpp#submit",
+        "reference/src/availability.cpp#dispatch",
+        "reference/include/simant/session.hpp"
       ],
       "state": "implemented",
       "verified": [
@@ -5961,12 +5961,12 @@
         "fn:SetGoalsY"
       ],
       "here": [
-        "core/src/availability.cpp#cell",
-        "core/src/player_commands.cpp#tile_action",
-        "core/src/session.cpp#select_tile",
-        "core/src/session.cpp#set_goals",
+        "reference/src/availability.cpp#cell",
+        "reference/src/player_commands.cpp#tile_action",
+        "reference/src/session.cpp#select_tile",
+        "reference/src/session.cpp#set_goals",
         "app/view.cpp",
-        "core/src/observe.cpp#cell_actions"
+        "reference/src/observe.cpp#cell_actions"
       ],
       "state": "partial",
       "verified": [
@@ -5987,10 +5987,10 @@
         "fn:YellowCommandKey"
       ],
       "here": [
-        "core/src/observe.cpp",
-        "core/src/availability.cpp#availability",
-        "core/src/player_commands.cpp#player_command",
-        "core/src/player_commands.cpp#yellow_command",
+        "reference/src/observe.cpp",
+        "reference/src/availability.cpp#availability",
+        "reference/src/player_commands.cpp#player_command",
+        "reference/src/player_commands.cpp#yellow_command",
         "app/view.cpp#Screen::draw_menu"
       ],
       "state": "implemented",
@@ -6017,7 +6017,7 @@
       ],
       "here": [
         "app/main.cpp",
-        "core/src/player_commands.cpp#stop_player"
+        "reference/src/player_commands.cpp#stop_player"
       ],
       "state": "partial",
       "verified": [
@@ -6036,7 +6036,7 @@
         "fn:input_dispatch_game_key"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
+        "reference/src/cheat_commands.cpp#cheat_command",
         "app/main.cpp",
         "app/menus.cpp"
       ],
@@ -6058,7 +6058,7 @@
       "here": [
         "core/src/life_tiles.cpp#try_player_drop_or_lift",
         "core/src/yellow_ant.cpp#do_ant_move_y",
-        "core/src/session.cpp",
+        "reference/src/session.cpp",
         "app/view.cpp"
       ],
       "state": "implemented",
@@ -6080,10 +6080,10 @@
         "fn:GotoMapPoint"
       ],
       "here": [
-        "core/src/availability.cpp#availability",
-        "core/src/availability.cpp#submit",
-        "core/src/session.cpp#apply_command",
-        "core/include/simant/session.hpp"
+        "reference/src/availability.cpp#availability",
+        "reference/src/availability.cpp#submit",
+        "reference/src/session.cpp#apply_command",
+        "reference/include/simant/session.hpp"
       ],
       "state": "implemented",
       "verified": [
@@ -6104,7 +6104,7 @@
         "fn:ReDrawMapEdit"
       ],
       "here": [
-        "core/src/experiment_commands.cpp#process",
+        "reference/src/experiment_commands.cpp#process",
         "app/main.cpp",
         "app/view.cpp"
       ],
@@ -6128,7 +6128,7 @@
         "fn:ConnectWall"
       ],
       "here": [
-        "core/src/experiment_commands.cpp#wall_neighbors"
+        "reference/src/experiment_commands.cpp#wall_neighbors"
       ],
       "state": "implemented",
       "verified": [
@@ -6150,7 +6150,7 @@
         "fn:SetSM"
       ],
       "here": [
-        "core/src/experiment_commands.cpp#scent_location"
+        "reference/src/experiment_commands.cpp#scent_location"
       ],
       "state": "implemented",
       "verified": [
@@ -6171,10 +6171,10 @@
         "fn:processEdit"
       ],
       "here": [
-        "core/src/observe.cpp#inspect_cell",
-        "core/src/experiment_commands.cpp#experiment_command",
-        "core/src/experiment_commands.cpp#inspect",
-        "core/src/availability.cpp#cell",
+        "reference/src/observe.cpp#inspect_cell",
+        "reference/src/experiment_commands.cpp#experiment_command",
+        "reference/src/experiment_commands.cpp#inspect",
+        "reference/src/availability.cpp#cell",
         "app/view.cpp"
       ],
       "state": "partial",
@@ -6195,10 +6195,10 @@
         "fn:MagnifyMenu"
       ],
       "here": [
-        "core/src/experiment_commands.cpp#inspect",
-        "core/src/experiment_commands.cpp#magnify",
-        "core/src/observe.cpp#inspect_cell",
-        "core/src/availability.cpp"
+        "reference/src/experiment_commands.cpp#inspect",
+        "reference/src/experiment_commands.cpp#magnify",
+        "reference/src/observe.cpp#inspect_cell",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -6220,11 +6220,11 @@
         "content:strings.carried_load_names"
       ],
       "here": [
-        "core/src/experiment_commands.cpp#inspect",
+        "reference/src/experiment_commands.cpp#inspect",
         "app/panels.cpp",
-        "core/src/experiment_commands.cpp#magnify",
-        "core/src/observe.cpp#describe",
-        "core/src/observe.cpp#inspect_cell"
+        "reference/src/experiment_commands.cpp#magnify",
+        "reference/src/observe.cpp#describe",
+        "reference/src/observe.cpp#inspect_cell"
       ],
       "state": "implemented",
       "verified": [
@@ -6246,8 +6246,8 @@
       ],
       "here": [
         "app/view.cpp#ribbon",
-        "core/src/observe.cpp",
-        "core/include/simant/observe.hpp"
+        "reference/src/observe.cpp",
+        "reference/include/simant/observe.hpp"
       ],
       "state": "implemented",
       "verified": [
@@ -6268,8 +6268,8 @@
       ],
       "here": [
         "app/view.cpp",
-        "core/src/view_commands2.cpp#view_command",
-        "core/src/observe.cpp"
+        "reference/src/view_commands2.cpp#view_command",
+        "reference/src/observe.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -6290,8 +6290,8 @@
       ],
       "here": [
         "app/view.cpp#yard_controls",
-        "core/src/scene_yard.cpp#patches",
-        "core/src/observe.cpp"
+        "reference/src/scene_yard.cpp#patches",
+        "reference/src/observe.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -6320,10 +6320,10 @@
         "content:yard.strategic_background"
       ],
       "here": [
-        "core/src/scene_yard.cpp#patches",
-        "core/src/scene_yard.cpp#compose",
-        "core/src/observe.cpp",
-        "core/include/simant/scene.hpp"
+        "reference/src/scene_yard.cpp#patches",
+        "reference/src/scene_yard.cpp#compose",
+        "reference/src/observe.cpp",
+        "reference/include/simant/scene.hpp"
       ],
       "state": "implemented",
       "verified": [
@@ -6356,11 +6356,11 @@
         "content:life.nest"
       ],
       "here": [
-        "core/src/scene.cpp#cell",
-        "core/src/scene.cpp#local",
-        "core/src/scene.cpp#ant",
-        "core/src/observe.cpp",
-        "core/include/simant/scene.hpp"
+        "reference/src/scene.cpp#cell",
+        "reference/src/scene.cpp#local",
+        "reference/src/scene.cpp#ant",
+        "reference/src/observe.cpp",
+        "reference/include/simant/scene.hpp"
       ],
       "state": "implemented",
       "verified": [
@@ -6391,10 +6391,10 @@
         "content:map.mower"
       ],
       "here": [
-        "core/src/scene_map.cpp#map",
-        "core/src/scene_map.cpp#surface_colour",
+        "reference/src/scene_map.cpp#map",
+        "reference/src/scene_map.cpp#surface_colour",
         "app/view.cpp",
-        "core/src/scene_map.cpp#colour"
+        "reference/src/scene_map.cpp#colour"
       ],
       "state": "implemented",
       "verified": [
@@ -6426,8 +6426,8 @@
         "content:yard.mower"
       ],
       "here": [
-        "core/src/presentation.cpp#redraw_yard",
-        "core/src/scene_yard.cpp#actors"
+        "reference/src/presentation.cpp#redraw_yard",
+        "reference/src/scene_yard.cpp#actors"
       ],
       "state": "implemented",
       "verified": [
@@ -6453,9 +6453,9 @@
         "content:spider.dying"
       ],
       "here": [
-        "core/src/scene_spider.cpp#draw_spider",
-        "core/src/scene_spider.cpp#orient",
-        "core/src/scene.cpp"
+        "reference/src/scene_spider.cpp#draw_spider",
+        "reference/src/scene_spider.cpp#orient",
+        "reference/src/scene.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -6478,9 +6478,9 @@
         "machine:history-and-score"
       ],
       "here": [
-        "core/src/presentation.cpp#history_update",
+        "core/src/step.cpp#history_update",
         "core/src/world_generation.cpp#clear_history",
-        "core/src/observe.cpp#history_series"
+        "reference/src/observe.cpp#history_series"
       ],
       "state": "implemented",
       "verified": [
@@ -6499,9 +6499,9 @@
         "content:strings.history_graph_labels"
       ],
       "here": [
-        "core/src/view_commands2.cpp#history_plot",
+        "reference/src/view_commands2.cpp#history_plot",
         "app/panels.cpp#graph",
-        "core/src/observe.cpp#history_series"
+        "reference/src/observe.cpp#history_series"
       ],
       "state": "implemented",
       "verified": [
@@ -6520,7 +6520,7 @@
         "fn:CalcScore"
       ],
       "here": [
-        "core/src/view_commands2.cpp#calc_score"
+        "core/src/step.cpp#calc_score"
       ],
       "state": "implemented",
       "verified": [
@@ -6539,8 +6539,8 @@
         "fn:CalcScore"
       ],
       "here": [
-        "core/src/game_commands.cpp#open_end_dialog",
-        "core/src/view_commands2.cpp#score_dialog"
+        "reference/src/game_commands.cpp#open_end_dialog",
+        "reference/src/view_commands2.cpp#score_dialog"
       ],
       "state": "implemented",
       "verified": [
@@ -6564,10 +6564,10 @@
         "content:strings.end_game_ratings"
       ],
       "here": [
-        "core/src/view_commands2.cpp#score_dialog",
+        "reference/src/view_commands2.cpp#score_dialog",
         "app/panels.cpp",
-        "core/src/observe.cpp#standing",
-        "core/src/requests.cpp"
+        "reference/src/observe.cpp#standing",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -6588,8 +6588,8 @@
         "content:strings.miscellaneous"
       ],
       "here": [
-        "core/src/view_commands2.cpp#score_dialog",
-        "core/src/observe.cpp#standing",
+        "reference/src/view_commands2.cpp#score_dialog",
+        "reference/src/observe.cpp#standing",
         "app/panels.cpp#details"
       ],
       "state": "partial",
@@ -6613,9 +6613,9 @@
         "machine:tutorial-controller"
       ],
       "here": [
-        "core/src/tutorial.cpp#run_tutor",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#run_tutor",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -6639,11 +6639,11 @@
         "fn:PictStrnDialog"
       ],
       "here": [
-        "core/src/observe.cpp#tutorial",
-        "core/src/tutorial.cpp#lesson_content",
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/requests.cpp#notice_kind",
-        "core/include/simant/tutorial.hpp",
+        "reference/src/observe.cpp#tutorial",
+        "reference/src/tutorial.cpp#lesson_content",
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/requests.cpp#notice_kind",
+        "reference/include/simant/tutorial.hpp",
         "resources/src/session_resources.cpp"
       ],
       "state": "implemented",
@@ -6666,10 +6666,10 @@
         "content:strings.tutorial_welcome"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -6691,10 +6691,10 @@
         "content:picture.tutorial_yellow_ant"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -6715,10 +6715,10 @@
         "content:strings.tutorial_try_digging"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -6739,10 +6739,10 @@
         "content:strings.tutorial_learned_digging"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -6764,10 +6764,10 @@
         "content:picture.tutorial_go_outside"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -6788,10 +6788,10 @@
         "content:strings.tutorial_surface_view"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -6812,10 +6812,10 @@
         "content:strings.tutorial_move_on_surface"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -6836,10 +6836,10 @@
         "content:strings.tutorial_recenter_on_ant"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -6860,10 +6860,10 @@
         "content:strings.tutorial_scroll_screen"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -6884,10 +6884,10 @@
         "content:strings.tutorial_open_map"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -6909,10 +6909,10 @@
         "content:picture.tutorial_map_overview"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -6933,10 +6933,10 @@
         "content:strings.tutorial_return_to_edit"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -6958,11 +6958,11 @@
         "content:picture.tutorial_food"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial",
-        "core/src/tutorial.cpp#lesson_food_target"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial",
+        "reference/src/tutorial.cpp#lesson_food_target"
       ],
       "state": "implemented",
       "verified": [
@@ -6985,10 +6985,10 @@
         "content:picture.tutorial_food"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7009,10 +7009,10 @@
         "content:strings.tutorial_health_restored"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7033,10 +7033,10 @@
         "content:strings.tutorial_pick_up_food"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7058,10 +7058,10 @@
         "content:picture.tutorial_health_setpoint"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7083,10 +7083,10 @@
         "content:picture.tutorial_return_to_nest"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7107,10 +7107,10 @@
         "content:strings.tutorial_drop_food"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7131,10 +7131,10 @@
         "content:strings.tutorial_return_to_surface"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7156,10 +7156,10 @@
         "content:picture.tutorial_pick_up_rock"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7180,10 +7180,10 @@
         "content:strings.tutorial_drop_rock"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7204,10 +7204,10 @@
         "content:strings.tutorial_pebble_walls"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7228,10 +7228,10 @@
         "content:strings.tutorial_recruit_ten"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7252,10 +7252,10 @@
         "content:strings.tutorial_recruited_ants"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7276,10 +7276,10 @@
         "content:strings.tutorial_followers"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7300,10 +7300,10 @@
         "content:strings.tutorial_move_with_alarm"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7324,10 +7324,10 @@
         "content:strings.tutorial_alarm_scent"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7348,10 +7348,10 @@
         "content:strings.tutorial_exchange_intro"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7372,10 +7372,10 @@
         "content:strings.tutorial_select_exchange"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7396,10 +7396,10 @@
         "content:strings.tutorial_now_control_other_ant"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7420,10 +7420,10 @@
         "content:strings.tutorial_return_to_map"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7445,10 +7445,10 @@
         "content:picture.tutorial_open_yard"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7469,10 +7469,10 @@
         "content:strings.tutorial_current_patch"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7493,10 +7493,10 @@
         "content:strings.tutorial_yard_reproduction"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7518,10 +7518,10 @@
         "content:picture.tutorial_open_house"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7543,10 +7543,10 @@
         "content:strings.tutorial_house_objective"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7568,10 +7568,10 @@
         "content:picture.tutorial_return_to_patch"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7593,10 +7593,10 @@
         "content:picture.tutorial_behavior"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7618,10 +7618,10 @@
         "content:picture.tutorial_behavior"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7643,10 +7643,10 @@
         "content:picture.tutorial_behavior"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7667,10 +7667,10 @@
         "content:strings.tutorial_return_to_map_again"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7692,10 +7692,10 @@
         "content:picture.tutorial_help"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7718,10 +7718,10 @@
         "content:picture.tutorial_help"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7743,10 +7743,10 @@
         "content:picture.tutorial_colony_bars"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7768,10 +7768,10 @@
         "content:picture.tutorial_colony_bars"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7794,10 +7794,10 @@
         "content:picture.tutorial_caste"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7819,10 +7819,10 @@
         "content:picture.tutorial_caste"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7843,10 +7843,10 @@
         "content:strings.tutorial_return_to_edit_again"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7868,10 +7868,10 @@
         "content:picture.tutorial_center_on_ant"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7892,10 +7892,10 @@
         "content:strings.tutorial_attack_red_colony"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7916,10 +7916,10 @@
         "content:strings.tutorial_recruit_fifty"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7941,10 +7941,10 @@
         "content:strings.tutorial_ready_to_attack"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7965,10 +7965,10 @@
         "content:strings.tutorial_find_red_nest"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -7990,10 +7990,10 @@
         "content:strings.tutorial_attack_failed"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -8014,10 +8014,10 @@
         "content:strings.tutorial_end"
       ],
       "here": [
-        "core/src/tutorial.cpp#give_lesson",
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#give_lesson",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "implemented",
       "verified": [
@@ -8038,9 +8038,9 @@
         "fn:win_DrawInfoWindow"
       ],
       "here": [
-        "core/src/view_commands2.cpp#open_view",
-        "core/src/observe.cpp#information",
-        "core/src/availability.cpp",
+        "reference/src/view_commands2.cpp#open_view",
+        "reference/src/observe.cpp#information",
+        "reference/src/availability.cpp",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8063,10 +8063,10 @@
         "content:info.navigation"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card",
-        "core/src/availability.cpp"
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -8085,7 +8085,7 @@
         "content:info.styled_text.150"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8106,10 +8106,10 @@
         "content:info.index"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card",
-        "core/src/availability.cpp"
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -8129,7 +8129,7 @@
         "content:info.styled_text.200"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8150,7 +8150,7 @@
         "content:info.styled_text.210"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8171,7 +8171,7 @@
         "content:info.styled_text.220"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8192,7 +8192,7 @@
         "content:info.styled_text.230"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8213,7 +8213,7 @@
         "content:info.styled_text.300"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8234,7 +8234,7 @@
         "content:info.styled_text.310"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8255,7 +8255,7 @@
         "content:info.styled_text.320"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8276,7 +8276,7 @@
         "content:info.styled_text.330"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8297,7 +8297,7 @@
         "content:info.styled_text.340"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8318,7 +8318,7 @@
         "content:info.styled_text.400"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8339,7 +8339,7 @@
         "content:info.styled_text.410"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8360,7 +8360,7 @@
         "content:info.styled_text.420"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8381,7 +8381,7 @@
         "content:info.styled_text.430"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8402,7 +8402,7 @@
         "content:info.styled_text.440"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8423,7 +8423,7 @@
         "content:info.styled_text.450"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8444,7 +8444,7 @@
         "content:info.styled_text.460"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8465,7 +8465,7 @@
         "content:info.styled_text.500"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8486,7 +8486,7 @@
         "content:info.styled_text.510"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8507,7 +8507,7 @@
         "content:info.styled_text.520"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8528,7 +8528,7 @@
         "content:info.styled_text.530"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8549,7 +8549,7 @@
         "content:info.styled_text.540"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8570,7 +8570,7 @@
         "content:info.styled_text.550"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8591,7 +8591,7 @@
         "content:info.styled_text.600"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8612,7 +8612,7 @@
         "content:info.styled_text.610"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8633,7 +8633,7 @@
         "content:info.styled_text.620"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8654,7 +8654,7 @@
         "content:info.styled_text.630"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8675,7 +8675,7 @@
         "content:info.styled_text.640"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8696,7 +8696,7 @@
         "content:info.styled_text.700"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8717,7 +8717,7 @@
         "content:info.styled_text.211"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8738,7 +8738,7 @@
         "content:info.styled_text.213"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8759,7 +8759,7 @@
         "content:info.styled_text.212"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8781,7 +8781,7 @@
         "content:info.styled_text.710"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8802,7 +8802,7 @@
         "content:info.styled_text.720"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8823,7 +8823,7 @@
         "content:info.styled_text.570"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8844,7 +8844,7 @@
         "content:info.styled_text.560"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8865,7 +8865,7 @@
         "content:info.styled_text.650"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8886,7 +8886,7 @@
         "content:info.styled_text.660"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8907,7 +8907,7 @@
         "content:info.styled_text.800"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8928,7 +8928,7 @@
         "content:info.styled_text.801"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8949,7 +8949,7 @@
         "content:info.styled_text.802"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8970,7 +8970,7 @@
         "content:info.styled_text.580"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -8991,7 +8991,7 @@
         "content:info.styled_text.850"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9012,7 +9012,7 @@
         "content:info.styled_text.855"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9033,7 +9033,7 @@
         "content:info.styled_text.860"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9053,7 +9053,7 @@
         "content:info.keyboard"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9074,7 +9074,7 @@
         "content:info.styled_text.870"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9095,7 +9095,7 @@
         "content:info.styled_text.875"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9115,7 +9115,7 @@
         "content:info.flow"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9136,7 +9136,7 @@
         "content:info.styled_text.877"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9157,7 +9157,7 @@
         "content:info.styled_text.331"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9178,7 +9178,7 @@
         "content:info.styled_text.901"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9199,7 +9199,7 @@
         "content:info.styled_text.910"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9220,7 +9220,7 @@
         "content:info.styled_text.911"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9241,7 +9241,7 @@
         "content:info.styled_text.912"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9262,7 +9262,7 @@
         "content:info.styled_text.913"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9283,7 +9283,7 @@
         "content:info.styled_text.914"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9304,7 +9304,7 @@
         "content:info.styled_text.915"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9325,7 +9325,7 @@
         "content:info.styled_text.916"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9346,7 +9346,7 @@
         "content:info.styled_text.917"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9367,7 +9367,7 @@
         "content:info.styled_text.918"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9388,7 +9388,7 @@
         "content:info.styled_text.919"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9409,7 +9409,7 @@
         "content:info.styled_text.920"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9430,7 +9430,7 @@
         "content:info.styled_text.921"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9451,7 +9451,7 @@
         "content:info.styled_text.922"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9472,7 +9472,7 @@
         "content:info.styled_text.923"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9493,7 +9493,7 @@
         "content:info.styled_text.924"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9514,7 +9514,7 @@
         "content:info.styled_text.925"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9535,7 +9535,7 @@
         "content:info.styled_text.926"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9556,7 +9556,7 @@
         "content:info.styled_text.927"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9577,7 +9577,7 @@
         "content:info.styled_text.928"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9598,7 +9598,7 @@
         "content:info.styled_text.929"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9619,7 +9619,7 @@
         "content:info.styled_text.950"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9640,7 +9640,7 @@
         "content:info.styled_text.951"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9661,7 +9661,7 @@
         "content:info.styled_text.952"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9682,7 +9682,7 @@
         "content:info.styled_text.953"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9703,7 +9703,7 @@
         "content:info.styled_text.954"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9724,7 +9724,7 @@
         "content:info.styled_text.955"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9745,7 +9745,7 @@
         "content:info.styled_text.956"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9766,7 +9766,7 @@
         "content:info.styled_text.957"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9787,7 +9787,7 @@
         "content:info.styled_text.958"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9808,7 +9808,7 @@
         "content:info.styled_text.959"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9829,7 +9829,7 @@
         "content:info.styled_text.960"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9850,7 +9850,7 @@
         "content:info.styled_text.961"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9871,7 +9871,7 @@
         "content:info.styled_text.962"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9892,7 +9892,7 @@
         "content:info.styled_text.963"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9913,7 +9913,7 @@
         "content:info.styled_text.964"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9934,7 +9934,7 @@
         "content:info.styled_text.965"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9955,7 +9955,7 @@
         "content:info.styled_text.966"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9976,7 +9976,7 @@
         "content:info.styled_text.967"
       ],
       "here": [
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp#card"
       ],
@@ -9997,8 +9997,8 @@
         "fn:ProcInfoEvent"
       ],
       "here": [
-        "core/src/observe.cpp#glossary_link",
-        "core/src/observe.cpp#information",
+        "reference/src/observe.cpp#glossary_link",
+        "reference/src/observe.cpp#information",
         "resources/src/session_resources.cpp",
         "app/panels.cpp"
       ],
@@ -10023,11 +10023,11 @@
         "content:picture.spider_help"
       ],
       "here": [
-        "core/src/view_commands2.cpp#view_command",
+        "reference/src/view_commands2.cpp#view_command",
         "app/panels.cpp",
         "app/view.cpp",
-        "core/src/view_commands2.cpp#player_help_picture",
-        "core/src/requests.cpp"
+        "reference/src/view_commands2.cpp#player_help_picture",
+        "reference/src/requests.cpp"
       ],
       "state": "partial",
       "verified": [
@@ -10047,11 +10047,11 @@
         "fn:DoWinHelp"
       ],
       "here": [
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/view_commands2.cpp#view_command",
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/view_commands2.cpp#view_command",
         "app/panels.cpp",
-        "core/src/tutorial.cpp#lesson_goal",
-        "core/src/observe.cpp#tutorial"
+        "reference/src/tutorial.cpp#lesson_goal",
+        "reference/src/observe.cpp#tutorial"
       ],
       "state": "partial",
       "verified": [
@@ -10072,12 +10072,12 @@
         "fn:YellowDialog"
       ],
       "here": [
-        "core/src/requests.cpp#notice_kind",
-        "core/src/observe.cpp",
-        "core/src/content.cpp",
-        "core/include/simant/session.hpp",
-        "core/src/presentation.cpp#picture_dialog",
-        "core/src/presentation.cpp#yellow_dialog"
+        "reference/src/requests.cpp#notice_kind",
+        "reference/src/observe.cpp",
+        "reference/src/content.cpp",
+        "reference/include/simant/session.hpp",
+        "reference/src/presentation.cpp#picture_dialog",
+        "reference/src/presentation.cpp#yellow_dialog"
       ],
       "state": "implemented",
       "verified": [
@@ -10099,10 +10099,10 @@
         "content:strings.advice"
       ],
       "here": [
-        "core/src/tutorial.cpp#feedback",
+        "reference/src/tutorial.cpp#feedback",
         "core/src/strategy.cpp#start_attack",
-        "core/src/observe.cpp",
-        "core/src/content.cpp"
+        "reference/src/observe.cpp",
+        "reference/src/content.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10124,10 +10124,10 @@
         "content:strings.window_prompts"
       ],
       "here": [
-        "core/src/presentation.cpp#set_default_prompt",
+        "reference/src/presentation.cpp#set_default_prompt",
         "core/src/yellow_ant.cpp#enter_nest",
-        "core/src/observe.cpp#post_message",
-        "core/src/content.cpp"
+        "reference/src/observe.cpp#post_message",
+        "reference/src/content.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10147,10 +10147,10 @@
         "content:strings.window_prompts"
       ],
       "here": [
-        "core/src/presentation.cpp#do_troph",
+        "core/src/step.cpp#do_troph",
         "core/src/life_tiles.cpp#eat_player_food",
-        "core/src/observe.cpp",
-        "core/src/content.cpp"
+        "reference/src/observe.cpp",
+        "reference/src/content.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10172,11 +10172,11 @@
         "content:strings.window_prompts"
       ],
       "here": [
-        "core/src/yard_commands.cpp#mating_flight",
-        "core/src/yard_commands.cpp#place_queen_in_yard",
-        "core/src/yard_commands.cpp#select_relocation",
-        "core/src/observe.cpp",
-        "core/src/content.cpp"
+        "reference/src/yard_commands.cpp#mating_flight",
+        "reference/src/yard_commands.cpp#place_queen_in_yard",
+        "reference/src/yard_commands.cpp#select_relocation",
+        "reference/src/observe.cpp",
+        "reference/src/content.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10197,9 +10197,9 @@
         "content:strings.window_prompts"
       ],
       "here": [
-        "core/src/experiment_commands.cpp#dig",
-        "core/src/observe.cpp",
-        "core/src/content.cpp"
+        "reference/src/experiment_commands.cpp#dig",
+        "reference/src/observe.cpp",
+        "reference/src/content.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10218,9 +10218,9 @@
         "content:strings.window_prompts"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_dialog",
-        "core/src/requests.cpp#notice_kind",
-        "core/include/simant/session.hpp"
+        "reference/src/presentation.cpp#yellow_dialog",
+        "reference/src/requests.cpp#notice_kind",
+        "reference/include/simant/session.hpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10239,8 +10239,8 @@
         "content:strings.transfer_full_game_only"
       ],
       "here": [
-        "core/src/view_commands.cpp#xfer_patch",
-        "core/src/requests.cpp"
+        "reference/src/view_commands.cpp#xfer_patch",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10258,8 +10258,8 @@
         "content:strings.transfer_population_too_low"
       ],
       "here": [
-        "core/src/view_commands.cpp#xfer_patch",
-        "core/src/requests.cpp"
+        "reference/src/view_commands.cpp#xfer_patch",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10277,8 +10277,8 @@
         "content:strings.no_black_colony"
       ],
       "here": [
-        "core/src/view_commands.cpp#xfer_patch",
-        "core/src/requests.cpp"
+        "reference/src/view_commands.cpp#xfer_patch",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10296,8 +10296,8 @@
         "content:strings.transfer_to_yard"
       ],
       "here": [
-        "core/src/view_commands.cpp#xfer_patch",
-        "core/src/requests.cpp"
+        "reference/src/view_commands.cpp#xfer_patch",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10315,8 +10315,8 @@
         "content:strings.transfer_to_house"
       ],
       "here": [
-        "core/src/view_commands.cpp#xfer_patch",
-        "core/src/requests.cpp"
+        "reference/src/view_commands.cpp#xfer_patch",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10335,7 +10335,7 @@
       ],
       "here": [
         "core/src/ant_lists.cpp#count_ants",
-        "core/src/requests.cpp"
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10355,7 +10355,7 @@
       ],
       "here": [
         "core/src/ant_lists.cpp#count_ants",
-        "core/src/requests.cpp"
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10375,7 +10375,7 @@
       ],
       "here": [
         "core/src/ant_lists.cpp#count_ants",
-        "core/src/requests.cpp"
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10395,7 +10395,7 @@
       ],
       "here": [
         "core/src/ant_lists.cpp#count_ants",
-        "core/src/requests.cpp"
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10415,7 +10415,7 @@
       ],
       "here": [
         "core/src/black_nest.cpp#sim_queen_b",
-        "core/src/requests.cpp"
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10435,7 +10435,7 @@
       ],
       "here": [
         "core/src/red_nest.cpp#sim_queen_r",
-        "core/src/requests.cpp"
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10454,8 +10454,8 @@
         "content:strings.money_is_worthless"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#cheat_command",
-        "core/src/requests.cpp"
+        "reference/src/cheat_commands.cpp#cheat_command",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10474,8 +10474,8 @@
         "content:strings.glen_campbell_riddle"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#riddles",
-        "core/src/requests.cpp"
+        "reference/src/cheat_commands.cpp#riddles",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10495,8 +10495,8 @@
         "content:strings.elvis_minus_two"
       ],
       "here": [
-        "core/src/cheat_commands.cpp#riddles",
-        "core/src/requests.cpp"
+        "reference/src/cheat_commands.cpp#riddles",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10515,8 +10515,8 @@
         "content:strings.death_ants"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_death",
-        "core/src/requests.cpp"
+        "reference/src/presentation.cpp#yellow_death",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10535,8 +10535,8 @@
         "content:strings.death_madness"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_death",
-        "core/src/requests.cpp"
+        "reference/src/presentation.cpp#yellow_death",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10555,8 +10555,8 @@
         "content:strings.death_attack_failed"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_death",
-        "core/src/requests.cpp"
+        "reference/src/presentation.cpp#yellow_death",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10575,8 +10575,8 @@
         "content:strings.death_enemy_attack"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_death",
-        "core/src/requests.cpp"
+        "reference/src/presentation.cpp#yellow_death",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10595,8 +10595,8 @@
         "content:strings.death_foot"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_death",
-        "core/src/requests.cpp"
+        "reference/src/presentation.cpp#yellow_death",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10615,8 +10615,8 @@
         "content:strings.death_mower"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_death",
-        "core/src/requests.cpp"
+        "reference/src/presentation.cpp#yellow_death",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10635,8 +10635,8 @@
         "content:strings.death_drowned"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_death",
-        "core/src/requests.cpp"
+        "reference/src/presentation.cpp#yellow_death",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10655,8 +10655,8 @@
         "content:strings.death_starved"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_death",
-        "core/src/requests.cpp"
+        "reference/src/presentation.cpp#yellow_death",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10675,8 +10675,8 @@
         "content:strings.death_insecticide"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_death",
-        "core/src/requests.cpp"
+        "reference/src/presentation.cpp#yellow_death",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10695,8 +10695,8 @@
         "content:strings.death_electrocuted"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_death",
-        "core/src/requests.cpp"
+        "reference/src/presentation.cpp#yellow_death",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10716,7 +10716,7 @@
       ],
       "here": [
         "core/src/spider.cpp#move_spider",
-        "core/src/requests.cpp"
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10735,8 +10735,8 @@
         "content:strings.death_spider_drained"
       ],
       "here": [
-        "core/src/presentation.cpp#spider_dialog",
-        "core/src/requests.cpp#notice_kind"
+        "reference/src/presentation.cpp#spider_dialog",
+        "reference/src/requests.cpp#notice_kind"
       ],
       "state": "implemented",
       "verified": [
@@ -10754,8 +10754,8 @@
         "content:strings.death_spider_venom"
       ],
       "here": [
-        "core/src/presentation.cpp#spider_dialog",
-        "core/src/requests.cpp#notice_kind"
+        "reference/src/presentation.cpp#spider_dialog",
+        "reference/src/requests.cpp#notice_kind"
       ],
       "state": "implemented",
       "verified": [
@@ -10774,7 +10774,7 @@
       ],
       "here": [
         "core/src/creatures.cpp#do_ant_lions",
-        "core/src/requests.cpp"
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10794,7 +10794,7 @@
       ],
       "here": [
         "core/src/yard.cpp#sim_colonies",
-        "core/src/requests.cpp"
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10814,7 +10814,7 @@
       ],
       "here": [
         "core/src/yard.cpp#sim_colonies",
-        "core/src/requests.cpp"
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10834,7 +10834,7 @@
       ],
       "here": [
         "core/src/yard.cpp#sim_colonies",
-        "core/src/requests.cpp"
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10854,7 +10854,7 @@
       ],
       "here": [
         "core/src/yard.cpp#sim_colonies",
-        "core/src/requests.cpp"
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10875,8 +10875,8 @@
       ],
       "here": [
         "core/src/yard.cpp#sim_colonies",
-        "core/src/presentation.cpp#yellow_death",
-        "core/src/requests.cpp"
+        "reference/src/presentation.cpp#yellow_death",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10898,7 +10898,7 @@
       ],
       "here": [
         "core/src/yard.cpp#sim_colonies",
-        "core/src/requests.cpp"
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10917,8 +10917,8 @@
         "content:strings.select_another_colony"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_death",
-        "core/src/requests.cpp"
+        "reference/src/presentation.cpp#yellow_death",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10937,8 +10937,8 @@
         "content:strings.transferred_to_existing_ant"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_death",
-        "core/src/requests.cpp"
+        "reference/src/presentation.cpp#yellow_death",
+        "reference/src/requests.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -10966,7 +10966,7 @@
         "save:272"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11004,7 +11004,7 @@
         "save:182"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11029,7 +11029,7 @@
         "save:24"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11059,7 +11059,7 @@
         "save:297"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11094,7 +11094,7 @@
         "save:245"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11124,7 +11124,7 @@
         "save:278"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11162,7 +11162,7 @@
         "save:285"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11197,7 +11197,7 @@
         "save:271"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11227,7 +11227,7 @@
         "save:179"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11269,7 +11269,7 @@
         "save:306"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11336,7 +11336,7 @@
         "save:293"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11370,7 +11370,7 @@
         "save:170"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11400,7 +11400,7 @@
         "save:232"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11436,7 +11436,7 @@
         "save:304"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11471,7 +11471,7 @@
         "save:302"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11504,7 +11504,7 @@
         "save:283"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11570,7 +11570,7 @@
         "save:300"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11599,7 +11599,7 @@
         "save:303"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11624,7 +11624,7 @@
         "save:282"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11645,8 +11645,8 @@
         "fn:DoLoadInitializations"
       ],
       "here": [
-        "core/src/persistence.cpp#save",
-        "core/src/persistence.cpp#load"
+        "reference/src/persistence.cpp#save",
+        "reference/src/persistence.cpp#load"
       ],
       "state": "implemented",
       "verified": [
@@ -11667,8 +11667,8 @@
         "fn:DoLoadInitializations"
       ],
       "here": [
-        "core/src/persistence.cpp#save",
-        "core/src/persistence.cpp#load"
+        "reference/src/persistence.cpp#save",
+        "reference/src/persistence.cpp#load"
       ],
       "state": "implemented",
       "verified": [
@@ -11689,8 +11689,8 @@
         "fn:DoLoadInitializations"
       ],
       "here": [
-        "core/src/persistence.cpp#save",
-        "core/src/persistence.cpp#load"
+        "reference/src/persistence.cpp#save",
+        "reference/src/persistence.cpp#load"
       ],
       "state": "implemented",
       "verified": [
@@ -11711,8 +11711,8 @@
         "fn:DoLoadInitializations"
       ],
       "here": [
-        "core/src/persistence.cpp#save",
-        "core/src/persistence.cpp#load"
+        "reference/src/persistence.cpp#save",
+        "reference/src/persistence.cpp#load"
       ],
       "state": "implemented",
       "verified": [
@@ -11734,7 +11734,7 @@
         "machine:life-load-rebuild"
       ],
       "here": [
-        "core/src/persistence.cpp#rebuild"
+        "reference/src/persistence.cpp#rebuild"
       ],
       "state": "implemented",
       "verified": [
@@ -11769,7 +11769,7 @@
         "fn:LoadGame"
       ],
       "here": [
-        "core/src/persistence.cpp#load",
+        "reference/src/persistence.cpp#load",
         "app/main.cpp"
       ],
       "state": "implemented",
@@ -11789,7 +11789,7 @@
         "fn:ProcMenu"
       ],
       "here": [
-        "core/src/persistence.cpp#save",
+        "reference/src/persistence.cpp#save",
         "app/main.cpp",
         "app/menus.cpp"
       ],
@@ -11809,10 +11809,10 @@
         "fn:ui_choice_prompt"
       ],
       "here": [
-        "core/src/session.cpp#select_file",
-        "core/src/view_commands2.cpp#open_prompt",
+        "reference/src/session.cpp#select_file",
+        "reference/src/view_commands2.cpp#open_prompt",
         "app/main.cpp",
-        "core/src/requests.cpp#pending_request"
+        "reference/src/requests.cpp#pending_request"
       ],
       "state": "partial",
       "verified": [
@@ -11832,9 +11832,9 @@
         "fn:SaveGame"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer",
+        "reference/src/persistence.cpp#transfer",
         "app/main.cpp",
-        "core/src/requests.cpp"
+        "reference/src/requests.cpp"
       ],
       "state": "partial",
       "verified": [
@@ -11870,7 +11870,7 @@
         "fn:LoadGame"
       ],
       "here": [
-        "core/src/persistence.cpp#transfer"
+        "reference/src/persistence.cpp#transfer"
       ],
       "state": "implemented",
       "verified": [
@@ -11891,7 +11891,7 @@
         "effect:spider-palps"
       ],
       "here": [
-        "core/src/presentation.cpp#spider_speech"
+        "reference/src/presentation.cpp#spider_speech"
       ],
       "state": "implemented",
       "verified": [
@@ -11913,7 +11913,7 @@
         "effect:spider-speech"
       ],
       "here": [
-        "core/src/presentation.cpp#spider_speech"
+        "reference/src/presentation.cpp#spider_speech"
       ],
       "state": "implemented",
       "verified": [
@@ -11942,7 +11942,7 @@
         "effect:ant-speech"
       ],
       "here": [
-        "core/src/presentation.cpp#ant_speech"
+        "reference/src/presentation.cpp#ant_speech"
       ],
       "state": "implemented",
       "verified": [
@@ -11971,8 +11971,8 @@
         "effect:balloon-composite"
       ],
       "here": [
-        "core/src/presentation.cpp#edit_update_draw",
-        "core/src/observe.cpp"
+        "reference/src/presentation.cpp#edit_update_draw",
+        "reference/src/observe.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -11993,8 +11993,8 @@
         "effect:yard-rain"
       ],
       "here": [
-        "core/src/presentation.cpp#redraw_yard",
-        "core/src/scene_yard.cpp#compose"
+        "reference/src/presentation.cpp#redraw_yard",
+        "reference/src/scene_yard.cpp#compose"
       ],
       "state": "implemented",
       "verified": [
@@ -12015,7 +12015,7 @@
         "effect:yard-swarms"
       ],
       "here": [
-        "core/src/presentation.cpp#draw_swarm"
+        "reference/src/presentation.cpp#draw_swarm"
       ],
       "state": "implemented",
       "verified": [
@@ -12038,8 +12038,8 @@
       ],
       "here": [
         "core/src/yard.cpp#send_boy_msg",
-        "core/src/presentation.cpp#redraw_yard",
-        "core/src/observe.cpp#post_human_message"
+        "reference/src/presentation.cpp#redraw_yard",
+        "reference/src/observe.cpp#post_human_message"
       ],
       "state": "implemented",
       "verified": [
@@ -12064,10 +12064,10 @@
         "effect:ribbons-and-colony-redraw"
       ],
       "here": [
-        "core/src/presentation.cpp#edit_message",
-        "core/src/view_commands2.cpp#update_yard_window",
-        "core/src/scene_yard.cpp#compose",
-        "core/src/observe.cpp#post_message"
+        "reference/src/presentation.cpp#edit_message",
+        "reference/src/view_commands2.cpp#update_yard_window",
+        "reference/src/scene_yard.cpp#compose",
+        "reference/src/observe.cpp#post_message"
       ],
       "state": "implemented",
       "verified": [
@@ -12094,11 +12094,11 @@
         "effect:view-commands"
       ],
       "here": [
-        "core/src/new_game.cpp#set_view_plane",
-        "core/src/view_commands2.cpp#yard_mode",
-        "core/include/simant/session.hpp",
-        "core/src/session.cpp",
-        "core/src/availability.cpp"
+        "reference/src/new_game.cpp#set_view_plane",
+        "reference/src/view_commands2.cpp#yard_mode",
+        "reference/include/simant/session.hpp",
+        "reference/src/session.cpp",
+        "reference/src/availability.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -12125,10 +12125,10 @@
         "effect:tutorial-observations"
       ],
       "here": [
-        "core/src/tutorial.cpp#lesson_done",
-        "core/src/player_commands.cpp#center_ant",
-        "core/src/new_game.cpp#goto_my_ant",
-        "core/src/tutorial.cpp#lesson_goal"
+        "reference/src/tutorial.cpp#lesson_done",
+        "reference/src/player_commands.cpp#center_ant",
+        "reference/src/new_game.cpp#goto_my_ant",
+        "reference/src/tutorial.cpp#lesson_goal"
       ],
       "state": "implemented",
       "verified": [
@@ -12155,7 +12155,7 @@
       ],
       "here": [
         "core/src/map_patches.cpp#select_terrain",
-        "core/src/scene.cpp#cell"
+        "reference/src/scene.cpp#cell"
       ],
       "state": "implemented",
       "verified": [
@@ -12325,7 +12325,7 @@
         "effect:yellow-fight-animation"
       ],
       "here": [
-        "core/src/yellow_ant.cpp#anim_yellow_fight"
+        "reference/src/animation.cpp#anim_yellow_fight"
       ],
       "state": "implemented",
       "verified": [
@@ -12345,7 +12345,7 @@
         "effect:yellow-insane-animation"
       ],
       "here": [
-        "core/src/yellow_ant.cpp#anim_yellow_insane"
+        "reference/src/animation.cpp#anim_yellow_insane"
       ],
       "state": "implemented",
       "verified": [
@@ -12365,7 +12365,7 @@
         "effect:birth-animation"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_birth"
+        "reference/src/presentation.cpp#yellow_birth"
       ],
       "state": "implemented",
       "verified": [
@@ -12387,8 +12387,8 @@
         "effect:modal-rng"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_death",
-        "core/src/game_commands.cpp#continue_end_dialog"
+        "reference/src/presentation.cpp#yellow_death",
+        "reference/src/game_commands.cpp#continue_end_dialog"
       ],
       "state": "implemented",
       "verified": [
@@ -12417,7 +12417,7 @@
         "effect:full-game-payoff-view"
       ],
       "here": [
-        "core/src/presentation.cpp#draw_sim_payoff"
+        "reference/src/presentation.cpp#draw_sim_payoff"
       ],
       "state": "implemented",
       "verified": [
@@ -12439,7 +12439,7 @@
         "effect:music-service-and-irq"
       ],
       "here": [
-        "core/src/food_water_counts.cpp#try_ant_theme",
+        "reference/src/adapter.cpp#try_ant_theme",
         "audio/playback.cpp#Playback::service"
       ],
       "state": "implemented",
@@ -12466,10 +12466,10 @@
         "effect:input-and-controls"
       ],
       "here": [
-        "core/src/presentation.cpp#pause_game",
-        "core/src/experiment_commands.cpp#process",
-        "core/src/control_commands.cpp#control_event",
-        "core/src/session.cpp"
+        "core/src/step.cpp#pause_game",
+        "reference/src/experiment_commands.cpp#process",
+        "reference/src/control_commands.cpp#control_event",
+        "reference/src/session.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -12495,9 +12495,9 @@
         "effect:redraw-clock"
       ],
       "here": [
-        "core/src/session.cpp#begin_pass",
-        "core/src/session.cpp#finish_pass",
-        "core/src/view_commands2.cpp"
+        "reference/src/session.cpp#begin_pass",
+        "reference/src/session.cpp#finish_pass",
+        "reference/src/view_commands2.cpp"
       ],
       "state": "implemented",
       "verified": [
@@ -12519,9 +12519,9 @@
         "effect:score-dialog"
       ],
       "here": [
-        "core/src/view_commands2.cpp#calc_score",
+        "core/src/step.cpp#calc_score",
         "core/src/world_generation.cpp#clear_history",
-        "core/src/observe.cpp#standing"
+        "reference/src/observe.cpp#standing"
       ],
       "state": "implemented",
       "verified": [
@@ -12546,8 +12546,9 @@
         "fn:main"
       ],
       "here": [
-        "core/src/game_commands.cpp#show_intro",
-        "core/src/game.cpp#Game::Game"
+        "reference/src/game_commands.cpp#show_intro",
+        "core/src/game.cpp#Simulation::Simulation",
+        "reference/src/adapter.cpp#Game::Game"
       ],
       "state": "implemented",
       "verified": [
@@ -12570,7 +12571,7 @@
         "content:startup.splash"
       ],
       "here": [
-        "core/src/game_commands.cpp#show_intro",
+        "reference/src/game_commands.cpp#show_intro",
         "app/main.cpp"
       ],
       "state": "missing",
@@ -12594,11 +12595,11 @@
         "machine:dialog-poll"
       ],
       "here": [
-        "core/src/game_commands.cpp#run_picture_window",
-        "core/src/presentation.cpp#dialog_abort",
-        "core/src/session.cpp#LogicalClock::delay",
-        "core/src/requests.cpp#notice_request",
-        "core/include/simant/session.hpp"
+        "reference/src/game_commands.cpp#run_picture_window",
+        "reference/src/presentation.cpp#dialog_abort",
+        "reference/src/session.cpp#LogicalClock::delay",
+        "reference/src/requests.cpp#notice_request",
+        "reference/include/simant/session.hpp"
       ],
       "state": "implemented",
       "verified": [
@@ -12636,10 +12637,10 @@
         "fn:win_redraw_current_clip"
       ],
       "here": [
-        "core/src/session.cpp",
-        "core/src/game_commands.cpp#choose_game",
-        "core/src/view_commands2.cpp",
-        "core/src/presentation.cpp#redraw_yard"
+        "reference/src/session.cpp",
+        "reference/src/game_commands.cpp#choose_game",
+        "reference/src/view_commands2.cpp",
+        "reference/src/presentation.cpp#redraw_yard"
       ],
       "state": "implemented",
       "verified": [
@@ -12672,7 +12673,7 @@
         "fn:FinishVertStep"
       ],
       "here": [
-        "core/src/new_game.cpp#scroll",
+        "reference/src/new_game.cpp#scroll",
         "app/main.cpp"
       ],
       "state": "implemented",
@@ -12692,11 +12693,11 @@
         "fn:processEdit"
       ],
       "here": [
-        "core/src/session.cpp#select_tile",
+        "reference/src/session.cpp#select_tile",
         "app/main.cpp",
         "app/view.cpp",
-        "core/src/availability.cpp#availability",
-        "core/src/player_commands.cpp#wait_for_click"
+        "reference/src/availability.cpp#availability",
+        "reference/src/player_commands.cpp#wait_for_click"
       ],
       "state": "partial",
       "verified": [
@@ -12770,8 +12771,8 @@
         "fn:DoLaserFire"
       ],
       "here": [
-        "core/src/presentation.cpp#laser_fire",
-        "core/src/scene_spider.cpp"
+        "reference/src/presentation.cpp#laser_fire",
+        "reference/src/scene_spider.cpp"
       ],
       "state": "partial",
       "verified": [
@@ -12791,10 +12792,10 @@
         "fn:SpiderDialog"
       ],
       "here": [
-        "core/src/presentation.cpp#lion_dialog",
+        "reference/src/presentation.cpp#lion_dialog",
         "app/panels.cpp",
-        "core/src/requests.cpp#notice_kind",
-        "core/include/simant/session.hpp"
+        "reference/src/requests.cpp#notice_kind",
+        "reference/include/simant/session.hpp"
       ],
       "state": "implemented",
       "verified": [
@@ -12817,11 +12818,11 @@
         "fn:EatMyFood"
       ],
       "here": [
-        "core/src/presentation.cpp#eating_dialog",
+        "reference/src/presentation.cpp#eating_dialog",
         "core/src/life_tiles.cpp#eat_player_food",
         "app/panels.cpp",
-        "core/src/requests.cpp",
-        "core/include/simant/session.hpp"
+        "reference/src/requests.cpp",
+        "reference/include/simant/session.hpp"
       ],
       "state": "implemented",
       "verified": [
@@ -13011,7 +13012,7 @@
         "content:window.minimap"
       ],
       "here": [
-        "core/src/scene_map.cpp#map",
+        "reference/src/scene_map.cpp#map",
         "app/panels.cpp"
       ],
       "state": "implemented",
@@ -13038,8 +13039,8 @@
         "content:picture.yard_draw_background"
       ],
       "here": [
-        "core/src/presentation.cpp#redraw_yard",
-        "core/src/scene_yard.cpp",
+        "reference/src/presentation.cpp#redraw_yard",
+        "reference/src/scene_yard.cpp",
         "app/view.cpp"
       ],
       "state": "implemented",
@@ -13080,8 +13081,8 @@
       ],
       "here": [
         "app/panels.cpp#notice",
-        "core/src/requests.cpp",
-        "core/include/simant/session.hpp"
+        "reference/src/requests.cpp",
+        "reference/include/simant/session.hpp"
       ],
       "state": "implemented",
       "verified": [
@@ -13105,8 +13106,8 @@
         "content:text.rendering"
       ],
       "here": [
-        "core/src/observe.cpp#glossary_link",
-        "core/src/scene.cpp#text",
+        "reference/src/observe.cpp#glossary_link",
+        "reference/src/scene.cpp#text",
         "app/panels.cpp"
       ],
       "state": "implemented",
@@ -13143,7 +13144,7 @@
         "fn:DeinitMapFunctions"
       ],
       "here": [
-        "core/src/scene.cpp"
+        "reference/src/scene.cpp"
       ],
       "state": "not-applicable",
       "verified": [
@@ -13166,8 +13167,8 @@
         "fn:snd_Install"
       ],
       "here": [
-        "core/src/presentation.cpp#effect",
-        "core/src/game_commands.cpp",
+        "core/src/step.cpp#effect",
+        "reference/src/game_commands.cpp",
         "audio/mixer.cpp"
       ],
       "state": "implemented",
@@ -13361,8 +13362,8 @@
         "fn:EndGameDialog"
       ],
       "here": [
-        "core/src/presentation.cpp#trace_effect_wait",
-        "core/src/game_commands.cpp#continue_end_dialog",
+        "core/src/step.cpp#trace_effect_wait",
+        "reference/src/game_commands.cpp#continue_end_dialog",
         "core/src/life_tiles.cpp",
         "audio/playback.cpp"
       ],
@@ -13446,7 +13447,7 @@
       ],
       "here": [
         "audio/playback.cpp#Playback::advance",
-        "core/src/session.cpp"
+        "reference/src/session.cpp"
       ],
       "state": "not-applicable",
       "verified": [
@@ -13575,8 +13576,8 @@
         "fn:myDelay"
       ],
       "here": [
-        "core/src/session.cpp#begin_pass",
-        "core/src/session.cpp#LogicalClock::delay"
+        "reference/src/session.cpp#begin_pass",
+        "reference/src/session.cpp#LogicalClock::delay"
       ],
       "state": "implemented",
       "verified": [
@@ -13597,7 +13598,7 @@
         "fn:DrawCurBalloons"
       ],
       "here": [
-        "core/src/presentation.cpp#redraw_yard"
+        "reference/src/presentation.cpp#redraw_yard"
       ],
       "state": "implemented",
       "verified": [
@@ -13617,8 +13618,8 @@
         "fn:UpdateYard"
       ],
       "here": [
-        "core/src/view_commands2.cpp",
-        "core/include/simant/game.hpp"
+        "reference/src/view_commands2.cpp",
+        "reference/include/simant/game.hpp"
       ],
       "state": "implemented",
       "verified": [
@@ -13640,8 +13641,8 @@
       ],
       "here": [
         "core/src/ant_lists.cpp#build_surface_list",
-        "core/src/persistence.cpp#transfer",
-        "core/src/presentation.cpp#yellow_death"
+        "reference/src/persistence.cpp#transfer",
+        "reference/src/presentation.cpp#yellow_death"
       ],
       "state": "implemented",
       "verified": [
@@ -13674,7 +13675,7 @@
         "core/src/yard.cpp#foot_fall",
         "core/src/creatures.cpp#do_ant_lions",
         "core/include/simant/life_tiles.hpp",
-        "core/src/persistence.cpp#rebuild",
+        "reference/src/persistence.cpp#rebuild",
         "core/src/life_tiles.cpp"
       ],
       "state": "implemented",
@@ -13707,7 +13708,7 @@
         "fn:YellowDeath"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_death"
+        "reference/src/presentation.cpp#yellow_death"
       ],
       "state": "implemented",
       "verified": [
@@ -13724,7 +13725,7 @@
         "fn:MagnifyMenu"
       ],
       "here": [
-        "core/src/experiment_commands.cpp"
+        "reference/src/experiment_commands.cpp"
       ],
       "state": "not-applicable",
       "verified": [
@@ -13739,7 +13740,7 @@
       "class": 1,
       "original": [
         "fn:GetOutB",
-        "stop:core/src/black_nest.cpp:887"
+        "stop:core/src/black_nest.cpp:886"
       ],
       "here": [
         "core/src/black_nest.cpp#get_out_b"
@@ -13812,10 +13813,10 @@
       "class": 4,
       "original": [
         "fn:DoExpMenu",
-        "stop:core/src/experiment_commands.cpp:27"
+        "stop:reference/src/experiment_commands.cpp:27"
       ],
       "here": [
-        "core/src/experiment_commands.cpp"
+        "reference/src/experiment_commands.cpp"
       ],
       "state": "not-applicable",
       "verified": [
@@ -13830,10 +13831,10 @@
       "class": 4,
       "original": [
         "fn:GetSM",
-        "stop:core/src/experiment_commands.cpp:319"
+        "stop:reference/src/experiment_commands.cpp:319"
       ],
       "here": [
-        "core/src/experiment_commands.cpp"
+        "reference/src/experiment_commands.cpp"
       ],
       "state": "not-applicable",
       "verified": [
@@ -13920,10 +13921,10 @@
       "class": 4,
       "original": [
         "fn:SaveGame",
-        "stop:core/src/persistence.cpp:211"
+        "stop:reference/src/persistence.cpp:211"
       ],
       "here": [
-        "core/src/persistence.cpp"
+        "reference/src/persistence.cpp"
       ],
       "state": "not-applicable",
       "verified": [
@@ -13938,10 +13939,10 @@
       "class": 4,
       "original": [
         "fn:LoadGame",
-        "stop:core/src/persistence.cpp:227"
+        "stop:reference/src/persistence.cpp:227"
       ],
       "here": [
-        "core/src/persistence.cpp"
+        "reference/src/persistence.cpp"
       ],
       "state": "not-applicable",
       "verified": [
@@ -13956,7 +13957,7 @@
       "class": 4,
       "original": [
         "fn:IsItYellow",
-        "stop:core/src/life_tiles.cpp:912"
+        "stop:core/src/life_tiles.cpp:908"
       ],
       "here": [
         "core/src/life_tiles.cpp"
@@ -13975,7 +13976,7 @@
       "original": [
         "fn:EatMyFood",
         "fn:TryMyDropOrLift",
-        "stop:core/src/life_tiles.cpp:1208"
+        "stop:core/src/life_tiles.cpp:1204"
       ],
       "here": [
         "core/src/life_tiles.cpp"
@@ -14012,10 +14013,10 @@
       "class": 4,
       "original": [
         "fn:DrawBalloons",
-        "stop:core/src/presentation.cpp:697"
+        "stop:reference/src/presentation.cpp:597"
       ],
       "here": [
-        "core/src/presentation.cpp"
+        "reference/src/presentation.cpp"
       ],
       "state": "not-applicable",
       "verified": [
@@ -14030,7 +14031,7 @@
       "class": 1,
       "original": [
         "fn:GetOutR",
-        "stop:core/src/red_nest.cpp:817"
+        "stop:core/src/red_nest.cpp:816"
       ],
       "here": [
         "core/src/red_nest.cpp#get_out_r"
@@ -14048,7 +14049,7 @@
       "class": 4,
       "original": [
         "fn:SimKidInside",
-        "stop:core/src/yard.cpp:278"
+        "stop:core/src/yard.cpp:277"
       ],
       "here": [
         "core/src/yard.cpp"
@@ -14066,7 +14067,7 @@
       "class": 4,
       "original": [
         "fn:SimKidInside",
-        "stop:core/src/yard.cpp:293"
+        "stop:core/src/yard.cpp:292"
       ],
       "here": [
         "core/src/yard.cpp"
@@ -14084,7 +14085,7 @@
       "class": 4,
       "original": [
         "fn:SimKidInside",
-        "stop:core/src/yard.cpp:410"
+        "stop:core/src/yard.cpp:409"
       ],
       "here": [
         "core/src/yard.cpp"
@@ -14102,7 +14103,7 @@
       "class": 4,
       "original": [
         "fn:SimKidInside",
-        "stop:core/src/yard.cpp:418"
+        "stop:core/src/yard.cpp:417"
       ],
       "here": [
         "core/src/yard.cpp"
@@ -14120,7 +14121,7 @@
       "class": 4,
       "original": [
         "fn:SimKidInside",
-        "stop:core/src/yard.cpp:425"
+        "stop:core/src/yard.cpp:424"
       ],
       "here": [
         "core/src/yard.cpp"
@@ -14138,7 +14139,7 @@
       "class": 4,
       "original": [
         "fn:StartMigrate",
-        "stop:core/src/yard.cpp:977"
+        "stop:core/src/yard.cpp:976"
       ],
       "here": [
         "core/src/yard.cpp"
@@ -14160,9 +14161,9 @@
         "fn:MenuQuit"
       ],
       "here": [
-        "core/src/session.cpp#apply_command",
+        "reference/src/session.cpp#apply_command",
         "app/main.cpp",
-        "core/src/requests.cpp"
+        "reference/src/requests.cpp"
       ],
       "state": "partial",
       "verified": [
@@ -14181,7 +14182,7 @@
         "fn:NewGame"
       ],
       "here": [
-        "core/src/persistence.cpp#load",
+        "reference/src/persistence.cpp#load",
         "app/main.cpp"
       ],
       "state": "partial",
@@ -14202,7 +14203,7 @@
         "fn:ui_message_transient"
       ],
       "here": [
-        "core/src/session.cpp",
+        "reference/src/session.cpp",
         "app/main.cpp"
       ],
       "state": "partial",
@@ -14240,10 +14241,10 @@
         "fn:processEdit"
       ],
       "here": [
-        "core/src/session.cpp#select_tile",
+        "reference/src/session.cpp#select_tile",
         "app/view.cpp",
-        "core/src/availability.cpp#cell",
-        "core/src/player_commands.cpp#tile_action"
+        "reference/src/availability.cpp#cell",
+        "reference/src/player_commands.cpp#tile_action"
       ],
       "state": "partial",
       "verified": [
@@ -14264,7 +14265,7 @@
         "fn:CenterEdit"
       ],
       "here": [
-        "core/src/view_commands2.cpp#center_tile",
+        "reference/src/view_commands2.cpp#center_tile",
         "app/main.cpp",
         "app/view.cpp"
       ],
@@ -14285,7 +14286,7 @@
         "fn:ProcModeEvent"
       ],
       "here": [
-        "core/src/control_commands.cpp#control_event",
+        "reference/src/control_commands.cpp#control_event",
         "app/view.cpp",
         "app/main.cpp"
       ],
@@ -14305,10 +14306,10 @@
         "fn:PlaceQueenInYard"
       ],
       "here": [
-        "core/src/yard_commands.cpp#place_queen_in_yard",
+        "reference/src/yard_commands.cpp#place_queen_in_yard",
         "app/view.cpp",
-        "core/include/simant/session.hpp",
-        "core/src/availability.cpp#yard"
+        "reference/include/simant/session.hpp",
+        "reference/src/availability.cpp#yard"
       ],
       "state": "partial",
       "verified": [
@@ -14328,8 +14329,8 @@
         "fn:main"
       ],
       "here": [
-        "core/src/session.cpp#begin_pass",
-        "core/src/view_commands2.cpp",
+        "reference/src/session.cpp#begin_pass",
+        "reference/src/view_commands2.cpp",
         "app/main.cpp"
       ],
       "state": "partial",
@@ -14350,9 +14351,9 @@
         "fn:win_Events"
       ],
       "here": [
-        "core/src/presentation.cpp#yellow_dialog",
-        "core/include/simant/session.hpp",
-        "core/src/requests.cpp#notice_request"
+        "reference/src/presentation.cpp#yellow_dialog",
+        "reference/include/simant/session.hpp",
+        "reference/src/requests.cpp#notice_request"
       ],
       "state": "partial",
       "verified": [
@@ -14389,7 +14390,7 @@
         "fn:ExpAddFood"
       ],
       "here": [
-        "core/src/experiment_commands.cpp#change_food",
+        "reference/src/experiment_commands.cpp#change_food",
         "app/view.cpp"
       ],
       "state": "implemented",
@@ -14410,13 +14411,13 @@
         "fn:LessonDone"
       ],
       "here": [
-        "core/include/simant/session.hpp",
-        "core/src/session.cpp#select_tile",
-        "core/src/availability.cpp",
-        "core/src/scene.cpp",
-        "core/src/scene_map.cpp",
-        "core/src/scene_yard.cpp",
-        "core/src/tutorial.cpp#lesson_done"
+        "reference/include/simant/session.hpp",
+        "reference/src/session.cpp#select_tile",
+        "reference/src/availability.cpp",
+        "reference/src/scene.cpp",
+        "reference/src/scene_map.cpp",
+        "reference/src/scene_yard.cpp",
+        "reference/src/tutorial.cpp#lesson_done"
       ],
       "state": "implemented",
       "verified": [
@@ -14441,10 +14442,10 @@
         "fn:XferPatch"
       ],
       "here": [
-        "core/src/yard_commands.cpp#special_transfer",
-        "core/src/yard_commands.cpp#select_relocation",
-        "core/src/requests.cpp#pending_request",
-        "core/src/availability.cpp#queue_relocation"
+        "reference/src/yard_commands.cpp#special_transfer",
+        "reference/src/yard_commands.cpp#select_relocation",
+        "reference/src/requests.cpp#pending_request",
+        "reference/src/availability.cpp#queue_relocation"
       ],
       "state": "implemented",
       "verified": [
@@ -14469,7 +14470,7 @@
         "fn:SetPause"
       ],
       "here": [
-        "core/src/presentation.cpp#pause_game",
+        "core/src/step.cpp#pause_game",
         "core/src/life_tiles.cpp#start_life_transfer"
       ],
       "state": "implemented",
@@ -14494,7 +14495,7 @@
       "here": [
         "core/include/simant/num.hpp",
         "core/include/simant/array.hpp",
-        "core/src/view_commands2.cpp#calc_score"
+        "core/src/step.cpp#calc_score"
       ],
       "state": "implemented",
       "verified": [
@@ -14512,9 +14513,9 @@
         "fn:processEdit"
       ],
       "here": [
-        "core/src/session.cpp#select_tile",
+        "reference/src/session.cpp#select_tile",
         "app/view.cpp",
-        "core/src/availability.cpp#cell"
+        "reference/src/availability.cpp#cell"
       ],
       "state": "partial",
       "verified": [

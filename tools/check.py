@@ -49,7 +49,7 @@ def unsafe_num_arms(source):
 
 def check_num_arms():
     errors = []
-    for folder in ("core", "app", "game", "render", "audio", "resources", "oracle", "tests"):
+    for folder in ("core", "reference", "app", "game", "render", "audio", "resources", "oracle", "tests"):
         for path in sorted((ROOT / folder).rglob("*")):
             if path.suffix in (".cpp", ".hpp", ".h", ".cc"):
                 for line in unsafe_num_arms(path.read_text(encoding="utf-8")):

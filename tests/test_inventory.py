@@ -259,7 +259,7 @@ class Inventory(unittest.TestCase):
 
     def test_save_ranges(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(inv, "ROOT", Path(folder)):
-            path = Path(folder) / "core/src/persistence.cpp"
+            path = Path(folder) / "reference/src/persistence.cpp"
             path.parent.mkdir(parents=True)
             path.write_text('constexpr Record records[] = {{"A", 4}, {"B", 8, 2}};')
             rows = [dict(index=0, symbol="A", byte_length=4, interior_offset=0),

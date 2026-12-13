@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SITES = {
     "black_nest": "0",
     "ant_lists": "1 2",
-    "food_water_counts": "3 4",
+    "food_water_counts": "3",
+    "adapter": "4",
     "life_tiles": "5 6 7/10 8 9 11 14 15 16 17 18 19 20 12 13 21",
     "red_nest": "22",
     "spider": "23/24 25 26",
@@ -24,7 +25,8 @@ SITES = {
     "world_generation": "28",
     "yard": "29 30 31 32 33 34 35 36 37 38 39 40 41 42",
     "creatures": "43 44 45",
-    "yellow_ant": "46 47 53 54 48 49 50 51 51 52",
+    "yellow_ant": "46 47 53 54",
+    "animation": "48 49 50 51 51 52",
     "game_commands": "62 100 175 175 105/106/107 108 109 175 96",
     "session": "175 175 127 63 175 175",
     "cheat_commands": ("67/125 69/70/71/72/75/76/77/78/123/124 "
@@ -41,10 +43,10 @@ SITES = {
                      "105/106/107 108 109 130 98 99 98 99 134 135 135 136 137 137 138 139 140/141 "
                      "142/143/144/147/148/149/150/151 145/146"),
 }
-HELPERS = {"make_bark": "MakeBark", "try_ant_theme": "TryAntTheme",
+HELPERS = {"make_bark": "MakeBark", "on_theme": "TryAntTheme",
            "trace_effect_wait": "mySoundIsDone", "isolated_song_done": "mySongIsDone", "done": "mySongIsDone"}
 INTERNAL = {
-    55: "reverse shares effect gate in presentation.cpp", 56: "song service belongs to the backend",
+    55: "reverse shares effect gate in step.cpp", 56: "song service belongs to the backend",
     57: "stop before song lookup", 58: "loader guard redundant after stop",
     59: "host destroys stream and mixer on shutdown", 60: "service stops ended song",
 }
@@ -69,11 +71,11 @@ def calls(file, apis):
         if queued := re.search(r'queue_music\(g, (.+)\);', code):
             yield n, "myBeginSong", [queued[1], "0x7e"]
         for match in re.finditer(r'\b(effect|trace_audio)\(\*?g, "(\w+)"(?:, \{([^}]*)\})?\)'
-                                 r'|\b(make_bark|try_ant_theme|trace_effect_wait|isolated_song_done)\(g\b'
+                                 r'|\b(make_bark|trace_effect_wait|isolated_song_done)\(g\b|g\.(on_theme)\('
                                  r'|(?<!\.)(done)\(\)', code):
-            fn, api, args, helper, poll = match.groups()
-            if helper or poll:
-                yield n, HELPERS[helper or poll], None
+            fn, api, args, helper, theme, poll = match.groups()
+            if helper or theme or poll:
+                yield n, HELPERS[helper or theme or poll], None
             elif api in apis and api not in ("TryAntTheme", "MakeBark", "mySoundIsDone"):
                 if fn == "trace_audio" and api == "myBeginSong":
                     assert args == "id, 0x7e"
@@ -99,7 +101,8 @@ def main(path):
     apis = {r["api"] for r in rows}
     found = set()
     for name, groups in SITES.items():
-        file = ROOT / "core/src" / (name + ".cpp")
+        file, = (ROOT / folder / (name + ".cpp") for folder in ("core/src", "reference/src")
+                 if (ROOT / folder / (name + ".cpp")).exists())
         for group, (line, api, args) in zip(groups.split(), calls(file, apis), strict=True):
             for i in map(int, group.split("/")):
                 row = rows[i]

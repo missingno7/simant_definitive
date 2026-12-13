@@ -9,66 +9,16 @@
 
 namespace simant {
 
-// A caller can intercept external calls at entry. Without interception the
-// logical presentation routines below keep their normal behaviour.
-struct EffectArg {
-    enum class Kind { number, reference, output };
-    Kind kind;
-    std::string_view name;
-    std::int64_t value;
-
-    EffectArg(int n) : kind(Kind::number), value(n) {}
-    EffectArg(i16 n) : EffectArg(n.raw()) {}
-    EffectArg(i32 n) : EffectArg(n.raw()) {}
-    EffectArg(std::string_view symbol, i16 index)
-        : kind(Kind::reference), name(symbol), value(index.raw()) {}
-    explicit EffectArg(std::string_view home) : kind(Kind::output), name(home), value(0) {}
-};
-
-struct EffectReply {
-    std::optional<std::int64_t> result;
-    std::vector<std::int64_t> out;
-};
-
-struct EffectSink {
-    virtual ~EffectSink() = default;
-    virtual EffectReply call(std::string_view callee, std::span<const EffectArg> args) = 0;
-};
-
-void effect(Game& g, std::string_view callee, std::initializer_list<EffectArg> args = {});
-std::int64_t reply(const Game& g, std::string_view callee);
-std::int64_t reply(const Game& g, std::string_view callee, std::initializer_list<EffectArg> args);
-// DOS comparison only. Preserve even muted calls, redundant arguments,
-// probes and no-ops. No consumer of this trace supplies a reply.
-struct AudioTrace {
-    struct Call {
-        std::string_view api;
-        Array<i32, 6> args;
-        std::size_t count{};
-        bool music{}, effects{};
-        u32 tick;
-        friend bool operator==(const Call&, const Call&) = default;
-    };
-    std::vector<Call> calls;
-};
-void trace_audio(Game&, std::string_view callee, std::initializer_list<EffectArg> args = {});
 void queue_music(Game&, i16 id);
 void end_sequence(Game&);
-void trace_effect_wait(Game& g);
 
 // Logical command inputs. No host keyboard, audio device or clock in core.
 struct EditInput {
     bool open;
     std::span<const i32> ticks; // one sample per admitted TickCount, in order
     LogicalClock* clock{}; // live logical-v2 session instead of vector samples
+    operator StepTime() & { return {this, {}}; }
 };
-
-// Vectors supply a sample only if the original actually read the flags.
-inline u8 keyboard_flags(std::optional<u8> sample) {
-    // stop: host
-    if (!sample) throw Fault("missing bios_keyboard_flags");
-    return *sample;
-}
 
 // Logical results of translating one raw event during an eating animation.
 // An inside click stays pending. An outside click also closes the picture.
@@ -100,12 +50,8 @@ struct ActionInput {
     std::span<const bool> dialog_abort{}; // DialogAbortOrCont observations
     std::span<const bool> animation_open{}; // win_IsWinOpen(WIN_ANIMATION_DIALOG)
     EatingInput eating{};
+    operator StepInput() & { return {modifiers, edit, this}; }
 };
-
-// recon: PauseGame (src/ui/game_menu.c)
-// recon: SetPause (src/ui/game_menu.c)
-// Ends incompatible tools, writes pause and indefinite ribbon. No draws.
-void pause_game(Game& g, i16 value);
 
 // recon: SetDefaultWindPrompt (src/ui/scenario_dialogs.c)
 // Indefinite pause/tool prompt or clear. No draws.
@@ -135,10 +81,6 @@ void goto_my_ant(Game& g, EditInput& input);
 // Both interruptible delays and the final close can expose windows.
 // Edit speech/palps and Yard rain/swarms consume S in exposure order.
 void eating_dialog(Game& g, ActionInput& input);
-
-// recon: ABS (src/ui/view_dialog_helpers.c)
-// Signed 16-bit magnitude for player movement. No state or draws.
-i16 absolute(i16 value);
 
 // recon: TickCount (src/platform/input_timer.asm)
 // recon: MacTickCount (src/ui/view_dialog_helpers.c)
@@ -201,15 +143,6 @@ bool isolated_song_done(Game& g, ActionInput& input);
 void report_balloon(const View& view, SpeechTarget& target, i16 x, i16 y, i16 plane);
 void request_balloon(Game& g, std::string_view name, SpeechTarget& target, i16 x, i16 y, i16 plane);
 
-// recon: HistUpdate (src/ui/history_window.c)
-// Record the ten series in the history ring and advance its cursor. No draws.
-void history_update(Game& g);
-
-// recon: DoTroph (src/ui/yellow_commands.c)
-// Face the donor, admit Edit redraw (including its S draws), then restore health
-// and post the feeding message.
-void do_troph(Game& g, i16 x, i16 y, i16 dir, ActionInput& input);
-
 struct EndGameInput {
     bool select_theme;    // isolated EndGameDialog probe, including dismissal
     i16 scenario;        // fresh scenario selected by NewGame
@@ -246,5 +179,12 @@ void map_to_yard(Game& g, YardViewInput& input);
 // A running session supplies the window state and times out after ten
 // seconds unless a dismissal is supplied by the caller or SessionInput.
 void draw_sim_payoff(Game& g, const YardViewInput* input, u16 elapsed = 10 * 18);
+
+void try_ant_theme(Game& g, EditInput& input);
+void new_game(Game& g, i16 type);
+void generate_tutorial(Game& g, ActionInput& action);
+void anim_yellow_fight(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, i16 kind,
+                       ActionInput& input);
+void anim_yellow_insane(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, ActionInput& input);
 
 }  // namespace simant

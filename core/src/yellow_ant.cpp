@@ -1,4 +1,5 @@
 #include "simant/yellow_ant.hpp"
+#include "simant/world_generation.hpp"
 #include "simant/black_nest.hpp"
 #include "simant/food_water_counts.hpp"
 #include "simant/life_tiles.hpp"
@@ -9,7 +10,7 @@
 namespace simant {
 
 // recon: DoAntMoveY (src/simulation/yellow_ant.c)
-void do_ant_move_y(Game& g, ActionInput& input) {
+void do_ant_move_y(Simulation& g, StepInput input) {
     auto& p = g.player;
     i16 x;
     i16 result;
@@ -39,7 +40,7 @@ void do_ant_move_y(Game& g, ActionInput& input) {
             if (dx <= 1 && dy <= 1) {
                 d = get_dir(p.x, p.y, tx, ty) - 1;
                 if (d >= 0) p.direction = d;
-                edit_update_draw(g, input.edit);
+                g.on_edit(input.time);
                 goto moved;
             }
         }
@@ -94,24 +95,24 @@ void do_ant_move_y(Game& g, ActionInput& input) {
     if (p.plane == 1) {
         if (is_surface_hole(g, p.x, p.y) == 0) goto done;
         if (p.goal_plane > 1 || (p.goal_plane == p.plane && p.goal_x == p.x && p.goal_y == p.y)) {
-            edit_and_map_update_draw(g, input.edit);
+            edit_and_map_update_draw(g, input.time);
             oldplane = p.plane;
-            enter_nest(g, input.edit);
+            enter_nest(g, input.time);
             if (p.goal_plane != oldplane || p.goal_x != x || p.goal_y != y ||
-                p.plane == g.view.plane)
+                g.showing_plane(p.plane))
                 goto done;
-            if (g.controls.autotrack == 0) goto_my_ant(g, input.edit);
+            if (g.controls.autotrack == 0) g.on_track(input.time);
             goto moved;
         }
         goto done;
     }
     if (p.y == 0) {
-        edit_and_map_update_draw(g, input.edit);
+        edit_and_map_update_draw(g, input.time);
         oldplane = p.plane;
-        exit_nest(g, input.edit);
-        if (p.goal_plane != oldplane || p.goal_x != x || p.goal_y != y || p.plane == g.view.plane)
+        exit_nest(g, input.time);
+        if (p.goal_plane != oldplane || p.goal_x != x || p.goal_y != y || g.showing_plane(p.plane))
             goto done;
-        if (g.controls.autotrack == 0) goto_my_ant(g, input.edit);
+        if (g.controls.autotrack == 0) g.on_track(input.time);
         goto moved;
     }
     if (get_map(g, p.plane, p.goal_x, p.goal_y) != 0x14) goto done;
@@ -123,23 +124,21 @@ void do_ant_move_y(Game& g, ActionInput& input) {
         p.plane = 2;
     set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0xff);
     effect(g, "myBeginSound", {1, 0, 0x7e});
-    goto_my_ant(g, input.edit);
+    g.on_track(input.time);
     if (p.plane == 3) {
-        // sink: native
-        if (g.effects) effect(g, "EditMessage", {EffectArg("WindPromptStrs", 4), 360, 0});
-        else timed_message(g, message_token(g.view.prompts, 4), 360, 0, input.edit);
+        g.on_prompt(4, 360, input.time);
     }
 moved:
     result = -1;
 done:
-    if (g.controls.autotrack != 0) goto_my_ant(g, input.edit);
+    if (g.controls.autotrack != 0) g.on_track(input.time);
     if (result == 0 && p.goal_plane == p.plane && p.goal_x == p.x && p.goal_y == p.y &&
         p.command == 0)
         result = -1;
     if (result == 0) return;
     if (result == -2) {
         effect(g, "myBeginSound", {1, 0, 0x7e});
-        goto_my_ant(g, input.edit);
+        g.on_track(input.time);
     } else if (p.command == 3) {
         p.started_fight = 1;
         yellow_fight(g, p.target_plane, p.target_index, input);
@@ -150,19 +149,19 @@ done:
             tattr = (tattr & 0xf8) | d;
             set_ant_index(g, p.plane, p.target_index, tx, ty, tattr, tstate, tdir);
             set_life(g, p.plane, tx, ty, tattr);
-            edit_update_draw(g, input.edit);
+            g.on_edit(input.time);
         }
         eat_player_food(g, 1, input);
     }
     reset_yellow_vars(g, p.plane, p.x, p.y);
     if (g.surface.terrain_set != 0 && p.plane == 1) {
         tile = g.surface.terrain[p.x][p.y];
-        if (tile == 0x76 || tile == 0x78) yellow_death(g, 10, input);
+        if (tile == 0x76 || tile == 0x78) g.on_death(10, input);
     }
 }
 
 // recon: DoAntSimY (src/simulation/yellow_ant.c)
-void do_ant_sim_y(Game& g, ActionInput& input) {
+void do_ant_sim_y(Simulation& g, StepInput input) {
     auto& p = g.player;
     i16 newy, newx;
     i16 mapval;
@@ -194,18 +193,18 @@ void do_ant_sim_y(Game& g, ActionInput& input) {
     if (p.health <= 0) {
         if (++p.health_countdown >= 100) {
             if (p.plane >= 2 && mapval >= 0x4e)
-                yellow_death(g, 7, input);
+                g.on_death(7, input);
             else
-                yellow_death(g, 8, input);
+                g.on_death(8, input);
         }
     }
 }
 
 // recon: EnterNest (src/simulation/yellow_ant.c)
-void enter_nest(Game& g, EditInput& edit) {
+void enter_nest(Simulation& g, StepTime edit) {
     auto& p = g.player;
-    try_ant_theme(g, edit);
-    if (p.drop_alarm != 0) set_alarm_drop_state(g, 0, 1);
+    g.on_theme(edit);
+    if (p.drop_alarm != 0) g.on_alarm(0, 1);
     clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
     if (p.x > 0x40)
         p.plane = 3;
@@ -222,7 +221,7 @@ void enter_nest(Game& g, EditInput& edit) {
 }
 
 // recon: ExitNest (src/simulation/yellow_ant.c)
-void exit_nest(Game& g, EditInput& edit) {
+void exit_nest(Simulation& g, StepTime edit) {
     auto& p = g.player;
     i16 step;
     i16 nx;
@@ -230,7 +229,7 @@ void exit_nest(Game& g, EditInput& edit) {
     i16 dir;
     i16 i;
     i16 d;
-    try_ant_theme(g, edit);
+    g.on_theme(edit);
     set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0);
     p.y = p.x & 0x3f;
     if (p.plane == 2) {
@@ -275,7 +274,7 @@ void exit_nest(Game& g, EditInput& edit) {
 }
 
 // recon: GetMyDis (src/simulation/yellow_ant.c)
-i16 get_my_dis(const Game& g, i16 p1, i16 x1, i16 y1, i16 p2, i16 x2, i16 y2) {
+i16 get_my_dis(const Simulation& g, i16 p1, i16 x1, i16 y1, i16 p2, i16 x2, i16 y2) {
     auto& black = g.black.nest;
     auto& red = g.red.nest;
     // Surface to red uses the black exit in DOS.
@@ -304,7 +303,7 @@ i16 get_my_dis(const Game& g, i16 p1, i16 x1, i16 y1, i16 p2, i16 x2, i16 y2) {
 }
 
 // recon: GetMyBestDirs (src/simulation/yellow_ant.c)
-i16 get_my_best_dirs(const Game& g, i16 plane, i16 x, i16 y, i16 a, i16 b) {
+i16 get_my_best_dirs(const Simulation& g, i16 plane, i16 x, i16 y, i16 a, i16 b) {
     auto& p = g.player;
     i16 best;
     i16 fallback;
@@ -340,7 +339,7 @@ i16 get_my_best_dirs(const Game& g, i16 plane, i16 x, i16 y, i16 a, i16 b) {
 }
 
 // recon: GetMyRandDirs (src/simulation/yellow_ant.c)
-i16 get_my_rand_dirs(const Game& g, i16& rot, i16& dir, i16 plane, i16 x, i16 y, i16 a, i16 b) {
+i16 get_my_rand_dirs(const Simulation& g, i16& rot, i16& dir, i16 plane, i16 x, i16 y, i16 a, i16 b) {
     auto& p = g.player;
     i16 flag;
     i16 right;
@@ -417,7 +416,7 @@ i16 get_my_rand_dirs(const Game& g, i16& rot, i16& dir, i16 plane, i16 x, i16 y,
 }
 
 // recon: CheckMyBestDirs (src/simulation/yellow_ant.c)
-i16 check_my_best_dirs(const Game& g, i16& steps, i16 plane, i16 x, i16 y, i16 a, i16 b) {
+i16 check_my_best_dirs(const Simulation& g, i16& steps, i16 plane, i16 x, i16 y, i16 a, i16 b) {
     i16 nx;
     i16 ny;
     i16 count;
@@ -442,7 +441,7 @@ i16 check_my_best_dirs(const Game& g, i16& steps, i16 plane, i16 x, i16 y, i16 a
 }
 
 // recon: GetMyNextRandDirs (src/simulation/yellow_ant.c)
-i16 get_my_next_rand_dirs(Game& g, i16 plane, i16 x, i16 y, i16 a, i16 b) {
+i16 get_my_next_rand_dirs(Simulation& g, i16 plane, i16 x, i16 y, i16 a, i16 b) {
     auto& p = g.player;
     i16 dir;
     i16 steps;
@@ -456,7 +455,7 @@ i16 get_my_next_rand_dirs(Game& g, i16 plane, i16 x, i16 y, i16 a, i16 b) {
 }
 
 // recon: GetMyInitialRandDir (src/simulation/yellow_ant.c)
-i16 get_my_initial_rand_dir(Game& g, i16&, i16&, i16 plane, i16 x, i16 y, i16 a, i16 b) {
+i16 get_my_initial_rand_dir(Simulation& g, i16&, i16&, i16 plane, i16 x, i16 y, i16 a, i16 b) {
     auto& p = g.player;
     p.crazy_direction = get_dir(x, y, a, b) - 1;
     p.crazy_count = 0x10;
@@ -466,7 +465,7 @@ i16 get_my_initial_rand_dir(Game& g, i16&, i16&, i16 plane, i16 x, i16 y, i16 a,
 }
 
 // recon: GetMyBestDir (src/simulation/yellow_ant.c)
-i16 get_my_best_dir(Game& g, i16 plane, i16 x, i16 y, i16 a, i16 b) {
+i16 get_my_best_dir(Simulation& g, i16 plane, i16 x, i16 y, i16 a, i16 b) {
     auto& p = g.player;
     i16 dir;
     if (p.crazy_count < 0) {
@@ -482,7 +481,7 @@ i16 get_my_best_dir(Game& g, i16 plane, i16 x, i16 y, i16 a, i16 b) {
 }
 
 // recon: GetMyDir (src/simulation/yellow_ant.c)
-i16 get_my_dir(Game& g, i16 p1, i16 x1, i16 y1, i16 p2, i16 x2, i16 y2) {
+i16 get_my_dir(Simulation& g, i16 p1, i16 x1, i16 y1, i16 p2, i16 x2, i16 y2) {
     auto& black = g.black.nest;
     auto& red = g.red.nest;
     i16 r;
@@ -502,123 +501,8 @@ i16 get_my_dir(Game& g, i16 p1, i16 x1, i16 y1, i16 p2, i16 x2, i16 y2) {
     return r;
 }
 
-// recon: AnimYellowFight (src/simulation/yellow_ant.c)
-void anim_yellow_fight(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, i16 kind,
-                       ActionInput& input) {
-    // sink: native
-    if (g.effects) return effect(g, "AnimYellowFight", {plane, x, y, dir, type, kind});
-    auto& p = g.player;
-    set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0xff);
-    edit_update_draw(g, input.edit);
-    const i16 saved_type = p.type;
-    // A session always uses the reference launch's first-frame cut for
-    // predator deaths. Isolated DOS probes also exercise the longer path.
-    // effect: artifact yellow-fight-animation
-    const bool cut = input.edit.clock || g.controls.music;
-    i16 count;
-    if (kind == 0)
-        count = 6;
-    else if (input.front == Window::edit)
-        count = cut ? i16{64} : i16{32};
-    else
-        count = 8;
-    i16 tile;
-    if (kind == 10) {
-        tile = g.surface.terrain[x][y];
-        count = 32;
-    }
-    i16 n = 3;
-    i32 t = mac_tick(input.edit);
-    for (i16 i = 0; i < count; ++i) {
-        while (mac_tick(input.edit) <= t) {
-            if (input.edit.clock) input.edit.clock->advance();
-        } // myDelay(1)
-        t = mac_tick(input.edit) + 6;
-        effect(g, "myServiceSong");
-        // effect: artifact yellow-fight-animation
-        if (!kind && g.sim.rand2()) effect(g, "myBeginSound", {37, 0x32c8, 0x7e});
-        if (kind == 10) {
-            effect(g, "myBeginSound", {49, 0x55f0, 0x7f});
-            // effect: artifact yellow-fight-animation
-            g.surface.terrain[x][y] = g.sim.rand2() ? tile - 3 : tile;
-        }
-        if (kind != 0 && kind < 10 && cut) {
-            if (input.edit.clock) {
-                trace_audio(g, "mySongIsDone");
-                break;
-            }
-            if (isolated_song_done(g, input)) break;
-        }
-        if (kind == 2) {
-            // effect: rule yellow-fight-animation
-            set_map(g, plane, x, y, n + 0x38);
-            if (n < 5)
-                ++n;
-            else if (n > 3)
-                --n;
-        }
-        // effect: rule yellow-fight-animation
-        // effect: artifact yellow-fight-animation
-        move_player_life(g, plane, x, y, type, g.sim.rand8());
-        edit_update_draw(g, input.edit);
-    }
-    if (kind == 10) g.surface.terrain[x][y] = tile;
-    clear_player_life(g, plane, x, y, type, p.direction);
-    p.plane = plane;
-    p.x = x;
-    p.y = y;
-    p.type = saved_type;
-    p.direction = dir;
-}
-
-// recon: AnimYellowInsane (src/simulation/yellow_ant.c)
-void anim_yellow_insane(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, ActionInput& input) {
-    // sink: native
-    if (g.effects) return effect(g, "AnimYellowInsane", {plane, x, y, dir, type});
-    auto& p = g.player;
-    // WinPrintf
-    set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0xff);
-    edit_update_draw(g, input.edit);
-    const i16 sx = x, sy = y, saved_type = p.type;
-    const i16 count = input.front == Window::edit ? i16{32} : i16{8};
-    i32 t = mac_tick(input.edit);
-    for (i16 i = 0; i < count; ++i) {
-        while (mac_tick(input.edit) <= t) {
-            if (input.edit.clock) input.edit.clock->advance();
-        } // myDelay(1)
-        t = mac_tick(input.edit) + 3;
-        effect(g, "myServiceSong");
-        i16 d;
-        if (i16(get_dis(x, y, sx, sy)) == 0 && count - i - 1 != 0) {
-            // effect: artifact yellow-insane-animation
-            const i16 gy = g.runtime.below(7) + y - 3; // DOS evaluates y first.
-            d = get_best_dir(g, plane, x, y, g.runtime.below(7) + x - 3, gy);
-        } else {
-            d = get_best_dir(g, plane, x, y, sx, sy);
-        }
-        if (d >= 0) {
-            x += g.tables.dx[d];
-            y += g.tables.dy[d];
-        } else {
-            // effect: artifact yellow-insane-animation
-            d = g.sim.rand8();
-        }
-        // effect: rule yellow-insane-animation
-        move_player_life(g, plane, x, y, type, d);
-        // WinPrintf
-        edit_update_draw(g, input.edit);
-    }
-    clear_player_life(g, plane, x, y, type, p.direction);
-    p.plane = plane;
-    p.x = sx;
-    p.y = sy;
-    p.type = saved_type;
-    p.direction = dir;
-    // WinPrintf
-}
-
 // recon: YellowFight (src/simulation/yellow_ant.c)
-void yellow_fight(Game& g, i16 list, i16 index, ActionInput& input) {
+void yellow_fight(Simulation& g, i16 list, i16 index, StepInput input) {
     auto& p = g.player;
     auto fight = [&](auto& ants) {
         const auto& x = ants.x[index];
@@ -626,8 +510,8 @@ void yellow_fight(Game& g, i16 list, i16 index, ActionInput& input) {
         auto& life = ants.type[index];
         clear_life(g, list, x, y, life);
         const i16 type = get_winner(g, p.type, life);
-        if (p.type != type) goto_my_ant(g, input.edit);
-        anim_yellow_fight(g, p.plane, p.x, p.y, p.direction, 0x70, 0, input);
+        if (p.type != type) g.on_track(input.time);
+        g.on_fight(input);
         if (p.type == type) {
             set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0xff);
             if (list <= 1) dead_ant_here(g, x, y, life & 0x80);
@@ -638,7 +522,7 @@ void yellow_fight(Game& g, i16 list, i16 index, ActionInput& input) {
         } else {
             set_life(g, list, x, y, life);
             if (list <= 1) dead_ant_here(g, p.x, p.y, p.color);
-            yellow_death(g, 0, input);
+            g.on_death(0, input);
         }
     };
     if (list <= 1)
@@ -647,6 +531,69 @@ void yellow_fight(Game& g, i16 list, i16 index, ActionInput& input) {
         fight(g.black.nest.ants);
     else
         fight(g.red.nest.ants);
+}
+
+// recon: YellowDeath (src/ui/yellow_commands.c)
+void release_cargo(Simulation& g, std::optional<u8> modifiers) {
+    auto& p = g.player;
+    if (!p.mode && (p.type & 8)) {
+        const i16 save = g.controls.effects;
+        // effect: artifact modal-rng
+        g.controls.effects = 0;
+        if (!drop_player_object(g, p.plane, p.x, p.y, p.x, p.y, modifiers))
+            p.type = (p.type & 0x80) | (g.tables.uncarry[(p.type & 0x78) >> 3] << 3);
+        g.controls.effects = save;
+    }
+}
+
+// recon: YellowDeath (src/ui/yellow_commands.c)
+i16 find_replacement(Simulation& g, i16& life) {
+    auto& p = g.player;
+    i16 found = 0;
+    // Each search includes the extra slot at the exclusive list end.
+    auto find = [&](auto& list, i16 plane, bool egg) {
+        for (i16 i = list.end; i >= 0; --i) {
+            const i16 t = list.type[i];
+            if (t != 0 && (egg ? t < 8 : (t > 7 && t < 0x68))) {
+                if (!egg) life = t;
+                list.type[i] = 0;
+                p.reborn_y = list.y[i];
+                p.reborn_x = list.x[i];
+                // T < 0x68 includes a black queen head across the right edge.
+                if (plane == 1) {
+                    g.surface.displaced[i] = {};
+                    surface_life_byte(g, p.reborn_x, p.reborn_y) = 0;
+                }
+                else nest_life_byte(g, plane == 2 ? Side::black : Side::red, p.reborn_x, p.reborn_y) = 0;
+                found = egg ? i16{1} : i16{2};
+                p.plane = plane;
+                break;
+            }
+        }
+    };
+    find(g.black.nest.ants, 2, true);
+    if (!found) find(g.black.nest.ants, 2, false);
+    if (!found) find(g.surface.ants, 1, false);
+    if (!found) find(g.red.nest.ants, 3, false);
+    return found;
+}
+
+// recon: YellowBirth (src/ui/yellow_commands.c)
+void finish_birth(Simulation& g, i16 x, i16 y, i16 type, i16 mode) {
+    auto& p = g.player;
+    if (!mode) {
+        set_player_life(g, p.plane, p.x, p.y, type, p.direction, 0xff);
+    } else {
+        clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
+        const auto side = p.plane == 2 ? Side::black : Side::red;
+        make_queen(g, side, p.x, p.y, p.direction);
+        ++(p.plane == 2 ? g.black : g.red).castes[5];
+        set_player_life(g, p.plane, x, y, type, p.direction ^ 4, 0xff);
+        auto& colony = !p.color ? g.black : g.red;
+        ++colony.castes[1];
+        --colony.castes[4];
+        ++colony.adults;
+    }
 }
 
 }  // namespace simant

@@ -10,7 +10,7 @@ namespace simant {
 
 // recon: DoAntLions (src/simulation/yard_creatures.c)
 // recon: FootFall (src/simulation/yard.c)
-u8 probe_surface_life(const Game& g, i16 x, i16 y) {
+u8 probe_surface_life(const Simulation& g, i16 x, i16 y) {
     const i16 k = 64 * x + y;
     if (k < 0) return g.red.nest.exits[(4096 + k) >> 6][k & 63];
     if (k >= 8192) return g.black.nest.life[(k - 8192) >> 6][k & 63];
@@ -38,7 +38,7 @@ i16 valid_location(i16 plane, i16 x, i16 y) {
 }
 
 // recon: GetMap (src/simulation/life_tiles.c)
-i16 get_map(const Game& g, i16 plane, i16 x, i16 y) {
+i16 get_map(const Simulation& g, i16 plane, i16 x, i16 y) {
     i16 result;
 
     result = -1;
@@ -60,7 +60,7 @@ i16 get_map(const Game& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: GetLife (src/simulation/life_tiles.c)
-i16 get_life(const Game& g, i16 plane, i16 x, i16 y) {
+i16 get_life(const Simulation& g, i16 plane, i16 x, i16 y) {
     i16 result;
 
     result = -1;
@@ -83,7 +83,7 @@ i16 get_life(const Game& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: SetMap (src/simulation/life_tiles.c)
-void set_map(Game& g, i16 plane, i16 x, i16 y, i16 value) {
+void set_map(Simulation& g, i16 plane, i16 x, i16 y, i16 value) {
     if (valid_location(plane, x, y) == 1) {
         switch (plane.raw()) {
         case 0:
@@ -108,7 +108,7 @@ i16 is_yellow_ant(i16 value) {
 }
 
 // recon: IsClearTile (src/simulation/life_tiles.c)
-i16 is_clear_tile(const Game& g, i16 plane, i16 x, i16 y) {
+i16 is_clear_tile(const Simulation& g, i16 plane, i16 x, i16 y) {
     i16 result;
     i16 tile;
     i16 life;
@@ -129,7 +129,7 @@ i16 is_clear_tile(const Game& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: IsClear3x3 (src/simulation/life_tiles.c)
-i16 is_clear_3x3(const Game& g, i16 plane, i16 x, i16 y) {
+i16 is_clear_3x3(const Simulation& g, i16 plane, i16 x, i16 y) {
     i16 index;
 
     if (is_clear_tile(g, plane, x, y) == 1) {
@@ -155,7 +155,7 @@ i16 is_this_grass(i16 category, i16 tile) {
 }
 
 // recon: IsItDigable (src/simulation/life_tiles.c)
-i16 is_diggable(const Game& g, i16 plane, i16 x, i16 y) {
+i16 is_diggable(const Simulation& g, i16 plane, i16 x, i16 y) {
     i16 tile;
 
     if (plane >= 2 && valid_nest(x, y)) {
@@ -167,7 +167,7 @@ i16 is_diggable(const Game& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: SetLife (src/simulation/life_tiles.c)
-void set_life(Game& g, i16 plane, i16 x, i16 y, i16 value) {
+void set_life(Simulation& g, i16 plane, i16 x, i16 y, i16 value) {
     if (valid_location(plane, x, y) == 1) {
         switch (plane.raw()) {
         case 0:
@@ -194,13 +194,13 @@ void set_life(Game& g, i16 plane, i16 x, i16 y, i16 value) {
 }
 
 // recon: SetQueenTail (src/simulation/life_tiles.c)
-void set_queen_tail(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 value) {
+void set_queen_tail(Simulation& g, i16 plane, i16 x, i16 y, i16 dir, i16 value) {
     if (value == 0xff) value = 0xfe;
     set_life(g, plane, x + g.tables.dx[dir ^ 4], y + g.tables.dy[dir ^ 4], value);
 }
 
 // recon: SetMyLife (src/simulation/life_tiles.c)
-void set_player_life(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 dir, i16 life) {
+void set_player_life(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 dir, i16 life) {
     if (valid_location(plane, x, y) == 1) {
         set_life(g, plane, x, y, life);
         if (type == 0x60) set_queen_tail(g, plane, x, y, dir, life);
@@ -215,7 +215,7 @@ void set_player_life(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 dir, i16 li
 }
 
 // recon: SetMyHealth (src/simulation/life_tiles.c)
-void set_player_health(Game& g, i16 health) {
+void set_player_health(Simulation& g, i16 health) {
     if (!g.controls.never_hungry)
         g.player.health = health;
     else
@@ -232,7 +232,7 @@ void set_player_health(Game& g, i16 health) {
 }
 
 // recon: ResetYellowVars (src/ui/yellow_commands.c)
-void reset_yellow_vars(Game& g, i16 plane, i16 x, i16 y) {
+void reset_yellow_vars(Simulation& g, i16 plane, i16 x, i16 y) {
     g.player.plane = plane;
     g.player.goal_plane = plane;
     g.player.x = x;
@@ -250,7 +250,7 @@ void reset_yellow_vars(Game& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: GetAntIndex (src/simulation/life_tiles.c)
-i16 get_ant_index(const Game& g, i16 list, i16 index, i16& life, i16& column, i16& attribute,
+i16 get_ant_index(const Simulation& g, i16 list, i16 index, i16& life, i16& column, i16& attribute,
                   i16& state, i16& direction) {
     auto slot = [&](const auto& ants) -> i16 {
         if (index < 0 || index >= ants.end) return 0;
@@ -267,7 +267,7 @@ i16 get_ant_index(const Game& g, i16 list, i16 index, i16& life, i16& column, i1
 }
 
 // recon: SetAntIndex (src/simulation/life_tiles.c)
-void set_ant_index(Game& g, i16 list, i16 index, i16 life, i16 column, i16 attribute, i16 state,
+void set_ant_index(Simulation& g, i16 list, i16 index, i16 life, i16 column, i16 attribute, i16 state,
                    i16 direction) {
     auto slot = [&](auto& ants) {
         if (index < 0 || index >= ants.end) return;
@@ -284,7 +284,7 @@ void set_ant_index(Game& g, i16 list, i16 index, i16 life, i16 column, i16 attri
 }
 
 // recon: FindLifeIndex (src/simulation/life_tiles.c)
-i16 find_life_index(const Game& g, i16 list, i16 match_life, i16 match_column, i16 low, i16 high,
+i16 find_life_index(const Simulation& g, i16 list, i16 match_life, i16 match_column, i16 low, i16 high,
                     i16 mask) {
     auto search = [&](const auto& ants) {
         i16 i;
@@ -302,7 +302,7 @@ i16 find_life_index(const Game& g, i16 list, i16 match_life, i16 match_column, i
 }
 
 // recon: FindAntIndex (src/simulation/life_tiles.c)
-i16 find_ant_index(const Game& g, i16 list, i16 match_life, i16 match_column, i16 attribute) {
+i16 find_ant_index(const Simulation& g, i16 list, i16 match_life, i16 match_column, i16 attribute) {
     auto search = [&](const auto& ants) {
         i16 i;
         for (i = ants.end - 1; i >= 0; i--) {
@@ -317,7 +317,7 @@ i16 find_ant_index(const Game& g, i16 list, i16 match_life, i16 match_column, i1
 }
 
 // recon: AddAntToList (src/simulation/life_tiles.c)
-i16 add_ant_to_list(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 a, i16 b) {
+i16 add_ant_to_list(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 a, i16 b) {
     i16 added;
 
     added = 0;
@@ -365,7 +365,7 @@ i16 is_nest_food(i16 value) {
 }
 
 // recon: ClearLife (src/simulation/life_tiles.c)
-void clear_life(Game& g, i16 plane, i16 x, i16 y, i16 value) {
+void clear_life(Simulation& g, i16 plane, i16 x, i16 y, i16 value) {
     if (valid_location(plane, x, y) == 1) {
         if (get_life(g, plane, x, y) == value) set_life(g, plane, x, y, 0);
         effect(g, "ZapEuMapAt", {plane, x, y});
@@ -373,29 +373,29 @@ void clear_life(Game& g, i16 plane, i16 x, i16 y, i16 value) {
 }
 
 // recon: ClearMyLife (src/simulation/life_tiles.c)
-void clear_player_life(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 dir) {
+void clear_player_life(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 dir) {
     clear_life(g, plane, x, y, 0xff);
     if (type == 0x60)
         clear_life(g, plane, x + g.tables.dx[dir ^ 4], y + g.tables.dy[dir ^ 4], 0xfe);
 }
 
 // recon: MoveMyLife (src/simulation/life_tiles.c)
-void move_player_life(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 dir) {
+void move_player_life(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 dir) {
     clear_player_life(g, g.player.plane, g.player.x, g.player.y, g.player.type, g.player.direction);
     if (!plane) plane = 1;
     set_player_life(g, plane, x, y, type, dir, 0xff);
 }
 
 // recon: DoEditAndMapUpdateDraw (src/simulation/life_tiles.c)
-void edit_and_map_update_draw(Game& g, EditInput& input) {
+void edit_and_map_update_draw(Simulation& g, StepTime input) {
     // sink: native
     if (g.effects) return effect(g, "DoEditAndMapUpdateDraw");
     // DoMapUpdateDraw is empty.
-    edit_update_draw(g, input);
+    g.on_edit(input);
 }
 
 // recon: TargetAnt (src/simulation/life_tiles.c)
-void target_ant(Game& g) {
+void target_ant(Simulation& g) {
     if (g.controls.tool == game_tool::spider_target) {
         end_target_mode(g);
         return;
@@ -406,13 +406,13 @@ void target_ant(Game& g) {
 }
 
 // recon: EndTargetMode (src/simulation/life_tiles.c)
-void end_target_mode(Game& g) {
+void end_target_mode(Simulation& g) {
     g.controls.tool = game_tool::normal;
     pause_game(g, g.controls.saved_pause);
 }
 
 // recon: StartLifeTransfer (src/simulation/life_tiles.c)
-void start_life_transfer(Game& g) {
+void start_life_transfer(Simulation& g) {
     if (g.controls.tool == game_tool::life_transfer) {
         end_life_transfer_mode(g);
         return;
@@ -423,20 +423,20 @@ void start_life_transfer(Game& g) {
 }
 
 // recon: EndLifeTransferMode (src/simulation/life_tiles.c)
-void end_life_transfer_mode(Game& g) {
+void end_life_transfer_mode(Simulation& g) {
     g.controls.tool = game_tool::normal;
     pause_game(g, g.controls.saved_pause);
 }
 
 // recon: ExchangeLives (src/simulation/life_tiles.c)
-void exchange_lives(Game& g, i16 a, i16 b, i16 c, ActionInput& input) {
+void exchange_lives(Simulation& g, i16 a, i16 b, i16 c, StepInput input) {
     // effect: rule tutorial-observations
     g.lesson_temp = 1;
     if (do_life_exchange(g, a, b, c, input.modifiers) == 1) {
         end_life_transfer_mode(g);
         effect(g, "myBeginSound", {15, 0, 0x7e});
         if (g.player.type == 0x60) {
-            edit_update_draw(g, input.edit);
+            g.on_edit(input.time);
             trace_effect_wait(g);
             effect(g, "myBeginSong", {0x2afe, 0x7e});
         }
@@ -444,7 +444,7 @@ void exchange_lives(Game& g, i16 a, i16 b, i16 c, ActionInput& input) {
 }
 
 // recon: DoLifeExchange (src/simulation/life_tiles.c)
-i16 do_life_exchange(Game& g, i16 plane, i16 x, i16 y, std::optional<u8> modifiers) {
+i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y, std::optional<u8> modifiers) {
     i16 new_life;
     i16 t;
     i16 index;
@@ -591,7 +591,7 @@ i16 do_life_exchange(Game& g, i16 plane, i16 x, i16 y, std::optional<u8> modifie
 }
 
 // recon: DropMyEgg (src/simulation/life_tiles.c)
-i16 drop_player_egg(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers) {
+i16 drop_player_egg(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers) {
     i16 i;
     i16 done;
     i16 dir;
@@ -640,7 +640,7 @@ i16 drop_player_egg(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optio
 }
 
 // recon: PickupMyRock (src/simulation/life_tiles.c)
-i16 pickup_player_rock(Game& g, i16 plane, i16 x, i16 y) {
+i16 pickup_player_rock(Simulation& g, i16 plane, i16 x, i16 y) {
     i16 tile;
     i16 done;
 
@@ -695,7 +695,7 @@ i16 pickup_player_rock(Game& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: FindEggAt (src/simulation/life_tiles.c)
-i16 find_egg_at(const Game& g, i16& index, i16 plane, i16 x, i16 y) {
+i16 find_egg_at(const Simulation& g, i16& index, i16 plane, i16 x, i16 y) {
     i16 i;
     i16 life;
     i16 direction;
@@ -719,7 +719,7 @@ i16 find_egg_at(const Game& g, i16& index, i16 plane, i16 x, i16 y) {
 }
 
 // recon: FindLifeAt (src/simulation/life_tiles.c)
-i16 find_life_at(const Game& g, i16& index, i16 plane, i16 x, i16 y) {
+i16 find_life_at(const Simulation& g, i16& index, i16 plane, i16 x, i16 y) {
     i16 i;
     i16 life;
     i16 direction;
@@ -743,22 +743,18 @@ i16 find_life_at(const Game& g, i16& index, i16 plane, i16 x, i16 y) {
 }
 
 // recon: EatMyFood (src/simulation/life_tiles.c)
-void eat_player_food(Game& g, i16 kind, ActionInput& input) {
+void eat_player_food(Simulation& g, i16 kind, StepInput input) {
     auto message = [&](i16 index, i16 duration) {
-        // sink: native
-        if (g.effects)
-            effect(g, "EditMessage", {EffectArg("WindPromptStrs", index), duration, 0});
-        else
-            timed_message(g, message_token(g.view.prompts, index), duration, 0, input.edit);
+        g.on_prompt(index, duration, input.time);
     };
     switch (kind.raw()) {
     case 0:
         effect(g, "myBeginSound", {44, 0, 0x7e});
-        set_default_prompt(g);
+        g.on_default_prompt();
         break;
     case 1:
-        eating_dialog(g, input);
-        g.view.message_delay = i32{0};
+        g.on_eating(input);
+        g.clear_message_delay();
         message(11, 120);
         break;
     case 2:
@@ -768,7 +764,7 @@ void eat_player_food(Game& g, i16 kind, ActionInput& input) {
         effect(g, "myBeginSound", {44, 0, 0x7e});
         trace_effect_wait(g);
         effect(g, "myBeginSound", {10, 0, 0x7e});
-        g.view.message_delay = i32{0};
+        g.clear_message_delay();
         message(13, 180);
         break;
     }
@@ -783,7 +779,7 @@ void eat_player_food(Game& g, i16 kind, ActionInput& input) {
 }
 
 // recon: PickupMyEgg (src/simulation/life_tiles.c)
-i16 pickup_player_egg(Game& g, i16 plane, i16 x, i16 y) {
+i16 pickup_player_egg(Simulation& g, i16 plane, i16 x, i16 y) {
     i16 egg;
     i16 index;
 
@@ -806,7 +802,7 @@ i16 pickup_player_egg(Game& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: TileCanBeMovedOn (src/simulation/life_tiles.c)
-i16 tile_can_be_moved_on(const Game& g, i16 plane, i16 x, i16 y, i16 from_plane, i16 from_x,
+i16 tile_can_be_moved_on(const Simulation& g, i16 plane, i16 x, i16 y, i16 from_plane, i16 from_x,
                          i16 from_y, i16 digging) {
     i16 dig;
     i16 ok;
@@ -859,13 +855,13 @@ i16 tile_can_be_moved_on(const Game& g, i16 plane, i16 x, i16 y, i16 from_plane,
 }
 
 // recon: IsNotBarrier (src/simulation/life_tiles.c)
-i16 is_not_barrier(const Game& g, i16 x) {
+i16 is_not_barrier(const Simulation& g, i16 x) {
     if (!g.surface.terrain_set) return x <= 0x50 ? i16{1} : i16{0};
     return x <= 0x5f ? i16{1} : i16{0};
 }
 
 // recon: IsNotObstacle (src/simulation/life_tiles.c)
-i16 is_not_obstacle(const Game& g, i16 plane, i16 x, i16 y) {
+i16 is_not_obstacle(const Simulation& g, i16 plane, i16 x, i16 y) {
     i16 tile;
     i16 ok;
 
@@ -885,7 +881,7 @@ i16 is_not_obstacle(const Game& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: IsItYellow (src/simulation/life_tiles.c)
-i16 is_player_at(const Game& g, i16 plane, i16 x, i16 y) {
+i16 is_player_at(const Simulation& g, i16 plane, i16 x, i16 y) {
     i16 life;
 
     if (!is_same_plane(g, plane)) return 0;
@@ -915,26 +911,26 @@ i16 is_player_at(const Game& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: IsLessThanHole (src/simulation/life_tiles.c)
-i16 is_less_than_hole(const Game& g, i16 x) {
+i16 is_less_than_hole(const Simulation& g, i16 x) {
     if (!g.surface.terrain_set) return x < 0x50 ? i16{1} : i16{0};
     return x < 0x59 ? i16{1} : i16{0};
 }
 
 // recon: IsSamePlane (src/simulation/life_tiles.c)
-i16 is_same_plane(const Game& g, i16 plane) {
+i16 is_same_plane(const Simulation& g, i16 plane) {
     if (!plane) plane = 1;
     if (g.player.plane == plane) return 1;
     return 0;
 }
 
 // recon: IsThisFood (src/simulation/life_tiles.c)
-i16 is_this_food(const Game& g, i16 category, i16 tile) {
+i16 is_this_food(const Simulation& g, i16 category, i16 tile) {
     if (category <= 1) return is_surface_food(g, tile);
     return is_nest_food(tile);
 }
 
 // recon: IsItFoodAt (src/simulation/life_tiles.c)
-i16 is_food_at(const Game& g, i16 plane, i16 x, i16 y) {
+i16 is_food_at(const Simulation& g, i16 plane, i16 x, i16 y) {
     i16 tile;
 
     tile = get_map(g, plane, x, y);
@@ -944,7 +940,7 @@ i16 is_food_at(const Game& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: DropMyFood (src/simulation/life_tiles.c)
-i16 drop_player_food(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers) {
+i16 drop_player_food(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers) {
     i16 i;
     i16 dir;
     i16 done;
@@ -1011,7 +1007,7 @@ i16 drop_player_food(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::opti
 }
 
 // recon: DropPebble (src/simulation/life_tiles.c)
-void drop_pebble(Game& g, i16 plane, i16 x, i16 y) {
+void drop_pebble(Simulation& g, i16 plane, i16 x, i16 y) {
     i16 tile;
 
     if (plane <= 1) {
@@ -1031,7 +1027,7 @@ void drop_pebble(Game& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: DropMyRock (src/simulation/life_tiles.c)
-i16 drop_player_rock(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers) {
+i16 drop_player_rock(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers) {
     i16 tile;
     i16 i;
     i16 dir;
@@ -1092,7 +1088,7 @@ i16 drop_player_rock(Game& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::opti
 }
 
 // recon: PickupMyFood (src/simulation/life_tiles.c)
-i16 pickup_player_food(Game& g, i16 plane, i16 x, i16 y) {
+i16 pickup_player_food(Simulation& g, i16 plane, i16 x, i16 y) {
     i16 eat;
     i16 tile;
 
@@ -1134,7 +1130,7 @@ i16 pickup_player_food(Game& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: DropMyObject (src/simulation/life_tiles.c)
-i16 drop_player_object(Game& g, i16 first, i16 second, i16 third, i16 fourth, i16 fifth,
+i16 drop_player_object(Simulation& g, i16 first, i16 second, i16 third, i16 fourth, i16 fifth,
                        std::optional<u8> modifiers) {
     switch (g.player.type.raw()) {
     case 8:
@@ -1150,7 +1146,7 @@ i16 drop_player_object(Game& g, i16 first, i16 second, i16 third, i16 fourth, i1
 }
 
 // recon: PickupMyObject (src/simulation/life_tiles.c)
-i16 pickup_player_object(Game& g, i16 plane, i16 x, i16 y) {
+i16 pickup_player_object(Simulation& g, i16 plane, i16 x, i16 y) {
     i16 result;
 
     if (g.player.type & 8) return 0;
@@ -1163,7 +1159,7 @@ i16 pickup_player_object(Game& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: IsLiftable (src/simulation/life_tiles.c)
-i16 is_liftable(const Game& g, i16 plane, i16 x, i16 y) {
+i16 is_liftable(const Simulation& g, i16 plane, i16 x, i16 y) {
     i16 tile;
     i16 egg_index;
     i16 egg;
@@ -1176,7 +1172,7 @@ i16 is_liftable(const Game& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: TryMyDropOrLift (src/simulation/life_tiles.c)
-i16 try_player_drop_or_lift(Game& g, i16 plane, i16 x, i16 y, ActionInput& input) {
+i16 try_player_drop_or_lift(Simulation& g, i16 plane, i16 x, i16 y, StepInput input) {
     i16 dir;
     i16 result;
 
@@ -1188,8 +1184,8 @@ i16 try_player_drop_or_lift(Game& g, i16 plane, i16 x, i16 y, ActionInput& input
         if ((g.controls.special_actions || (g.player.type == 0x40 && !g.player.nest_started)) &&
             g.player.plane == 1 && g.player.x == x && g.player.y == y) {
             if (dig_my_new_hole(g, x, y)) {
-                enter_nest(g, input.edit);
-                goto_my_ant(g, input.edit);
+                enter_nest(g, input.time);
+                g.on_track(input.time);
                 result = 1;
             } else
                 result = -1;
@@ -1199,7 +1195,7 @@ i16 try_player_drop_or_lift(Game& g, i16 plane, i16 x, i16 y, ActionInput& input
         dir = get_dir(g.player.x, g.player.y, x, y);
         if (dir > 0)
             move_player_life(g, g.player.plane, g.player.x, g.player.y, g.player.type, dir - 1);
-        edit_update_draw(g, input.edit);
+        g.on_edit(input.time);
         if (g.player.food_kind >= 0) {
             // Keep the original switch fall-through for direct vectors.
             // No in-game writer can supply an unsupported delayed action.
@@ -1215,7 +1211,7 @@ i16 try_player_drop_or_lift(Game& g, i16 plane, i16 x, i16 y, ActionInput& input
 }
 
 // recon: IsItAHole (src/simulation/life_tiles.c)
-i16 is_hole_at(const Game& g, i16 plane, i16 x, i16 y) {
+i16 is_hole_at(const Simulation& g, i16 plane, i16 x, i16 y) {
     if (plane <= 1) return is_surface_hole(g, x, y);
     if (y > 0) return 0;
     if (get_map(g, plane, x, y) == tile_ids::nest_hole) return 1;

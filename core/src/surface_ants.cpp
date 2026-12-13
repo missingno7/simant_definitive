@@ -12,28 +12,16 @@
 #include "simant/black_nest.hpp"
 #include "simant/red_nest.hpp"
 #include "simant/yellow_ant.hpp"
-#include "simant/tutorial.hpp"
 
 namespace simant {
 
 // recon: DoAntSim (src/simulation/surface_ants.c)
-void do_ant_sim(Game& g, YardInput& yard, std::optional<EndGameInput> end) {
+void do_ant_sim(Simulation& g, YardInput& yard, const EndGameInput* end) {
     auto& action = yard.action;
-    auto& balloons = g.view.balloons;
     if (++g.clocks.cycle > 0x1000)
         g.clocks.cycle = 0;
     g.clocks.game_time++;
-    if (g.controls.silly == 1) {
-        balloons.fight.count = 0;
-        balloons.rest.count = 0;
-        balloons.queen.count = 0;
-        balloons.egg.count = 0;
-        balloons.fight.pending[1] = -1;
-        balloons.fight.pending[0] = -1;
-        balloons.rest.pending = balloons.fight.pending;
-        balloons.queen.pending = balloons.fight.pending;
-        balloons.egg.pending = balloons.fight.pending;
-    }
+    if (g.controls.silly == 1) g.begin_speech();
     if ((g.clocks.cycle & 0x3f) == 0)
         feed_ants(g);
     if ((g.clocks.cycle & 0x1f) == 0)
@@ -44,7 +32,7 @@ void do_ant_sim(Game& g, YardInput& yard, std::optional<EndGameInput> end) {
     move_spider(g, action);
     if (g.clocks.cycle & 1)
         do_pillar(g);
-    get_strategy(g, action.edit);
+    get_strategy(g, action.time);
     clear_mode_pop(g);
     do_ant_sim_a(g, action);
     do_ant_sim_b(g, action);
@@ -52,14 +40,14 @@ void do_ant_sim(Game& g, YardInput& yard, std::optional<EndGameInput> end) {
     do_ant_sim_y(g, action);
     tally_mode_pop(g);
     do_ant_move_y(g, action);
-    feedback(g, action);
+    g.on_feedback(action);
     if (g.over)
-        end_game_dialog(g, end);
+        g.on_result(end);
     g.dirty = 1;
 }
 
 // recon: DoSmells (src/simulation/surface_ants.c)
-void do_smells(Game& g, ActionInput& action) {
+void do_smells(Simulation& g, StepInput action) {
     switch (((g.clocks.cycle & 0x60) >> 5).raw()) {
     case 0:
         compact_surface_list(g);
@@ -88,7 +76,7 @@ void do_smells(Game& g, ActionInput& action) {
 }
 
 // recon: ClrModePop (src/simulation/surface_ants.c)
-void clear_mode_pop(Game& g) {
+void clear_mode_pop(Simulation& g) {
     i16 i;
 
     for (i = 0; i < 20; i++) {
@@ -102,7 +90,7 @@ void clear_mode_pop(Game& g) {
 }
 
 // recon: TallyModePop (src/simulation/surface_ants.c)
-void tally_mode_pop(Game& g) {
+void tally_mode_pop(Simulation& g) {
     g.black.activity_counts[0] = g.black.mode_counts[2] + g.black.mode_counts[3];
     g.black.activity_counts[1] = g.black.mode_counts[4] + g.black.mode_counts[5];
     g.black.activity_counts[2] = g.black.mode_counts[1];
@@ -120,7 +108,7 @@ void tally_mode_pop(Game& g) {
 }
 
 // recon: FeedAnts (src/simulation/surface_ants.c)
-void feed_ants(Game& g) {
+void feed_ants(Simulation& g) {
     if (g.controls.always_healthy == 0) {
         if (--g.black.health < 0)
             g.black.health = 0;
@@ -136,7 +124,7 @@ void feed_ants(Game& g) {
 }
 
 // recon: DoAntSimA (src/simulation/surface_ants.c)
-void do_ant_sim_a(Game& g, ActionInput& action) {
+void do_ant_sim_a(Simulation& g, StepInput action) {
     auto& ants = g.surface.ants;
     i16 t;
     i16 mode;
@@ -167,7 +155,7 @@ void do_ant_sim_a(Game& g, ActionInput& action) {
         // DoAntSimA.high-mode. QEEN overwrites surface modes with its head
         // and tail. Count the surviving ant, then fall through the switch.
         if (mode == 226) {
-            if (t & 0x80) ++g.view.scroll_max_x;
+            if (t & 0x80) g.high_mode_spill();
             else ++g.creatures.sow_y[2];
         } else if (mode == 234) {
             if (t & 0x80) {
@@ -236,7 +224,7 @@ void do_ant_sim_a(Game& g, ActionInput& action) {
 }
 
 // recon: SimEggA (src/simulation/surface_ants.c)
-void sim_egg_a(Game& g, i16 index) {
+void sim_egg_a(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -253,7 +241,7 @@ void sim_egg_a(Game& g, i16 index) {
 }
 
 // recon: SimQueenA (src/simulation/surface_ants.c)
-void sim_queen_a(Game& g, i16 index) {
+void sim_queen_a(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -272,7 +260,7 @@ void sim_queen_a(Game& g, i16 index) {
 }
 
 // recon: LostHeadA (src/simulation/surface_ants.c)
-i16 lost_head_a(const Game& g, i16 x, i16 y, i16 life) {
+i16 lost_head_a(const Simulation& g, i16 x, i16 y, i16 life) {
     i16 row;
     i16 column;
 
@@ -286,7 +274,7 @@ i16 lost_head_a(const Game& g, i16 x, i16 y, i16 life) {
 }
 
 // recon: DoRestAnt (src/simulation/surface_ants.c)
-void do_rest_ant(Game& g, i16 index) {
+void do_rest_ant(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -298,11 +286,11 @@ void do_rest_ant(Game& g, i16 index) {
     else if (g.sim.rand4() == 0)
         ants.mode[index] = ant_ids::forage_mode;
     else if (g.controls.silly == 1)
-        request_balloon(g, "RestBalloons", g.view.balloons.rest, x, y, 1);
+        g.speech(Speech::rest, x, y, 1);
 }
 
 // recon: DoRepoLoit (src/simulation/surface_ants.c)
-void do_repo_loit(Game& g, i16 index, ActionInput& action) {
+void do_repo_loit(Simulation& g, i16 index, StepInput action) {
     auto& ants = g.surface.ants;
     if (g.sim.rand2())
         do_rand_ant_aa(g, index, action);
@@ -318,7 +306,7 @@ void do_repo_loit(Game& g, i16 index, ActionInput& action) {
 }
 
 // recon: DoRepoExit (src/simulation/surface_ants.c)
-void do_repo_exit(Game& g, i16 index, ActionInput& action) {
+void do_repo_exit(Simulation& g, i16 index, StepInput action) {
     auto& ants = g.surface.ants;
     i16 scent;
 
@@ -340,7 +328,7 @@ void do_repo_exit(Game& g, i16 index, ActionInput& action) {
 }
 
 // recon: DoRepoFly (src/simulation/surface_ants.c)
-void do_repo_fly(Game& g, i16 index) {
+void do_repo_fly(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
     i16 red;
 
@@ -367,7 +355,7 @@ void do_repo_fly(Game& g, i16 index) {
 }
 
 // recon: DoDefendNest (src/simulation/surface_ants.c)
-void do_defend_nest(Game& g, i16 index, ActionInput& action) {
+void do_defend_nest(Simulation& g, i16 index, StepInput action) {
     auto& ants = g.surface.ants;
     i16 scent;
 
@@ -382,7 +370,7 @@ void do_defend_nest(Game& g, i16 index, ActionInput& action) {
 }
 
 // recon: DoRandAntA (src/simulation/surface_ants.c)
-void do_rand_ant_a(Game& g, i16 index, ActionInput& action) {
+void do_rand_ant_a(Simulation& g, i16 index, StepInput action) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -462,7 +450,7 @@ void do_rand_ant_a(Game& g, i16 index, ActionInput& action) {
 }
 
 // recon: DoRandAntAA (src/simulation/surface_ants.c)
-void do_rand_ant_aa(Game& g, i16 index, ActionInput& action) {
+void do_rand_ant_aa(Simulation& g, i16 index, StepInput action) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -514,7 +502,7 @@ void do_rand_ant_aa(Game& g, i16 index, ActionInput& action) {
 }
 
 // recon: DoDigOutAntA (src/simulation/surface_ants.c)
-void do_dig_out_ant_a(Game& g, i16 index) {
+void do_dig_out_ant_a(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -573,7 +561,7 @@ void do_dig_out_ant_a(Game& g, i16 index) {
 }
 
 // recon: DoToNestAnt (src/simulation/surface_ants.c)
-void do_to_nest_ant(Game& g, i16 index, ActionInput& action) {
+void do_to_nest_ant(Simulation& g, i16 index, StepInput action) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -649,7 +637,7 @@ void do_to_nest_ant(Game& g, i16 index, ActionInput& action) {
 }
 
 // recon: DoToAlarm (src/simulation/surface_ants.c)
-void do_to_alarm(Game& g, i16 index, ActionInput& action) {
+void do_to_alarm(Simulation& g, i16 index, StepInput action) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -706,7 +694,7 @@ void do_to_alarm(Game& g, i16 index, ActionInput& action) {
 }
 
 // recon: DoReturnFoodAnt (src/simulation/surface_ants.c)
-void do_return_food_ant(Game& g, i16 index) {
+void do_return_food_ant(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -746,7 +734,7 @@ void do_return_food_ant(Game& g, i16 index) {
 }
 
 // recon: DoForageAnt (src/simulation/surface_ants.c)
-void do_forage_ant(Game& g, i16 index, ActionInput& action) {
+void do_forage_ant(Simulation& g, i16 index, StepInput action) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -849,7 +837,7 @@ void do_forage_ant(Game& g, i16 index, ActionInput& action) {
 }
 
 // recon: DoRecruitAnt (src/simulation/surface_ants.c)
-void do_recruit_ant(Game& g, i16 index, ActionInput& action) {
+void do_recruit_ant(Simulation& g, i16 index, StepInput action) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -911,7 +899,7 @@ void do_recruit_ant(Game& g, i16 index, ActionInput& action) {
 }
 
 // recon: GoInNest (src/simulation/surface_ants.c)
-void go_in_nest(Game& g, i16 x, i16 y, i16 index) {
+void go_in_nest(Simulation& g, i16 x, i16 y, i16 index) {
     auto& ants = g.surface.ants;
     if (x < 0x40) {
         if (g.black.nest.ants.end >= ant_ids::nest_limit)
@@ -937,7 +925,7 @@ void go_in_nest(Game& g, i16 x, i16 y, i16 index) {
 }
 
 // recon: StartFightA (src/simulation/surface_ants.c)
-void start_fight_a(Game& g, i16 ant, i16 x, i16 y, i16 nx, i16 ny) {
+void start_fight_a(Simulation& g, i16 ant, i16 x, i16 y, i16 nx, i16 ny) {
     auto& ants = g.surface.ants;
     i16 loser;
     i16 type;
@@ -958,7 +946,7 @@ void start_fight_a(Game& g, i16 ant, i16 x, i16 y, i16 nx, i16 ny) {
 }
 
 // recon: GetWinner (src/simulation/surface_ants.c)
-i16 get_winner(Game& g, i16 a, i16 b) {
+i16 get_winner(Simulation& g, i16 a, i16 b) {
     i16 levelA;
     i16 levelB;
     i16 threshold;
@@ -993,7 +981,7 @@ i16 get_winner(Game& g, i16 a, i16 b) {
 }
 
 // recon: DoFightA (src/simulation/surface_ants.c)
-void do_fight_a(Game& g, i16 index) {
+void do_fight_a(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -1009,11 +997,11 @@ void do_fight_a(Game& g, i16 index) {
         ants.status[index] = 0;
         dead_ant_here(g, x, y, ants.type[index] & 0x80);
     } else if (g.controls.silly == 1)
-        request_balloon(g, "FightBalloons", g.view.balloons.fight, x, y, 1);
+        g.speech(Speech::fight, x, y, 1);
 }
 
 // recon: DeadAntHere (src/simulation/surface_ants.c)
-void dead_ant_here(Game& g, i16 x, i16 y, i16 type) {
+void dead_ant_here(Simulation& g, i16 x, i16 y, i16 type) {
     i16 oldX;
     i16 oldY;
     i16 otile;
@@ -1054,12 +1042,12 @@ void dead_ant_here(Game& g, i16 x, i16 y, i16 type) {
 }
 
 // recon: RandTurn (src/simulation/surface_ants.c)
-i16 rand_turn(Game& g, i16 dir) {
+i16 rand_turn(Simulation& g, i16 dir) {
     return g.tables.turn[dir][g.sim.rand8()];
 }
 
 // recon: DoAttackAnt (src/simulation/surface_ants.c)
-void do_attack_ant(Game& g, i16 index, ActionInput& action) {
+void do_attack_ant(Simulation& g, i16 index, StepInput action) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -1115,7 +1103,7 @@ void do_attack_ant(Game& g, i16 index, ActionInput& action) {
 }
 
 // recon: IsItHole (src/simulation/surface_ants.c)
-i16 is_surface_hole(const Game& g, i16 x, i16 y) {
+i16 is_surface_hole(const Simulation& g, i16 x, i16 y) {
     i16 tile;
 
     if (valid_surface(x, y) == 0)
@@ -1134,7 +1122,7 @@ i16 is_surface_hole(const Game& g, i16 x, i16 y) {
 }
 
 // recon: IsItFood (src/simulation/surface_ants.c)
-i16 is_surface_food(const Game& g, i16 tile) {
+i16 is_surface_food(const Simulation& g, i16 tile) {
     if (g.surface.terrain_set == 0) {
         if (tile < 0x48 || tile > 0x4b)
             return 0;

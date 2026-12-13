@@ -17,7 +17,7 @@ i16 can_be_house_hole(i16 v) {
 }
 
 // recon: HoleBorder (src/simulation/digging.c)
-void hole_border(Game& g, i16 x, i16 y) {
+void hole_border(Simulation& g, i16 x, i16 y) {
     i16 i;
     i16 nx;
     i16 ny;
@@ -40,7 +40,7 @@ i16 smoothing_solid(i16 v) {
 
 // recon: SmoothEdgesR (src/simulation/digging.c)
 // recon: SmoothEdgesB (src/simulation/digging.c)
-void smooth_edges(Game& g, Nest& nest, i16 x, i16 y) {
+void smooth_edges(Simulation& g, Nest& nest, i16 x, i16 y) {
     i16 v;
     i16 bits;
 
@@ -96,7 +96,7 @@ void smooth_edges(Game& g, Nest& nest, i16 x, i16 y) {
 // recon: DigTileR (src/simulation/digging.c)
 // CheatKeys.queen-right-edge. Only the addressed byte changes tables.
 // Counts, smoothing and exit neighbour tests keep the original coordinates.
-static u8& dig_terrain(Game& g, Nest& nest, i16 x, i16 y) {
+static u8& dig_terrain(Simulation& g, Nest& nest, i16 x, i16 y) {
     if (x < 64) return nest.terrain[x][y];
     // stop: invalid
     if (x > 129) throw Fault("CheatKeys.queen-right-edge: terrain beyond last column");
@@ -110,7 +110,7 @@ static u8& dig_terrain(Game& g, Nest& nest, i16 x, i16 y) {
 
 // recon: FixExitMapB (src/simulation/digging.c)
 // recon: FixExitMapR (src/simulation/digging.c)
-static u8& dig_exit(Game& g, Nest& nest, i16 x, i16 y) {
+static u8& dig_exit(Simulation& g, Nest& nest, i16 x, i16 y) {
     if (x < 64) return nest.exits[x][y];
     // stop: invalid
     if (x > 129) throw Fault("CheatKeys.queen-right-edge: exit beyond last column");
@@ -123,7 +123,7 @@ static u8& dig_exit(Game& g, Nest& nest, i16 x, i16 y) {
 
 // recon: FixExitMapR (src/simulation/digging.c)
 // recon: FixExitMapB (src/simulation/digging.c)
-void fix_exit_map(Game& g, Nest& nest, i16 x, i16 y) {
+void fix_exit_map(Simulation& g, Nest& nest, i16 x, i16 y) {
     i16 i;
     i16 nx;
     i16 ny;
@@ -168,7 +168,7 @@ static void count_dig(Nest& nest, i16 x, i16 y) {
 // recon: DigTileR (src/simulation/digging.c)
 // recon: DigTileThemB (src/simulation/digging.c)
 // recon: DigTileThemR (src/simulation/digging.c)
-static void finish_dig(Game& g, Nest& nest, i16 x, i16 y) {
+static void finish_dig(Simulation& g, Nest& nest, i16 x, i16 y) {
     smooth_edges(g, nest, x, y - 1);
     smooth_edges(g, nest, x + 1, y);
     smooth_edges(g, nest, x, y + 1);
@@ -178,7 +178,7 @@ static void finish_dig(Game& g, Nest& nest, i16 x, i16 y) {
 
 // recon: DigTileB (src/simulation/digging.c)
 // recon: DigTileR (src/simulation/digging.c)
-void dig_tile(Game& g, Side side, i16 x, i16 y) {
+void dig_tile(Simulation& g, Side side, i16 x, i16 y) {
     Nest& nest = side == Side::black ? g.black.nest : g.red.nest;
     auto& tile = dig_terrain(g, nest, x, y);
     if (is_dirt(tile)) {
@@ -195,7 +195,7 @@ void dig_tile(Game& g, Side side, i16 x, i16 y) {
 
 // recon: MakeNewHoleB (src/simulation/digging.c)
 // recon: MakeNewHoleR (src/simulation/digging.c)
-void make_new_hole(Game& g, Side side, i16 x) {
+void make_new_hole(Simulation& g, Side side, i16 x) {
     Nest& nest = side == Side::black ? g.black.nest : g.red.nest;
     const i16 start = g.sim.below(31);
     for (i16 i = 0; i < 34; ++i) {
@@ -223,7 +223,7 @@ void make_new_hole(Game& g, Side side, i16 x) {
 
 // recon: DigTileThemB (src/simulation/digging.c)
 // recon: DigTileThemR (src/simulation/digging.c)
-i16 dig_tile_them(Game& g, Side side, i16 x, i16 y) {
+i16 dig_tile_them(Simulation& g, Side side, i16 x, i16 y) {
     Nest& nest = side == Side::black ? g.black.nest : g.red.nest;
     // DigTileThem.row-zero is excluded in play but the direct row-zero
     // vectors still require the hole and smoothing calls below.
@@ -245,7 +245,7 @@ i16 dig_tile_them(Game& g, Side side, i16 x, i16 y) {
 }
 
 // recon: DigMyTile (src/simulation/digging.c)
-void dig_my_tile(Game& g, i16 plane, i16 x, i16 y) {
+void dig_my_tile(Simulation& g, i16 plane, i16 x, i16 y) {
     if (is_diggable(g, plane, x, y)) {
         const Side side = plane == 2 ? Side::black : Side::red;
         if (y <= 1) {
@@ -260,7 +260,7 @@ void dig_my_tile(Game& g, i16 plane, i16 x, i16 y) {
 
 // recon: DigOutRNest (src/simulation/world_generation.c)
 // recon: DigOutBNest (src/simulation/world_generation.c)
-void dig_out_nest(Game& g, Side side, i16 count) {
+void dig_out_nest(Simulation& g, Side side, i16 count) {
     const Nest& nest = side == Side::black ? g.black.nest : g.red.nest;
     i16 dir, y, x, new_x, new_y;
 
@@ -295,7 +295,7 @@ void dig_out_nest(Game& g, Side side, i16 count) {
 }
 
 // recon: DigMyNewHole (src/simulation/digging.c)
-i16 dig_my_new_hole(Game& g, i16 x, i16 y) {
+i16 dig_my_new_hole(Simulation& g, i16 x, i16 y) {
     i16 result = 0;
     if (x >= 1 && x <= 127 && y >= 1 && y <= 63) {
         if (g.surface.terrain_set) {
@@ -308,7 +308,7 @@ i16 dig_my_new_hole(Game& g, i16 x, i16 y) {
 }
 
 // recon: CreateNewHole (src/simulation/digging.c)
-void create_new_hole(Game& g, i16 x, i16 y) {
+void create_new_hole(Simulation& g, i16 x, i16 y) {
     if (x < 1 || x >= 0x7f || y < 1 || y >= 0x3f) return;
     if (g.surface.terrain_set)
         g.surface.terrain[x][y] = 0x59;
@@ -327,7 +327,7 @@ void create_new_hole(Game& g, i16 x, i16 y) {
 }
 
 // recon: FloodNestB (src/simulation/digging.c)
-void flood_black_nest(Game& g) {
+void flood_black_nest(Simulation& g) {
     auto& map = g.black.nest.terrain;
     for (i16 x = 0; x < 64; x++) {
         for (i16 y = 3; y < 64; y++) {

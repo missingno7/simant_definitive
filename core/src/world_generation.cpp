@@ -1,6 +1,5 @@
 #include "simant/world_generation.hpp"
-#include "simant/control_commands.hpp"
-#include "simant/presentation.hpp"
+#include "simant/step.hpp"
 #include "simant/ant_lists.hpp"
 #include "simant/creatures.hpp"
 #include "simant/spider.hpp"
@@ -12,7 +11,7 @@ namespace simant {
 
 // recon: MakeBlkQueen (src/simulation/world_generation.c)
 // recon: MakeRedQueen (src/simulation/world_generation.c)
-void make_queen(Game& g, Side side, i16 x, i16 y, i16 dir) {
+void make_queen(Simulation& g, Side side, i16 x, i16 y, i16 dir) {
     auto& colony = side == Side::black ? g.black : g.red;
     const i16 d = dir ^ 4;
     dig_tile(g, side, x, y);
@@ -32,7 +31,7 @@ void make_queen(Game& g, Side side, i16 x, i16 y, i16 dir) {
 }
 
 // recon: PlaceBlackQueen (src/simulation/world_generation.c)
-void place_black_queen(Game& g) {
+void place_black_queen(Simulation& g) {
     i16 x, y, count, wobble;
 
     count = g.sim.rand4() + 7;
@@ -57,7 +56,7 @@ void place_black_queen(Game& g) {
 }
 
 // recon: PlaceRedQueen (src/simulation/world_generation.c)
-void place_red_queen(Game& g) {
+void place_red_queen(Simulation& g) {
     i16 x, y, count, wobble;
 
     count = g.sim.rand4() + 7;
@@ -79,12 +78,12 @@ void place_red_queen(Game& g) {
 }
 
 // recon: InitYelloAnt (src/simulation/world_generation.c)
-void init_yellow_ant(Game& g) {
+void init_yellow_ant(Simulation& g) {
     g.player.sprite_base = 0;
     g.player.egg_carried = 0xfd;
     if (g.player.drop_alarm != 0) {
         g.player.drop_alarm = 0;
-        g.view.scent_layer = -1;
+        g.clear_scent_layer();
     }
     set_player_health(g, 100);
 
@@ -128,7 +127,7 @@ void init_yellow_ant(Game& g) {
 }
 
 // recon: fracSIN (src/simulation/world_generation.c)
-i16 frac_sin(const Game& g, i16 angle) {
+i16 frac_sin(const Simulation& g, i16 angle) {
     i16 index;
     i16 value;
 
@@ -149,10 +148,10 @@ i16 frac_sin(const Game& g, i16 angle) {
 }
 
 // recon: fracCOS (src/simulation/world_generation.c)
-i16 frac_cos(const Game& g, i16 angle) { return frac_sin(g, angle + 0x40); }
+i16 frac_cos(const Simulation& g, i16 angle) { return frac_sin(g, angle + 0x40); }
 
 // recon: AddFood (src/simulation/world_generation.c)
-void add_food(Game& g, i16 count, i16 sound) {
+void add_food(Simulation& g, i16 count, i16 sound) {
     i16 x, y, angle, r, i, radius, cx, cy;
 
     if (sound == 1) effect(g, "myBeginSound", {32, 0, 0x7e});
@@ -199,7 +198,7 @@ void add_food(Game& g, i16 count, i16 sound) {
 }
 
 // recon: RandWorld (src/simulation/world_generation.c)
-void rand_world(Game& g, u16 seed, i16 black_size, i16 red_size, i16 patch_x, i16 patch_y) {
+void rand_world(Simulation& g, u16 seed, i16 black_size, i16 red_size, i16 patch_x, i16 patch_y) {
     i16 count, roll, tries, lim1, lim2, x, n;
 
     g.sim.seed(seed);
@@ -352,7 +351,7 @@ void rand_world(Game& g, u16 seed, i16 black_size, i16 red_size, i16 patch_x, i1
     g.black.health = 100;
     g.red.health = 100;
 
-    g.view.message_delay = 0;
+    g.clear_message_delay();
     g.black.lost = 0;
     g.red.lost = 0;
     g.clocks.cycle = 0;
@@ -360,19 +359,11 @@ void rand_world(Game& g, u16 seed, i16 black_size, i16 red_size, i16 patch_x, i1
     clear_history(g, 0);
     count_ants(g);
 
-    effect(g, "InvalEuMap", {0, 0, g.view.edit_columns, g.view.edit_rows});
-    g.view.origin[0] = 0x40;
-    g.view.surface[0] = 0x40;
-    g.view.origin[1] = 0x20;
-    g.view.surface[1] = 0x20;
-    g.view.black[0] = 0x20;
-    g.view.red[0] = 0x20;
-    g.view.black[1] = 1;
-    g.view.red[1] = 1;
+    g.reset_patch();
 }
 
 // recon: InitSimYard (src/simulation/yard.c)
-void init_sim_yard(Game& g) {
+void init_sim_yard(Simulation& g) {
     g.yard.boy_message_count = 0;
     g.yard.boy_x = 0xb4;
     g.yard.boy_y = 0x49;
@@ -416,7 +407,7 @@ void init_sim_yard(Game& g) {
 }
 
 // recon: ClrArrays (src/simulation/world_generation.c)
-void clear_arrays(Game& g) {
+void clear_arrays(Simulation& g) {
     g.surface.displaced = {};
     i16 x, y, v;
 
@@ -469,7 +460,7 @@ void clear_arrays(Game& g) {
 }
 
 // recon: ClearHistory (src/ui/history_window.c)
-void clear_history(Game& g, i16 fresh) {
+void clear_history(Simulation& g, i16 fresh) {
     i16 i;
 
     for (i = 0; i < 64; i++) {
@@ -515,20 +506,8 @@ void convert_ideal_caste(Controls& controls) {
 }
 
 // recon: initControls (src/ui/colony_controls.c)
-void init_controls(Game& g) {
-    // sink: only gr_BitMapSize and win_GetObjRect. Startup supplies knob size and the local rectangle is unused.
-    if (g.effects) {
-        const EffectArg size[] = {EffectArg("knobSize"), 1400};
-        const auto dimensions = g.effects->call("gr_BitMapSize", size).out;
-        // stop: invalid
-        if (dimensions.size() != 2) throw Fault("gr_BitMapSize: missing knob dimensions");
-        g.view.knob_size[0] = i16::wrap(dimensions[0]);
-        g.view.knob_size[1] = i16::wrap(dimensions[1]);
-        const EffectArg rect[] = {4621, EffectArg("local")};
-        if (g.effects->call("win_GetObjRect", rect).out.size() != 4)
-            // stop: invalid
-            throw Fault("win_GetObjRect: missing rectangle");
-    }
+void init_controls(Simulation& g) {
+    g.init_control_geometry();
     auto& activity = g.controls.activity;
     auto& caste = g.controls.caste;
     activity.automatic = 1;
@@ -549,7 +528,7 @@ void init_controls(Game& g) {
 }
 
 // recon: RandYard (src/simulation/world_generation.c)
-void rand_yard(Game& g) {
+void rand_yard(Simulation& g) {
     i16 i;
 
     clear_arrays(g);
@@ -557,16 +536,11 @@ void rand_yard(Game& g) {
     init_controls(g);
 
     g.yard.patch[0] = 11;
-    g.view.yard[0] = 11;
     g.yard.patch[1] = 8;
-    g.view.yard[1] = 8;
 
     init_sim_yard(g);
 
     g.controls.tool = game_tool::normal;
-    g.view.last_theme_time = 0;
-    g.view.time_temp = 0;
-    g.view.last_theme = 0;
     g.yard.house_colonies = 0;
     g.forced_attacks = 0;
     g.black_won = 0;
@@ -577,37 +551,23 @@ void rand_yard(Game& g) {
     g.controls.invincible = 0;
     g.clocks.game_time = 0;
 
-    if (g.type <= game_type::quick)
-        g.view.plane = 2;
-    else
-        g.view.plane = 1;
-    g.view.mode = g.view.plane;
-    g.view.yard_mode = 0;
+    g.reset_yard();
 
     for (i = 0; i < 192; i++)
         g.yard.seeds[i / 12][i % 12] = (g.runtime.below(0x7fff) - u16{0xc000}) & 0x7fff;
 
     g.player.nest_started = g.type == game_type::full ? i16{0} : i16{1};
     const u16 seed = g.yard.seeds[g.yard.patch[1]][g.yard.patch[0]];
-    rand_world(g, seed, g.player.nest_started, 1, g.view.yard[0], g.view.yard[1]);
+    rand_world(g, seed, g.player.nest_started, 1, g.yard.patch[0], g.yard.patch[1]);
 
-    if (g.player.plane <= 1) {
-        g.view.surface[0] = g.player.x;
-        g.view.surface[1] = g.player.y;
-    } else if (g.player.plane == 2) {
-        g.view.black[0] = g.player.x;
-        g.view.black[1] = g.player.y;
-    } else {
-        g.view.red[0] = g.player.x;
-        g.view.red[1] = g.player.y;
-    }
+    g.locate_player();
 }
 
 namespace {
 
 // recon: AddBlackAnts (src/simulation/world_generation.c)
 // recon: AddRedAnts (src/simulation/world_generation.c)
-void add_ants(Game& g, Side side, i16 count) {
+void add_ants(Simulation& g, Side side, i16 count) {
     const bool red = side == Side::red;
     const i16 start = red ? i16{127} : i16{0};
     const i16 step = red ? i16{-1} : i16{1};
@@ -635,18 +595,36 @@ void add_ants(Game& g, Side side, i16 count) {
 }  // namespace
 
 // recon: AddBlackAnts (src/simulation/world_generation.c)
-void add_black_ants(Game& g, i16 count) { add_ants(g, Side::black, count); }
+void add_black_ants(Simulation& g, i16 count) { add_ants(g, Side::black, count); }
 
 // recon: AddRedAnts (src/simulation/world_generation.c)
-void add_red_ants(Game& g, i16 count) { add_ants(g, Side::red, count); }
+void add_red_ants(Simulation& g, i16 count) { add_ants(g, Side::red, count); }
 
 // recon: GrabMap (src/simulation/world_generation.c)
-i16 grab_map(const Game& g, i16 x, i16 y) {
+i16 grab_map(const Simulation& g, i16 x, i16 y) {
     if (x > 127) x = 0;
     else if (x < 0) x = 127;
     if (y > 63) y = 0;
     else if (y < 0) y = 63;
     return g.surface.terrain[x][y];
+}
+
+// recon: NewGame (src/startup/game_session.c)
+void generate_game(Simulation& g, i16 type) {
+    if (type < game_type::tutorial || type > game_type::experimental)
+        // stop: invalid
+        throw Fault("NewGame: unsupported scenario");
+
+    g.dirty = 0;
+    g.type = type;
+    if (g.controls.tool == game_tool::life_transfer)
+        end_life_transfer_mode(g);
+    else if (g.controls.tool == game_tool::spider_target)
+        end_target_mode(g);
+    g.on_default_prompt();
+    g.just_transferred = 1;
+    g.black.stored_queens = 0;
+    rand_yard(g);
 }
 
 }  // namespace simant

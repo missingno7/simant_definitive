@@ -651,16 +651,16 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir=library.parent) as tmp:
         exe = Path(tmp) / "scene_compare.exe"
         build = ["g++", "-std=c++20", "-O1", "-Wall", "-Wextra", "-Werror",
-                 "-Icore/include", "-Icore/src", Path(__file__).with_suffix(".cpp")]
-        subprocess.run([*build, library, "-o", exe], check=True)
+                 "-Icore/include", "-Ireference/include", "-Ireference/src", Path(__file__).with_suffix(".cpp")]
+        subprocess.run([*build, Path(library).parent.parent / "reference/libsimant_reference.a", library, "-o", exe], check=True)
         compare(exe)
         compare(exe, mutation)
         # Replace just CTab[0] in a private object linked ahead of the archive.
-        original = Path("core/src/scene_map.cpp").read_text()
+        original = Path("reference/src/scene_map.cpp").read_text()
         entry = original.index("11,", original.index("auto CTab ="))
         mutant = Path(tmp) / "mutation.cpp"
         mutant.write_text(original[:entry] + "12" + original[entry+2:])
-        subprocess.run([*build, mutant, library, "-o", exe], check=True)
+        subprocess.run([*build, mutant, Path(library).parent.parent / "reference/libsimant_reference.a", library, "-o", exe], check=True)
         try:
             compare(exe, mutation)
         except AssertionError as error:

@@ -3,17 +3,16 @@
 #include "simant/digging.hpp"
 #include "simant/food_water_counts.hpp"
 #include "simant/life_tiles.hpp"
-#include "simant/presentation.hpp"
+#include "simant/step.hpp"
 #include "simant/red_nest.hpp"
 #include "simant/strategy.hpp"
 #include "simant/surface_ants.hpp"
 #include "simant/yellow_ant.hpp"
-#include "session_view.hpp"
 
 namespace simant {
 
 // recon: DoAntSimR (src/simulation/red_nest.c)
-void do_ant_sim_r(Game& g, ActionInput& action) {
+void do_ant_sim_r(Simulation& g, StepInput action) {
     auto& ants = g.red.nest.ants;
     i16 x;
     i16 y;
@@ -31,7 +30,7 @@ void do_ant_sim_r(Game& g, ActionInput& action) {
 }
 
 // recon: DoNestAntR (src/simulation/red_nest.c)
-void do_nest_ant_r(Game& g, i16 x, i16 y, i16 attr, ActionInput& action) {
+void do_nest_ant_r(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 caste;
@@ -152,7 +151,7 @@ void do_nest_ant_r(Game& g, i16 x, i16 y, i16 attr, ActionInput& action) {
 }
 
 // recon: RaidInR (src/simulation/red_nest.c)
-void raid_in_r(Game& g, i16 x, i16 y, i16 dir_hint) {
+void raid_in_r(Simulation& g, i16 x, i16 y, i16 dir_hint) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 dir;
@@ -174,7 +173,7 @@ void raid_in_r(Game& g, i16 x, i16 y, i16 dir_hint) {
 }
 
 // recon: StayInR (src/simulation/red_nest.c)
-void stay_in_r(Game& g, i16 x, i16 y, i16 dir_hint) {
+void stay_in_r(Simulation& g, i16 x, i16 y, i16 dir_hint) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 dir;
@@ -197,7 +196,7 @@ void stay_in_r(Game& g, i16 x, i16 y, i16 dir_hint) {
 }
 
 // recon: RaidOutR (src/simulation/red_nest.c)
-void raid_out_r(Game& g, i16 x, i16 y, i16 /*attr*/) {
+void raid_out_r(Simulation& g, i16 x, i16 y, i16 /*attr*/) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 dir;
@@ -214,7 +213,7 @@ void raid_out_r(Game& g, i16 x, i16 y, i16 /*attr*/) {
 }
 
 // recon: DoRestR (src/simulation/red_nest.c)
-void do_rest_r(Game& g, i16 x, i16 y, i16 attacker, ActionInput& action) {
+void do_rest_r(Simulation& g, i16 x, i16 y, i16 attacker, StepInput action) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 type;
@@ -227,11 +226,11 @@ void do_rest_r(Game& g, i16 x, i16 y, i16 attacker, ActionInput& action) {
         return;
     }
     if (g.controls.silly != 0)
-        request_balloon(g, "RestBalloons", g.view.balloons.rest, x, y, 3);
+        g.speech(Speech::rest, x, y, 3);
 }
 
 // recon: DoDrownR (src/simulation/red_nest.c)
-void do_drown_r(Game& g, i16 x, i16 y, i16 attr) {
+void do_drown_r(Simulation& g, i16 x, i16 y, i16 attr) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     if (nest.terrain[x][y] < 0x14) {
@@ -251,7 +250,7 @@ void do_drown_r(Game& g, i16 x, i16 y, i16 attr) {
 }
 
 // recon: DoRandR (src/simulation/red_nest.c)
-void do_rand_r(Game& g, i16 x, i16 y, i16 attr, i16 mode_arg, ActionInput& action) {
+void do_rand_r(Simulation& g, i16 x, i16 y, i16 attr, i16 mode_arg, StepInput action) {
     auto& ants = g.red.nest.ants;
     if (g.sim.rand32() == 0)
         ants.mode[g.ant_index] = get_new_mode_r(g, mode_arg);
@@ -261,7 +260,7 @@ void do_rand_r(Game& g, i16 x, i16 y, i16 attr, i16 mode_arg, ActionInput& actio
 }
 
 // recon: DoNestFightR (src/simulation/red_nest.c)
-void do_nest_fight_r(Game& g, i16 x, i16 y) {
+void do_nest_fight_r(Simulation& g, i16 x, i16 y) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     ants.type[g.ant_index] = (ants.type[g.ant_index] & 0xf8) + g.sim.below(7);
@@ -275,11 +274,11 @@ void do_nest_fight_r(Game& g, i16 x, i16 y) {
         else
             ants.mode[g.ant_index] = g.tables.nest_fight_mode[(ants.type[g.ant_index] & 0x78) >> 3];
     } else if (g.controls.silly != 0)
-        request_balloon(g, "FightBalloons", g.view.balloons.fight, x, y, 3);
+        g.speech(Speech::fight, x, y, 3);
 }
 
 // recon: CheckNestFightR (src/simulation/red_nest.c)
-i16 check_nest_fight_r(Game& g, i16 x, i16 y, i16 attacker, ActionInput& action) {
+i16 check_nest_fight_r(Simulation& g, i16 x, i16 y, i16 attacker, StepInput action) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 ant;
@@ -305,7 +304,7 @@ i16 check_nest_fight_r(Game& g, i16 x, i16 y, i16 attacker, ActionInput& action)
 }
 
 // recon: DropFoodR (src/simulation/red_nest.c)
-i16 drop_food_r(Game& g, i16 x, i16 y) {
+i16 drop_food_r(Simulation& g, i16 x, i16 y) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 level;
@@ -327,7 +326,7 @@ i16 drop_food_r(Game& g, i16 x, i16 y) {
 }
 
 // recon: SimEggR (src/simulation/red_nest.c)
-void sim_egg_r(Game& g, i16 x, i16 y) {
+void sim_egg_r(Simulation& g, i16 x, i16 y) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 attr;
@@ -349,20 +348,20 @@ void sim_egg_r(Game& g, i16 x, i16 y) {
         }
     }
     if (g.controls.silly != 0 && mode < 0)
-        request_balloon(g, "EggBalloons", g.view.balloons.egg, x, y, 3);
+        g.speech(Speech::egg, x, y, 3);
     nest.life[x][y] = attr;
     ants.type[g.ant_index] = attr;
     ants.status[g.ant_index] = 0;
 }
 
 // recon: SimQueenR (src/simulation/red_nest.c)
-static void stamp_queen_r(Game& g, i16 x, i16 y, u8 type) {
+static void stamp_queen_r(Simulation& g, i16 x, i16 y, u8 type) {
     nest_life_byte(g, Side::red, x, y) = type;
     if (x >= 64) track_queen_stamp(g.surface, x, y, type);
 }
 
 // recon: SimQueenR (src/simulation/red_nest.c)
-void sim_queen_r(Game& g, i16 x, i16 y, i16 caste, i16 attr) {
+void sim_queen_r(Simulation& g, i16 x, i16 y, i16 caste, i16 attr) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 type;
@@ -373,7 +372,7 @@ void sim_queen_r(Game& g, i16 x, i16 y, i16 caste, i16 attr) {
         if (g.sim.rand64() == 0) {
             if (g.red.health == 0) {
                 stamp_queen_r(g, x, y, ants.type[g.ant_index] = 0);
-                forced_picture(g, 10016);
+                g.on_forced_picture(10016);
                 return;
             }
             if (queen_move_r(g, x, y, attr)) return;
@@ -386,7 +385,7 @@ void sim_queen_r(Game& g, i16 x, i16 y, i16 caste, i16 attr) {
         }
         stamp_queen_r(g, x, y, type);
         if (g.controls.silly != 0)
-            request_balloon(g, "QueenBalloons", g.view.balloons.queen, x, y, 3);
+            g.speech(Speech::queen, x, y, 3);
     } else if (caste == 13) {
         type = ants.type[g.ant_index];
         stamp_queen_r(g, x, y, type);
@@ -409,7 +408,7 @@ void sim_queen_r(Game& g, i16 x, i16 y, i16 caste, i16 attr) {
 }
 
 // recon: QueenMoveR (src/simulation/red_nest.c)
-i16 queen_move_r(Game& g, i16 x, i16 y, i16 dir_hint) {
+i16 queen_move_r(Simulation& g, i16 x, i16 y, i16 dir_hint) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 dir;
@@ -442,7 +441,7 @@ i16 queen_move_r(Game& g, i16 x, i16 y, i16 dir_hint) {
 }
 
 // recon: MakeNewTailR (src/simulation/red_nest.c)
-void make_new_tail_r(Game& g, i16 index) {
+void make_new_tail_r(Simulation& g, i16 index) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     u8 type;
@@ -459,7 +458,7 @@ void make_new_tail_r(Game& g, i16 index) {
 }
 
 // recon: KillTailR (src/simulation/red_nest.c)
-void kill_tail_r(Game& g, i16 index) {
+void kill_tail_r(Simulation& g, i16 index) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     ants.type[index] = 0;
@@ -467,7 +466,7 @@ void kill_tail_r(Game& g, i16 index) {
 }
 
 // recon: LostHeadR (src/simulation/red_nest.c)
-i16 lost_head_r(const Game& g, i16 x, i16 y, i16 attr) {
+i16 lost_head_r(const Simulation& g, i16 x, i16 y, i16 attr) {
     auto& nest = g.red.nest;
     i16 dir;
     i16 new_y;
@@ -487,7 +486,7 @@ i16 lost_head_r(const Game& g, i16 x, i16 y, i16 attr) {
 }
 
 // recon: LostTailR (src/simulation/red_nest.c)
-i16 lost_tail_r(const Game& g, i16 x, i16 y, i16 attr) {
+i16 lost_tail_r(const Simulation& g, i16 x, i16 y, i16 attr) {
     auto& nest = g.red.nest;
     i16 dir;
     i16 new_y;
@@ -507,7 +506,7 @@ i16 lost_tail_r(const Game& g, i16 x, i16 y, i16 attr) {
 }
 
 // recon: TryMoveDirR (src/simulation/red_nest.c)
-i16 try_move_dir_r(Game& g, i16 x, i16 y, i16 dir) {
+i16 try_move_dir_r(Simulation& g, i16 x, i16 y, i16 dir) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 dx;
@@ -531,7 +530,7 @@ i16 try_move_dir_r(Game& g, i16 x, i16 y, i16 dir) {
 }
 
 // recon: DoNestingR (src/simulation/red_nest.c)
-void do_nesting_r(Game& g, i16 x, i16 y, i16 attr, i16 caste) {
+void do_nesting_r(Simulation& g, i16 x, i16 y, i16 attr, i16 caste) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 dir;
@@ -575,7 +574,7 @@ void do_nesting_r(Game& g, i16 x, i16 y, i16 attr, i16 caste) {
 }
 
 // recon: TryEatFoodR (src/simulation/red_nest.c)
-void try_eat_food_r(Game& g, i16 y, i16 x) {
+void try_eat_food_r(Simulation& g, i16 y, i16 x) {
     auto& nest = g.red.nest;
     i16 threshold;
     i16 level;
@@ -598,7 +597,7 @@ void try_eat_food_r(Game& g, i16 y, i16 x) {
 }
 
 // recon: EatFoodR (src/simulation/red_nest.c)
-void eat_food_r(Game& g, i16 x, i16 y) {
+void eat_food_r(Simulation& g, i16 x, i16 y) {
     auto& nest = g.red.nest;
     if (nest.terrain[x][y] == 0x10)
         nest.terrain[x][y] = g.sim.rand8();
@@ -615,7 +614,7 @@ void eat_food_r(Game& g, i16 x, i16 y) {
 }
 
 // recon: StealFoodR (src/simulation/red_nest.c)
-void steal_food_r(Game& g, i16 x, i16 y) {
+void steal_food_r(Simulation& g, i16 x, i16 y) {
     auto& nest = g.red.nest;
     if (nest.terrain[x][y] == 0x10)
         nest.terrain[x][y] = g.sim.rand8();
@@ -626,7 +625,7 @@ void steal_food_r(Game& g, i16 x, i16 y) {
 }
 
 // recon: DecEatR (src/simulation/red_nest.c)
-void dec_eat_r(Game& g) {
+void dec_eat_r(Simulation& g) {
     --g.red.eat_count;
     if (g.red.eat_count < 0) {
         g.red.eat_count = g.red.adults >> 5;
@@ -636,7 +635,7 @@ void dec_eat_r(Game& g) {
 }
 
 // recon: DoFoodInR (src/simulation/red_nest.c)
-void do_food_in_r(Game& g, i16 x, i16 y, i16 attr, ActionInput& action) {
+void do_food_in_r(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 dir;
@@ -673,7 +672,7 @@ void do_food_in_r(Game& g, i16 x, i16 y, i16 attr, ActionInput& action) {
 }
 
 // recon: DoDigInR (src/simulation/red_nest.c)
-void do_dig_in_r(Game& g, i16 x, i16 y, i16 attr, i16 caste, ActionInput& action) {
+void do_dig_in_r(Simulation& g, i16 x, i16 y, i16 attr, i16 caste, StepInput action) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 dir;
@@ -734,7 +733,7 @@ void do_dig_in_r(Game& g, i16 x, i16 y, i16 attr, i16 caste, ActionInput& action
 }
 
 // recon: DoDigOutR (src/simulation/red_nest.c)
-void do_dig_out_r(Game& g, i16 x, i16 y, i16 attr, ActionInput& action) {
+void do_dig_out_r(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 dir;
@@ -781,7 +780,7 @@ void do_dig_out_r(Game& g, i16 x, i16 y, i16 attr, ActionInput& action) {
 }
 
 // recon: GetOutR (src/simulation/red_nest.c)
-i16 get_out_r(Game& g, i16 x) {
+i16 get_out_r(Simulation& g, i16 x) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 raw;

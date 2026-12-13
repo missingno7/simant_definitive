@@ -2,12 +2,12 @@
 #include "simant/pheromones.hpp"
 #include "simant/strategy.hpp"
 #include "simant/food_water_counts.hpp"
-#include "simant/presentation.hpp"
+#include "simant/step.hpp"
 
 namespace simant {
 
 // recon: GetStrategy (src/simulation/strategy.c)
-void get_strategy(Game& g, EditInput& edit) {
+void get_strategy(Simulation& g, StepTime edit) {
     i16 dis;
 
     g.creatures.spider.chased = 0;
@@ -33,7 +33,7 @@ void get_strategy(Game& g, EditInput& edit) {
 }
 
 // recon: GstrB (src/simulation/strategy.c)
-i16 gstr_b(const Game& g) {
+i16 gstr_b(const Simulation& g) {
     if (g.black.health < 10 && (g.black.adults >> 1) > g.red.adults && g.red.adults > 0 &&
         g.red.queens > 0)
         return 0;
@@ -48,7 +48,7 @@ i16 gstr_b(const Game& g) {
 }
 
 // recon: SetCasteProd (src/simulation/strategy.c)
-void set_caste_prod(Game& g) {
+void set_caste_prod(Simulation& g) {
     i16 i;
     i16 diff;
     Array<i16, 5> pct;
@@ -95,7 +95,7 @@ void set_caste_prod(Game& g) {
 }
 
 // recon: SetModeProd (src/simulation/strategy.c)
-void set_mode_prod(Game& g) {
+void set_mode_prod(Simulation& g) {
     Array<i16, 6> scaled;
     Array<i16, 6> diff;
     i16 total;
@@ -124,7 +124,7 @@ void set_mode_prod(Game& g) {
 }
 
 // recon: GstrR (src/simulation/strategy.c)
-i16 gstr_r(Game& g, EditInput& edit) {
+i16 gstr_r(Simulation& g, StepTime edit) {
     if (g.red.fly_away == 0 && g.red.castes[3] + g.red.castes[4] > 20) g.red.fly_away = 200;
     if (g.forced_attacks) {
         g.forced_attacks--;
@@ -153,17 +153,16 @@ i16 gstr_r(Game& g, EditInput& edit) {
 }
 
 // recon: StartAttack (src/simulation/strategy.c)
-void start_attack(Game& g, EditInput& edit) {
+void start_attack(Simulation& g, StepTime edit) {
     g.forced_attacks = g.sim.below(100) + 30;
     effect(g, "myBeginSong", {0x2b0a, 0x3f});
     // sink: native
     if (g.effects) return effect(g, "EditMessage", {EffectArg("AdviceStrs", 5), 120, 0});
-    timed_message(g, message_token(g.view.advice, 5), 120, 0, edit,
-                  Anchor{Anchor::Kind::black_colony, 0, g.yard.patch[0], g.yard.patch[1]});
+    g.on_attack(edit);
 }
 
 // recon: ForceModeA (src/simulation/strategy.c)
-void force_mode_a(Game& g, i16 index, i16 caste, i16 mode) {
+void force_mode_a(Simulation& g, i16 index, i16 caste, i16 mode) {
     switch (caste.raw()) {
     case 1:
         g.surface.ants.type[index] += 8;
@@ -193,7 +192,7 @@ void force_mode_a(Game& g, i16 index, i16 caste, i16 mode) {
 }
 
 // recon: ForceModeB (src/simulation/strategy.c)
-void force_mode_b(Game& g, i16 index, i16 caste, i16 mode) {
+void force_mode_b(Simulation& g, i16 index, i16 caste, i16 mode) {
     switch (caste.raw()) {
     case 1:
         g.black.nest.ants.type[index] += 8;
@@ -221,7 +220,7 @@ void force_mode_b(Game& g, i16 index, i16 caste, i16 mode) {
 }
 
 // recon: Recruit (src/simulation/strategy.c)
-void recruit(Game& g, i16 count) {
+void recruit(Simulation& g, i16 count) {
     i16 i;
     i16 type;
     i16 n;
@@ -263,7 +262,7 @@ void recruit(Game& g, i16 count) {
 }
 
 // recon: UnRecruit (src/simulation/strategy.c)
-void unrecruit(Game& g, i16 all) {
+void unrecruit(Simulation& g, i16 all) {
     i16 n;
     i16 i;
     i16 type;
@@ -306,7 +305,7 @@ void unrecruit(Game& g, i16 all) {
 }
 
 // recon: RecruitRed (src/simulation/strategy.c)
-void recruit_red(Game& g, i16 count) {
+void recruit_red(Simulation& g, i16 count) {
     i16 cur;
     i16 need;
     i16 i;
@@ -334,7 +333,7 @@ void recruit_red(Game& g, i16 count) {
 }
 
 // recon: UnRecruitRed (src/simulation/strategy.c)
-void unrecruit_red(Game& g) {
+void unrecruit_red(Simulation& g) {
     i16 i;
     i16 type;
 
@@ -347,13 +346,13 @@ void unrecruit_red(Game& g) {
 }
 
 // recon: GetNewMode (src/simulation/strategy.c)
-i16 get_new_mode(Game& g, i16 caste, i16 type) {
+i16 get_new_mode(Simulation& g, i16 caste, i16 type) {
     if (type & 0x80) return get_new_mode_r(g, caste);
     return get_new_mode_b(g, caste);
 }
 
 // recon: GetNewModeB (src/simulation/strategy.c)
-i16 get_new_mode_b(Game& g, i16 caste) {
+i16 get_new_mode_b(Simulation& g, i16 caste) {
     if (g.controls.activity.automatic == 1) {
         if (caste == 2) return g.tables.worker_modes[g.black.strategy][g.sim.rand8()];
         if (caste == 6) return g.tables.soldier_modes[g.black.strategy][g.sim.rand8()];
@@ -364,14 +363,14 @@ i16 get_new_mode_b(Game& g, i16 caste) {
 }
 
 // recon: GetNewModeR (src/simulation/strategy.c)
-i16 get_new_mode_r(Game& g, i16 caste) {
+i16 get_new_mode_r(Simulation& g, i16 caste) {
     if (caste == 2) return g.tables.worker_modes[g.red.strategy][g.sim.rand8()];
     if (caste == 6) return g.tables.soldier_modes[g.red.strategy][g.sim.rand8()];
     return g.tables.caste_modes[caste];
 }
 
 // recon: GetForageDir (src/simulation/strategy.c)
-i16 get_forage_dir(Game& g, i16 x, i16 y, i16 dir, i16 attribute) {
+i16 get_forage_dir(Simulation& g, i16 x, i16 y, i16 dir, i16 attribute) {
     i16 xCell;
     i16 yCell;
     i16 plane;
@@ -430,7 +429,7 @@ i16 get_forage_dir(Game& g, i16 x, i16 y, i16 dir, i16 attribute) {
 }
 
 // recon: GetNestDir (src/simulation/strategy.c)
-i16 get_nest_dir(Game& g, i16 x, i16 y, i16 dir, i16 type) {
+i16 get_nest_dir(Simulation& g, i16 x, i16 y, i16 dir, i16 type) {
     i16 xCell;
     i16 yCell;
     i16 plane;
@@ -486,7 +485,7 @@ i16 get_nest_dir(Game& g, i16 x, i16 y, i16 dir, i16 type) {
 }
 
 // recon: GetAlarmDir (src/simulation/strategy.c)
-i16 get_alarm_dir(Game& g, i16 x, i16 y, i16 dir) {
+i16 get_alarm_dir(Simulation& g, i16 x, i16 y, i16 dir) {
     i16 xc;
     i16 yc;
     i16 r;
@@ -513,7 +512,7 @@ i16 get_alarm_dir(Game& g, i16 x, i16 y, i16 dir) {
 }
 
 // recon: GetRandDir (src/simulation/strategy.c)
-i16 get_rand_dir(Game& g, i16 x, i16 y, i16 dir) {
+i16 get_rand_dir(Simulation& g, i16 x, i16 y, i16 dir) {
     i16 r;
 
     r = bounce(g, x, y);
@@ -522,7 +521,7 @@ i16 get_rand_dir(Game& g, i16 x, i16 y, i16 dir) {
 }
 
 // recon: GetDefendDir (src/simulation/strategy.c)
-i16 get_defend_dir(Game& g, i16 x, i16 y, i16 dir) {
+i16 get_defend_dir(Simulation& g, i16 x, i16 y, i16 dir) {
     i16 r;
 
     r = bounce(g, x, y);
@@ -549,7 +548,7 @@ i16 get_defend_dir(Game& g, i16 x, i16 y, i16 dir) {
 }
 
 // recon: GetRedDefendDir (src/simulation/strategy.c)
-i16 get_red_defend_dir(Game& g, i16 x, i16 y, i16 dir) {
+i16 get_red_defend_dir(Simulation& g, i16 x, i16 y, i16 dir) {
     i16 r;
 
     r = bounce(g, x, y);
@@ -572,7 +571,7 @@ i16 get_red_defend_dir(Game& g, i16 x, i16 y, i16 dir) {
 }
 
 // recon: Bounce (src/simulation/strategy.c)
-i16 bounce(Game& g, i16 x, i16 y) {
+i16 bounce(Simulation& g, i16 x, i16 y) {
     if (x == 0) {
         if (y == 0) return g.sim.below(3) + 3;
         if (y == 0x3f) return g.sim.below(3) + 1;

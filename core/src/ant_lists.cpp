@@ -1,12 +1,11 @@
 #include "simant/ant_lists.hpp"
-#include "simant/presentation.hpp"
+#include "simant/step.hpp"
 #include "simant/life_tiles.hpp"
-#include "session_view.hpp"
 
 namespace simant {
 
 // recon: BuildAntListA (src/simulation/ant_lists.c)
-void build_surface_list(Game& g) {
+void build_surface_list(Simulation& g) {
     i16 x;
     i16 y;
     i16 ant;
@@ -57,7 +56,7 @@ void add_nest_ant(Nest& nest, i16 x, i16 y, i16 type, i16 mode, i16 status) {
 }
 
 // recon: CountAnts (src/simulation/food_water_counts.c)
-void count_ants(Game& g) {
+void count_ants(Simulation& g) {
     i16 i;
     i16 n;
     i16 v;
@@ -93,9 +92,9 @@ void count_ants(Game& g) {
     g.black.castes[4] = g.census[8];
     if (g.black.castes[5] && g.census[12] == 0 && g.just_transferred == 0) {
         effect(g, "myBeginSong", {11020, 0x7e});
-        forced_picture(g, 10010);
+        g.on_forced_picture(10010);
         if (g.type <= game_type::quick) {
-            forced_picture(g, 10011);
+            g.on_forced_picture(10011);
             g.over = 1;
             g.black_won = 0;
         }
@@ -108,9 +107,9 @@ void count_ants(Game& g) {
     g.red.castes[4] = g.census[24];
     if (g.red.castes[5] && g.census[28] == 0 && g.just_transferred == 0) {
         effect(g, "myBeginSong", {11021, 0x7e});
-        forced_picture(g, 10012);
+        g.on_forced_picture(10012);
         if (g.type <= game_type::quick) {
-            forced_picture(g, 10013);
+            g.on_forced_picture(10013);
             g.over = 1;
             g.black_won = 1;
         }
@@ -153,14 +152,14 @@ static void compact(AntList<N>& ants, Surface* surface = nullptr) {
 }
 
 // recon: CompactListA (src/simulation/ant_lists.c)
-void compact_surface_list(Game& g) { compact(g.surface.ants, &g.surface); }
+void compact_surface_list(Simulation& g) { compact(g.surface.ants, &g.surface); }
 
 // recon: CompactListB (src/simulation/ant_lists.c)
 // recon: CompactListR (src/simulation/ant_lists.c)
 void compact_nest_list(Nest& nest) { compact(nest.ants); }
 
 // recon: RemoveFromAList (src/simulation/ant_lists.c)
-void remove_surface_ant(Game& g, i16 index) {
+void remove_surface_ant(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
     // stop: invalid
     if (index < 0 || index >= ants.end) throw Fault("RemoveFromAList: inactive index");
@@ -191,7 +190,7 @@ void remove_surface_ant(Game& g, i16 index) {
 }
 
 // recon: FindInAList (src/simulation/ant_lists.c)
-i16 find_surface_ant(const Game& g, i16 x, i16 y) {
+i16 find_surface_ant(const Simulation& g, i16 x, i16 y) {
     const auto& ants = g.surface.ants;
     i16 i = ants.end;
     while (i > 0) {
@@ -229,7 +228,7 @@ void drown_nest_list(Nest& nest, i16 y) {
 }
 
 // recon: ExitHole (src/simulation/ant_lists.c)
-i16 exit_hole(Game& g, i16 x, i16 y, i16 type, i16 mode, i16 status) {
+i16 exit_hole(Simulation& g, i16 x, i16 y, i16 type, i16 mode, i16 status) {
     auto& ants = g.surface.ants;
     i16 i, nx, ny;
     for (i = 0; i < 8; i++) {
@@ -265,7 +264,7 @@ i16 exit_hole(Game& g, i16 x, i16 y, i16 type, i16 mode, i16 status) {
 }
 
 // recon: AddAntToAList (src/simulation/ant_lists.c)
-void add_surface_ant(Game& g, i16 x, i16 y, i16 type, i16 mode, i16 status) {
+void add_surface_ant(Simulation& g, i16 x, i16 y, i16 type, i16 mode, i16 status) {
     auto& ants = g.surface.ants;
     if (ants.end >= ant_ids::surface_limit) return;
     i16 n = ants.end;
@@ -280,7 +279,7 @@ void add_surface_ant(Game& g, i16 x, i16 y, i16 type, i16 mode, i16 status) {
 }
 
 // recon: GetFromAlist (src/simulation/ant_lists.c)
-i16 get_from_surface_list(Game& g, i16 colony) {
+i16 get_from_surface_list(Simulation& g, i16 colony) {
     const auto& ants = g.surface.ants;
     i16 i = ants.end;
     while (i > 0) {

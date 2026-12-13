@@ -9,6 +9,7 @@
 #include "simant/scene.hpp"
 #include "simant/surface_ants.hpp"
 #include "simant/world_generation.hpp"
+#include "simant/presentation.hpp"
 #include "simant/yard.hpp"
 
 using namespace simant;

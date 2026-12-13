@@ -13,32 +13,6 @@
 
 namespace simant {
 
-// Keep the canonical literal (the caller's string_view may be transient).
-void trace_audio(Game& g, std::string_view callee, std::initializer_list<EffectArg> args) {
-    if (!g.audio_trace) return;
-    constexpr std::string_view names[] = {
-        "myBeginSound", "myBeginSoundReverse", "myBeginSong", "StopSong",
-        "mySongIsDone", "mySoundIsDone", "snd_service_pending", "snd_Install",
-        "snd_start_effect_one_if_music",
-        "myServiceSong", "myBeginSoundSection", "myBeginSoundList",
-        "TryAntTheme", "MakeBark"
-    };
-    for (auto name : names) {
-        if (callee != name) continue;
-        auto& r = g.audio_trace->calls.emplace_back();
-        r.api = name;
-        r.music = g.controls.music != 0;
-        r.effects = g.controls.effects != 0;
-        r.tick = g.schedule.clock.tick;
-        for (auto arg : args) {
-            // stop: invalid
-            if (arg.kind != EffectArg::Kind::number) throw Fault("non-numeric audio argument");
-            r.args[r.count++] = i32::wrap(arg.value);
-        }
-        return;
-    }
-}
-
 // recon: EndGameDialog (src/ui/scenario_dialogs.c)
 // recon: DrawSimPayoff (src/ui/intro_credits.c)
 void queue_music(Game& g, i16 id) {
@@ -48,60 +22,6 @@ void queue_music(Game& g, i16 id) {
 
 void end_sequence(Game& g) {
     if (g.controls.music) g.audio.push_back({AudioRequest::Kind::end_sequence, 0, g.schedule.clock.tick});
-}
-
-// recon: myBeginSound, myBeginSoundReverse, myBeginSong (src/sound/game_interface.c)
-void effect(Game& g, std::string_view callee, std::initializer_list<EffectArg> args) {
-    // DoAntLions pushes six unused arguments. The vector records the stub's
-    // declared parameter list (void), while the session retains the call site.
-    // sink: dispatch
-    if (g.effects && callee == "myBeginSoundSection") {
-        trace_audio(g, callee);
-        g.effects->call(callee, {});
-        return;
-    }
-    trace_audio(g, callee, args);
-    using Kind = AudioRequest::Kind;
-    const auto tick = g.schedule.clock.tick;
-    if (callee == "myBeginSound" || callee == "myBeginSoundReverse" || callee == "myBeginSong") {
-        // stop: invalid
-        if (!args.size() || args.begin()->kind != EffectArg::Kind::number) throw Fault("missing audio ID");
-        const auto id = i16::wrap(args.begin()->value);
-        if (callee == "myBeginSong") {
-            if (g.controls.music) g.audio.push_back({Kind::music, id, tick});
-        } else if (g.controls.effects) g.audio.push_back({Kind::effect, id, tick});
-    } else if (callee == "StopSong") g.audio.push_back({Kind::stop_music, 0, tick});
-    else if (callee == "snd_start_effect_one_if_music" && g.controls.music)
-        g.audio.push_back({Kind::effect, 1, tick});
-    // sink: dispatch
-    if (g.effects) g.effects->call(callee, args);
-}
-
-std::int64_t reply(const Game& g, std::string_view callee) {
-    return reply(g, callee, {});
-}
-
-std::int64_t reply(const Game& g, std::string_view callee, std::initializer_list<EffectArg> args) {
-    // sink: dispatch
-    if (g.effects) {
-        auto result = g.effects->call(callee, args).result;
-        if (result) return *result;
-    }
-    // stop: invalid
-    throw Fault("missing reply for " + std::string(callee));
-}
-
-// recon: ExchangeLives, EatMyFood (src/simulation/life_tiles.c)
-void trace_effect_wait(Game& g) {
-    // recon: mySoundIsDone (src/sound/game_interface.c)
-    // The original always returns true. Only an isolated vector can
-    // supply a retry. Neither path consults a backend.
-    for (;;) {
-        trace_audio(g, "mySoundIsDone");
-        // sink: only myDelay(5) between sound polls. The sound-off schedule completes on the first poll.
-        if (!g.effects || i16::wrap(reply(g, "mySoundIsDone"))) return;
-        effect(g, "myDelay", {5});
-    }
 }
 
 // recon: EditMessage (src/ui/ribbon_messages.c)
@@ -147,23 +67,6 @@ void set_default_prompt(Game& g, i16 mode) {
         edit_message(g, message_token(g.view.prompts, 3), -2, mode, 0, 0);
     else if (g.controls.tool == game_tool::spider_target)
         edit_message(g, message_token(g.view.prompts, 17), -2, mode, 0, 0);
-}
-
-// recon: PauseGame (src/ui/game_menu.c)
-// recon: SetPause (src/ui/game_menu.c)
-void pause_game(Game& g, i16 value) {
-    // sink: native
-    if (g.effects) return effect(g, "PauseGame", {value});
-    if (!value) {
-        if (g.controls.tool == game_tool::life_transfer)
-            end_life_transfer_mode(g);
-        else if (g.controls.tool == game_tool::spider_target)
-            end_target_mode(g);
-    }
-    // effect: rule input-and-controls
-    g.clocks.paused = value;
-    set_default_prompt(g);
-    // clip_SetWin, win_SetObjSelectedState, clip_Off, SetMenuEntries.
 }
 
 namespace {
@@ -307,9 +210,6 @@ u32 message_token(const MessageList& list, i16 index) {
     if (index == list.length) return 0;
     return list.first + index;
 }
-
-// recon: ABS (src/ui/view_dialog_helpers.c)
-i16 absolute(i16 value) { return value < 0 ? -value : value; }
 
 // recon: TickCount (src/platform/input_timer.asm)
 // A software TickCount input is consumed only when its call is reached.
@@ -730,38 +630,6 @@ void request_balloon(Game& g, std::string_view name, SpeechTarget& target, i16 x
     report_balloon(g.view, target, x, y, plane);
 }
 
-// recon: HistUpdate (src/ui/history_window.c)
-void history_update(Game& g) {
-    auto& h = g.history;
-    h.black_population[h.start] = g.black.adults;
-    h.red_population[h.start] = g.red.adults;
-    h.black_food[h.start] = g.black.food;
-    h.red_food[h.start] = g.red.food;
-    h.black_health[h.start] = g.black.health;
-    h.red_health[h.start] = g.red.health;
-    h.surface_food[h.start] = g.surface.food;
-    h.expired[h.start] = i16(g.black.expired);
-    h.eaten[h.start] = i16(g.black.eaten);
-    h.killed[h.start] = i16(g.black.killed);
-    if (h.count < 0x3f) h.count++;
-    h.start = (h.start + 1) & 0x3f;
-    // sink: only History clipping and win_DrawHistoryWindow. The history samples still advance.
-    if (g.effects && reply(g, "win_IsWinOpen", {0x1500})) {
-        effect(g, "clip_SetWin", {0x1500});
-        effect(g, "win_DrawHistoryWindow", {3});
-        effect(g, "clip_Off");
-    }
-}
-
-// recon: DoTroph (src/ui/yellow_commands.c)
-void do_troph(Game& g, i16 x, i16 y, i16 dir, ActionInput& input) {
-    i16 nx = g.tables.dx[dir] + x;
-    i16 ny = g.tables.dy[dir] + y;
-    move_player_life(g, g.player.plane, nx, ny, g.player.type, get_dir(nx, ny, x, y) - 1);
-    edit_update_draw(g, input.edit);
-    eat_player_food(g, 1, input);
-}
-
 // recon: EndGameDialog (src/ui/scenario_dialogs.c)
 void end_game_dialog(Game& g, std::optional<EndGameInput> input) {
     // sink: native
@@ -1096,19 +964,7 @@ void yellow_birth(Game& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, ActionIn
         else while (!done()) effect(g, "myDelay", {5});
     }
     effect(g, "myBeginSound", {49, 0, 0x7e});
-    if (!mode) {
-        set_player_life(g, p.plane, p.x, p.y, type, p.direction, 0xff);
-    } else {
-        clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
-        const auto side = p.plane == 2 ? Side::black : Side::red;
-        make_queen(g, side, p.x, p.y, p.direction);
-        ++(p.plane == 2 ? g.black : g.red).castes[5];
-        set_player_life(g, p.plane, x, y, type, p.direction ^ 4, 0xff);
-        auto& colony = !p.color ? g.black : g.red;
-        ++colony.castes[1];
-        --colony.castes[4];
-        ++colony.adults;
-    }
+    finish_birth(g, x, y, type, mode);
     edit_update_draw(g, input.edit);
     trace_effect_wait(g);
     effect(g, "myBeginSong", {mode ? 0x4e21 : 0x2afd, 0x7e});
@@ -1121,14 +977,7 @@ void yellow_death(Game& g, i16 cause, ActionInput& input) {
     auto& p = g.player;
     effect(g, "SetSimCursor");
     set_default_prompt(g);
-    if (!p.mode && (p.type & 8)) {
-        const i16 save = g.controls.effects;
-        // effect: artifact modal-rng
-        g.controls.effects = 0;
-        if (!drop_player_object(g, p.plane, p.x, p.y, p.x, p.y, input.modifiers))
-            p.type = (p.type & 0x80) | (g.tables.uncarry[(p.type & 0x78) >> 3] << 3);
-        g.controls.effects = save;
-    }
+    release_cargo(g, input.modifiers);
     goto_my_ant(g, input.edit);
     edit_and_map_update_draw(g, input.edit);
     if (cause >= 7 && cause < 10)
@@ -1202,33 +1051,8 @@ void yellow_death(Game& g, i16 cause, ActionInput& input) {
     effect(g, "SetSimCursor");
     unrecruit(g, 1);
     if (p.drop_alarm) set_alarm_drop_state(g, 0, 1);
-    i16 found = 0;
     i16 life;
-    // Each search includes the extra slot at the exclusive list end.
-    auto find = [&](auto& list, i16 plane, bool egg) {
-        for (i16 i = list.end; i >= 0; --i) {
-            const i16 t = list.type[i];
-            if (t != 0 && (egg ? t < 8 : (t > 7 && t < 0x68))) {
-                if (!egg) life = t;
-                list.type[i] = 0;
-                p.reborn_y = list.y[i];
-                p.reborn_x = list.x[i];
-                // T < 0x68 includes a black queen head across the right edge.
-                if (plane == 1) {
-                    g.surface.displaced[i] = {};
-                    surface_life_byte(g, p.reborn_x, p.reborn_y) = 0;
-                }
-                else nest_life_byte(g, plane == 2 ? Side::black : Side::red, p.reborn_x, p.reborn_y) = 0;
-                found = egg ? i16{1} : i16{2};
-                p.plane = plane;
-                break;
-            }
-        }
-    };
-    find(g.black.nest.ants, 2, true);
-    if (!found) find(g.black.nest.ants, 2, false);
-    if (!found) find(g.surface.ants, 1, false);
-    if (!found) find(g.red.nest.ants, 3, false);
+    const i16 found = find_replacement(g, life);
     if (!found) {
         if (g.type <= game_type::quick) {
             g.over = 1;

@@ -1,13 +1,12 @@
 #include "simant/life_tiles.hpp"
 #include "simant/food_water_counts.hpp"
 #include "simant/ant_lists.hpp"
-#include "simant/presentation.hpp"
-#include "simant/tutorial.hpp"
+#include "simant/step.hpp"
 
 namespace simant {
 
 // recon: DoWater (src/simulation/food_water_counts.c)
-void do_water(Game& g) {
+void do_water(Simulation& g) {
     i16 i;
     i16 x;
     i16 y;
@@ -50,7 +49,7 @@ void do_water(Game& g) {
 }
 
 // recon: PlaceDrop (src/simulation/food_water_counts.c)
-void place_drop(Game& g, i16 i) {
+void place_drop(Simulation& g, i16 i) {
     i16 x;
     i16 y;
 
@@ -77,14 +76,14 @@ void place_drop(Game& g, i16 i) {
 }
 
 // recon: InitWater (src/simulation/food_water_counts.c)
-void init_water(Game& g) {
+void init_water(Simulation& g) {
     i16 i;
 
     for (i = 0; i < 100; ++i) place_drop(g, i);
 }
 
 // recon: AddWater (src/simulation/food_water_counts.c)
-void add_water(Game& g, i16 y) {
+void add_water(Simulation& g, i16 y) {
     i16 x;
     i16 v;
     i16 t;
@@ -110,7 +109,7 @@ void add_water(Game& g, i16 y) {
 }
 
 // recon: DropWater (src/simulation/food_water_counts.c)
-void drop_water(Game& g, i16 y) {
+void drop_water(Simulation& g, i16 y) {
     i16 x;
     i16 v;
     i16 t;
@@ -134,7 +133,7 @@ void drop_water(Game& g, i16 y) {
 }
 
 // recon: PickupFoodA (src/simulation/food_water_counts.c)
-void pickup_surface_food(Game& g, i16 x, i16 y) {
+void pickup_surface_food(Simulation& g, i16 x, i16 y) {
     i16 v;
 
     v = surface_map_byte(g, x, y);
@@ -153,7 +152,7 @@ void pickup_surface_food(Game& g, i16 x, i16 y) {
 }
 
 // recon: DropFoodA (src/simulation/food_water_counts.c)
-i16 drop_surface_food(Game& g, i16 x, i16 y) {
+i16 drop_surface_food(Simulation& g, i16 x, i16 y) {
     i16 v;
 
     v = g.surface.terrain[x][y];
@@ -194,7 +193,7 @@ i16 drop_surface_food(Game& g, i16 x, i16 y) {
 }
 
 // recon: FoodFall (src/simulation/food_water_counts.c)
-void food_fall(Game& g, i16 a, i16 b) {
+void food_fall(Simulation& g, i16 a, i16 b) {
     i16 v;
     i16 go;
     i16 x;
@@ -219,7 +218,7 @@ void food_fall(Game& g, i16 a, i16 b) {
 
 // recon: PickupFoodB (src/simulation/food_water_counts.c)
 // recon: PickupFoodR (src/simulation/food_water_counts.c)
-void pickup_nest_food(Game& g, Colony& colony, i16 x, i16 y) {
+void pickup_nest_food(Simulation& g, Colony& colony, i16 x, i16 y) {
     i16 v;
     i16 flag;
 
@@ -237,7 +236,7 @@ void pickup_nest_food(Game& g, Colony& colony, i16 x, i16 y) {
 
 // recon: PlaceEggB (src/simulation/food_water_counts.c)
 // recon: PlaceEggR (src/simulation/food_water_counts.c)
-void place_egg(Game& g, Side side, i16 x, i16 y, i16 life) {
+void place_egg(Simulation& g, Side side, i16 x, i16 y, i16 life) {
     Nest& nest = side == Side::black ? g.black.nest : g.red.nest;
     if (nest.ants.end < ant_ids::nest_limit && in_nest_bounds(x, y)) {
         dig_tile(g, side, x, y);
@@ -281,7 +280,7 @@ i16 in_nest_bounds(i16 x, i16 y) {
 
 // recon: GetExitDirB (src/simulation/food_water_counts.c)
 // recon: GetExitDirR (src/simulation/food_water_counts.c)
-i16 get_exit_dir(Game& g, const Nest& nest, i16 x, i16 y, i16 dir) {
+i16 get_exit_dir(Simulation& g, const Nest& nest, i16 x, i16 y, i16 dir) {
     i16 back;
     i16 best;
     i16 bestValue;
@@ -312,7 +311,7 @@ i16 get_exit_dir(Game& g, const Nest& nest, i16 x, i16 y, i16 dir) {
 
 // recon: GetEnterDirB (src/simulation/food_water_counts.c)
 // recon: GetEnterDirR (src/simulation/food_water_counts.c)
-i16 get_enter_dir(Game& g, const Nest& nest, i16 x, i16 y, i16 dir) {
+i16 get_enter_dir(Simulation& g, const Nest& nest, i16 x, i16 y, i16 dir) {
     i16 back;
     i16 best;
     i16 bestValue;
@@ -344,29 +343,14 @@ i16 get_enter_dir(Game& g, const Nest& nest, i16 x, i16 y, i16 dir) {
 }
 
 // recon: FullCount (src/simulation/food_water_counts.c)
-void full_count(Game& g, ActionInput& input) {
+void full_count(Simulation& g, StepInput input) {
     count_ants(g);
     count_update(g, input);
 }
 
 // recon: CountUpdate (src/simulation/food_water_counts.c)
-void count_update(Game& g, ActionInput& input) {
-    feedback(g, input);
-}
-
-// recon: TryAntTheme (src/simulation/food_water_counts.c)
-void try_ant_theme(Game& g, EditInput& input) {
-    effect(g, "TryAntTheme");
-    // sink: native
-    if (g.effects) return;
-    const i32 now = next_tick(input);
-    // effect: rule music-service-and-irq
-    if (now >= g.view.last_theme_time + 0x1c20) {
-        g.view.last_theme_time = next_tick(input);
-        if (++g.view.last_theme > 2) g.view.last_theme = 0;
-        // effect: artifact music-service-and-irq
-        effect(g, "myBeginSong", {g.view.last_theme + 10003, 0x7e});
-    }
+void count_update(Simulation& g, StepInput input) {
+    g.on_feedback(input);
 }
 
 }  // namespace simant

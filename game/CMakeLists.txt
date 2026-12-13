@@ -19,7 +19,7 @@ endif()
 add_library(play_screen text.cpp draw.cpp play.cpp layout.cpp world.cpp panels.cpp colony.cpp records.cpp guide.cpp help.cpp property.cpp lessons.cpp prompts.cpp messages.cpp pause.cpp saves.cpp cards.cpp scent.cpp title.cpp experiment.cpp)
 target_include_directories(play_screen PUBLIC .)
 target_compile_definitions(play_screen PRIVATE SIMANT_FONT_DIR="${SIMANT_FONT_DIR}")
-target_link_libraries(play_screen PUBLIC simant_render PRIVATE Freetype::Freetype)
+target_link_libraries(play_screen PUBLIC simant_render simant_reference PRIVATE Freetype::Freetype)
 add_executable(game_shots shots.cpp)
 target_link_libraries(game_shots PRIVATE play_screen)
 

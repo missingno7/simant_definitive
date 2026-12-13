@@ -1,6 +1,6 @@
 #include "simant/map_patches.hpp"
 #include "simant/creatures.hpp"
-#include "simant/presentation.hpp"
+#include "simant/step.hpp"
 
 namespace simant {
 
@@ -8,7 +8,7 @@ namespace simant {
 // recon: edit_load_terrain_tiles (src/ui/edit_view.c)
 // Tile uploads are presentation. The selected terrain and movement
 // threshold are simulation state. Call only when the set changes.
-void select_terrain(Game& g, i16 id) {
+void select_terrain(Simulation& g, i16 id) {
     // sink: native
     if (g.effects) {
         effect(g, "OverlayTileSet", {0, id});
@@ -29,7 +29,7 @@ void select_terrain(Game& g, i16 id) {
 }
 
 // recon: FillMap (src/simulation/map_patches.c)
-void fill_map(Game& g, i16 x1, i16 x2, i16 y1, i16 y2, i16 tile) {
+void fill_map(Simulation& g, i16 x1, i16 x2, i16 y1, i16 y2, i16 tile) {
     i16 x, y;
 
     for (x = x1; x <= x2; x++)
@@ -51,7 +51,7 @@ void fill_map(Game& g, i16 x1, i16 x2, i16 y1, i16 y2, i16 tile) {
 }
 
 // recon: FillMapLegs (src/simulation/map_patches.c)
-void fill_map_legs(Game& g, i16 x1, i16 x2, i16 y1, i16 y2, i16 tile) {
+void fill_map_legs(Simulation& g, i16 x1, i16 x2, i16 y1, i16 y2, i16 tile) {
     i16 x, y;
 
     fill_map(g, x1, x2, y1, y2, tile);
@@ -65,7 +65,7 @@ void fill_map_legs(Game& g, i16 x1, i16 x2, i16 y1, i16 y2, i16 tile) {
 }
 
 // recon: TileFrame1 (src/simulation/map_patches.c)
-void tile_frame1(Game& g, i16 x1, i16 x2, i16 y1, i16 y2) {
+void tile_frame1(Simulation& g, i16 x1, i16 x2, i16 y1, i16 y2) {
     fill_map(g, x1, x2, y1, y1, 0x54);
     fill_map(g, x1, x2, y2, y2, 0x51);
     fill_map(g, x1, x1, y1, y2, 0x5a);
@@ -77,7 +77,7 @@ void tile_frame1(Game& g, i16 x1, i16 x2, i16 y1, i16 y2) {
 }
 
 // recon: TileFrame2 (src/simulation/map_patches.c)
-void tile_frame2(Game& g, i16 x1, i16 x2, i16 y1, i16 y2) {
+void tile_frame2(Simulation& g, i16 x1, i16 x2, i16 y1, i16 y2) {
     fill_map(g, x1, x2, y1, y1, 0x51);
     fill_map(g, x1, x2, y2, y2, 0x54);
     fill_map(g, x1, x1, y1, y2, 0x5b);
@@ -89,7 +89,7 @@ void tile_frame2(Game& g, i16 x1, i16 x2, i16 y1, i16 y2) {
 }
 
 // recon: MakeKnob (src/simulation/map_patches.c)
-void make_knob(Game& g, i16 x, i16 y) {
+void make_knob(Simulation& g, i16 x, i16 y) {
     const auto& stamp = g.tables.knob;
     i16 i, j;
 
@@ -99,7 +99,7 @@ void make_knob(Game& g, i16 x, i16 y) {
 }
 
 // recon: MakePenny (src/simulation/map_patches.c)
-void make_penny(Game& g, i16 x, i16 y) {
+void make_penny(Simulation& g, i16 x, i16 y) {
     const auto& stamp = g.tables.penny;
     i16 i, j;
 
@@ -109,7 +109,7 @@ void make_penny(Game& g, i16 x, i16 y) {
 }
 
 // recon: MakeClip (src/simulation/map_patches.c)
-void make_clip(Game& g, i16 x, i16 y) {
+void make_clip(Simulation& g, i16 x, i16 y) {
     const auto& stamp = g.tables.clip;
     i16 i, j;
 
@@ -119,7 +119,7 @@ void make_clip(Game& g, i16 x, i16 y) {
 }
 
 // recon: MakePlugV (src/simulation/map_patches.c)
-void make_plug_v(Game& g, i16 x, i16 y) {
+void make_plug_v(Simulation& g, i16 x, i16 y) {
     const auto& stamp = g.tables.plug_v;
     i16 i, j;
 
@@ -129,7 +129,7 @@ void make_plug_v(Game& g, i16 x, i16 y) {
 }
 
 // recon: MakePlugH (src/simulation/map_patches.c)
-void make_plug_h(Game& g, i16 x, i16 y) {
+void make_plug_h(Simulation& g, i16 x, i16 y) {
     const auto& stamp = g.tables.plug_h;
     i16 i, j;
 
@@ -139,7 +139,7 @@ void make_plug_h(Game& g, i16 x, i16 y) {
 }
 
 // recon: MakeOutletV (src/simulation/map_patches.c)
-void make_outlet_v(Game& g, i16 x, i16 y) {
+void make_outlet_v(Simulation& g, i16 x, i16 y) {
     fill_map(g, x, x + 8, y, y + 12, 0x63);
     tile_frame1(g, x, x + 8, y, y + 12);
     make_plug_v(g, x + 2, y + 2);
@@ -148,7 +148,7 @@ void make_outlet_v(Game& g, i16 x, i16 y) {
 }
 
 // recon: MakeOutletH (src/simulation/map_patches.c)
-void make_outlet_h(Game& g, i16 x, i16 y) {
+void make_outlet_h(Simulation& g, i16 x, i16 y) {
     fill_map(g, x, x + 12, y, y + 8, 0x63);
     tile_frame1(g, x, x + 12, y, y + 8);
     make_plug_h(g, x + 2, y + 2);
@@ -157,7 +157,7 @@ void make_outlet_h(Game& g, i16 x, i16 y) {
 }
 
 // recon: MakeSink (src/simulation/map_patches.c)
-void make_sink(Game& g) {
+void make_sink(Simulation& g) {
     fill_map(g, 0x25, 0x5b, 0x1a, 0x38, 1);
     fill_map(g, 0x29, 0x44, 0x21, 0x35, 0xc2);
     fill_map(g, 0x2a, 0x44, 0x23, 0x35, 0xc1);
@@ -181,7 +181,7 @@ void make_sink(Game& g) {
 }
 
 // recon: MakeKitchenWall (src/simulation/map_patches.c)
-void make_kitchen_wall(Game& g) {
+void make_kitchen_wall(Simulation& g) {
     i16 x, y;
 
     fill_map(g, 0, 0x7f, 0, 0x17, 0x62);
@@ -206,7 +206,7 @@ void make_kitchen_wall(Game& g) {
 }
 
 // recon: MakeLint2 (src/simulation/map_patches.c)
-void make_lint(Game& g, i16 x1, i16 x2, i16 y1, i16 y2) {
+void make_lint(Simulation& g, i16 x1, i16 x2, i16 y1, i16 y2) {
     i16 x, y;
 
     for (x = x1; x <= x2; x++)
@@ -215,7 +215,7 @@ void make_lint(Game& g, i16 x1, i16 x2, i16 y1, i16 y2) {
 }
 
 // recon: CarpetFloorR (src/simulation/map_patches.c)
-void carpet_floor_r(Game& g) {
+void carpet_floor_r(Simulation& g) {
     fill_map(g, 0, 0x69, 0, 0x3f, 3);
     make_lint(g, 0, 0x69, 0, 0x3f);
     fill_map(g, 0x6a, 0x6a, 0, 0x3f, 0x7c);
@@ -226,7 +226,7 @@ void carpet_floor_r(Game& g) {
 }
 
 // recon: CarpetFloorL (src/simulation/map_patches.c)
-void carpet_floor_l(Game& g) {
+void carpet_floor_l(Simulation& g) {
     fill_map(g, 0, 0x14, 0, 0x3f, 0x64);
     fill_map(g, 0x15, 0x15, 0, 0x3f, 0x7a);
     fill_map(g, 0x16, 0x17, 0, 0x3f, 0x7b);
@@ -237,7 +237,7 @@ void carpet_floor_l(Game& g) {
 }
 
 // recon: FloorTiles (src/simulation/map_patches.c)
-void floor_tiles(Game& g) {
+void floor_tiles(Simulation& g) {
     i16 x, y;
 
     for (x = 0; x < 128; x++)
@@ -269,7 +269,7 @@ void floor_tiles(Game& g) {
 }
 
 // recon: AddRock3 (src/simulation/map_patches.c)
-void add_rock3(Game& g, i16 x, i16 y, i16 shape) {
+void add_rock3(Simulation& g, i16 x, i16 y, i16 shape) {
     i16 i, j, t, k;
 
     k = shape * 3;
@@ -282,7 +282,7 @@ void add_rock3(Game& g, i16 x, i16 y, i16 shape) {
 }
 
 // recon: AddRock5 (src/simulation/map_patches.c)
-void add_rock5(Game& g, i16 x, i16 y, i16 shape) {
+void add_rock5(Simulation& g, i16 x, i16 y, i16 shape) {
     i16 i, j, t, k;
 
     k = shape * 5;
@@ -295,7 +295,7 @@ void add_rock5(Game& g, i16 x, i16 y, i16 shape) {
 }
 
 // recon: AddRocks (src/simulation/map_patches.c)
-void add_rocks(Game& g) {
+void add_rocks(Simulation& g) {
     const i16 n = g.sim.below(3) + 2;
     // DOS draws y before x even when the rock is rejected.
     for (i16 i = 0; i < n; ++i) {
@@ -315,7 +315,7 @@ void add_rocks(Game& g) {
 }
 
 // recon: MakeHousePatch (src/simulation/map_patches.c)
-void make_house_patch(Game& g, i16 n) {
+void make_house_patch(Simulation& g, i16 n) {
     if (g.surface.terrain_set != 1) {
         g.surface.tileset_id = 1001;
         select_terrain(g, 1001);
@@ -404,7 +404,7 @@ void make_house_patch(Game& g, i16 n) {
 }
 
 // recon: MakeYardPatch (src/simulation/map_patches.c)
-void make_yard_patch(Game& g) {
+void make_yard_patch(Simulation& g) {
     i16 row, col, i, t;
 
     if (g.surface.terrain_set != 0) {
@@ -450,7 +450,7 @@ void make_yard_patch(Game& g) {
 }
 
 // recon: MakeMap (src/simulation/map_patches.c)
-void make_map(Game& g, i16 x, i16 y) {
+void make_map(Simulation& g, i16 x, i16 y) {
     i16 n;
 
     n = (x << 4) + y;

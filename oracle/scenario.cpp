@@ -1,4 +1,4 @@
-#include "../core/src/session_internal.hpp"
+#include "../reference/src/session_internal.hpp"
 #include "simant/oracle/scenario.hpp"
 #include "simant/catalogue.hpp"
 #include "simant/session_resources.hpp"

@@ -4,6 +4,15 @@ function(simant_test name)
     add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
+# Link every object so a stray undefined reference fails even on an
+# unexercised branch. Also reject adding a dependency to make that link pass.
+simant_test(test_simulation core/test_simulation.cpp)
+target_link_libraries(test_simulation PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,simant_core>")
+add_test(NAME test_core_dependencies COMMAND "${CMAKE_COMMAND}"
+    "-Dlinks=$<TARGET_PROPERTY:simant_core,LINK_LIBRARIES>"
+    "-Dinterface=$<TARGET_PROPERTY:simant_core,INTERFACE_LINK_LIBRARIES>"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/core/dependencies.cmake")
+
 simant_test(test_num core/test_num.cpp)
 target_link_libraries(test_num PRIVATE simant_core)
 
@@ -33,25 +42,25 @@ simant_test(test_rng core/test_rng.cpp)
 target_link_libraries(test_rng PRIVATE simant_core)
 
 simant_test(test_binding core/test_binding.cpp)
-target_link_libraries(test_binding PRIVATE simant_core)
+target_link_libraries(test_binding PRIVATE simant_reference)
 
 simant_test(test_world_generation core/test_world_generation.cpp)
-target_link_libraries(test_world_generation PRIVATE simant_core)
+target_link_libraries(test_world_generation PRIVATE simant_reference)
 
 simant_test(test_sim_base core/test_sim_base.cpp)
-target_link_libraries(test_sim_base PRIVATE simant_core)
+target_link_libraries(test_sim_base PRIVATE simant_reference)
 
 simant_test(test_creatures core/test_creatures.cpp)
-target_link_libraries(test_creatures PRIVATE simant_core)
+target_link_libraries(test_creatures PRIVATE simant_reference)
 
 simant_test(test_nests core/test_nests.cpp)
-target_link_libraries(test_nests PRIVATE simant_core)
+target_link_libraries(test_nests PRIVATE simant_reference)
 
 simant_test(test_surface_ants core/test_surface_ants.cpp)
-target_link_libraries(test_surface_ants PRIVATE simant_core)
+target_link_libraries(test_surface_ants PRIVATE simant_reference)
 
 simant_test(test_yard core/test_yard.cpp)
-target_link_libraries(test_yard PRIVATE simant_core)
+target_link_libraries(test_yard PRIVATE simant_reference)
 
 simant_test(test_observe core/test_observe.cpp)
 target_link_libraries(test_observe PRIVATE simant_resources)
@@ -59,17 +68,17 @@ target_compile_definitions(test_observe PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_S
 set_tests_properties(test_observe PROPERTIES SKIP_RETURN_CODE 77)
 
 simant_test(test_scene core/test_scene.cpp)
-target_link_libraries(test_scene PRIVATE simant_core)
+target_link_libraries(test_scene PRIVATE simant_reference)
 
 simant_test(test_session core/test_session.cpp)
-target_link_libraries(test_session PRIVATE simant_core)
+target_link_libraries(test_session PRIVATE simant_reference)
 
 simant_test(test_persistence core/test_persistence.cpp)
-target_link_libraries(test_persistence PRIVATE simant_core)
+target_link_libraries(test_persistence PRIVATE simant_reference)
 simant_test(test_player_commands core/test_player_commands.cpp)
-target_link_libraries(test_player_commands PRIVATE simant_core)
+target_link_libraries(test_player_commands PRIVATE simant_reference)
 simant_test(test_game_commands core/test_game_commands.cpp)
-target_link_libraries(test_game_commands PRIVATE simant_core)
+target_link_libraries(test_game_commands PRIVATE simant_reference)
 
 simant_test(test_json oracle/test_json.cpp)
 target_link_libraries(test_json PRIVATE simant_oracle)

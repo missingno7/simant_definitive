@@ -1,6 +1,5 @@
 #pragma once
 
-#include <memory>
 #include <optional>
 #include <vector>
 
@@ -193,123 +192,6 @@ struct Controls {
     Array<u8, 2> silly_tail;
 };
 
-// Logical identities for LoadStringAnt lists. The caller supplies the length
-// from the decoded resource and the first nonzero token. No DOS pointer access.
-struct MessageList {
-    u32 first;
-    i16 length;
-};
-
-struct SpeechTarget {
-    Point current, pending;
-    i16 plane, pending_plane, count;
-};
-
-struct SpeechChannel {
-    MessageList messages;
-    i32 deadline;
-    i16 want, index;
-};
-
-struct Balloons {
-    SpeechTarget fight, egg, queen, rest;
-    SpeechChannel black, red, eggs, queens, resting, spider;
-    i16 last_spider_mode, count;
-    Array<Point, 6> points;
-    Array<i16, 6> planes, styles;
-    Array<u32, 6> tokens;
-};
-
-// Logical state read and changed by the original schedule. Physical cameras,
-// visible panels, display dimensions and frame cadence are never stored here.
-// See logical_view() for a single read-only projection including open views
-// (Schedule) and effect switches (Controls), kept in their bound storage.
-struct View {
-    Array<i16, 16> info_cards;
-    i16 info_index, info_card{0x80};
-    i16 plane, mode{1}, yard_mode, scent_layer{-1}, edit_mode;
-    Point origin, surface, black, red, yard;
-    i16 columns, rows; // reference viewport in tiles
-    i16 edit_columns, edit_rows, scroll_max_x;
-    Point knob_size;
-    Point eating_offset;
-    Array<u8, 14> eating_tail;
-    bool eating_overlay{}; // overlay admitted before the second sound
-    Array<i16, 4> edit_rect; // left, top, right, bottom from the logical Edit object
-    Array<i16, 4> alternate_edit_rect; // layout input for win_toggle_zoom
-    bool edit_zoomed{};
-    u32 message_delay;
-    // Logical text identities, zero means no ribbon.
-    u32 edit_message;
-    i32 map_message, edit_deadline, map_deadline;
-    i16 edit_dirty{1}, map_pending;
-    i16 map_phase, map_blocked;
-    i16 tile_width{16}, tile_height{16};
-    i8 display_mode{-1};
-    MessageList prompts, advice;
-    i16 old_plane, map_force, last_yard_mode{-1}, hide_map_actors;
-    Balloons balloons;
-    i32 last_theme_time, time_temp;
-    i16 last_theme;
-    // Presentation-only results of the last admitted draw. No saved DOS globals.
-    std::optional<i16> palp_variant;
-    std::optional<Array<Point, 14>> raindrops;
-    bool balloon_shown{}; // DrawBalloons leaves the displayed message in slot zero.
-};
-
-enum class Window { other, edit, map, behavior, caste, history, yard, info, minimap, score, population,
-                    player_help, end_game, save_prompt, animation };
-
-enum class Prompt { yes_no, yes_no_cancel, retry_cancel, save_decision };
-
-struct Game;
-
-// logical-v2. The software counter is the only time source.
-struct LogicalClock {
-    u32 tick, bios{0xc0058};
-    u16 countdown, charged;
-    i32 dialog_stamp;
-    i16 dialog_delay;
-    bool midnight{};
-    void advance();
-    bool waited_enough(i32& stamp, i16 delay) const;
-    // The optional game records translated event polls for comparison.
-    void wait_dialog(i16 seconds, Game* g = nullptr);
-    void delay(u16 ticks, Game* g = nullptr);
-    // recon: MacTickCount (src/ui/view_dialog_helpers.c)
-    i32 mac() const { return i32(tick) * 3; }
-};
-
-struct Schedule {
-    LogicalClock clock;
-    std::vector<Window> windows; // front first
-    i16 phase;
-    std::optional<i32> deadline; // engaged between simulation and redraw
-    u16 first_sim;
-    u32 first_runtime;
-    bool first_step{};
-    bool retain_load{}; // requested modifier at the deferred drop
-    bool relocating{}; // SpecialXfer owns the next Yard event
-    // No continuation of that step is possible until SpecialXfer accepts a patch.
-    std::vector<Point> relocation_choices;
-    bool cancelled{};
-    // recon: main (src/startup/main.c), record main.yard-stamp. main never
-    // initializes its yard refresh stamp; the slot holds what the C runtime
-    // startup left there, which depends on the DOS host and environment. This
-    // is the value of the reference launch the captures come from. It is later
-    // than any early tick, so the first test is due. One stamp per process.
-    i32 yard_stamp{0x7FE20000};
-    bool started{};
-    bool end_chooser{};
-    std::optional<Prompt> prompt;
-    bool quitting{}; // selects the dirty-game question
-    // mode is absent where the original has no activity to name (MagnifyMenu.yard-plane).
-    struct Inspection { i16 list, index; std::optional<i16> mode; i16 load; };
-    std::optional<Inspection> inspection;
-    std::optional<i16> dialog_result; // returned to the calling menu or file operation
-    bool open(Window window) const;
-};
-
 struct Clocks {
     u32 game_time;
     i32 iteration;
@@ -386,17 +268,19 @@ struct Tables {
     Array<u8, 74> dirty_tail;
 };
 
-struct AudioTrace;
 struct EffectSink;
-struct SessionInput;
-struct Content;
+struct AudioTrace;
+struct StepTime;
+struct StepInput;
+struct YardViewInput;
+struct EndGameInput;
 
-struct Game {
-    EffectSink* effects = nullptr; // borrowed for the duration of a call
-    SessionInput* input = nullptr; // borrowed, optional synchronous modal replies
-    std::shared_ptr<const Content> content; // immutable decoded game text
-    Game();
+enum class Speech { fight, egg, rest, queen };
 
+struct Simulation {
+    Simulation();
+    virtual ~Simulation() = default;
+    EffectSink* effects = nullptr; // isolated probes only
     Surface surface;
     std::optional<TrailNeighbours> trail_neighbours;
     Colony black, red;
@@ -411,11 +295,9 @@ struct Game {
     Yard yard;
     History history;
     Controls controls;
-    View view;
     std::vector<AudioRequest> audio;
     AudioTrace* audio_trace{}; // optional, write-only instrumentation for DOS comparisons
     Clocks clocks;
-    Schedule schedule;
     i16 type, just_transferred, dirty, over, black_won, forced_attacks;
     i16 lesson{1}, lesson_given;
     i16 lesson_temp, tutor_count, lesson_wait;
@@ -426,5 +308,38 @@ struct Game {
     // Decoded, word-flipped startup object 1000/kind 9. Never substitute a
     // computed sine or silently read an unsupplied word as zero.
     Array<std::optional<i16>, 64> sine;
+
+    // Synchronous boundaries. Only the reference game implements a desktop.
+    virtual bool graphical_yard() const { return false; }
+    virtual bool showing_plane(i16) const;
+    virtual i32 animal_time(StepTime) const;
+    virtual u32 audio_tick() const { return {}; }
+
+    virtual void init_control_geometry() {}
+    virtual void clear_message_delay() {}
+    virtual void reset_patch() {}
+    virtual void reset_yard() {}
+    virtual void locate_player() {}
+    virtual void clear_scent_layer() {}
+    virtual void high_mode_spill();
+    virtual void begin_speech() {}
+    virtual void speech(Speech, i16, i16, i16) {}
+    virtual void human_message() {}
+    virtual void on_feedback(StepInput);
+    virtual void on_prompt(i16, i16, StepTime);
+    virtual void on_attack(StepTime);
+    virtual void on_default_prompt() {}
+    virtual void on_alarm(i16, i16);
+    virtual void on_laser(StepInput);
+    virtual void on_theme(StepTime);
+    virtual void on_track(StepTime);
+    virtual void on_edit(StepTime);
+    virtual void on_eating(StepInput);
+    virtual void on_picture(StepInput, i16);
+    virtual void on_forced_picture(i16);
+    virtual void on_fight(StepInput);
+    virtual void on_death(i16, StepInput);
+    virtual void on_payoff(const YardViewInput*);
+    virtual void on_result(const EndGameInput*);
 };
 }  // namespace simant

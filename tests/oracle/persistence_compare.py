@@ -358,6 +358,6 @@ if __name__ == "__main__":
     library = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(dir=library.parent) as tmp:
         exe = Path(tmp) / "persistence_compare.exe"
-        subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-Icore/include",
-                        Path(__file__).with_suffix(".cpp"), library, "-o", exe], check=True)
+        subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-Icore/include", "-Ireference/include",
+                        Path(__file__).with_suffix(".cpp"), Path(library).parent.parent / "reference/libsimant_reference.a", library, "-o", exe], check=True)
         suite(exe)

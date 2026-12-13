@@ -7,7 +7,7 @@ state, and compares all bindings afterwards, both random generator states includ
 implementation receives only the initial state, the seeds, the scenario and the decoded
 sine resource; nothing computed by the original is fed to it.
 
-    g++ -std=c++20 -O1 -Icore/include tests/oracle/worldgen_compare.cpp core/src/*.cpp \
+    g++ -std=c++20 -O1 -Icore/include -Ireference/include tests/oracle/worldgen_compare.cpp reference/src/*.cpp core/src/*.cpp \
         -o build/oracle/worldgen_compare.exe
     copy this file next to the executable and run it there:
     python worldgen_compare.py TYPE,SEED,BLACK,RED,PATCH_X,PATCH_Y ...

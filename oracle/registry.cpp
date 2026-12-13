@@ -18,6 +18,7 @@
 #include "simant/strategy.hpp"
 #include "simant/surface_ants.hpp"
 #include "simant/world_generation.hpp"
+#include "simant/presentation.hpp"
 #include "simant/yard.hpp"
 #include "simant/yellow_ant.hpp"
 

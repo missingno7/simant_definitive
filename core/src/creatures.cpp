@@ -5,7 +5,7 @@
 namespace simant {
 
 // recon: InitAntLions (src/simulation/yard_creatures.c)
-void init_ant_lions(Game& g, i16 count) {
+void init_ant_lions(Simulation& g, i16 count) {
     i16 i;
 
     auto& lions = g.creatures.lions;
@@ -18,7 +18,7 @@ void init_ant_lions(Game& g, i16 count) {
 }
 
 // recon: AddRandAntLion (src/simulation/yard_creatures.c)
-void add_rand_ant_lion(Game& g) {
+void add_rand_ant_lion(Simulation& g) {
     i16 tries;
     i16 x;
     i16 y;
@@ -37,7 +37,7 @@ void add_rand_ant_lion(Game& g) {
 }
 
 // recon: AddAntLion (src/simulation/yard_creatures.c)
-void add_ant_lion(Game& g, i16 x, i16 y) {
+void add_ant_lion(Simulation& g, i16 x, i16 y) {
     i16 i;
     const auto& ring = g.tables.lion_ring;
     i16 lx;
@@ -59,7 +59,7 @@ void add_ant_lion(Game& g, i16 x, i16 y) {
 }
 
 // recon: InitPillar (src/simulation/yard_creatures.c)
-void init_pillar(Game& g) {
+void init_pillar(Simulation& g) {
     i16 i;
 
     g.creatures.pillar_state = 0;
@@ -73,7 +73,7 @@ void init_pillar(Game& g) {
 }
 
 // recon: InitSow (src/simulation/yard_creatures.c)
-void init_sow(Game& g) {
+void init_sow(Simulation& g) {
     i16 i;
     i16 x;
     i16 y;
@@ -102,7 +102,7 @@ void init_sow(Game& g) {
 }
 
 // recon: DoSow (src/simulation/yard_creatures.c)
-void do_sow(Game& g) {
+void do_sow(Simulation& g) {
     auto& c = g.creatures;
     i16 i;
     i16 new_x;
@@ -128,7 +128,7 @@ void do_sow(Game& g) {
 }
 
 // recon: DoAntLions (src/simulation/yard_creatures.c)
-void do_ant_lions(Game& g, ActionInput& input) {
+void do_ant_lions(Simulation& g, StepInput input) {
     auto& lions = g.creatures.lions;
     i16 i;
     i16 dir;
@@ -181,7 +181,7 @@ void do_ant_lions(Game& g, ActionInput& input) {
                 if (is_yellow_ant(tile) == 1) {
                     move_player_life(g, 1, lions.x[i], lions.y[i], g.player.type,
                                      g.player.direction);
-                    yellow_death(g, 2, input);
+                    g.on_death(2, input);
                 } else {
                     // effect: artifact in-step-sound-rng
                     if (g.sim.rand8() == 0) effect(g, "myBeginSoundSection", {0x26, 0, 0, 0, 6000, 10});
@@ -206,7 +206,7 @@ void do_ant_lions(Game& g, ActionInput& input) {
                                        lions.y[i] + g.tables.dy[dir]) != 0)
                     count++;
             if (count >= 7) {
-                picture_dialog(g, input, 0, 10050, 0);
+                g.on_picture(input, 10050);
                 kill_ant_lion(g, i);
                 continue;
             }
@@ -237,13 +237,13 @@ void do_ant_lions(Game& g, ActionInput& input) {
 }
 
 // recon: SetAntLion (src/simulation/yard_creatures.c)
-void set_ant_lion(Game& g, i16 index) {
+void set_ant_lion(Simulation& g, i16 index) {
     auto& lions = g.creatures.lions;
     set_map(g, 1, lions.x[index], lions.y[index], lions.frame[index] + 0x38);
 }
 
 // recon: FindInLionList (src/simulation/yard_creatures.c)
-i16 find_in_lion_list(const Game& g, i16 x, i16 y) {
+i16 find_in_lion_list(const Simulation& g, i16 x, i16 y) {
     auto& lions = g.creatures.lions;
     i16 i;
     for (i = lions.end - 1; i >= 0; i--)
@@ -252,7 +252,7 @@ i16 find_in_lion_list(const Game& g, i16 x, i16 y) {
 }
 
 // recon: KillAntLion (src/simulation/yard_creatures.c)
-void kill_ant_lion(Game& g, i16 index) {
+void kill_ant_lion(Simulation& g, i16 index) {
     auto& lions = g.creatures.lions;
     i16 i;
     set_map(g, 1, lions.x[index], lions.y[index], 0x3f);
@@ -269,7 +269,7 @@ void kill_ant_lion(Game& g, i16 index) {
 }
 
 // recon: DoPillar (src/simulation/yard_creatures.c)
-void do_pillar(Game& g) {
+void do_pillar(Simulation& g) {
     auto& c = g.creatures;
     i16 life;
     if (g.surface.terrain_set == 1) return;
@@ -391,7 +391,7 @@ void do_pillar(Game& g) {
 }
 
 // recon: StorePillarMap (src/simulation/yard_creatures.c)
-void store_pillar_map(Game& g, i16 x, i16 y) {
+void store_pillar_map(Simulation& g, i16 x, i16 y) {
     auto& c = g.creatures;
     if (valid_surface(x, y) == 1) {
         if (c.pillar_direction & 1)
@@ -402,7 +402,7 @@ void store_pillar_map(Game& g, i16 x, i16 y) {
 }
 
 // recon: ReplacePillarMap (src/simulation/yard_creatures.c)
-void replace_pillar_map(Game& g, i16 x, i16 y) {
+void replace_pillar_map(Simulation& g, i16 x, i16 y) {
     auto& c = g.creatures;
     if (valid_surface(x, y) == 1) {
         if (c.pillar_direction & 1)
@@ -413,7 +413,7 @@ void replace_pillar_map(Game& g, i16 x, i16 y) {
 }
 
 // recon: MakeAPill (src/simulation/yard_creatures.c)
-void make_a_pill(Game& g) {
+void make_a_pill(Simulation& g) {
     auto& c = g.creatures;
     c.pillar_direction = g.sim.below(4);
     switch (c.pillar_direction.raw()) {
@@ -445,18 +445,18 @@ void make_a_pill(Game& g) {
 }
 
 // recon: PlacePillTile (src/simulation/yard_creatures.c)
-void place_pill_tile(Game& g, i16 x, i16 y, i16 value) {
+void place_pill_tile(Simulation& g, i16 x, i16 y, i16 value) {
     if (valid_surface(x, y) == 1) g.surface.terrain[x][y] = value;
 }
 
 // recon: PillGetLife (src/simulation/yard_creatures.c)
-i16 pill_get_life(const Game& g, i16 x, i16 y) {
+i16 pill_get_life(const Simulation& g, i16 x, i16 y) {
     if (valid_surface(x, y) == 0) return 0;
     return g.surface.life[x][y];
 }
 
 // recon: IsPillDead (src/simulation/yard_creatures.c)
-i16 is_pill_dead(const Game& g) {
+i16 is_pill_dead(const Simulation& g) {
     auto& c = g.creatures;
     i16 x;
     i16 y;
@@ -469,7 +469,7 @@ i16 is_pill_dead(const Game& g) {
 }
 
 // recon: MakePillFood (src/simulation/yard_creatures.c)
-void make_pill_food(Game& g) {
+void make_pill_food(Simulation& g) {
     auto& c = g.creatures;
     i16 i;
     switch (c.pillar_direction.raw()) {
@@ -493,7 +493,7 @@ void make_pill_food(Game& g) {
 }
 
 // recon: PillFoodTile (src/simulation/yard_creatures.c)
-void pill_food_tile(Game& g, i16 x, i16 y) {
+void pill_food_tile(Simulation& g, i16 x, i16 y) {
     if (valid_surface(x, y) == 1) {
         replace_pillar_map(g, x, y);
         if (g.surface.terrain[x][y] < 0x18) g.surface.terrain[x][y] = 0x4b;

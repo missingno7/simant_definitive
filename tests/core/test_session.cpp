@@ -1,4 +1,4 @@
-#include "../../core/src/session_internal.hpp"
+#include "../../reference/src/session_internal.hpp"
 #include "check.hpp"
 #include "simant/presentation.hpp"
 #include "simant/session.hpp"

@@ -4,7 +4,7 @@ namespace simant {
 
 // recon: FillHolesBN (src/simulation/pheromones.c)
 // recon: FillHolesRN (src/simulation/pheromones.c)
-void fill_holes(const Game& g, Colony& colony) {
+void fill_holes(const Simulation& g, Colony& colony) {
     i16 y;
 
     for (y = 0; y < 64; y++) {
@@ -31,7 +31,7 @@ void decay_home_scent(Colony& colony) {
 }
 
 // recon: ColonySmellBT (src/simulation/pheromones.c)
-void decay_black_trail(Game& g) {
+void decay_black_trail(Simulation& g) {
     i16 x;
     i16 y;
     i16 smell;
@@ -48,7 +48,7 @@ void decay_black_trail(Game& g) {
 }
 
 // recon: ColonySmellRT (src/simulation/pheromones.c)
-void decay_red_trail(Game& g) {
+void decay_red_trail(Simulation& g) {
     i16 x;
     i16 y;
     i16 smell;
@@ -66,7 +66,7 @@ void decay_red_trail(Game& g) {
 }
 
 // recon: SmoothAlarm (src/simulation/pheromones.c)
-void smooth_alarm(Game& g) {
+void smooth_alarm(Simulation& g) {
     i16 x;
     i16 y;
     i16 sum;
@@ -96,7 +96,7 @@ void smooth_alarm(Game& g) {
 // direction searches mask their coordinates. Resolve the current byte
 // once, including for a conditional write.
 template<class Operation>
-static u8 visit_scent(Game& g, Scent field, i16 x, i16 y, Operation op) {
+static u8 visit_scent(Simulation& g, Scent field, i16 x, i16 y, Operation op) {
     if (x < 0 || x > 256 || y < 0 || y > 256)
         // stop: invalid
         throw Fault("DoAntSimA.queen-live-slot: scent coordinates");
@@ -156,12 +156,12 @@ static u8 visit_scent(Game& g, Scent field, i16 x, i16 y, Operation op) {
 }
 
 // recon: GetNestDir (src/simulation/strategy.c)
-u8 scent_at(Game& g, Scent field, i16 x, i16 y) {
+u8 scent_at(Simulation& g, Scent field, i16 x, i16 y) {
     return visit_scent(g, field, x, y, [](u8 value) { return value; });
 }
 
 // recon: AlarmHere (src/simulation/pheromones.c)
-void alarm_here(Game& g, i16 x, i16 y, i16 level) {
+void alarm_here(Simulation& g, i16 x, i16 y, i16 level) {
     visit_scent(g, Scent::alarm, x, y, [&](u8& byte) {
         i16 v = byte + level;
         if (v > 200) v = 200;
@@ -170,7 +170,7 @@ void alarm_here(Game& g, i16 x, i16 y, i16 level) {
 }
 
 // recon: AlarmHere2 (src/simulation/pheromones.c)
-void alarm_here2(Game& g, i16 x, i16 y, i16 level) {
+void alarm_here2(Simulation& g, i16 x, i16 y, i16 level) {
     visit_scent(g, Scent::alarm, x, y, [&](u8& byte) {
         if (byte <= level) byte = level;
         return byte;
@@ -181,7 +181,7 @@ void alarm_here2(Game& g, i16 x, i16 y, i16 level) {
 // recon: JamScentRN (src/simulation/pheromones.c)
 // recon: JamScentBT (src/simulation/pheromones.c)
 // recon: JamScentRT (src/simulation/pheromones.c)
-void jam_scent(Game& g, Scent field, i16 x, i16 y, i16 scent) {
+void jam_scent(Simulation& g, Scent field, i16 x, i16 y, i16 scent) {
     visit_scent(g, field, x, y, [&](u8& byte) {
         if (byte < scent) byte = scent;
         return byte;
@@ -189,7 +189,7 @@ void jam_scent(Game& g, Scent field, i16 x, i16 y, i16 scent) {
 }
 
 // recon: DecTSmell (src/simulation/pheromones.c)
-void dec_trail(Game& g, i16 x, i16 y, i16 red) {
+void dec_trail(Simulation& g, i16 x, i16 y, i16 red) {
     visit_scent(g, red ? Scent::red_trail : Scent::black_trail, x, y, [](u8& byte) {
         if (byte) --byte;
         return byte;
@@ -197,7 +197,7 @@ void dec_trail(Game& g, i16 x, i16 y, i16 red) {
 }
 
 // recon: GetSmellT (src/simulation/pheromones.c)
-i16 get_smell_t(const Game& g, i16 x, i16 y, i16 dir, i16 red) {
+i16 get_smell_t(const Simulation& g, i16 x, i16 y, i16 dir, i16 red) {
     i16 nx;
     i16 ny;
 

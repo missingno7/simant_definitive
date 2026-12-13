@@ -182,66 +182,6 @@ void update_yard_window(Game& g, YardViewInput& view) {
     }
 }
 
-// recon: CalcScore (src/ui/scenario_dialogs.c)
-i32 calc_score(const Game& g, Array<i16, 8>& scores) {
-    constexpr auto weights = table<i8>({13, 17, 19, 23, 29, 31, 37, 41});
-    const auto& h = g.history;
-    scores.fill(0);
-    i16 k = (h.start - h.count) & 63;
-    i16 sum = 0;
-    for (i16 i = 0; i < h.count; ++i) {
-        sum += h.black_health[k];
-        k = (k + 1) & 63;
-    }
-    if (h.count > 0) scores[0] = sum / h.count;
-    k = (h.start - h.count) & 63;
-    i16 sum2 = 0;
-    sum = 0;
-    for (i16 i = 0; i < h.count; ++i) {
-        sum += h.black_food[k];
-        sum2 += h.red_food[k];
-        k = (k + 1) & 63;
-    }
-    i16 n = sum2 + sum;
-    if (n > 0) scores[1] = i32(sum) * 100 / n;
-    if (h.eggs_laid > 0) scores[2] = (h.eggs_laid - h.eggs_died) * 100 / h.eggs_laid;
-    else scores[2] = 100;
-    n = g.black.lost + g.red.lost;
-    if (n > 0) scores[3] = g.black.lost * 100 / n;
-    else scores[3] = 100;
-    if (g.type == game_type::full || g.type == game_type::experimental) {
-        n = g.red.colonies_started + g.black.colonies_started;
-        if (n > 0) scores[4] = i32(g.black.colonies_started) * 100 / n;
-        else scores[4] = 100;
-        n = g.black.colonies_killed + g.black.colonies_started;
-        if (n > 0) scores[5] = i32(g.black.colonies_started) * 100 / n;
-        else scores[5] = 100;
-        sum = 0;
-        for (i16 j = 0; j < 16; ++j)
-            for (k = j < 5 ? i16{3} : i16{2}; k < 12; ++k)
-                if (g.yard.black[k][j]) ++sum;
-        if (sum > 0) scores[6] = i32(sum) * 100 / 155;
-        sum = 0;
-        for (i16 j = 0; j < 16; ++j)
-            for (k = 0; k < 2 || (j < 5 && k < 3); ++k)
-                if (g.yard.black[k][j]) ++sum;
-        if (sum > 0) scores[7] = i32(sum) * 100 / 37;
-    }
-    i32 score = g.player.health;
-    for (k = 0; k < 8; ++k) score += i32(scores[k]) * weights[k] * 51;
-    const i32 time = g.clocks.game_time;
-    const bool full = g.type == game_type::full;
-    if (!full) score = score * 29 / 10;
-    const i16 scale = full ? i16{81} : i16{41};
-    if (time < scale * 100) {
-        i32 q = time / 100;
-        if (q <= 0) q = 1;
-        score = q * score / scale;
-    }
-    if (full) score *= 5;
-    return time + score;
-}
-
 // recon: DrawControlLevels (src/ui/colony_controls.c)
 Array<i32, 3> control_labels(const Game& g, AllocationKind allocation) {
     const auto& a = allocation == AllocationKind::behavior ? g.controls.activity : g.controls.caste;

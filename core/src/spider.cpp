@@ -8,7 +8,7 @@
 namespace simant {
 
 // recon: InitSpider (src/simulation/spider.c)
-void init_spider(Game& g) {
+void init_spider(Simulation& g) {
     auto& spider = g.creatures.spider;
     spider.burp_count = 10;
     spider.eat_count = 0;
@@ -31,7 +31,7 @@ void init_spider(Game& g) {
 }
 
 // recon: MoveSpider (src/simulation/spider.c)
-void move_spider(Game& g, ActionInput& input) {
+void move_spider(Simulation& g, StepInput input) {
     auto& spider = g.creatures.spider;
     auto& ants = g.surface.ants;
     auto& p = g.player;
@@ -79,7 +79,7 @@ void move_spider(Game& g, ActionInput& input) {
         }
         p.x = spider.x >> 4;
         p.y = spider.y >> 4;
-        if (g.controls.autotrack) goto_my_ant(g, input.edit);
+        if (g.controls.autotrack) g.on_track(input.time);
         return;
     }
     if (!spider.enabled) {
@@ -102,7 +102,7 @@ void move_spider(Game& g, ActionInput& input) {
         if (r > 8) {
             kill_spider(g);
             if (p.mode != 1) {
-                picture_dialog(g, input, 0, 10046, 0);
+                g.on_picture(input, 10046);
                 if (spider.revenge < 5) spider.revenge++;
                 if (spider.revenge < 3) return;
                 if (spider.revenge >= 5)
@@ -116,7 +116,7 @@ void move_spider(Game& g, ActionInput& input) {
                 return;
             }
             p.mode = 0;
-            yellow_death(g, 3, input);
+            g.on_death(3, input);
             return;
         }
         if (r > 4) spider.mode = 4;
@@ -174,7 +174,7 @@ void move_spider(Game& g, ActionInput& input) {
                 p.x = x;
                 p.y = y;
                 if (spider.command == 6) spider.command = 0;
-                if (g.controls.autotrack) goto_my_ant(g, input.edit);
+                if (g.controls.autotrack) g.on_track(input.time);
                 return;
             }
         } else if (p.plane > 1) {
@@ -215,7 +215,7 @@ void move_spider(Game& g, ActionInput& input) {
         if (p.mode == 1) {
             p.x = spider.x >> 4;
             p.y = spider.y >> 4;
-            if (g.controls.autotrack) goto_my_ant(g, input.edit);
+            if (g.controls.autotrack) g.on_track(input.time);
         }
         break;
     case 3: // feed
@@ -224,7 +224,7 @@ void move_spider(Game& g, ActionInput& input) {
             p.x = spider.x >> 4;
             p.y = spider.y >> 4;
             if (spider.command == 6) spider.command = 0;
-            if (g.controls.autotrack) goto_my_ant(g, input.edit);
+            if (g.controls.autotrack) g.on_track(input.time);
         }
         if (spider.target != -2) {
             if (spider.target >= 0) {
@@ -246,7 +246,7 @@ void move_spider(Game& g, ActionInput& input) {
                 move_player_life(g, p.plane, (g.tables.seat_x[spider.direction] + x) & 0x7f,
                                  (g.tables.seat_y[spider.direction] + y) & 0x3f, p.type,
                                  p.direction);
-                yellow_death(g, 1, input);
+                g.on_death(1, input);
                 spider.corpse_base = 0;
             }
             spider.target = -2;
@@ -314,7 +314,7 @@ void move_spider(Game& g, ActionInput& input) {
         spider.enabled = 0;
         if (p.mode == 1) {
             p.mode = 0;
-            yellow_death(g, 4, input);
+            g.on_death(4, input);
         }
     }
     // MoveSpider.invalid-house. The final read can only disable the spider.
@@ -325,7 +325,7 @@ void move_spider(Game& g, ActionInput& input) {
 }
 
 // recon: ScanForAnts (src/simulation/spider.c)
-i16 scan_for_ants(const Game& g) {
+i16 scan_for_ants(const Simulation& g) {
     auto& spider = g.creatures.spider;
     i16 x;
     i16 y;
@@ -347,7 +347,7 @@ i16 scan_for_ants(const Game& g) {
 }
 
 // recon: KillSpider (src/simulation/spider.c)
-void kill_spider(Game& g) {
+void kill_spider(Simulation& g) {
     auto& spider = g.creatures.spider;
     spider.mode = 5;
     spider.death_count = 500;
@@ -355,7 +355,7 @@ void kill_spider(Game& g) {
 }
 
 // recon: SFoundAnt (src/simulation/spider.c)
-i16 spider_found_ant(const Game& g) {
+i16 spider_found_ant(const Simulation& g) {
     auto& spider = g.creatures.spider;
     auto& ants = g.surface.ants;
     auto& p = g.player;
@@ -391,7 +391,7 @@ i16 spider_found_ant(const Game& g) {
 }
 
 // recon: SpiderScan (src/simulation/spider.c)
-i16 spider_scan(Game& g, const ActionInput& input) {
+i16 spider_scan(Simulation& g, StepInput input) {
     auto& spider = g.creatures.spider;
     i16 dir = ((spider.direction - 2) & 7) << 5;
     i16 sx = spider.x >> 4;
@@ -415,7 +415,7 @@ i16 spider_scan(Game& g, const ActionInput& input) {
                 if (g.effects)
                     effect(g, "DoLaserFire", {spider.x, spider.y, (x << 4) + 7, (y << 4) + 7});
                 else
-                    laser_fire(g, input);
+                    g.on_laser(input);
                 if (g.sim.rand4()) {
                     g.surface.life[x][y] = 0;
                     clear_surface_slot(g.surface, found);

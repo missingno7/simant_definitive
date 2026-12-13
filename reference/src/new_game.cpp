@@ -202,20 +202,7 @@ void generate_tutorial(Game& g, ActionInput& action) {
 
 // recon: NewGame (src/startup/game_session.c)
 void prepare_new_game(Game& g, i16 type) {
-    if (type < game_type::tutorial || type > game_type::experimental)
-        // stop: invalid
-        throw Fault("NewGame: unsupported scenario");
-
-    g.dirty = 0;
-    g.type = type;
-    if (g.controls.tool == game_tool::life_transfer)
-        end_life_transfer_mode(g);
-    else if (g.controls.tool == game_tool::spider_target)
-        end_target_mode(g);
-    set_default_prompt(g);
-    g.just_transferred = 1;
-    g.black.stored_queens = 0;
-    rand_yard(g);
+    generate_game(g, type);
     EditInput edit{g.schedule.open(Window::edit), {}, &g.schedule.clock};
     set_view_plane(g, g.player.plane, edit);
     if (g.type == game_type::tutorial) {

@@ -5,7 +5,7 @@
 namespace simant {
 
 // recon: InitSimVars (src/simulation/world_generation.c)
-void init_sim_vars(Game& game) {
+void init_sim_vars(Simulation& game) {
     game.clocks.speed = 1;  // Normal
     game.player.warn_health = 30;
     game.warn_black_health = 30;
@@ -20,10 +20,7 @@ void init_sim_vars(Game& game) {
 // Load-time data from src/simulation/{tables,digging,food_water_counts,surface_ants}.c
 // and src/ui/edit_view.c.
 // The caller supplies decoded sine words and seeds, never a clock.
-Game::Game() {
-    // recon: YellowEatPnt (src/simulation/tables.c)
-    view.eating_offset = table<i16>({72, 62});
-    view.eating_tail = table<u8>({3, 1, 3, 3, 2, 2, 4, 5, 6, 1, 4, 4, 6, 0});
+Simulation::Simulation() {
     // recon: HistGraphColors (src/simulation/tables.c)
     history.graph_colors = table<u8>({
         0x0F, 0x00, 0x08, 0x00, 0x0D, 0x00, 0x09, 0x00, 0x0A, 0x00, 0x03, 0x00, 0x02, 0x00, 0x04, 0x00,
@@ -33,7 +30,6 @@ Game::Game() {
         0x1C, 0x1B, 0x19, 0x1F, 0x1E, 0x18, 0x19, 0x1F});
     controls.experiment_subtypes = table<i8>({-1, 0, 0, 0, 0, 0, 0, -1});
     history.graphs.fill(-32768); // shownGraphs (src/ui/history_window.c)
-    view.balloons.spider.index = -1;
     tables.dx = table<i8>({0, 1, 1, 1, 0, -1, -1, -1});
     tables.dy = table<i8>({-1, -1, 0, 1, 1, 1, 0, -1});
     // src/simulation/tables.c and the local movement tables in yard.c.

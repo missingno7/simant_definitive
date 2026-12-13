@@ -20,16 +20,18 @@ render/      scene lists and decoded resources -> caller-owned RGBA pixels
 resources/   original data files -> logical resources (tiles, sprites, sounds, text)
 oracle/      headless runner: vectors, replays, snapshots, checkpoints, first divergence
    |
-core/        deterministic game: state, RNG, simulation, schedule, commands,
-             logical presentation and audio operations
+reference/   DOS session, commands, logical desktop, comparisons and DOS saves
+   |
+core/        deterministic simulation, state, RNG and audio intentions
 ```
 
-C++20 libraries `simant_core`, `simant_resources`, `simant_audio`, `simant_render` and `simant_oracle`,
-with executables `simant` and `replay`. Dependencies point downward only. `simant_core` has no dependencies beyond
-the standard library, performs no I/O, reads no clock and holds no global state. Everything above it can be replaced without
-changing a game result.
+`simant_core` depends only on the standard library, performs no I/O, reads no
+clock and holds no global state. Its `Simulation` supports world generation
+and individual steps. `simant_reference` links it and extends the state with
+the DOS desktop. See [the engine split](engine.md) for the call boundaries,
+the core-only client's scope and the remaining product dependencies.
 
-## core
+## DOS reference session
 
 One `Game` value owns the complete state needed to continue a game deterministically:
 
@@ -41,21 +43,14 @@ One `Game` value owns the complete state needed to continue a game deterministic
 | RNG | the S LFSR and the R LCG, exactly as in the original |
 | schedule | simulation counters, logical clocks, outer-pass phase, deadlines |
 
-The core advances only when told to:
-
-* `apply(command)`: a semantic command (dig here, set speed, select tool, open the yard
-  view). Commands are game operations, not screen coordinates or key presses.
-* `advance(schedule input)`: one logical pass of the outer schedule. The schedule decides
-  whether a simulation step is admitted, which logical presentation operations run and in
-  which order. The reference profile reproduces the original outer loop
-  (`simant_recon/docs/scheduling.md`) so that runs can be compared with the original
-  step for step.
-* It emits logical events (sound requested, message posted, animation started, game
-  over). The frontend submits commands and declared logical inputs. Audio is output only.
+Call `submit` for reference commands and `begin_pass` and `finish_pass`
+for one logical pass. The session decides step admission and the order of
+logical presentation operations following `simant_recon/docs/scheduling.md`.
+It emits audio intentions, notifications and decisions.
 
 ### Playing through the public interface
 
-Link `simant_resources` (includes `simant_core`). The small driver in
+Link `simant_resources` (includes `simant_reference` and `simant_core`). The small driver in
 `tests/headless.cpp` uses these libraries alone. No display, oracle data, mixer or
 application initialization is needed.
 
@@ -138,7 +133,7 @@ The original draws, plays sound and simulates in the same routines: some drawing
 consumes simulation random numbers, changes saved state or gates a rule on what is on
 screen (`simant_recon/docs/presentation-effects.md`, 27 effect families). Here each such
 routine is split. Its logical part (RNG draws in the original order, state changes,
-admission condition) is an explicit operation in `core/`, run by the schedule. Its
+admission condition) runs in `reference/` or at a shared simulation call site. Its
 pixels belong to `render/`, which only reads scene lists. A headless run and a rendered run
 produce the same game.
 
@@ -179,8 +174,8 @@ session. Scripted WAV output uses the same mixer and logical request times.
 
 ### Clocks
 
-Physical time, frame rate and device timing never enter the core. The core knows
-simulation steps and logical ticks supplied by the schedule. `app/` converts real time into
+Physical time, frame rate and device timing never enter the core. The simulation receives
+explicit time inputs. The reference library charges logical polls. `app/` converts real time into
 schedule inputs; `oracle/` supplies them from a script.
 
 The application and replay share startup data, the scenario parser,
@@ -265,7 +260,7 @@ of every binding catches extra changes. Write-only destinations may be absent fr
 ### Scenario replays
 
 `simant/session.hpp` implements the sound-off `logical-v2` profile for Tutorial,
-Quick, Full and Experimental games. The core sets the reference geometry.
+Quick, Full and Experimental games. The reference library sets the logical geometry.
 The replay independently validates it against the original resources before
 applying `new_game` with startup seeds. At each pass head, call `submit` in file
 order. A true return from `begin_pass` means a step completed and the game can be
@@ -371,7 +366,7 @@ digest and stop status. To isolate a discrepancy, run each build with
 
 ## What is not here
 
-No DOS memory model, segments, heap handles, VGA registers, interrupt timing, overlay
+No general DOS memory model, segments, heap handles, VGA registers, interrupt timing, overlay
 manager or original window manager. Information those structures carried (which windows
 are open, which animation is running, what is queued) is kept as logical state. The
 original save format is read and written by a persistence module as a file format, not as

@@ -5,12 +5,11 @@
 #include "simant/spider.hpp"
 #include "simant/surface_ants.hpp"
 #include "simant/yellow_ant.hpp"
-#include "session_view.hpp"
 
 namespace simant {
 
 // recon: DoSimYard (src/simulation/yard.c)
-void do_sim_yard(Game& g, YardInput& input) {
+void do_sim_yard(Simulation& g, YardInput& input) {
     auto& yard = g.yard;
     g.clocks.yard_cycle++;
     if (g.clocks.yard_cycle >= 0x400) g.clocks.yard_cycle = 0;
@@ -26,21 +25,21 @@ void do_sim_yard(Game& g, YardInput& input) {
 }
 
 // recon: SendBoyMsg (src/simulation/yard.c)
-void send_boy_msg(Game& g, YardInput& input, i16 message) {
+void send_boy_msg(Simulation& g, YardInput& input, i16 message) {
     auto& yard = g.yard;
     // sink: native
     if (g.effects) return effect(g, "SendBoyMsg", {message});
     if (message <= 22) {
         // effect: rule yard-human-message
-        yard.boy_message_count = sample_mac_tick(g, input.action.edit) + i32{300};
+        yard.boy_message_count = g.animal_time(input.action.time) + i32{300};
         yard.boy_message = 1;
         yard.boy_message_offset = message;
-        if (g.input) post_human_message(g);
+        g.human_message();
     }
 }
 
 // recon: SimRain (src/simulation/yard.c)
-void sim_rain(Game& g, YardInput& input) {
+void sim_rain(Simulation& g, YardInput& input) {
     auto& yard = g.yard;
     if (g.surface.terrain_set != 1) {
         if (yard.rain == 0) {
@@ -60,7 +59,7 @@ void sim_rain(Game& g, YardInput& input) {
 }
 
 // recon: SimKidOutside (src/simulation/yard.c)
-void sim_kid_outside(Game& g, YardInput& input) {
+void sim_kid_outside(Simulation& g, YardInput& input) {
     auto& yard = g.yard;
     i16 v;
 
@@ -216,7 +215,7 @@ void sim_kid_outside(Game& g, YardInput& input) {
 }
 
 // recon: GetMowDir (src/simulation/yard.c)
-i16 get_mow_dir(Game& g, YardInput& input, i16 x, i16 y) {
+i16 get_mow_dir(Simulation& g, YardInput& input, i16 x, i16 y) {
     auto& yard = g.yard;
     i16 i, ny, nx;
 
@@ -236,7 +235,7 @@ i16 get_mow_dir(Game& g, YardInput& input, i16 x, i16 y) {
 }
 
 // recon: NotMowed (src/simulation/yard.c)
-i16 not_mowed(Game& g, i16 x, i16 y) {
+i16 not_mowed(Simulation& g, i16 x, i16 y) {
     auto& yard = g.yard;
     i16 bit;
 
@@ -255,7 +254,7 @@ i16 is_valid_yard(i16 x, i16 y) {
 }
 
 // recon: InitGrassMap (src/simulation/yard.c)
-void init_grass_map(Game& g) {
+void init_grass_map(Simulation& g) {
     auto& yard = g.yard;
     i16 i;
 
@@ -267,7 +266,7 @@ void init_grass_map(Game& g) {
 }
 
 // recon: SimKidInside (src/simulation/yard.c)
-void sim_kid_inside(Game& g, YardInput& input) {
+void sim_kid_inside(Simulation& g, YardInput& input) {
     auto& yard = g.yard;
     i16 x, y, frame;
     i16 i;
@@ -431,7 +430,7 @@ void sim_kid_inside(Game& g, YardInput& input) {
     yard.boy_y = y;
     yard.boy_frame = frame;
     // effect: rule human-text-and-audio
-    if (g.view.mode == 0 && g.view.yard_mode < 2) {
+    if (g.graphical_yard()) {
         if ((yard.node_count == 3 && yard.node_number == 20 && frame == 900) ||
             (yard.node_count == 1 && yard.node_number == 21 && frame == 903) ||
             (yard.node_count == 6 && yard.node_number == 20 && frame == 6) ||
@@ -480,11 +479,11 @@ void sim_kid_inside(Game& g, YardInput& input) {
         if ((g.creatures.spider.x >> 4) == i && (g.creatures.spider.y >> 4) == frame)
             kill_spider(g);
     }
-    if (g.type == game_type::full && g.player.plane == 1 && g.sim.rand4() == 0) yellow_death(g, 9, input.action);
+    if (g.type == game_type::full && g.player.plane == 1 && g.sim.rand4() == 0) g.on_death(9, input.action);
 }
 
 // recon: SimBird (src/simulation/yard.c)
-void sim_bird(Game& g) {
+void sim_bird(Simulation& g) {
     auto& yard = g.yard;
     i16 d;
 
@@ -522,7 +521,7 @@ void sim_bird(Game& g) {
         if (g.red.swarm_count > 0) g.red.swarm_count -= (g.red.swarm_count + 7) >> 3;
         if (g.red.stored_queens > 0) g.red.stored_queens -= (g.red.stored_queens + 7) >> 3;
         // effect: rule bird-and-dog-audio
-        if (g.view.mode == 0 && g.view.yard_mode < 2) {
+        if (g.graphical_yard()) {
             // effect: artifact bird-and-dog-audio
             if (g.sim.rand2() == 0) effect(g, "myBeginSound", {7, 0, 6});
         }
@@ -544,7 +543,7 @@ void sim_bird(Game& g) {
 }
 
 // recon: SimCat (src/simulation/yard.c)
-void sim_cat(Game& g, YardInput& input) {
+void sim_cat(Simulation& g, YardInput& input) {
     auto& yard = g.yard;
     i16 newX;
     i16 newY;
@@ -571,7 +570,7 @@ void sim_cat(Game& g, YardInput& input) {
                 yard.cat_frame = 1;
             }
             // effect: artifact cat-view-branch
-            if (g.view.mode == 0 && g.view.yard_mode < 2 && g.sim.rand64() == 0) {
+            if (g.graphical_yard() && g.sim.rand64() == 0) {
                 effect(g, "myBeginSound", {0xd, 0, 5});
                 // effect: rule cat-view-branch
                 return;
@@ -588,7 +587,7 @@ void sim_cat(Game& g, YardInput& input) {
                 if (u32(get_dis(yard.cat_x, yard.cat_y, yard.dog_x, yard.dog_y)) <= 0x960) {
                     yard.cat_on = 3;
                     yard.cat_frame = 20;
-                    if (g.view.mode == 0 && g.view.yard_mode < 2)
+                    if (g.graphical_yard())
                         effect(g, "myBeginSound", {0xe, 0, 5});
                 }
             }
@@ -604,11 +603,11 @@ void sim_cat(Game& g, YardInput& input) {
                 yard.cat_frame = 0;
                 yard.cat_on = 0;
                 // effect: rule cat-clock
-                yard.cat_delay = sample_mac_tick(g, input.action.edit) + i32{600};
+                yard.cat_delay = g.animal_time(input.action.time) + i32{600};
             }
         }
-    } else if (sample_mac_tick(g, input.action.edit) > yard.cat_delay) {
-        yard.cat_delay = sample_mac_tick(g, input.action.edit) + i32{200};
+    } else if (g.animal_time(input.action.time) > yard.cat_delay) {
+        yard.cat_delay = g.animal_time(input.action.time) + i32{200};
         // effect: rule cat-clock
         if (g.sim.rand16() == 0 || g.controls.global_key == 0x8d) {
             yard.cat_on = 1;
@@ -622,7 +621,7 @@ void sim_cat(Game& g, YardInput& input) {
 }
 
 // recon: SimDog (src/simulation/yard.c)
-void sim_dog(Game& g, YardInput& input) {
+void sim_dog(Simulation& g, YardInput& input) {
     auto& yard = g.yard;
     if (--yard.dog_turn_count < 0) {
         if (yard.cat_on != 0)
@@ -664,7 +663,7 @@ void sim_dog(Game& g, YardInput& input) {
 }
 
 // recon: FollowBoyDir (src/simulation/yard.c)
-i16 follow_boy_dir(Game& g, YardInput& input) {
+i16 follow_boy_dir(Simulation& g, YardInput& input) {
     auto& yard = g.yard;
     i16 dy;
     i16 dx;
@@ -692,7 +691,7 @@ i16 follow_boy_dir(Game& g, YardInput& input) {
 }
 
 // recon: FollowCatDir (src/simulation/yard.c)
-i16 follow_cat_dir(const Game& g) {
+i16 follow_cat_dir(const Simulation& g) {
     const auto& yard = g.yard;
     if (yard.dog_patch_x < 5) return 1;
     if (yard.dog_patch_x > 8) return 3;
@@ -701,27 +700,27 @@ i16 follow_cat_dir(const Game& g) {
 }
 
 // recon: MakeBark (src/simulation/yard.c)
-void make_bark(Game& g, YardInput& input, i16 kind, i16 level) {
+void make_bark(Simulation& g, YardInput& input, i16 kind, i16 level) {
     // sink: native
     if (!g.effects) effect(g, "MakeBark", {kind, level});
     auto& yard = g.yard;
     // effect: rule bird-and-dog-audio
-    if (g.view.mode == 0 && g.view.yard_mode < 2 &&
-        sample_mac_tick(g, input.action.edit) > yard.dog_bark_delay) {
+    if (g.graphical_yard() &&
+        g.animal_time(input.action.time) > yard.dog_bark_delay) {
         switch (kind.raw()) {
         case 0:
         case 2: effect(g, "myBeginSound", {0x17, 0, level}); break;
         case 1: effect(g, "myBeginSound", {0x15, 0, level}); break;
         case 3: effect(g, "myBeginSound", {0x16, 0, level}); break;
         }
-        const i32 now = sample_mac_tick(g, input.action.edit);
+        const i32 now = g.animal_time(input.action.time);
         // effect: artifact bird-and-dog-audio
         yard.dog_bark_delay = now + g.sim.below(30) + 60;
     }
 }
 
 // recon: FootFall (src/simulation/yard.c)
-void foot_fall(Game& g, i16 x, i16 y, ActionInput& action) {
+void foot_fall(Simulation& g, i16 x, i16 y, StepInput action) {
     auto& yard = g.yard;
     i16 i, j, a, x2, y2;
 
@@ -747,7 +746,7 @@ void foot_fall(Game& g, i16 x, i16 y, ActionInput& action) {
                             clear_surface_slot(g.surface, a);
                         }
                     } else
-                        yellow_death(g, 5, action);
+                        g.on_death(5, action);
                 }
             }
         }
@@ -755,12 +754,12 @@ void foot_fall(Game& g, i16 x, i16 y, ActionInput& action) {
     if (g.creatures.spider.user_x >= x && g.creatures.spider.user_x < x2 &&
         g.creatures.spider.user_y >= y && g.creatures.spider.user_y < y2) {
         kill_spider(g);
-        if (g.player.mode == 1) yellow_death(g, 5, action);
+        if (g.player.mode == 1) g.on_death(5, action);
     }
 }
 
 // recon: MowerFall (src/simulation/yard.c)
-void mower_fall(Game& g, i16 /*x*/, i16 /*y*/, ActionInput& action) {
+void mower_fall(Simulation& g, i16 /*x*/, i16 /*y*/, StepInput action) {
     i16 i;
 
     if (g.type == game_type::tutorial) return;
@@ -773,11 +772,11 @@ void mower_fall(Game& g, i16 /*x*/, i16 /*y*/, ActionInput& action) {
         }
     }
     if (g.creatures.spider.enabled != 0 && g.sim.rand4() != 0) kill_spider(g);
-    if (g.player.mode <= 1 && g.player.plane == 1 && g.sim.rand4() != 0) yellow_death(g, 6, action);
+    if (g.player.mode <= 1 && g.player.plane == 1 && g.sim.rand4() != 0) g.on_death(6, action);
 }
 
 // recon: MaintainSwarm (src/simulation/yard.c)
-void maintain_swarm(Game& g) {
+void maintain_swarm(Simulation& g) {
     i16 n;
 
     n = g.black.swarm_count;
@@ -804,7 +803,7 @@ void maintain_swarm(Game& g) {
 }
 
 // recon: SimColonies (src/simulation/yard.c)
-void sim_colonies(Game& g, const YardViewInput* payoff) {
+void sim_colonies(Simulation& g, const YardViewInput* payoff) {
     auto& yard = g.yard;
     i16 patches, b, y, r;
     i16 x;
@@ -892,8 +891,8 @@ void sim_colonies(Game& g, const YardViewInput* payoff) {
     if (g.type != game_type::full) return;
     if (yard.red_colonies == 0 && g.red.previous_colonies != 0) {
         effect(g, "myBeginSong", {0x4e22, 0x7e});
-        forced_picture(g, 10052);
-        if (!yard.for_sale) forced_picture(g, 10055);
+        g.on_forced_picture(10052);
+        if (!yard.for_sale) g.on_forced_picture(10055);
     }
     g.black.previous_colonies = yard.black_colonies;
     g.red.previous_colonies = yard.red_colonies;
@@ -903,28 +902,28 @@ void sim_colonies(Game& g, const YardViewInput* payoff) {
         yard.boy_here = 0;
         yard.boy_frame = -1;
         effect(g, "myBeginSong", {0x4e23, 0x7e});
-        forced_picture(g, 10054);
-        if (yard.red_colonies) forced_picture(g, 10053);
+        g.on_forced_picture(10054);
+        if (yard.red_colonies) g.on_forced_picture(10053);
     }
     // effect: rule full-game-payoff-view
     if (yard.for_sale != 0 && yard.red_colonies == 0) {
         effect(g, "myBeginSong", {0x4e25, 0x7e});
-        forced_picture(g, 10057);
+        g.on_forced_picture(10057);
         g.over = 1;
         g.black_won = 1;
-        draw_sim_payoff(g, payoff);
+        g.on_payoff(payoff);
         return;
     }
     if (yard.black_colonies < 2 && g.black.castes[5] == 0 && g.black.castes[0] == 0 &&
         g.black.castes[3] == 0 && g.black.castes[4] == 0) {
         g.over = 1;
         g.black_won = 0;
-        forced_picture(g, 10056);
+        g.on_forced_picture(10056);
     }
 }
 
 // recon: GetNearbyPatches (src/simulation/yard.c)
-i16 get_nearby_patches(const Game& g, i16 x, i16 y) {
+i16 get_nearby_patches(const Simulation& g, i16 x, i16 y) {
     const auto& yard = g.yard;
     // Unsigned offsets exclude north and west. The final two entries both count self.
     i16 i, count, px, py;
@@ -942,7 +941,7 @@ i16 get_nearby_patches(const Game& g, i16 x, i16 y) {
 }
 
 // recon: Reproduce (src/simulation/yard.c)
-void reproduce(Game& g, i16 x, i16 y, i16 colony) {
+void reproduce(Simulation& g, i16 x, i16 y, i16 colony) {
     auto& yard = g.yard;
     i16 nx;
     i16 ny;
@@ -964,7 +963,7 @@ void reproduce(Game& g, i16 x, i16 y, i16 colony) {
 }
 
 // recon: StartMigrate (src/simulation/yard.c)
-void start_migrate(Game& g, i16 x, i16 y) {
+void start_migrate(Simulation& g, i16 x, i16 y) {
     auto& yard = g.yard;
     yard.migrate_y = (y - 0x42) / 10;
     yard.migrate_x = (x + y - 0xee) / 28;
@@ -982,7 +981,7 @@ void start_migrate(Game& g, i16 x, i16 y) {
 }
 
 // recon: EndMigrate (src/simulation/yard.c)
-void end_migrate(Game& g, i16 x, i16 y) {
+void end_migrate(Simulation& g, i16 x, i16 y) {
     auto& yard = g.yard;
     i16 sum, half;
     i16 nx;

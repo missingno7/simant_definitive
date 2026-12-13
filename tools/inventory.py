@@ -76,7 +76,7 @@ def tagged(source):
 
 def source_index():
     definitions, guards = defaultdict(list), {}
-    for folder in ("core", "app", "oracle", "resources", "render", "audio"):
+    for folder in ("core", "reference", "app", "oracle", "resources", "render", "audio"):
         for path in sorted((ROOT / folder).rglob("*")):
             if path.suffix not in {".hpp", ".cpp"}:
                 continue
@@ -84,7 +84,7 @@ def source_index():
             source = path.read_text(encoding="utf-8")
             for name, tag in tagged(source):
                 definitions[key + "#" + name].append(tag)
-            if folder == "core":
+            if folder in ("core", "reference"):
                 for kind, _, line, fn, msg, detail in stops.scan(key, source, None):
                     if kind in {"excluded", "missing"}:
                         guards[f"stop:{key}:{line}"] = (kind, fn, msg, detail)
@@ -412,7 +412,7 @@ def headless_tests(cases):
                    "if (g.sim != baseline->sim || g.runtime != baseline->runtime) throw Fault",
                    "if (!g.audio_trace || g.audio_trace->calls != trace.calls) throw Fault",
                    "if (g.audio != baseline->audio) throw Fault")),
-        (cpp((ROOT / "core/include/simant/presentation.hpp").read_text(encoding="utf-8")),
+        (cpp((ROOT / "core/include/simant/step.hpp").read_text(encoding="utf-8")),
          ("struct Call {std::string_view api; Array<i32,6> args; std::size_t count{};"
           "bool music{},effects{}; u32 tick; friend bool operator==(const Call&, const Call&) = default;",)),
     ):
@@ -481,7 +481,7 @@ def scenario_operations(script):
 
 def check_records(records):
     """Compare the byte ranges, including the offset inside HistGraphColors."""
-    source = (ROOT / "core/src/persistence.cpp").read_text(encoding="utf-8")
+    source = (ROOT / "reference/src/persistence.cpp").read_text(encoding="utf-8")
     table = source.partition("constexpr Record records[] = {")[2].partition("};")[0]
     entries = re.findall(r'\{\s*"(\w+)"\s*,\s*(\d+)(?:\s*,\s*(\d+))?\s*\}', table)
     if len(entries) != len(records):
@@ -599,7 +599,7 @@ def validate(data, definitions, guards, package):
                 require(any("fn:" + tag in original for tag in definitions.get(ref, [])),
                         f"{ref} needs a definition with a matching // recon: tag")
             else:
-                require(re.fullmatch(r"(core|app|oracle|resources|render|audio)/[\w/]+\.(cpp|hpp)", ref)
+                require(re.fullmatch(r"(core|reference|app|oracle|resources|render|audio)/[\w/]+\.(cpp|hpp)", ref)
                         and (ROOT / ref).is_file(), f"unknown source {ref}")
         claims = row["verified"]
         require(claims and ("none" not in claims or len(claims) == 1), "invalid verification")

@@ -1,4 +1,4 @@
-#include "../../core/src/session_internal.hpp"
+#include "../../reference/src/session_internal.hpp"
 // Persistent peer of sim_compare.py. Frames contain inputs only. The state line
 // is hex in binding order, low byte first, independent of host integer layout.
 #include <algorithm>
@@ -548,7 +548,7 @@ static void call(Game& g, const std::string& fn, const std::vector<i16>& args,
     else if (fn == "DoAntSim") {
         if (input.front == Window::yard) g.schedule.windows = {Window::yard};
         g.schedule.relocation_choices = points(0);
-        do_ant_sim(g, yard_input, end);
+        do_ant_sim(g, yard_input, end ? &*end : nullptr);
         if (g.schedule.relocating) throw Fault("DoAntSim: missing populated patch");
         if (!g.schedule.relocation_choices.empty()) throw Fault("DoAntSim: unused selection");
     }

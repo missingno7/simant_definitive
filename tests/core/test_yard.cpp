@@ -1,6 +1,7 @@
 #include <array>
 
 #include "check.hpp"
+#include "simant/presentation.hpp"
 #include "simant/binding.hpp"
 #include "simant/strategy.hpp"
 #include "simant/yard.hpp"

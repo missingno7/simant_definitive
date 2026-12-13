@@ -1,6 +1,7 @@
 // Driver for worldgen_compare.py: prints every binding before and after one call.
 #include <iostream>
 #include "simant/binding.hpp"
+#include "simant/presentation.hpp"
 #include "simant/world_generation.hpp"
 using namespace simant;
 void dump(const Game& g) {

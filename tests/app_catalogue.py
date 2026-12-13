@@ -19,7 +19,7 @@ EXCLUDED = {
 
 
 def enum(file, name):
-    text = (ROOT / "core/include/simant" / file).read_text()
+    text = (ROOT / "reference/include/simant" / file).read_text()
     block = re.search(r"enum class " + name + r" \{([^}]+)}", text)[1]
     return [word.strip() for word in block.split(",")]
 

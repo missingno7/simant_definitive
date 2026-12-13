@@ -2950,8 +2950,8 @@ def main(library, *only):
     with tempfile.TemporaryDirectory(dir=Path(library).parent) as tmp:
         exe = Path(tmp) / "sim_compare.exe"
         subprocess.run(["g++", "-std=c++20", "-O1", "-Wall", "-Wextra", "-Werror",
-                        "-Icore/include", Path(__file__).with_suffix(".cpp"),
-                        library, "-o", exe], check=True)
+                        "-Icore/include", "-Ireference/include", Path(__file__).with_suffix(".cpp"),
+                        Path(library).parent.parent / "reference/libsimant_reference.a", library, "-o", exe], check=True)
         compare(exe, only)
 
 

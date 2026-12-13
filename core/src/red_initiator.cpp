@@ -8,7 +8,7 @@
 namespace simant {
 
 // recon: MakeRedInitiator (src/simulation/red_initiator.c)
-void make_red_initiator(Game& g) {
+void make_red_initiator(Simulation& g) {
     auto& ants = g.surface.ants;
     i16 index;
 
@@ -31,7 +31,7 @@ void make_red_initiator(Game& g) {
 }
 
 // recon: DoRedInitiator (src/simulation/red_initiator.c)
-void do_red_initiator(Game& g, i16 i, ActionInput& action) {
+void do_red_initiator(Simulation& g, i16 i, StepInput action) {
     auto& ants = g.surface.ants;
     i16 y;
     i16 x;
@@ -83,7 +83,7 @@ void do_red_initiator(Game& g, i16 i, ActionInput& action) {
 }
 
 // recon: GetNewRedTask (src/simulation/red_initiator.c)
-void get_new_red_task(Game& g) {
+void get_new_red_task(Simulation& g) {
     i16 redPopulation;
 
     unrecruit_red(g);
@@ -115,7 +115,7 @@ void get_new_red_task(Game& g) {
 }
 
 // recon: GetRedBestDirs (src/simulation/red_initiator.c)
-i16 get_red_best_dirs(const Game& g, i16 plane, i16 x, i16 y, i16 a, i16 b) {
+i16 get_red_best_dirs(const Simulation& g, i16 plane, i16 x, i16 y, i16 a, i16 b) {
     i16 best;
     i16 fallback;
     i16 threshold;

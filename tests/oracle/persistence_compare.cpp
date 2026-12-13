@@ -1,4 +1,4 @@
-#include "../../core/src/session_internal.hpp"
+#include "../../reference/src/session_internal.hpp"
 // Driver for persistence_compare.py. Inputs are resources, seeds, scenario
 // parameters and (for capture tests) a save file, never DOS comparison results.
 #include <iostream>
@@ -8,6 +8,7 @@
 #include "simant/random.hpp"
 #include "simant/session.hpp"
 #include "simant/world_generation.hpp"
+#include "simant/presentation.hpp"
 
 namespace {
 using namespace simant;
