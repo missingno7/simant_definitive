@@ -72,6 +72,7 @@ struct Reader {
     }
 };
 
+Bytes load(const std::filesystem::path& file);
 Bytes lzss(Reader input, Word length);
 Value payload(Reader r);
 Value graphic(Reader r);

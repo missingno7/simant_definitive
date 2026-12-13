@@ -10,6 +10,7 @@
 namespace simant::resources {
 namespace fs = std::filesystem;
 using detail::Reader;
+using detail::load;
 
 Error::Error(const fs::path& path, const std::optional<Key>& identity, const std::string& reason)
     : std::runtime_error(path.string() + (identity ? " kind " + std::to_string(identity->kind)
@@ -50,8 +51,7 @@ Bytes detail::lzss(Reader input, Word length) {
     return result;
 }
 
-namespace {
-Bytes load(const fs::path& file) {
+Bytes detail::load(const fs::path& file) {
     std::error_code ec;
     const auto size = fs::file_size(file, ec);
     if (ec) throw Error(file, {}, "readable file (" + ec.message() + ")");
@@ -66,6 +66,7 @@ Bytes load(const fs::path& file) {
     return data;
 }
 
+namespace {
 // docs/formats.md, Resource database container, DBRecall flags before the hook.
 Value recall(Reader stored, Byte flags) {
     if (stored.data.empty()) {
