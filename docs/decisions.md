@@ -240,7 +240,75 @@ contract is complete.
 The DOS whole-image match and the remaining non-exact functions are paused unless a
 specific engine question needs them.
 
+## D18. The engine contract (owner, 2026-12-13)
+
+Acceptance criteria for the engine, applied as the migration proceeds, not a reason to
+rewrite verified algorithms. The measure: with the product frontend deleted, another
+developer builds a completely different SimAnt interface from the public engine API and
+the decoded assets alone, without reading the reconstruction, touching simulation
+algorithms, interpreting historical draw lists or reproducing hidden presentation state.
+
+1. **Small public API.** One coherent product interface. It exposes no historical window
+   state, keyboard flags, reference input samples, sprite indices or DOS memory layout.
+   Public commands, coordinates, planes, entities, events and results use domain types;
+   the original numeric types stay internal.
+2. **Hooks are transitional.** The virtual hooks on `Simulation` (55 at commit `3f4efd5`)
+   are replaced by typed events, explicit inputs and pending decisions; what remains is a
+   narrow compatibility mechanism for the reference library.
+3. **State is separated**: mutable simulation state, immutable tables, presentation
+   preferences, historical compatibility data.
+4. **Stable entity identities** survive compaction and movement between lists, with
+   defined semantics for death, reproduction, body exchange, replacement and patch
+   transitions. Iteration order, targeting and the storage model are not changed for it.
+5. **No bypass.** A client cannot skip gameplay validation or break invariants through
+   the product API. Availability and execution share one validation; a refusal carries a
+   reason; a stale or invalid reference is handled safely.
+6. **Native persistence** is deterministic and complete: pending decisions and commands,
+   identities, clocks, both generator states.
+7. **The product does not depend on the reference library**, directly or transitively
+   (resources, rendering, audio, frontend). A product-only build configuration proves it.
+8. **The product engine is tested directly**: determinism, invalid commands, malformed
+   saves, long deterministic runs, sanitizers; not mainly through the historical `Game`.
+9. No generic engine framework, no ECS, no speculative abstraction.
+
+A focused maintainability and API review happens once the engine is functional and before
+substantial frontend development resumes.
+
+## D19. The engine serves any modern interface (owner, 2026-12-13)
+
+1. **No assumed interface.** No primary or active view, viewport size, active window,
+   control arrangement, camera, zoom or render rate; the player may watch every plane,
+   the yard and statistics at once. Gameplay context is told apart from presentation
+   context.
+2. **Semantic observation of everything the simulation represents**: terrain, tunnels,
+   entrances and obstacles; food, eggs, stones; each ant with caste, colony, activity,
+   direction and load; the controlled ant with orders, movement state and available
+   actions; other creatures; weather and events; pheromone fields with their real
+   intensities; colony behaviour, production, population and resources; yard and house
+   progress; history, statistics, score, tutorial. Nothing is invented to enrich the API.
+3. **Transitions are stated, not guessed.** For interpolation at any frame rate the
+   engine says what happened between two steps: ordinary movement, relocation, change of
+   plane, creation, removal, change of direction or activity, combat, death, change of the
+   controlled body, world regeneration and patch transition. No second, continuous
+   simulation.
+4. **Layers, not draw lists.** Terrain, objects, entities, pheromones, environment and
+   overlays are independently available. The original draw lists and renderer are
+   historical reference, not the access path.
+5. **Semantic events** with entities, places, causes and step: what happened, never which
+   dialog, redraw or animation to run. Transient events, persistent state and mandatory
+   player decisions are distinct.
+6. **Actions are asked for by subject**: what can be done now with this entity, cell,
+   colony or patch, by game rules, addressed directly with semantic parameters.
+7. **Frontend state stays in the frontend**: tracking, tabs, graph colours, sorting,
+   units, layout. Tutorials keep their objectives and progression without requiring a
+   particular historical window or button.
+8. **Checked by small, deliberately different clients** on the public API only: a
+   headless command client, a world inspector over every plane, an entity tracker, a
+   statistics/events/actions observer without rendering, and a multi-view client that
+   issues commands.
+9. The frontend technology stays open (D16) and does not shape the engine.
+
 ## Owner decisions
 
-D1 (language), D6 (presentation), D7 (logical view), D8 (desktop first, chatter default), D9 (one sound-independent timeline), D10 (audio boundary) and D11 to D17 (engine-first direction, 2026-12-13) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
+D1 (language), D6 (presentation), D7 (logical view), D8 (desktop first, chatter default), D9 (one sound-independent timeline), D10 (audio boundary) and D11 to D19 (engine-first direction and engine contract, 2026-12-13) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
 evidence, alternatives and a recommendation.

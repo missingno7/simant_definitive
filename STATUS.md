@@ -74,28 +74,30 @@ Published since the reimplementation started, each with a verifier in the gate:
 
 ## Work queue
 
-The owner's direction of 2026-12-12 (AGENTS.md "What we are building", decision D6) sets six
-phases. The simulation foundation is verified as the tables above say; the application of
-the rows above is the working reference frontend, not the product.
+Direction since 2026-12-13: engine first (decisions D11 to D19). The primary deliverable is
+a complete, deterministic, presentation-independent SimAnt engine; the DOS session is a
+development-only reference library; frontend polish, the frontend technology choice and
+DOS whole-image matching are paused. The six design phases of 2026-12-12 are done as far as
+the working frontend prototype (`game/`), which stays a client, not the product.
 
-| Phase | Content | State |
+| Step | Content | State |
 |---|---|---|
-| 1 | Audit against the reconstruction: [docs/inventory.md](docs/inventory.md), generated from `docs/inventory.json` and validated against the pinned export by `tools/check.py`: 589 items in classes 1 to 4 (217/308/18/46) | Done. The inventory counts 511 implemented, 33 partial, 9 missing and 36 not applicable. Six essential simulation items and 33 player-facing items are partial or missing. See [gaps and verification limits](docs/inventory.md#gaps-and-verification-limits). |
-| 2 | Presentation-independent interface of `core/`: command catalogue with checked admission (`simant/catalogue.hpp`, `availability.cpp`), requests and answers (`requests.cpp`), read-only observation (`simant/observe.hpp`), content (`simant/content.hpp`), semantic identities in scenes; logical view state kept explicit with every presentation effect tagged rule or artifact ([docs/view-effects.md](docs/view-effects.md), decision D7) | Done and verified as the table above says. Open: admission is stricter than the original in the cases listed under "Next in this repository" |
-| 3 | The player's tasks, information needs and decisions, studied independently of the original's windows | Done: [docs/design/player-experience.md](docs/design/player-experience.md), written by an independent agent: tasks mapped to all 132 commands, ten principles checkable on a screenshot, four directions (Ant Farm, Six Legs, Backyard, Observatory) each for mouse and touch, 31 screens as moments of real play |
-| 4 | Several substantially different design directions as prototypes with real data and assets (`tools/design_kit.py`, `tools/shots.py`; four directions A to D, rendered at seven sizes) | Done |
-| 5 | Independent visual review on screenshots, iteration, selection | Done: [docs/design/selection.md](docs/design/selection.md). Three rounds with eight independent reviewers; A and C rejected, B and D merged into one design (`design/prototype/`), signed off as "ready after the listed fixes", fixes made. The prototype is a mock-up; the first native screenshots go to independent reviewers again |
-| 6 | The selected design implemented natively on the interface of phase 2 (high-DPI, resizable, fullscreen, world zoom and UI scale independent), all functionality verified through it | Next: text rendering technology, then the frontend |
+| 1 | Simulation separated from the DOS session (`simant_core`, `simant_reference`), no behaviour change | Done, `a6495ff` |
+| 2 | Gameplay operations, tutorial logic, combat, death, birth and state observation in `simant_core` | Done, `3f4efd5`; a bare simulation plays a Quick game to an outcome |
+| 3 | Product engine (`engine/`): one step-derived clock, each decided rule (D12, D13, D15) a named policy with its own test, direct determinism and soak tests, event frequencies against the DOS schedule | In progress |
+| 4 | Public API (D18.1, D19.1/2/5/6): domain types, actions by subject with shared validation and reasons, typed events, pending decisions as values; hooks reduced to a narrow compatibility mechanism (D18.2); state separated (D18.3) | Next |
+| 5 | Stable entity identities and transition records for interpolation (D18.4, D19.3); layered world observation with real pheromone intensities (D19.4) | After 4 |
+| 6 | Native persistence with exact continuation; legacy import with derived generator states (D18.6) | After 5 |
+| 7 | Product-only build: resources, rendering, audio and the frontend off `simant_reference`; a configuration without reference and oracle (D18.7) | Can start after 4 |
+| 8 | Five small clients on the public API only (D19.8) | After 5 |
+| 9 | Quality gate: sanitizers, malformed saves, invalid commands, long deterministic runs (D18.8) | Alongside 6 to 8 |
+| 10 | Focused maintainability and API review; then the frontend technology reassessment (D16) | Before frontend work resumes |
 
-**Next in this repository**
-- Command admission against the original's handlers (found by the inventory update): mass
-  recruitment refused in a mode `YellowCommand` allows; spider control and ordinary
-  inspection refused on planes or modes the original accepts; an extra Full Game check on
-  mating flight, queen mode and patch selection; pick up and drop not distinguishable by
-  availability; cards 129 and 160 content handling.
-- A follower count and the colony warning threshold in observation.
-- A resumable save of our own (the original format does not carry the random generators
-  or clocks); whether players need it is part of phase 3.
+Measured against D18 and D19 at `3f4efd5`: `Simulation` has 55 virtual hooks and all state
+public; observation is by list number and slot with original integer types; there is no
+entity identity, no transition record, no typed event stream; `simant_resources`,
+`simant_render` and the `game/` frontend link `simant_reference`, and `app/` links the
+oracle; almost every test of gameplay runs through the reference `Game`.
 
 **Next in the reconstruction**
 
@@ -106,7 +108,7 @@ the rows above is the working reference frontend, not the product.
     reader; a canonical name for the C runtime generator state (`DGROUP:7BBE`); adjacency
     findings E01-E04; the 20 saved bytes of `HistGraphColors` that no known code reads.
 
-**Historical debt not needed here**
+**Historical debt not needed here** (paused, D17)
 Five non-exact functions as byte matches, 11 steering constructs, storage owners, layout,
 the linker.
 
