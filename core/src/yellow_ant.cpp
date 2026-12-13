@@ -100,7 +100,7 @@ void do_ant_move_y(Simulation& g, StepInput input) {
             oldplane = p.plane;
             enter_nest(g, input.time);
             if (p.goal_plane != oldplane || p.goal_x != x || p.goal_y != y ||
-                g.showing_plane(p.plane))
+                (!g.rules().finish_crossing && g.showing_plane(p.plane)))
                 goto done;
             if (g.controls.autotrack == 0) g.on_track(input.time);
             goto moved;
@@ -111,7 +111,8 @@ void do_ant_move_y(Simulation& g, StepInput input) {
         edit_and_map_update_draw(g, input.time);
         oldplane = p.plane;
         exit_nest(g, input.time);
-        if (p.goal_plane != oldplane || p.goal_x != x || p.goal_y != y || g.showing_plane(p.plane))
+        if (p.goal_plane != oldplane || p.goal_x != x || p.goal_y != y ||
+            (!g.rules().finish_crossing && g.showing_plane(p.plane)))
             goto done;
         if (g.controls.autotrack == 0) g.on_track(input.time);
         goto moved;
@@ -512,7 +513,7 @@ void yellow_fight(Simulation& g, i16 list, i16 index, StepInput input) {
         clear_life(g, list, x, y, life);
         const i16 type = get_winner(g, p.type, life);
         if (p.type != type) g.on_track(input.time);
-        g.on_fight(input, 0x70, 0);
+        if (!g.rules().omit_fight_frames) g.on_fight(input, 0x70, 0);
         if (p.type == type) {
             set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0xff);
             if (list <= 1) dead_ant_here(g, x, y, life & 0x80);
@@ -599,6 +600,7 @@ void finish_birth(Simulation& g, i16 x, i16 y, i16 type, i16 mode) {
 
 // recon: SetAlarmDropState (src/ui/yellow_commands.c)
 void set_alarm_drop_state(Simulation& g, i16 state, i16 quiet) {
+    if (!quiet && g.reject_yellow_command()) return;
     if (state) {
         if (g.player.plane == 1 && g.player.mode == 0) {
             g.on_alarm(state);
@@ -671,13 +673,17 @@ void yellow_birth(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, St
 
 // recon: YellowDeath (src/ui/yellow_commands.c)
 void yellow_death(Simulation& g, i16 cause, StepInput input) {
+    if (g.rules().cancel_tools_on_death) {
+        if (g.controls.tool == game_tool::life_transfer) end_life_transfer_mode(g);
+        else if (g.controls.tool == game_tool::spider_target) end_target_mode(g);
+    }
     auto& p = g.player;
     g.on_body_transition(false);
     g.on_default_prompt();
     release_cargo(g, input.modifiers);
     g.on_track(input.time);
     edit_and_map_update_draw(g, input.time);
-    if (cause >= 7 && cause < 10)
+    if (!g.rules().omit_insanity_frames && cause >= 7 && cause < 10)
         g.on_insanity(input);
     g.on_body_transition(false);
     // effect: artifact modal-rng
@@ -695,7 +701,7 @@ void yellow_death(Simulation& g, i16 cause, StepInput input) {
         if (g.controls.picture_dialogs) g.on_predator(input, cause);
         ++g.black.eaten;
         song();
-        g.on_fight(input, p.type, cause);
+        if (!g.rules().omit_fight_frames) g.on_fight(input, p.type, cause);
         break;
     case 3:
     case 4:
@@ -730,7 +736,7 @@ void yellow_death(Simulation& g, i16 cause, StepInput input) {
         break;
     case 10:
         ++g.black.killed;
-        g.on_fight(input, p.type, 10);
+        if (!g.rules().omit_fight_frames) g.on_fight(input, p.type, 10);
         dialog(9156, 10045);
         break;
     }
@@ -761,6 +767,11 @@ void yellow_death(Simulation& g, i16 cause, StepInput input) {
         }
         // stop: invalid
         if (g.type != game_type::experimental) throw Fault("YellowDeath: unknown game type");
+        if (g.rules().allow_empty_experiment) {
+            p.mode = 2;
+            reset_yellow_vars(g, p.plane, p.x, p.y);
+            return;
+        }
         // YellowDeath.experimental-empty. The stack check left its return
         // IP at BP-4. No successful search replaced the low byte.
         life = 0x2c;

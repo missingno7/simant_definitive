@@ -267,7 +267,8 @@ void move_spider(Simulation& g, StepInput input) {
             spider.burp_count = 10;
             // effect: rule in-step-sound-rng
             // effect: artifact in-step-sound-rng
-            if (g.controls.silly && !g.sim.rand2()) effect(g, "myBeginSound", {10, 0, 10});
+            if (!g.rules().omit_chatter_roll && g.controls.silly && !g.sim.rand2())
+                effect(g, "myBeginSound", {10, 0, 10});
         }
         dead_ant_here(g, d, r, spider.corpse_base);
     done:
@@ -393,6 +394,7 @@ i16 spider_found_ant(const Simulation& g) {
 // recon: SpiderScan (src/simulation/spider.c)
 i16 spider_scan(Simulation& g, StepInput input) {
     auto& spider = g.creatures.spider;
+    if (g.rules().skip_dying_scan && spider.mode == 5) return -1;
     i16 dir = ((spider.direction - 2) & 7) << 5;
     i16 sx = spider.x >> 4;
     i16 sy = spider.y >> 4;

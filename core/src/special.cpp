@@ -132,6 +132,7 @@ bool special_command(Simulation& g, Cheat cheat, i16 side, StepInput a) {
             make_new_hole(g, cheat == Cheat::open_black_nest ? Side::black : Side::red, i);
         break;
     case Cheat::create_black_queen: case Cheat::create_red_queen: {
+        if (g.rules().require_queen_space && (!valid_nest(p.x, p.y) || p.x > 61)) return false;
         // CheatKeys.queen-right-edge also admits surface and retained Experimental coordinates.
         if (!valid_surface(p.x, p.y))
             // stop: invalid

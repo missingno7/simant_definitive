@@ -9,9 +9,28 @@ endfunction()
 simant_test(test_simulation core/test_simulation.cpp)
 target_link_libraries(test_simulation PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,simant_core>")
 add_test(NAME test_core_dependencies COMMAND "${CMAKE_COMMAND}"
+    "-Dengine_links=$<TARGET_PROPERTY:simant_engine,LINK_LIBRARIES>"
+    "-Dengine_interface=$<TARGET_PROPERTY:simant_engine,INTERFACE_LINK_LIBRARIES>"
     "-Dlinks=$<TARGET_PROPERTY:simant_core,LINK_LIBRARIES>"
     "-Dinterface=$<TARGET_PROPERTY:simant_core,INTERFACE_LINK_LIBRARIES>"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/core/dependencies.cmake")
+
+simant_test(test_engine engine/test_engine.cpp)
+target_link_libraries(test_engine PRIVATE simant_engine)
+
+simant_test(test_engine_rules engine/test_rules.cpp)
+target_link_libraries(test_engine_rules PRIVATE simant_engine simant_reference)
+
+simant_test(test_engine_causal engine/test_causal.cpp)
+target_link_libraries(test_engine_causal PRIVATE simant_engine simant_resources)
+target_compile_definitions(test_engine_causal PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
+set_tests_properties(test_engine_causal PROPERTIES SKIP_RETURN_CODE 77)
+
+add_executable(engine_soak engine/soak.cpp)
+target_link_libraries(engine_soak PRIVATE simant_engine simant_resources)
+target_compile_definitions(engine_soak PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
+add_test(NAME test_engine_soak COMMAND engine_soak --smoke)
+set_tests_properties(test_engine_soak PROPERTIES SKIP_RETURN_CODE 77)
 
 simant_test(test_num core/test_num.cpp)
 target_link_libraries(test_num PRIVATE simant_core)

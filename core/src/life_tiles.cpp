@@ -396,6 +396,7 @@ void edit_and_map_update_draw(Simulation& g, StepTime input) {
 
 // recon: TargetAnt (src/simulation/life_tiles.c)
 void target_ant(Simulation& g) {
+    if (g.reject_yellow_command()) return;
     if (g.controls.tool == game_tool::spider_target) {
         end_target_mode(g);
         return;
@@ -413,6 +414,7 @@ void end_target_mode(Simulation& g) {
 
 // recon: StartLifeTransfer (src/simulation/life_tiles.c)
 void start_life_transfer(Simulation& g) {
+    if (g.reject_yellow_command()) return;
     if (g.controls.tool == game_tool::life_transfer) {
         end_life_transfer_mode(g);
         return;
@@ -461,12 +463,17 @@ i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y, std::optional<u8> m
     i16 life_field;
     i16 u;
 
+    auto override_allowed = [&] {
+        return !g.rules().restrict_exchange && (keyboard_flags(modifiers) & 8) &&
+               (keyboard_flags(modifiers) & 3);
+    };
     life = get_life(g, plane, x, y);
     if (life <= 0) {
         if (plane != 1) return 0;
         if (u32(get_dis(x * 16 + 8, y * 16 + 8, g.creatures.spider.x, g.creatures.spider.y)) >=
             0x200)
             return 0;
+        if (g.rules().keep_controlled_spider && g.player.mode == 1) return 1;
         new_life = (g.player.type & 0x78) >> 3;
         egg = 0;
         if (g.player.type & 8) {
@@ -531,12 +538,11 @@ i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y, std::optional<u8> m
         }
         new_life = (u << 3) | g.player.direction | (life & 0x80);
         if (life & 0x80) {
-            if (!(keyboard_flags(modifiers) & 8) || !(keyboard_flags(modifiers) & 3)) return 0;
+            if (!override_allowed()) return 0;
         }
         c = (life & 0x78) >> 3;
         if (c <= 0 || c > 0xd || c == 0xa || c == 0xb) {
-            if (!(keyboard_flags(modifiers) & 8) || !(keyboard_flags(modifiers) & 3) ||
-                !g.controls.special_actions) return 0;
+            if (!override_allowed() || !g.controls.special_actions) return 0;
         }
         if (c == 5 || c == 9)
             life = (g.tables.uncarry[(life & 0x78) >> 3] << 3) | (life & 7);
@@ -564,12 +570,11 @@ i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y, std::optional<u8> m
         i16 c;
 
         if (life & 0x80) {
-            if (!(keyboard_flags(modifiers) & 8) || !(keyboard_flags(modifiers) & 3)) return 0;
+            if (!override_allowed()) return 0;
         }
         c = (life & 0x78) >> 3;
         if (c <= 0 || c > 0xd || c == 0xa || c == 0xb) {
-            if (!(keyboard_flags(modifiers) & 8) || !(keyboard_flags(modifiers) & 3) ||
-                !g.controls.special_actions) return 0;
+            if (!override_allowed() || !g.controls.special_actions) return 0;
         }
         if (c == 5 || c == 9)
             life = (g.tables.uncarry[(life & 0x78) >> 3] << 3) | (life & 7);
@@ -628,7 +633,7 @@ i16 drop_player_egg(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std:
     if (done) done = add_ant_to_list(g, plane, nx, ny, g.player.egg_carried, 8, 0);
     if (done) {
         g.player.direction = d;
-        if (!((keyboard_flags(modifiers) & 3) && (keyboard_flags(modifiers) & 8))) {
+        if (g.rules().consume_drop || !((keyboard_flags(modifiers) & 3) && (keyboard_flags(modifiers) & 8))) {
             g.player.type = 0x10;
             g.player.egg_carried = 0xfd;
         }
@@ -885,6 +890,7 @@ i16 is_player_at(const Simulation& g, i16 plane, i16 x, i16 y) {
     i16 life;
 
     if (!is_same_plane(g, plane)) return 0;
+    if (g.rules().bound_player_probe && (plane == 2 || plane == 3) && !valid_nest(x, y)) return 0;
     if (g.player.mode == 1) {
         if (plane > 1) return 0;
         if (u32(get_dis(x * 16 + 8, y * 16 + 8, g.creatures.spider.x, g.creatures.spider.y)) <
@@ -1000,7 +1006,8 @@ i16 drop_player_food(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std
             else
                 g.red.food++;
         }
-        if (!((keyboard_flags(modifiers) & 3) && (keyboard_flags(modifiers) & 8))) g.player.type &= 0xf7;
+        if (g.rules().consume_drop || !((keyboard_flags(modifiers) & 3) && (keyboard_flags(modifiers) & 8)))
+            g.player.type &= 0xf7;
         effect(g, "myBeginSound", {29, 0, 0x7e});
     }
     return done;
@@ -1079,7 +1086,7 @@ i16 drop_player_rock(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std
     if (done) {
         g.player.direction = d;
         drop_pebble(g, plane, nx, ny);
-        if (!((keyboard_flags(modifiers) & 3) && (keyboard_flags(modifiers) & 8))) {
+        if (g.rules().consume_drop || !((keyboard_flags(modifiers) & 3) && (keyboard_flags(modifiers) & 8))) {
             if (g.player.type == 0x28 || g.player.type == 0x48) g.player.type -= 0x18;
         }
         effect(g, "myBeginSound", {30, 0, 0x7e});

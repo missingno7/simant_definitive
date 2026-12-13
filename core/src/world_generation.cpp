@@ -202,6 +202,7 @@ void add_food(Simulation& g, i16 count, i16 sound) {
 void rand_world(Simulation& g, u16 seed, i16 black_size, i16 red_size, i16 patch_x, i16 patch_y) {
     i16 count, roll, tries, lim1, lim2, x, n;
 
+    if (g.rules().nonzero_yard_seed && !seed && (patch_x << 4) + patch_y > 0x25) seed = 1;
     g.sim.seed(seed);
     init_spider(g);
     // Ant lion placement still sees the previous Life grid here.
@@ -619,6 +620,7 @@ void generate_game(Simulation& g, i16 type) {
 
     g.dirty = 0;
     g.type = type;
+    if (g.rules().automatic_queens) g.controls.lay_down_queen = 1;
     if (g.controls.tool == game_tool::life_transfer)
         end_life_transfer_mode(g);
     else if (g.controls.tool == game_tool::spider_target)

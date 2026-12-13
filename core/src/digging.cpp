@@ -44,7 +44,7 @@ void smooth_edges(Simulation& g, Nest& nest, i16 x, i16 y) {
     i16 v;
     i16 bits;
 
-    if (x < 0 || x > 63 || y > 63) return;
+    if (x < 0 || x > 63 || y > 63 || (g.rules().skip_negative_row && y < 0)) return;
     if (y == 0) {
         if (nest.terrain[x][y] < 0x30) nest.terrain[x][y] = tile_ids::nest_hole;
         return;

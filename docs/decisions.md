@@ -233,7 +233,10 @@ original iteration order, compaction or targeting.
 The current frontend stays as a working client and prototype; substantial visual polishing
 is paused. SDL3 with a custom painter is not a commitment: SDL3 may stay as the world
 renderer while an existing UI technology carries the interface. Decided when the engine
-contract is complete.
+contract is complete. The decision rests on practical prototypes of one representative
+screen in each candidate ([rendering.md](rendering.md), "UI technology remains open"), not
+on a comparison of feature lists; the current CPU rasteriser is not optimised meanwhile,
+and it stays for historical verification and headless rendering (owner, 2026-12-13).
 
 ## D17. Reconstruction serves the engine (owner, 2026-12-13)
 
@@ -308,7 +311,78 @@ substantial frontend development resumes.
    issues commands.
 9. The frontend technology stays open (D16) and does not shape the engine.
 
+## D20. Differences are explained causally (owner, 2026-12-13)
+
+Statistics are a diagnostic and a system-level sanity check, not the method of
+establishing correctness, and nothing is tuned to reproduce historical aggregates. An
+unchanged algorithm given identical meaningful inputs and random values produces identical
+results. For every rule policy and other intentional modernisation: the original behaviour
+with its sources; the change enabled in isolation from an exact DOS anchor; the first
+divergence (function, condition, state mutation, random draws) shown to be exactly the
+intended consequence; a targeted regression test; interactions between policies where
+they share code, state or draws. Later divergence after an intended change of the random
+sequence is not traced individually. The exact DOS anchor stays reproducible; switches
+and diagnostics that existed only to isolate a difference are removed from the product
+engine once the difference is understood, documented and tested.
+
+## D21. Subsystems are closed one by one (owner, 2026-12-13)
+
+The product is built from independently understandable and replaceable layers: simulation
+and rules; game lifecycle, commands and decisions; entity identities and semantic world
+observation; persistence; original asset decoding and semantic artwork definitions;
+rendering, animation and cameras; audio; user interface and input; historical reference
+and verification. The simulation does not depend on presentation, and presentation does
+not reconstruct or duplicate simulation logic. Separation is kept proportionate to the
+size of the game.
+
+A layer is **complete** when its original behaviour and the relevant edition differences
+are understood and documented, all meaningful functionality and content are accounted
+for, modernisation decisions are recorded, remaining uncertainties are resolved or
+excluded with a reason, it has clear responsibility and ownership of its state, its
+interfaces are explicit and sufficient, its behaviour is independently verified, its
+historical compatibility mechanisms are isolated from the product, and work on other
+layers does not require reopening it. Researched, documented, implemented, verified and
+complete are reported as different states ([STATUS.md](../STATUS.md), "Layers").
+Investigations converge on conclusions, contracts and closure criteria in the existing
+registries and documents; they do not open an expanding backlog or parallel reports.
+
+## D22. Source-driven engineering (owner, 2026-12-13)
+
+SimAnt is treated as a game whose source we have: a byte-exact Windows reconstruction, a
+DOS reconstruction that is byte-exact in nearly every game function, and the registries.
+The source is the primary authority. A subsystem is approached as software: its
+responsibilities, the state it owns, reads and writes, inputs and outputs, callers,
+algorithms, constants and probability distributions, transitions, invariants and
+interactions are established by reading the DOS and Windows code together.
+
+* Where the source settles a question, no empirical investigation is launched to
+  rediscover it. The original executable is run for a specific question only where the
+  implementation is ambiguous, relies on undefined behaviour, depends on machine state or
+  cannot be resolved statically. That exception is not the default.
+* Tests verify implementation; they do not discover the game. Preferred are directed
+  tests derived from the source: identical inputs and initial state, controlled random
+  values, named conditions and branches, expected mutations established independently of
+  the code under test. Whole-game scenarios are integration and regression tests.
+  Statistics are secondary diagnostics. Not observing an event does not prove it
+  unreachable; reachability is established from producers and guards in the source.
+* The reference library, the exact DOS anchor, the differential tests and the captures
+  stay as tools. They are not the product architecture. Historical complexity is not
+  kept in the product because an existing test expects it: the historical test stays in
+  the reference layer and the intentional change gets its own product test.
+* A subsystem is **understood** when its meaningful behaviour is explained from the
+  source, its uncertainties are resolved and its contract with the rest of the engine is
+  clear; **implemented** when that contract exists in clean, maintainable code;
+  **verified** when directed and integration tests establish that the code meets it.
+* Native persistence is verified directly at diverse boundaries (pending decisions,
+  partly completed operations, lifecycle transitions, patch changes, active environment
+  events); identical scenario replays establish correctness within those scenarios, not
+  completeness of the state model. Valid native product states are distinguished from
+  historical states that an imported save may contain.
+* Stable identities do not silently change targeting semantics: intentional targeting is
+  told apart from accidental slot reuse after compaction, and the chosen product rule is
+  documented with the original behaviour.
+
 ## Owner decisions
 
-D1 (language), D6 (presentation), D7 (logical view), D8 (desktop first, chatter default), D9 (one sound-independent timeline), D10 (audio boundary) and D11 to D19 (engine-first direction and engine contract, 2026-12-13) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
+D1 (language), D6 (presentation), D7 (logical view), D8 (desktop first, chatter default), D9 (one sound-independent timeline), D10 (audio boundary) and D11 to D22 (engine-first direction, engine contract, causal verification, layer closure and source-driven method, 2026-12-13) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
 evidence, alternatives and a recommendation.

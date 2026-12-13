@@ -73,6 +73,16 @@ struct AudioTrace {
 void trace_audio(Simulation&, std::string_view callee, std::initializer_list<EffectArg> args = {});
 void trace_effect_wait(Simulation& g);
 
+// recon: TryAntTheme (src/simulation/food_water_counts.c)
+// Take the second sample only on admission, as in the original.
+template<class Sample>
+bool rotate_theme(i32& stamp, i16& song, Sample tick) {
+    if (tick() < stamp + 0x1c20) return false;
+    stamp = tick();
+    if (++song > 2) song = 0;
+    return true;
+}
+
 // recon: PauseGame (src/ui/game_menu.c)
 // recon: SetPause (src/ui/game_menu.c)
 // Ends incompatible tools, writes pause and indefinite ribbon. No draws.

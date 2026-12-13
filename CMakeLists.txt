@@ -17,6 +17,7 @@ function(simant_warnings target scope)
 endfunction()
 
 add_subdirectory(core)
+add_subdirectory(engine)
 add_subdirectory(reference)
 add_subdirectory(oracle)
 add_subdirectory(resources)

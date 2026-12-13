@@ -572,7 +572,7 @@ void sim_cat(Simulation& g, YardInput& input) {
                 yard.cat_frame = 1;
             }
             // effect: artifact cat-view-branch
-            if (g.graphical_yard() && g.sim.rand64() == 0) {
+            if ((g.rules().always_try_meow || g.graphical_yard()) && g.sim.rand64() == 0) {
                 effect(g, "myBeginSound", {0xd, 0, 5});
                 // effect: rule cat-view-branch
                 return;
@@ -707,7 +707,7 @@ void make_bark(Simulation& g, YardInput& input, i16 kind, i16 level) {
     if (!g.effects) effect(g, "MakeBark", {kind, level});
     auto& yard = g.yard;
     // effect: rule bird-and-dog-audio
-    if (g.graphical_yard() &&
+    if ((g.rules().emit_bark_request || g.graphical_yard()) &&
         g.animal_time(input.action.time) > yard.dog_bark_delay) {
         switch (kind.raw()) {
         case 0:
@@ -716,7 +716,7 @@ void make_bark(Simulation& g, YardInput& input, i16 kind, i16 level) {
         case 3: effect(g, "myBeginSound", {0x16, 0, level}); break;
         }
         const i32 now = g.animal_time(input.action.time);
-        // effect: artifact bird-and-dog-audio
+        // effect: rule bird-and-dog-audio
         yard.dog_bark_delay = now + g.sim.below(30) + 60;
     }
 }
@@ -736,7 +736,7 @@ void foot_fall(Simulation& g, i16 x, i16 y, StepInput action) {
     }
     for (i = x; i < x2; i++) {
         for (j = y; j < y2; j++) {
-            if (i >= 0 && i <= 127 && j >= 0 && j <= 127) {
+            if (i >= 0 && i <= 127 && j >= 0 && j <= 127 && (!g.rules().clip_footprint || j < 64)) {
                 // DOS tests y through 127 but addresses LifeA at 64*i+j.
                 // FindInAList and DeadAntHere still take the original
                 // coordinates, including when the probe reaches LifeB.

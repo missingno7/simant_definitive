@@ -72,6 +72,24 @@ Published since the reimplementation started, each with a verifier in the gate:
 | Integer views | 21 of 349 conflicting declaration views carry behaviour, each with a case |
 | Event queue, Experimental tools, yard tables, `DoCalcTile`, `DrawBalloons` | closed or classified |
 
+## Layers
+
+State of each layer against decision D21. R researched, D documented, I implemented,
+V independently verified, C complete (every D21 criterion met). A letter appears only
+when it holds for the whole layer; the last column is what closure still needs.
+
+| Layer | State | Open before it can be closed |
+|---|---|---|
+| Simulation and rules | R D I V for the DOS rules (5,015 function cases, 43,427 scenario steps identical). Product rules: implemented as 23 named policies, causal verification in progress (D20) | Each policy's first divergence and test; the exact DOS anchor as a permanent test; isolation-only switches removed; rule interactions |
+| Game lifecycle, commands and decisions | R D for the original (catalogue, admission, inventory). Implemented only inside the DOS reference library, gated on windows | Semantic commands by subject with shared validation and reasons; pending decisions as values; tutorial lessons without historical windows (work queue step 4) |
+| Entity identities and semantic world observation | Lifecycle evidence being researched in the reconstruction; partial observation implemented with original integer types | Identity rules per operation from the evidence; transition records; layered observation; typed events (steps 4 and 5) |
+| Persistence | R D I V for the DOS format (33 comparison cases). No native format | Portable-state classification (in research); native format with exact continuation; legacy import; malformed-save tests (step 6) |
+| Asset decoding and semantic artwork | Decoding R D I V (resources, Windows Help). Semantic artwork catalogue being researched in the reconstruction | Catalogue landed and verified pixel for pixel; asset layer free of the reference library (step 7) |
+| Rendering, animation and cameras | Software renderer I V against the original's scenes; tied to DOS draw lists. Architecture evaluation in progress ([docs/rendering.md](docs/rendering.md) when it lands) | Deferred until the engine contract is complete (D16, D19) |
+| Audio | R D I V (semantic boundary, D10; backend cannot change results) | Off the reference library (step 7); bark rhythm on the simulation clock |
+| User interface and input | Working prototype (`game/`), paused (D16) | Engine contract complete, API review, technology reassessment (step 10) |
+| Historical reference and verification | R D I V; DOS session isolated in `simant_reference` and `oracle/` | Product no longer links it (step 7); pin moved to the reconstruction revision that carries the cross-edition findings |
+
 ## Work queue
 
 Direction since 2026-12-13: engine first (decisions D11 to D19). The primary deliverable is
@@ -84,7 +102,7 @@ the working frontend prototype (`game/`), which stays a client, not the product.
 |---|---|---|
 | 1 | Simulation separated from the DOS session (`simant_core`, `simant_reference`), no behaviour change | Done, `a6495ff` |
 | 2 | Gameplay operations, tutorial logic, combat, death, birth and state observation in `simant_core` | Done, `3f4efd5`; a bare simulation plays a Quick game to an outcome |
-| 3 | Product engine (`engine/`): one step-derived clock, each decided rule (D12, D13, D15) a named policy with its own test, direct determinism and soak tests, event frequencies against the DOS schedule | In progress |
+| 3 | Product engine (`engine/`): one step-derived clock, 23 named rule policies each verified causally from an exact DOS anchor (D20), direct determinism and soak tests | Done; see [docs/engine.md](docs/engine.md), "Causal verification" |
 | 4 | Public API (D18.1, D19.1/2/5/6): domain types, actions by subject with shared validation and reasons, typed events, pending decisions as values; hooks reduced to a narrow compatibility mechanism (D18.2); state separated (D18.3) | Next |
 | 5 | Stable entity identities and transition records for interpolation (D18.4, D19.3); layered world observation with real pheromone intensities (D19.4) | After 4 |
 | 6 | Native persistence with exact continuation; legacy import with derived generator states (D18.6) | After 5 |

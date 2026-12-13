@@ -125,13 +125,14 @@ struct Schedule {
 struct SessionInput;
 
 // The comparison and session clients own the entire historical state by value.
-struct Game final : Simulation {
+struct Game : Simulation {
     Game();
     SessionInput* input = nullptr; // borrowed, optional synchronous modal replies
     View view;
     Schedule schedule;
 private:
     ActionInput& action_samples(StepInput) const;
+protected: // The causal comparison substitutes one schedule boundary at a time.
     bool graphical_yard() const override;
     bool showing_plane(i16) const override;
     i32 animal_time(StepTime) const override;

@@ -280,8 +280,50 @@ struct EndGameInput;
 enum class LessonGoal;
 enum class Speech { fight, egg, rest, queen };
 
+// Source locations are DOS / Win16, by reconstructed function in docs/engine.md.
+// Defaults reproduce DOS. The product selects each correction at construction.
+struct Rules {
+    bool always_try_meow{};          // D12 SimCat 863 / 865
+    bool finish_crossing{};          // D12 DoAntMoveY 198 / 187,200
+    bool omit_fight_frames{};        // D12 AnimYellowFight 348 / 330
+    bool omit_insanity_frames{};     // D12 AnimYellowInsane 423 / 405
+    bool emit_bark_request{};        // D12/D14 MakeBark 1031 / 1037, bypass only the view gate
+    bool omit_tool_pitch{};          // D12 DropWall, ExpKillAnts 209,499 / 224,517
+    bool omit_chatter_roll{};        // D12 MoveSpider 108 / 125
+    bool automatic_queens{};         // D13 NewGame 295 / 145
+    bool skip_dying_scan{};          // D13 SpiderScan 513 / 542
+    bool reject_finished_orders{};   // D13 YellowCommand 1041 / 1172
+    bool cancel_tools_on_death{};    // D13 YellowDeath 526 / 617
+    bool reset_experiment_body{};    // D13 EditToolsMenu 86 / 157, MapToolsMenu 131 / 125
+    bool keep_controlled_spider{};   // D13 DoLifeExchange 660 / 711
+    bool restrict_exchange{};        // D13 DoLifeExchange 660-816 / 778-821
+    bool consume_drop{};             // D13 DropMyFood/Rock/Egg 874,969,1023 / 903,1004,1058
+    bool nonzero_yard_seed{};        // D15 RandWorld 221 / 224, MakeMap 52 / 47
+    bool stop_zero_retry{};          // D15 GetOutB/R 1068,951 / 1078,966
+    bool require_queen_space{};      // D15 CheatKeys 57 / 69
+    bool skip_negative_row{};        // D15 SmoothEdgesB/R 389,447 / 406,464
+    bool clip_footprint{};           // D15 FootFall 1059 / 1065
+    bool bound_lion_probes{};        // D15 DoAntLions 205 / 205
+    bool bound_player_probe{};       // D15 IsItYellow 1426 / 1465
+    bool allow_empty_experiment{};   // D15 YellowDeath 526 / 607
+};
+
 struct Simulation {
     Simulation();
+    Simulation(const Simulation&) = default;
+    const Rules& rules() const { return rules_; }
+
+  protected:
+    // Only the owning simulation sets policy. Assigning through a base
+    // reference must not replace the engine's policy with another client's.
+    Rules rules_;
+    Simulation& operator=(const Simulation&) = default;
+
+  public:
+    // recon: YellowCommand (src/ui/yellow_commands.c)
+    bool reject_yellow_command() const {
+        return rules_.reject_finished_orders && (player.mode > 1 || over);
+    }
     virtual ~Simulation() = default;
     EffectSink* effects = nullptr; // isolated probes only
     std::shared_ptr<const Content> content;

@@ -141,6 +141,10 @@ void do_ant_lions(Simulation& g, StepInput input) {
     i16 k;
     i16 j;
     i16 d;
+    auto prey = [&](i16 px, i16 py) -> u8 {
+        if (g.rules().bound_lion_probes && !valid_surface(px, py)) return 0;
+        return probe_surface_life(g, px, py);
+    };
     if (lions.end == 0 && lions.initial > 0 && g.sim.below(0x400) == 0) {
         add_rand_ant_lion(g);
         return;
@@ -172,7 +176,7 @@ void do_ant_lions(Simulation& g, StepInput input) {
             for (count = 0, dir = 0; count < 2;) {
                 nx = g.tables.dx9[dir] + x;
                 ny = g.tables.dy9[dir] + y;
-                tile = probe_surface_life(g, nx, ny);
+                tile = prey(nx, ny);
                 if (tile == 0) {
                     count++;
                     dir = g.sim.below(8) + 1;
@@ -202,8 +206,7 @@ void do_ant_lions(Simulation& g, StepInput input) {
         case 1: // active
             count = 0;
             for (dir = 0; dir < 8; dir++)
-                if (probe_surface_life(g, lions.x[i] + g.tables.dx[dir],
-                                       lions.y[i] + g.tables.dy[dir]) != 0)
+                if (prey(lions.x[i] + g.tables.dx[dir], lions.y[i] + g.tables.dy[dir]) != 0)
                     count++;
             if (count >= 7) {
                 g.on_picture(input, 0, 10050, 0);

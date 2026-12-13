@@ -1,17 +1,362 @@
-# Simulation and DOS reference
+# Product engine and DOS reference
 
-This is the gameplay extraction step of [D11–D17](decisions.md#d11-the-product-engine-has-no-desktop-the-dos-schedule-is-a-development-only-reference-owner-2026-12-13).
-A bare simulation can play a generated Quick game to an outcome. The reference
-still runs DOS logical-v2. No product rule has changed.
+[Decisions D11–D17](decisions.md#d11-the-product-engine-has-no-desktop-the-dos-schedule-is-a-development-only-reference-owner-2026-12-13)
+give the two clients of `simant_core` different jobs. `simant_engine` runs
+the product. `simant_reference` reproduces DOS logical-v2 for verification
+and the existing prototype. The libraries share the compiled simulation.
+`test_core_dependencies` checks the links and relative includes.
 
-## Ownership
+## Driving a game
+
+Include [simant/engine.hpp](../engine/include/simant/engine.hpp) and link
+`simant_engine`. Construct one `Engine(type, seeds, sine)` per game. Supply
+64 decoded signed sine words from object 1000, kind 9. `EngineSeeds` holds
+a 32-bit generation input and explicit 16-bit S and 32-bit R states for
+play. Generation uses the same generation input for both `seed_runtime`
+samples. `generate_game` draws the patch seeds and builds the starting
+world. The explicit play states are installed immediately afterwards so
+the first command and the first step use known streams. No clock is read.
+
+* `simulation()` exposes the owned simulation for the admitted operations
+  below. Pass its const overload to observations. This low-level access
+  is temporary. The engine fixes its rules at construction and exposes
+  them read-only. Keep the clock and generator state intact.
+* `step()` returns true after one complete `do_ant_sim`, including the
+  terminal step. It returns false on game over or an idle pause. Read
+  `over` and `black_won` at the boundary.
+* `advance(elapsed, interval = Engine::normal)` takes integer logical Mac
+  ticks and a positive cost per step, and returns the steps completed.
+  It carries unspent ticks. A change of interval applies to the next
+  admission. Idle pause earns no credit. When walking ends while paused,
+  discard excess credit. Split elapsed time at command boundaries.
+  Interval 21 gives Slow, 9 Normal. Fast and Ultra had open gates so the
+  caller chooses a positive interval for faster play. The historical
+  `set_speed` menu value has no scheduling role here.
+* `state_hash()` is FNV-1a 64 over [explicit fields](../engine/src/state_fields.hpp)
+  in little-endian order, with presence bytes for optionals. It includes
+  both generators, all list slots, grids, tables, sine, rules, clocks,
+  deadlines, theme state, history, controls, diagnostics and the elapsed
+  remainder. Emitted audio, borrowed probes, addresses,
+  padding and immutable localized content are outside the continuation.
+  Draining audio leaves the hash unchanged. Keep this field list in sync
+  with the simulation as the checkpoint format develops.
+
+### D14 clock
+
+`simant_recon/docs/cross-version-timing.md` (Pacing and Which clock admits
+the work), `evidence/semantic/scheduling/clocks.json` (`samples`, `pacing`,
+`bird`, `cat`, `dog`, `speech`, `tutorial`, `theme`) and DOS
+`startup/main.c:126–172` give Normal a delay of 7 Mac ticks. One private
+tick T advances M by 3. The first reachable deadline is therefore
+`ceil(7 / 3) = 3` private ticks, exactly **9 M per admitted step**. At the
+sound-off PIT rate this is `(14318180 / 786432) / 3` steps per second,
+about 6.07. Before the first step all samples are zero. Inside step n
+every read sees P = n, T = 3n and M = 9n, using the original 32-bit
+wrap and signed deadline comparisons. Changing pace changes admission only.
+
+Bird retries and departures keep P + 20 and P + 30. The cat keeps M + 200
+and M + 600. Lessons use M even for nested feedback. Human speech sets
+M + 300 and expires at the first step boundary strictly past it.
+Audio requests carry T. MakeBark accepts only M strictly greater than
+the last deadline, then takes a fresh M sample and sets the deadline to
+M + S(30) + 60. The two samples agree inside a product step. A rejected
+request leaves S and the deadline alone. No camera or audio option
+participates. Entrance theme rotation uses the shared
+`rotate_theme` test at T ≥ stamp + 7200, with no wait for completion.
+A pause admits a **whole world step** exactly while `player.move` is set
+and `controls.tool < 10`. The pause remains set after arrival. There are
+no idle iterations.
+
+## Causal verification
+
+### DOS Normal anchor
+
+[test_engine_causal](../tests/engine/test_causal.cpp) independently generates
+both games with the same resources (including the optional trail neighbours),
+seeds and [orders](../tests/engine/script.hpp). With DOS defaults, hooks,
+samples and redraw, direct DoAntSim agrees with begin_pass and finish_pass
+after every step. The test checks the first reseed against untouched DOS.
+With product scheduling it also matches a bare DOS-policy simulation and,
+with product rules, the real Engine. `--survey` covers 200 Quick and 200 Full
+games through outcome or 4096. The [finder](../tests/engine/compare.hpp)
+compares continuation fields including both generators, ordered primitives,
+arguments and results. It reports the first unequal field, draw prefix and
+S/R counts. All schedule substitutions are confined to tests.
+
+**Clock alone breaks equality.** For Full seed 2654435761 DOS starts at
+T = 1062. Step 1 sets the absent cat deadline to 3186 + 200 versus 9 + 200,
+with identical draws. After founding, step 7 sees M = 3657 versus 63.
+Only DOS rearms to 3857 and rolls S16 = 9 before rain R(32) = 26.
+Quick first substitutes S(10) for S16 on step 1926 despite equal final seeds.
+The first changed draw in the survey came from the cat in 200 Quick and
+154 Full games, palps in 13 Full and fight frames in 7 Full. The other
+26 Full traces agreed through termination.
+
+In both tables, locations are DOS / Win16 under `simant_recon/src` and
+`simantw_recon/src/recovered` (d2bf055d). F and Q denote Full and Quick
+on that seed unless specified. Counts give S/R for the step or fixture,
+DOS first. S16 denotes a mask, S(n) a remainder.
+
+| Schedule and original sites | First divergence | Draws and test |
+|---|---|---|
+| Play seeds, main 121–136 / NewGame 145 | DOS waits for admission, Engine installs after generation. Initial orders use neither stream. | None, `admission` |
+| Pause, main 134–141 and SimBird 786 / W1:261E–2648 and SimBird 788 | One DOS idle pass increments P. Bird retry after resume is 22 versus 21. Both admit walking. | None while idle, `admission`, `pause_walk` |
+| Pace, main 138–172 / W1:25A6,265F–2688 | DOS changes delay and skips Ultra redraws, Win16 uses callback credit. Only step cost changes here. | None directly, `replay` |
+| Clock, SimCat 863 / 865, RunTutor 78 / 199, TryAntTheme 702 / 695 | F1 cat deadline 3386 to 209. F7 omits retry. | F1 32/1, F7 26/1 to 25/1, `inspect`, `clock_and_hash` |
+| Redraw, DoEditUpdateDraw 733 / 608, DrawPalps 1486 / 1265 | Full 3859429410 step 106 omits visible spider jitter S(4) = 0. S ends 4 instead of 8. | 21/1 to 20/1, `witnesses` |
+| Tracking, GotoMyAnt 388 / 546, DoAntMoveY 104 / 86 | F1 and Q9 omit lesson_temp = 1 and camera movement affecting palps. | F 32/1, Q 30/1, `inspect` |
+| Body hooks, AnimYellowFight 348 / 330, AnimYellowInsane 423 / 405 | Absent hooks and the corresponding D12 guards diverge at the same steps below. | Same omitted draws, `witnesses` |
+| Dialogs, YellowDialog 855 / 954, YellowDeath 526 / 607 | Removing the founding notice alone avoids F7 cat retry. Q663 rearm 9786 to 9744. | F 26/1 to 25/1, Q 83/1, `inspect` |
+| Birth waits, YellowBirth 392 / 471 | Removing only frame and song waits keeps F7 retry but changes rearm 3857 to 3740. | 26/1, `inspect` |
+| Message expiry, SendBoyMsg 250 / 252, DrawAnimYardMessage 666 / 711 | F57 and Q114 clear boy_message on expiry without a Yard draw. | F 32/1, Q 36/1, `inspect` |
+| Plane query, DoAntMoveY 205,218 / 187,200 | DOS may report the destination visible and leave move set. Engine has no displayed plane. | None, `crossing` |
+
+### Product rules
+
+[Rules](../core/include/simant/simulation.hpp) default to DOS. The private
+[product simulation](../engine/src/engine.cpp) fixes them before generation.
+The protected assignment prevents a base reference from replacing those
+rules. Shared command guards apply the same admission test across orders.
+Each row isolates one decision on the anchor. `--isolate` finds generated
+witnesses for meow, fight, insanity, bark and queens. The other conditions
+require [directed fixtures](../tests/engine/test_rules.cpp) with this script.
+
+| Decision and member | Original behaviour and sites (DOS / Win16) | First divergence and draws | Test |
+|---|---|---|---|
+| D12 `always_try_meow` | SimCat 892 / 895, both gate on graphical yard | F146 after 2/0, S64 = 37 replaces sit S16 = 5, then roll sit anew. 36/1 to 39/1. Seed 16 interrupts before chase. | `meow` |
+| D12 `finish_crossing` | DoAntMoveY 205,218 / 187,200, both compare the new plane | Goal at the entrance on the old plane completes both ways even when destination is displayed. Beyond it, keep walking. 0/0. | `crossing` |
+| D12 `omit_fight_frames` | AnimYellowFight 348 / 330, both write the world | Full 4203543429 step 43 after 18/2, omit six S2/S8 pairs. 37/2 to 25/2. Predator kind 2 preserves 0x50. | `fight`, `predator_frames` |
+| D12 `omit_insanity_frames` | AnimYellowInsane 423 / 405, both walk temporary bodies | Quick 3950853277 step 3951 after 560/1, omit R(7) offset pairs and frame S draws. 571/41 to 561/1. Bystander survives. | `insanity`, `bystander` |
+| D12/D14 `emit_bark_request` | MakeBark 1031 / 1037, both gate and throttle | F91 after 3/0 insert S(30) = 26 before rain. M = 4413 sets 4499 instead of 0. 40/1 to 37/1. Equality stays silent. | `bark`, `theme_and_bark` |
+| D12 `omit_tool_pitch` | DropWall and ExpKillAnts 209,499 / 224,517, both randomize pitch | Wall and eight scatter attempts keep placement, omit one S(10000) and eight S(1000). 26/0 to 17/0. | `tool_sounds` |
+| D12 `omit_chatter_roll` | MoveSpider 360 / 375, both test Silly | Silly on, countdown 1. Omit burp S2 but still reset to 10 and feed. 2/0 to 1/0. | `chatter` |
+| D13 `automatic_queens` | NewGame 295–343 / 196, DOS inherits manual initially, Win16 sets 1 | F0 lay_down_queen 0 to 1, same draws. F1 after 3/1 insert black S8 = 3 before red, delay 0 to 1. 32/1 to 30/1. Later player choice persists. | `queens`, `yard_sequence` |
+| D13 `skip_dying_scan` | SpiderScan 513 / 542, DOS sweeps, Win16 returns | Dying state 5 returns −1 before radius, laser or kill. Preserve prey and omit S(12), S4 and corpse work. 3/0 to 0/0. | `dying_scan` |
+| D13 `reject_finished_orders` | YellowCommand 1041 / 1172, Win16 adds game over | Finished game blocks recruit, release, spider and transfer before sound or writes. Quiet alarm cleanup remains. 0/0. | `finished` |
+| D13 `cancel_tools_on_death` | YellowDeath 526 / 617–620, DOS leaves tools armed | Death while targeting or transferring restores normal tool and saved pause before cargo release. Cause 3 takes 0/0. | `death_tools` |
+| D13 `reset_experiment_body` | EditToolsMenu 86 / 157 and MapToolsMenu 131 / 125–137, DOS leaves stale body state | Experimental entry clears the old marker then runs InitYelloAnt. Health 42 to 100, move, alarm and cargo reset. 0/0. | `experiment_entry` |
+| D13 `keep_controlled_spider` | DoLifeExchange 660 / 711, DOS reinserts the body | Reselecting spider succeeds without reinsertion. Command stays 7. 0/0. | `reselect` |
+| D13 `restrict_exchange` | DoLifeExchange 660–816 / 778–821, Win16 OptionDown is false | Special Shift+Alt no longer admits red 0x90 or caste 0x50. Worker 0x10 succeeds. 0/0. | `exchange_guards` |
+| D13 `consume_drop` | DropMyFood, DropMyRock, DropMyEgg 874,969,1023 / 903,1004,1058, DOS permits retention | With flags 9, food, rock and egg placements consume the load and revert to 0x10. 0/0. | `drop` |
+| D15 `nonzero_yard_seed` | RandWorld 221 / 224, MakeMap 52 / 47, InitSow 85 / 85, both can stall on zero | R seed 30069 stores zero at [8][11]. For 16x + y > 37 use S = 1 on zero to finish the absorbing search. Stored seed, houses and R unchanged. | `zero_seed` |
+| D15 `stop_zero_retry` | GetOutB and GetOutR 1068,951 / 1078,966, both recurse | Zero S, no hole, exit 4. Decay to 3, side dig, S2 then S8 per colour. Return failure at the recursive edge instead of fault. 4/0. | `retry` |
+| D15 `require_queen_space` | CheatKeys 115,118 / 107,110, unchecked x + 2 | Reject either queen before any dig or list write at x = 62, saving one S per rejection. x = 61 succeeds. | `queen_edge` |
+| D15 `skip_negative_row` | SmoothEdgesB/R 389,447 / 406,464, row zero aliases the previous column | Smoothing (20,−1) leaves [19][63] at 32 instead of 42 in either nest. 0/0. | `negative_row` |
+| D15 `clip_footprint` | FootFall 1059 / 1065, both admit rows through 127 | Clip occupancy to rows 0–63. (127,63) misses LifeB[0][0], avoiding false death song. 1/0 to 0/0. Spider hit remains. | `footprint` |
+| D15 `bound_lion_probes` | DoAntLions 205 / 205, unchecked neighbors | At (10,0) use empty outside for prey and encirclement. Ignore [9][63]. Different target, 2/0 each. | `lion` |
+| D15 `bound_player_probe` | IsItYellow 1426 / 1465, both can read past a nest | Surface order (64,1) from either nest ignores an aliased yellow marker. Move becomes pending. 0/0. | `cross_plane` |
+| D15 `allow_empty_experiment` | YellowDeath 526 / 607, missing replacement leaves an unset life byte | Experimental death cause 3 without replacement stays mode 2, resets movement and leaves [0][0] empty instead of creating type 40. 0/0. | `empty_experiment` |
+
+D13 retains DOS zero-food removal (IncFoodHere 557–598 / 576–617, Win16
+decrements red food), operand order (InitYelloAnt 543 / 545, AddRandAntLion
+158 / 158) and lesson 43 with its latch (GiveLesson 255 / 376). None needs
+a policy. Plane-zero inspection already returns life without inventing
+activity (MagnifyMenu 166 / 247).
+
+### Interactions and unchanged algorithms
+
+`exercise` checks all sites with DOS defaults, each singleton, all 253 pairs
+and the product. `death_and_control` combines transfer cancellation, an empty
+editor and subsequent orders. Exchange guards share DoLifeExchange.
+`yard_sequence` checks meow, bark, both swarm checks and red strategy on
+one S stream. A shifted draw can change every later decision on that stream.
+Cat movement, dispersal and occupancy can also change meaningful inputs.
+
+* Fight and insanity omit temporary Life writes, queen-tail rotation,
+  incidental digging, smoothing and bystander erasure, kind-2 stamps
+  0x3B–0x3D and kind-10 MapA flicker. Frame S8 directions, S2 sound and
+  flicker coins and insanity R(7) offsets disappear. Combat keeps real
+  occupancy, casualties, cargo, alarm, replacement, birth and outcomes.
+  Death keeps S(5) for causes 0, 1, 2 and 5–9.
+* `strategy` holds bodies, food, colonies and both streams fixed. GetWinner
+  (1181 / 1201) still uses caste thresholds and one R(10) unless invincible.
+  PickupFoodA (337 / 334) still draws S16 only on the last outdoor unit
+  (0x48). Movement and attack mode change encounters. Swarm stock affects
+  bird visits, earlier combat can shift rain's R draws, and the resulting
+  live lists and health govern capture, deaths, hatching and outcomes.
+
+### Red attacks in Full games
+
+DoAntSim (179 / 197) evaluates [GetStrategy and GstrR](../core/src/strategy.cpp)
+(101,229 / 98,226) **once per admitted step**, after yard and creature work
+and before ant movement. Only a successful branch calls StartAttack
+(262 / 259). Product Normal gives one
+evaluation per 9 M. DOS waits can spend more ticks without an evaluation.
+No attack condition reads a clock. A surface yellow consumes two S(5)
+position draws before GstrR. Let A and B be the red and black adult counts.
+GstrR applies the following tests in order.
+
+1. Red castes 3 + 4 above 20 set a zero fly-away timer to 200. A forced
+   attack decrements its counter and continues without a draw or new start.
+2. Health below 10, (A >> 1) > B > 0 and a black queen start an attack.
+   Otherwise health below 30 or 50 selects strategy 5 or 4.
+3. Dug tiles below A or 2A select 3 or 2. A > 100, a black queen and
+   truncated A / 3 > B > 0 start an attack.
+4. Draw S32 **before** testing A > 20 and A > B. Only zero and both
+   comparisons admit S128. Zero starts an attack, otherwise return 1.
+   The masks are correlated. After S32 the state must be divisible by 64
+   with its high bit clear for both to pass (odd feedback 0x1BF5).
+5. Each start sets the forced counter to S(100) + 30 and requests song
+   and advice. No R draw participates.
+
+[DoSimYard and SimColonies](../core/src/yard.cpp) (229,1180 / 231,1186)
+visit colonies on steps 1 + 32k. Automatic black dispersal tests
+`delay > 10 + S8` before red even with empty storage (1258 / 1264).
+When due, each stored queen costs six more S draws per attempt. This
+changes the random inputs and can change colonies and time to outcome.
+The attack algorithm, probabilities for fixed inputs and evaluation
+frequency per step are unchanged.
+
+On Full indices 1–200, isolated changes yielded 244 starts for clock,
+257 for redraw removal, 264 for fight removal, 281 for meow, 220 for
+automatic queens and 211 for bark, against 259 on DOS. Effects depend
+on order. The earlier **0.2719 vs 0.4014** came entirely from 167 of 617
+versus 259 of 918 second-mask successes in 614105 versus 645295 steps.
+Restoring the bark gap inserts S(30) and gives 252 of 1061 in 641594 steps.
+No low-health or superiority starts occurred in these three runs.
+
+`engine_soak --spread` uses five further disjoint blocks of 200 Full seeds
+with the same script and cutoff as the [paired soak](#paired-soak). All
+finished without faults. Cells show starts (per 1,000 steps). Summary
+rows use the five blocks only, with equal weight and sample SD.
+
+| Seed indices | DOS Normal | Product | Product minus DOS |
+|---|---:|---:|---:|
+| 201–400 | 247 (0.3703) | 219 (0.3237) | −28 (−0.0466) |
+| 401–600 | 262 (0.3912) | 285 (0.4132) | +23 (+0.0220) |
+| 601–800 | 247 (0.3684) | 306 (0.4459) | +59 (+0.0775) |
+| 801–1000 | 243 (0.3788) | 256 (0.3857) | +13 (+0.0069) |
+| 1001–1200 | 212 (0.3123) | 266 (0.3872) | +54 (+0.0749) |
+| Mean | 242.2 (0.3642) | 266.4 (0.3911) | +24.2 (+0.0269) |
+| Sample SD | 18.4 (0.0304) | 32.7 (0.0450) | 35.2 (0.0517) |
+
+**These sets do not distinguish a consistent product shift from variation
+between seed sets.** The paired differences change sign. Treating the five
+blocks as independent replicates gives an approximate 95% paired t interval
+of −19.5 to +67.9 starts (−0.0372 to +0.0911 per 1,000 steps). Five
+deterministic blocks cannot establish equal long-run rates.
+
+## The 27 registered presentation families
+
+The IDs follow `simant_recon/evidence/semantic/presentation/effects.json`.
+The classification describes what remains in the product. Output is
+one-way. No consumer supplies timing, random numbers or completion.
+
+| Family | Product disposition |
+|---|---|
+| `spider-palps` | Gone. No jitter draw. |
+| `spider-speech` | Gone. No speech deadline rolls. |
+| `ant-speech` | Gone. No candidate adoption or balloon draws. |
+| `balloon-composite` | Gone. No transient queue. |
+| `yard-rain` | Gone. No 28-draw rain painting. Weather remains observable. |
+| `yard-swarms` | Gone. No particle offsets or random walks. Stock and predation remain. |
+| `yard-human-message` | In step. Post offset and expire at M deadline. |
+| `ribbons-and-colony-redraw` | Gone. No ribbon expiration or paint-time colony flag reset. |
+| `view-commands` | Gone. Patch selection and transfer are explicit operations. |
+| `tutorial-observations` | In step. Gameplay tests, lesson effects and latch survive. Interface goals await semantic commands. |
+| `terrain-resource-setup` | Deterministic generation or patch transfer. Terrain and barrier writes require no painter. |
+| `cat-view-branch` | In step. Always roll for interruption and emit meow on success. |
+| `cat-clock` | In step. Strict M deadlines. |
+| `bird-and-dog-audio` | In step. Keep dog pose S(6), conditional S4 and admitted bark S(30). Emit timestamped barks. Omit the feeding bird sound S2. |
+| `bird-clock` | In step. Strict P test, eligibility coin, flight height and predation. |
+| `human-text-and-audio` | In step. Keep human decisions and line choices. No display-dependent footsteps or mower painting. |
+| `in-step-sound-rng` | In step. Keep rain S(50), feeding S2 and conditional S256, antlion S8. No chatter-gated or tool pitch draws. |
+| `yellow-fight-animation` | Gone. Combat remains as above. |
+| `yellow-insane-animation` | Gone. Death remains as above. |
+| `birth-animation` | In step or founding operation. Keep egg progression, occupancy, population and health. No waits. |
+| `modal-rng` | In step. Death song draw only. No modal draws. |
+| `full-game-payoff-view` | Gone. Victory remains in the yard update. |
+| `music-service-and-irq` | Output. Theme requests timestamped at T. No driver service or completion input. |
+| `input-and-controls` | Deterministic operations. Keep pause-walking and control writes. No drag cadence. |
+| `redraw-clock` | Gone. Only admitted steps advance time. |
+| `score-dialog` | Gone. Compute the score on demand without caching. |
+| `outcome-commands` | Gone. The terminal state is readable. Another game is a caller choice. |
+
+## Product verification
+
+[test_engine](../tests/engine/test_engine.cpp) compares hashes at identical
+command boundaries across repeats and chunks of 1, 7 and 60 steps at
+multiple costs. It also checks before and after const queries, drains
+audio, perturbs S and R separately and exercises the paused movement gate.
+[test_engine_rules](../tests/engine/test_rules.cpp) includes the occupied
+neighbor from `presentation/animation_probe.py`. The DOS comparisons still
+run through the reference library.
+
+### Paired soak
+
+With `SIMANT_ASSETS` pointing to the original files, run
+`build/check/tests/engine_soak.exe`. CTest runs the short `--smoke` case.
+The [full run](../tests/engine/soak.cpp) prints each seed with outcome and
+step side by side, followed by totals and rates. There are 200 Quick and
+200 Full games **per client**, each through step 4096 or the first outcome.
+Seed i is `2654435761 * i` modulo 2³² for i = 1 through 200 in each mode.
+Both clients use the same decoded sine and generation input, low word for
+the play S and full seed for play R. The reference uses the Normal pass
+driver including startup, scheduled drawing and waits, stopping after the
+terminal step. No client receives another client's choices or outcomes.
+
+The script digs under the founding reproductive, digs toward row 5,
+then becomes a worker at depth 4 or more. Every 128 steps an idle worker
+with health below 70 requests food from a black nestmate if possible.
+Otherwise the worker alternates walks between nest rows 6 and 10. Normal admission and
+movement failures stand. No parameter was adjusted to match frequencies.
+
+Each event cell gives the count and rate per 1,000 executed steps.
+All measurements live in the test. Visits and rain use rising edges.
+On this single patch only StartAttack can raise a zero forced counter.
+The script never uses the laser or invincibility, so entry to feeding
+with 49 ticks left identifies a capture and both colonies' losses count
+fights. Deaths sum eaten, expired and killed. Births follow ripe egg
+slots across compaction, including shared cells. Food counts stock
+decreases sampled at S draws and step end to separate pickups from
+refills. When stock stays zero the test checks the carrier write.
+These observations reproduce the original instrumented totals for this
+script. Outcome rows give counts and mean terminal step.
+
+| Measurement | Quick product | Quick DOS Normal | Full product | Full DOS Normal |
+|---|---:|---:|---:|---:|
+| Steps | 759616 | 760171 | 641594 | 645295 |
+| Bird visits | 0 (0.0000) | 0 (0.0000) | 155 (0.2416) | 88 (0.1364) |
+| Cat appearances | 1536 (2.0221) | 1522 (2.0022) | 1267 (1.9748) | 1288 (1.9960) |
+| Rain starts | 202 (0.2659) | 196 (0.2578) | 162 (0.2525) | 171 (0.2650) |
+| Spider kills | 2818 (3.7098) | 2637 (3.4690) | 1889 (2.9442) | 1700 (2.6345) |
+| Fights | 6248 (8.2252) | 6329 (8.3258) | 3596 (5.6048) | 3926 (6.0840) |
+| Deaths | 14807 (19.4927) | 15009 (19.7442) | 9542 (14.8723) | 9708 (15.0443) |
+| Births | 33043 (43.4996) | 32916 (43.3008) | 22417 (34.9395) | 22074 (34.2076) |
+| Food found | 37390 (49.2222) | 37051 (48.7403) | 26819 (41.8006) | 23894 (37.0280) |
+| Red attacks | 331 (0.4357) | 375 (0.4933) | 252 (0.3928) | 259 (0.4014) |
+| Wins (mean step) | 24 (3288.0) | 28 (3302.9) | 0 | 0 |
+| Losses (mean step) | 41 (3115.7) | 45 (3277.8) | 87 (2054.6) | 86 (2073.8) |
+| Still playing at 4096 | 135 | 127 | 113 | 114 |
+| Faults | 0 | 0 | 0 | 0 |
+
+These are the results with the bark gap restored. The previous Full
+result and the controlled interventions appear in Causal verification
+above. Open games are censored at the cutoff.
+
+## Frontend work still open
+
+* Command values and shared availability for both execution and queries,
+  including lesson navigation, help and skip actions.
+* Ordered notices, animation facts and pending decisions that suspend the
+  step. In particular, Full relocation still raises the missing-choice
+  fault described below. An automatic patch choice would change gameplay.
+* Stable entity identities across deletion, transfer and compaction.
+  Preserve slot order and targeting. Import needs explicit handling of
+  unsaved nest slots, adjacent storage and damaged historical records.
+* A versioned checkpoint including both generators, elapsed credit, rule
+  version, outstanding work and decisions. The hash alone cannot resume.
+  Preserve the observed controlled-carrier egg payload and house-hole tile
+  until their meaning is established.
+
+## Shared simulation and reference ownership
 
 * `simant_core` builds the algorithms once. `Simulation` owns the world, ordered
   lists, player, creatures, colonies, yard, history, controls, tables, S and R,
   counters, decoded text and audio intentions. `generate_game` sets up the world.
   `do_ant_sim` executes one admitted step, including census, feedback and outcome sites.
   The caller supplies iteration, tick samples and action inputs.
-* `simant_reference` links core. Its `Game final : Simulation` adds `View`,
+* `simant_reference` links core. Its `Game : Simulation` adds `View`,
   `Schedule` and the borrowed input provider. Copies own their desktop and
   clock. The binding table retains the original names and widths. `YMapPnt`
   now addresses `yard.selected` and `TimeTemp` addresses `lesson_threshold`.
@@ -52,7 +397,8 @@ target's life byte as well as the slot.
 containing the same action. Supply `input.time.mac` and the modifier byte
 at the point of use. Zero is ordinary play. The reference supplies 9 for
 special exchange or retaining a load and remembers the latter until arrival.
-A missing sample faults if the operation reads it. Leave borrowed sample
+The product ignores these modifier overrides. A missing sample faults if
+a DOS operation reads it. Leave borrowed sample
 pointers null for bare play. The hooks column includes calls via the named
 operations in other rows. Sound and song requests also use `audio_tick`.
 These calls are synchronous, including the hooks between world writes.
@@ -144,12 +490,12 @@ reference exercise different object code. The cost of the hooks is visible
 in [simulation.hpp](../core/include/simant/simulation.hpp). Most are forwards
 to existing routines and can shrink as ordered outputs replace callbacks.
 
-| Site | Current mechanism and reason | Later product rule |
+| Site | Current mechanism and reason | Product direction |
 |---|---|---|
-| `init_controls`, `init_yellow_ant`, `rand_world`, `rand_yard`, `generate_game` | Hooks set knob geometry, scent, message delay, origins, remembered player position, theme and prompt. Generation reads the patch directly. | Generate without view writes. Keep the simulation resets and adopt automatic queen dispersal separately under D13. |
+| `init_controls`, `init_yellow_ant`, `rand_world`, `rand_yard`, `generate_game` | Hooks set knob geometry, scent, message delay, origins, remembered player position, theme and prompt. Generation reads the patch directly. | Generate without view writes. Keep the simulation resets and set automatic queen dispersal under D13. |
 | `select_terrain`, `make_house_patch`, `make_yard_patch`, `post_load` | Direct terrain and barrier stores, including the historical tile selector and load cache exception. No renderer needed. | Derive terrain and barrier during generation or restoration. |
-| `sim_cat`, `sim_bird`, `make_bark`, `sim_kid_inside` | Live `graphical_yard()` tests map mode zero and Yard mode below two. Cat S64 can return before sit or chase. Bird feeding, bark and footsteps share the gate. | Always admit the walking meow roll. Remove view-gated audio draws and bark throttling from simulation. |
-| `sim_bird`, `sim_cat`, `make_bark`, `send_boy_msg` | Bird uses pass iteration directly. `animal_time` samples Mac ticks at each strict deadline test and rearm. The adapter posts human messages. Yard draws expire them. | Step-based bird opportunities and one simulation clock for cat and lessons. Speech lifetime belongs to presentation. |
+| `sim_cat`, `sim_bird`, `make_bark`, `sim_kid_inside` | Live `graphical_yard()` tests map mode zero and Yard mode below two. Cat S64 can return before sit or chase. Bird feeding, bark and footsteps share the gate. | Always admit the walking meow roll. Use the original bark gap on the step clock. Omit the feeding bird audio coin. |
+| `sim_bird`, `sim_cat`, `make_bark`, `send_boy_msg` | Bird uses pass iteration directly. `animal_time` samples Mac ticks at each strict deadline test and rearm. The adapter posts human messages. Yard draws expire them. | Step-based bird opportunities and one simulation clock for cat and lessons. Expire the human message on the step clock. |
 | `sim_dog`, `follow_boy_dir`, `sim_kid_inside`, `sim_kid_outside`, `do_water`, `do_ant_lions`, `move_spider`, Experimental `wall` and `kill` | Keep deterministic in-operation draws at the caller, including those before sound gates. `effect` and `trace_audio` use the reference tick for output. | Keep ungated draws in order. Audio consumption never drives time. |
 | `do_ant_move_y`, `move_spider`, `try_player_drop_or_lift`, `yellow_fight` | `showing_plane` reads the displayed level after crossing. Tracking calls `goto_my_ant` at the original sites, including the lesson latch. | Complete on crossing. Tracking is local to the client. Lesson actions become explicit. |
 | `edit_and_map_update_draw`, `do_ant_move_y`, `exchange_lives`, `do_troph`, `try_player_drop_or_lift`, `spider_scan`, `enter_nest`, `exit_nest` | Hooks admit immediate Edit updates, laser invalidation, alarm changes and theme rotation between world writes. | Keep exchange, feeding, casualties, movement and alarm state. Emit facts for presentation. |
@@ -179,12 +525,14 @@ read `black_won`. Starting another game after the result is a caller choice.
   Report the shared latch actions with `record_lesson_action`.
 * The historical displaced red ant high-mode write can reach
   `high_mode_spill`. Only the reference has the adjacent scroll word.
-  Bare play faults there pending the D15 rule for this storage artifact.
+  Bare play faults there. The product prevents the special placement that
+  could start this chain.
   The [stop list](stops.md) also records resource and input requirements
   and existing limits on historical cases. The three
   [pre-existing retry guards](stops.md#not-implemented) cover zero S
   without an exit hole in `get_out_b` or `get_out_r` and a repeated
-  `init_sow` search with no placement. No continuation is known there.
+  `init_sow` search with no placement. The DOS reference retains those
+  stops. The product guards are listed above.
 
 [The bare test](../tests/core/test_simulation.cpp) links the whole core archive.
 It retains the 128-step smoke test and runs a generated Quick game with
@@ -200,5 +548,4 @@ allocation, Experimental scent, lessons, placement, relocation and queries.
 `app/` still use the reference. Live comparison scripts take the core archive
 path and link the sibling reference archive before it. Bound preferences,
 score cache, deadlines, swarm offsets and neighbour data stay in shared
-records. The [effect sites](view-effects.md) cover both libraries. The
-product schedule, native checkpoint and frontend remain separate work.
+records. The [effect sites](view-effects.md) document the DOS paths.

@@ -881,9 +881,11 @@ i16 get_out_b(Simulation& g, i16 x, StepInput action) {
     // At absorbing S=0 every retry goes north into this same non-hole.
     // Side digs cannot open it. DOS recurses until the stack check fails.
     const i16 retry = g.sim.rand8();
-    if (!g.sim.state() && g.tables.dx[retry] == 0 && g.tables.dy[retry] == -1)
+    if (!g.sim.state() && g.tables.dx[retry] == 0 && g.tables.dy[retry] == -1) {
+        if (g.rules().stop_zero_retry) return 0;
         // stop: missing In GetOutB with S=0 and MapB[x][0] != 0x18, what is ExitMapB[x][0] at DOS stack failure?
         throw Fault("GetOutB: zero S state repeats a northward retry without a hole");
+    }
     try_move_dir_b(g, x, 1, retry, action);
     return 0;
 }

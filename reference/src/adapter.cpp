@@ -93,11 +93,8 @@ void try_ant_theme(Game& g, EditInput& input) {
     effect(g, "TryAntTheme");
     // sink: native
     if (g.effects) return;
-    const i32 now = next_tick(input);
     // effect: rule music-service-and-irq
-    if (now >= g.view.last_theme_time + 0x1c20) {
-        g.view.last_theme_time = next_tick(input);
-        if (++g.view.last_theme > 2) g.view.last_theme = 0;
+    if (rotate_theme(g.view.last_theme_time, g.view.last_theme, [&] { return next_tick(input); })) {
         // effect: artifact music-service-and-irq
         effect(g, "myBeginSong", {g.view.last_theme + 10003, 0x7e});
     }

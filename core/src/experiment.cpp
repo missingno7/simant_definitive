@@ -23,6 +23,7 @@ void enter(Simulation& g) {
     set_tool(g, g.controls.experimental_tool);
     g.type = game_type::experimental;
     clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
+    if (g.rules().reset_experiment_body) init_yellow_ant(g);
     g.player.mode = 2;
     init_spider(g);
     g.on_experiment();
@@ -108,7 +109,7 @@ void wall(Simulation& g, i16 x, i16 y, i16 tx, i16 ty, bool remove) {
         } else {
             if (tile < 0x50 && !g.surface.life[x][y]) tile = g.sim.below(3) + 0x51;
             // effect: artifact in-step-sound-rng
-            effect(g, "myBeginSound", {10, g.sim.below(10000) + 2000, 0x7e});
+            effect(g, "myBeginSound", {10, g.rules().omit_tool_pitch ? 0 : (g.sim.below(10000) + 2000).raw(), 0x7e});
         }
         const i16 dir = get_dir(x, y, tx, ty);
         if (g.tables.dx9[dir]) x += g.tables.dx9[dir];
@@ -317,7 +318,7 @@ void kill(Simulation& g, i16 plane, i16 x, i16 y) {
             kx = g.sim.below(9) + x - 4;
             ky = g.sim.below(9) + y - 4;
             // effect: artifact in-step-sound-rng
-            effect(g, "myBeginSound", {9, g.sim.below(1000) + 0x278f, 0x7e});
+            effect(g, "myBeginSound", {9, g.rules().omit_tool_pitch ? 0 : (g.sim.below(1000) + 0x278f).raw(), 0x7e});
         } else effect(g, "myBeginSound", {9, 0, 0x7e});
         if (!valid_location(plane, kx, ky)) continue;
         if (plane == 1) {

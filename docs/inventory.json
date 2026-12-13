@@ -19833,7 +19833,7 @@
       "class": 1,
       "original": [
         "fn:GetOutB",
-        "stop:core/src/black_nest.cpp:886"
+        "stop:core/src/black_nest.cpp:887"
       ],
       "here": [
         "core/src/black_nest.cpp#get_out_b"
@@ -19893,7 +19893,7 @@
       "class": 4,
       "original": [
         "fn:DoPillar",
-        "stop:core/src/creatures.cpp:298"
+        "stop:core/src/creatures.cpp:301"
       ],
       "here": [
         "core/src/creatures.cpp"
@@ -19952,7 +19952,7 @@
       "class": 4,
       "original": [
         "fn:DoExpMenu",
-        "stop:core/src/experiment.cpp:402"
+        "stop:core/src/experiment.cpp:403"
       ],
       "here": [
         "reference/src/experiment_commands.cpp"
@@ -19981,7 +19981,7 @@
       "class": 4,
       "original": [
         "fn:GetSM",
-        "stop:core/src/experiment.cpp:266"
+        "stop:core/src/experiment.cpp:267"
       ],
       "here": [
         "reference/src/experiment_commands.cpp"
@@ -20190,7 +20190,7 @@
       "class": 4,
       "original": [
         "fn:IsItYellow",
-        "stop:core/src/life_tiles.cpp:908"
+        "stop:core/src/life_tiles.cpp:914"
       ],
       "here": [
         "core/src/life_tiles.cpp"
@@ -20220,7 +20220,7 @@
       "original": [
         "fn:EatMyFood",
         "fn:TryMyDropOrLift",
-        "stop:core/src/life_tiles.cpp:1204"
+        "stop:core/src/life_tiles.cpp:1211"
       ],
       "here": [
         "core/src/life_tiles.cpp"
@@ -20308,7 +20308,7 @@
       "class": 1,
       "original": [
         "fn:GetOutR",
-        "stop:core/src/red_nest.cpp:816"
+        "stop:core/src/red_nest.cpp:817"
       ],
       "here": [
         "core/src/red_nest.cpp#get_out_r"

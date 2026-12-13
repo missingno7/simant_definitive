@@ -125,6 +125,7 @@ bool order_player(Simulation& g, i16 plane, i16 x, i16 y, bool action, StepInput
 
 // recon: YellowCommand (src/ui/yellow_commands.c)
 void order_recruit(Simulation& g, i16 count) {
+    if (g.reject_yellow_command()) return;
     if (count != 5 && count != 10 && count != 1000)
         // stop: invalid
         throw Fault("YellowCommand: recruit count must be 5, 10 or 1000");
@@ -134,12 +135,14 @@ void order_recruit(Simulation& g, i16 count) {
 
 // recon: YellowCommand (src/ui/yellow_commands.c)
 void order_release(Simulation& g, i16 all) {
+    if (g.reject_yellow_command()) return;
     effect(g, "myBeginSong", {all ? 0x2b09 : 0x2b08, 0x7e});
     unrecruit(g, all);
 }
 
 // recon: YellowCommand (src/ui/yellow_commands.c)
 void queen_drop_or_lift(Simulation& g, StepInput input) {
+    if (g.reject_yellow_command()) return;
     const auto& p = g.player;
     if (p.plane != 1 || try_player_drop_or_lift(g, p.plane, p.x, p.y, input) == -1)
         effect(g, "myBeginSound", {1, 0, 0x7e});
@@ -147,6 +150,7 @@ void queen_drop_or_lift(Simulation& g, StepInput input) {
 
 // recon: YellowCommand (src/ui/yellow_commands.c)
 void queen_become_worker(Simulation& g, StepInput input) {
+    if (g.reject_yellow_command()) return;
     const auto& p = g.player;
     if (p.plane == 2 && p.y >= 3) {
         g.on_body_transition(true);
@@ -157,6 +161,7 @@ void queen_become_worker(Simulation& g, StepInput input) {
 
 // recon: YellowCommand (src/ui/yellow_commands.c)
 void toggle_spider(Simulation& g, bool hunt) {
+    if (g.reject_yellow_command()) return;
     auto& s = g.creatures.spider;
     const i16 command = hunt ? i16{7} : i16{8};
     if (s.command == command) {
