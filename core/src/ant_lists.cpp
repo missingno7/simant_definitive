@@ -12,7 +12,7 @@ void build_surface_list(Simulation& g) {
     auto& ants = g.surface.ants;
 
     g.surface.displaced = {};
-    identity::clear_surface(g);
+    identity::truncate(g, identity::surface, 0, Cause::generation);
     ants.end = 0;
     for (x = 0; x < 128; x++) {
         for (y = 0; y < 64; y++) {
@@ -89,7 +89,6 @@ void count_ants(Simulation& g) {
         if (v) g.census[v >> 3]++;
     }
     if (g.player.mode == 0) {
-        // stop: invalid
         if (g.player.type < 0 || g.player.type > 255) throw Fault("CountAnts: MeType outside census");
         if (g.player.color == 0)
             g.census[g.player.type >> 3]++;
@@ -102,10 +101,10 @@ void count_ants(Simulation& g) {
     g.black.castes[3] = g.census[4];
     g.black.castes[4] = g.census[8];
     if (g.black.castes[5] && g.census[12] == 0 && g.just_transferred == 0) {
-        effect(g, "myBeginSong", {11020, 0x7e});
-        g.on_forced_picture(10010);
+        play_song(g, 11020);
+        notify(g, Event::Kind::picture, {}, patch_at(g), 0, 10010, 1);
         if (g.type <= game_type::quick) {
-            g.on_forced_picture(10011);
+            notify(g, Event::Kind::picture, {}, patch_at(g), 0, 10011, 1);
             g.over = 1;
             g.black_won = 0;
         }
@@ -117,10 +116,10 @@ void count_ants(Simulation& g) {
     g.red.castes[3] = g.census[20];
     g.red.castes[4] = g.census[24];
     if (g.red.castes[5] && g.census[28] == 0 && g.just_transferred == 0) {
-        effect(g, "myBeginSong", {11021, 0x7e});
-        g.on_forced_picture(10012);
+        play_song(g, 11021);
+        notify(g, Event::Kind::picture, {}, patch_at(g), 0, 10012, 1);
         if (g.type <= game_type::quick) {
-            g.on_forced_picture(10013);
+            notify(g, Event::Kind::picture, {}, patch_at(g), 0, 10013, 1);
             g.over = 1;
             g.black_won = 1;
         }
@@ -176,7 +175,6 @@ void compact_nest_list(Simulation& game, Nest& nest) {
 // recon: RemoveFromAList (src/simulation/ant_lists.c)
 void remove_surface_ant(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
-    // stop: invalid
     if (index < 0 || index >= ants.end) throw Fault("RemoveFromAList: inactive index");
     surface_destination(g, ants.x[index], ants.y[index]) = 0;
     identity::remove(g, identity::surface, index, Cause::predation);
@@ -186,25 +184,16 @@ void remove_surface_ant(Simulation& g, i16 index) {
     i32 count = ants.end - index;
     i16 next = index + 1;
     // BlockMove reads the low unsigned word of the long argument.
-    auto move = [&](auto& slots, std::string_view name) {
-        // sink: native
-        if (g.effects) {
-            const EffectArg args[] = {{name, next}, {name, index}, count};
-            const auto data = g.effects->call("BlockMove", args).out;
-            // stop: invalid
-            if (data.size() != u16(count).raw()) throw Fault("BlockMove: missing source bytes");
-            for (u16 i = 0; i < u16(count); ++i) slots[index + i] = u8::wrap(data[i.raw()]);
-            return;
-        }
+    auto move = [&](auto& slots) {
         for (u16 i = 0; i < u16(count); ++i) slots[index + i] = slots[next + i];
     };
     for (i16 i = index; i < ants.end; ++i) g.surface.displaced[i] = g.surface.displaced[i + 1];
     g.surface.displaced[ants.end] = {};
-    move(ants.x, "AlistX");
-    move(ants.y, "AlistY");
-    move(ants.mode, "AlistM");
-    move(ants.type, "AlistT");
-    move(ants.status, "AlistS");
+    move(ants.x);
+    move(ants.y);
+    move(ants.mode);
+    move(ants.type);
+    move(ants.status);
 }
 
 // recon: FindInAList (src/simulation/ant_lists.c)

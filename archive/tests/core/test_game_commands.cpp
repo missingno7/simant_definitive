@@ -359,11 +359,14 @@ static void cheats() {
         if (c.cheat == Cheat::remove_food) CHECK(!g.surface.food);
         if (c.cheat == Cheat::black_queen_stock) CHECK(g.black.stored_queens == 10);
         if (c.cheat == Cheat::create_red_queen) {
-            g.player.x = 62;
-            apply_command(g, c);
-            CHECK(g.surface.ants.x[g.player.y] == 0xe2);
-            g.player.x = 128;
-            CHECK_FAULT(apply_command(g, c));
+            const auto before = g.surface.ants.x;
+            const auto queens = g.red.queens;
+            constexpr i16 blocked_columns[] = {62, 128};
+            for (i16 x : blocked_columns) {
+                g.player.x = x;
+                apply_command(g, c);
+                CHECK(g.surface.ants.x == before && g.red.queens == queens);
+            }
         }
     }
 }

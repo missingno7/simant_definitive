@@ -3,88 +3,20 @@
 #include "simant/life_tiles.hpp"
 #include "simant/food_water_counts.hpp"
 
-#include <string>
-
 namespace simant {
 
-// Keep the canonical literal (the caller's string_view may be transient).
-void trace_audio(Simulation& g, std::string_view callee, std::initializer_list<EffectArg> args) {
-    if (!g.audio_trace) return;
-    constexpr std::string_view names[] = {
-        "myBeginSound", "myBeginSoundReverse", "myBeginSong", "StopSong",
-        "mySongIsDone", "mySoundIsDone", "snd_service_pending", "snd_Install",
-        "snd_start_effect_one_if_music",
-        "myServiceSong", "myBeginSoundSection", "myBeginSoundList",
-        "TryAntTheme", "MakeBark"
-    };
-    for (auto name : names) {
-        if (callee != name) continue;
-        auto& r = g.audio_trace->calls.emplace_back();
-        r.api = name;
-        r.music = g.controls.music != 0;
-        r.effects = g.controls.effects != 0;
-        r.tick = g.audio_tick();
-        for (auto arg : args) {
-            // stop: invalid
-            if (arg.kind != EffectArg::Kind::number) throw Fault("non-numeric audio argument");
-            r.args[r.count++] = i32::wrap(arg.value);
-        }
-        return;
-    }
-}
-
 // recon: myBeginSound, myBeginSoundReverse, myBeginSong (src/sound/game_interface.c)
-void effect(Simulation& g, std::string_view callee, std::initializer_list<EffectArg> args) {
-    // DoAntLions pushes six unused arguments. The vector records the stub's
-    // declared parameter list (void), while the session retains the call site.
-    // sink: dispatch
-    if (g.effects && callee == "myBeginSoundSection") {
-        trace_audio(g, callee);
-        g.effects->call(callee, {});
-        return;
-    }
-    trace_audio(g, callee, args);
-    using Kind = AudioRequest::Kind;
-    const auto tick = g.audio_tick();
-    if (callee == "myBeginSound" || callee == "myBeginSoundReverse" || callee == "myBeginSong") {
-        // stop: invalid
-        if (!args.size() || args.begin()->kind != EffectArg::Kind::number) throw Fault("missing audio ID");
-        const auto id = i16::wrap(args.begin()->value);
-        if (callee == "myBeginSong") {
-            if (g.controls.music) g.audio.push_back({Kind::music, id, tick});
-        } else if (g.controls.effects) g.audio.push_back({Kind::effect, id, tick});
-    } else if (callee == "StopSong") g.audio.push_back({Kind::stop_music, 0, tick});
-    else if (callee == "snd_start_effect_one_if_music" && g.controls.music)
-        g.audio.push_back({Kind::effect, 1, tick});
-    // sink: dispatch
-    if (g.effects) g.effects->call(callee, args);
+// Effects use the sample's native pitch and gain in both directions.
+void play_sound(Simulation& g, i16 id) {
+    if (g.controls.effects) g.audio.push_back({AudioRequest::Kind::effect, id, g.audio_tick()});
 }
 
-std::int64_t reply(const Simulation& g, std::string_view callee) {
-    return reply(g, callee, {});
+void play_song(Simulation& g, i16 id) {
+    if (g.controls.music) g.audio.push_back({AudioRequest::Kind::music, id, g.audio_tick()});
 }
 
-std::int64_t reply(const Simulation& g, std::string_view callee, std::initializer_list<EffectArg> args) {
-    // sink: dispatch
-    if (g.effects) {
-        auto result = g.effects->call(callee, args).result;
-        if (result) return *result;
-    }
-    // stop: invalid
-    throw Fault("missing reply for " + std::string(callee));
-}
-
-// recon: ExchangeLives, EatMyFood (src/simulation/life_tiles.c)
-void trace_effect_wait(Simulation& g) {
-    // recon: mySoundIsDone (src/sound/game_interface.c)
-    // The original always returns true. Only an isolated vector can
-    // supply a retry. Neither path consults a backend.
-    for (;;) {
-        trace_audio(g, "mySoundIsDone");
-        // sink: only myDelay(5) between sound polls. The sound-off schedule completes on the first poll.
-        if (!g.effects || i16::wrap(reply(g, "mySoundIsDone"))) return;
-        effect(g, "myDelay", {5});
-    }
+void stop_music(Simulation& g) {
+    g.audio.push_back({AudioRequest::Kind::stop_music, 0, g.audio_tick()});
 }
 
 // recon: ABS (src/ui/view_dialog_helpers.c)
@@ -105,38 +37,26 @@ void history_update(Simulation& g) {
     h.killed[h.start] = i16(g.black.killed);
     if (h.count < 0x3f) h.count++;
     h.start = (h.start + 1) & 0x3f;
-    // sink: only History clipping and win_DrawHistoryWindow. The history samples still advance.
-    if (g.effects && reply(g, "win_IsWinOpen", {0x1500})) {
-        effect(g, "clip_SetWin", {0x1500});
-        effect(g, "win_DrawHistoryWindow", {3});
-        effect(g, "clip_Off");
-    }
 }
 
 // recon: DoTroph (src/ui/yellow_commands.c)
-void do_troph(Simulation& g, i16 x, i16 y, i16 dir, StepInput input) {
+void do_troph(Simulation& g, i16 x, i16 y, i16 dir) {
     i16 nx = g.tables.dx[dir] + x;
     i16 ny = g.tables.dy[dir] + y;
     move_player_life(g, g.player.plane, nx, ny, g.player.type, get_dir(nx, ny, x, y) - 1);
-    g.on_edit(input.time);
-    eat_player_food(g, 1, input);
+    eat_player_food(g, 1);
 }
 
 // recon: PauseGame (src/ui/game_menu.c)
 // recon: SetPause (src/ui/game_menu.c)
 void pause_game(Simulation& g, i16 value) {
-    // sink: native
-    if (g.effects) return effect(g, "PauseGame", {value});
     if (!value) {
         if (g.controls.tool == game_tool::life_transfer)
             end_life_transfer_mode(g);
         else if (g.controls.tool == game_tool::spider_target)
             end_target_mode(g);
     }
-    // effect: rule input-and-controls
     g.clocks.paused = value;
-    g.on_default_prompt();
-    // clip_SetWin, win_SetObjSelectedState, clip_Off, SetMenuEntries.
 }
 
 // recon: CalcScore (src/ui/scenario_dialogs.c)
@@ -199,60 +119,36 @@ i32 calc_score(const Simulation& g, Array<i16, 8>& scores) {
     return time + score;
 }
 
-// Bare steps accept explicit time and have no presentation consumer.
-// Mandatory relocation and unrepresented storage still require a host.
-i32 Simulation::animal_time(StepTime time) const { return time.mac; }
-void Simulation::on_edit(StepTime) {}
-void Simulation::on_track(StepTime) {}
-void Simulation::on_theme(StepTime) {}
-void Simulation::on_prompt(i16, i16, StepTime) {}
-void Simulation::on_attack(StepTime) {}
-void Simulation::on_laser(StepInput) {}
-void Simulation::on_forced_picture(i16) {}
-
-// With no tracking consumer, finish the crossing at the destination.
-bool Simulation::showing_plane(i16) const { return false; }
-
-void Simulation::high_mode_spill() {
-    // stop: host
-    throw Fault("DoAntSimA: missing scroll neighbour");
+IndividualId subject(const Simulation& g, i16 row, i16 index) {
+    const auto& entries = g.identities.rows[row];
+    const auto slot = static_cast<std::size_t>(index.raw());
+    if (slot >= entries.size()) return {};
+    return entries[slot].body.id;
 }
 
-void Simulation::on_alarm(i16) {}
-void Simulation::alarm_changed() {}
-void Simulation::birth_song(StepInput, bool) {}
-void Simulation::birth_flush() {}
-void Simulation::birth_delay(StepInput) {}
-void Simulation::birth_frame(StepInput, i32) {}
-void Simulation::death_exposure(StepInput) {}
-void Simulation::on_insanity(StepInput) {}
-void Simulation::on_predator(StepInput, i16) {}
-void Simulation::on_yellow_notice(StepInput, i16, i16) {}
-void Simulation::on_eating(StepInput) {}
-void Simulation::on_picture(StepInput, i16, i16, i16) {}
-void Simulation::on_fight(StepInput, i16, i16) {}
-void Simulation::on_payoff(const YardViewInput*) {}
-void Simulation::on_result(const EndGameInput*) {}
-
-void Simulation::on_relocation(StepInput) {
-    // stop: host
-    throw Fault("SpecialXfer: missing replacement patch choice");
+Location cell_at(i16 plane, i16 x, i16 y) {
+    return {static_cast<Plane>(plane.raw()), x.raw(), y.raw()};
 }
 
-void Simulation::on_experiment() {}
-void Simulation::on_dig_refused(StepTime, i16, i16, i16) {}
-void Simulation::on_inspect(StepInput, i16, i16, i16) {}
-void Simulation::on_tool_sample() {}
-void Simulation::on_tool_applied(StepInput, i16) {}
+Location patch_at(const Simulation& g) {
+    return cell_at(0, g.yard.patch[0], g.yard.patch[1]);
+}
 
-void Simulation::on_transfer(const YardViewInput*) {}
+Location player_at(const Simulation& g) {
+    return cell_at(g.player.plane, g.player.x, g.player.y);
+}
 
-void Simulation::on_tool_choice() {}
+void notify(Simulation& g, Event::Kind kind, IndividualId id, Location place,
+            i16 number, i16 detail, i16 mode) {
+    g.events.push_back({kind, id, place, number, detail, mode, g.clocks.game_time});
+}
 
-void Simulation::on_body_transition(bool) {}
-void Simulation::on_queen_stock() {}
-void Simulation::on_controls_ready() {}
-
-void Simulation::on_patch_lost(YardViewInput*) {}
+// recon: TryAntTheme (src/simulation/food_water_counts.c)
+void try_theme(Simulation& g) {
+    if (i32(g.audio_tick()) < g.theme_time + 0x1c20) return;
+    g.theme_time = i32(g.audio_tick());
+    if (++g.theme > 2) g.theme = 0;
+    play_song(g, g.theme + 10003);
+}
 
 }  // namespace simant

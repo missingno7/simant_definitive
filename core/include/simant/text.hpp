@@ -8,7 +8,7 @@
 namespace simant {
 
 // Prepared once per resource set. Copies of Simulation share immutable content.
-// Numeric keys are internal to the loader, simulation and legacy art adapter.
+// Numeric keys are internal to the loader and simulation.
 struct Article {
     std::string title;
     std::vector<i16> frames, illustrations, targets;

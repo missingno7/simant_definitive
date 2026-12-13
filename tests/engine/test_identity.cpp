@@ -1,3 +1,4 @@
+#include "access.hpp"
 #include <algorithm>
 #include "check.hpp"
 #include "roster.hpp"
@@ -16,8 +17,6 @@
 #include "simant/yellow_ant.hpp"
 
 using namespace simant;
-using scene::Caste;
-using scene::Species;
 namespace {
 
 struct World : Simulation {
@@ -82,14 +81,14 @@ void lists() {
 void seeds() {
     World g;
     g.sim.seed(0);
-    add_black_ants(g, 1);
+    add_ants(g, Side::black, 1);
     auto first = g.at(A, 0, 16, Caste::soldier);
     CHECK(first.form == Form::body && g.fact(first.id, Change::changed_form));
     CHECK(std::ranges::count(g.identities.events, Change::created, &Transition::change) == 1);
     while (g.surface.ants.end < 1000) add_surface_ant(g, 1, 1, 0, 0, 0);
     identity::drain(g);
-    add_red_ants(g, 1);
-    add_black_ants(g, 1);
+    add_ants(g, Side::red, 1);
+    add_ants(g, Side::black, 1);
     auto red = g.at(A, 127, 16, Caste::soldier);
     auto black = g.at(A, 0, 17, Caste::soldier);
     CHECK(red.form == Form::tile && black.form == Form::tile);
@@ -115,8 +114,8 @@ void blocked_exit() {
     for (i16 x = 39; x <= 41; ++x)
         for (i16 y = 4; y <= 6; ++y) g.surface.terrain[x][y] = 80;
     identity::drain(g);
-    CHECK(!get_out_b(g, 5, {}));
-    CHECK(b.ants.type[0] == 18 && g.body(worker).activity == scene::Activity::random);
+    CHECK(!get_out_b(g, 5));
+    CHECK(b.ants.type[0] == 18 && g.body(worker).activity == Activity::random);
     CHECK(g.fact(worker, Change::changed_activity) && !g.fact(worker, Change::removed));
     add_nest_ant(g, b, 5, 1, 0x32, 0, 0);
     auto soldier = g.at(B, 5, 1, Caste::soldier).id;
@@ -133,12 +132,12 @@ void crossing() {
     go_in_nest(g, 14, 8, 0);
     CHECK(g.at(B, 8, 1, Caste::worker).id == id && g.fact(id, Change::changed_plane));
     identity::drain(g);
-    CHECK(try_move_dir_b(g, 8, 1, 2, {}));
+    CHECK(try_move_dir_b(g, 8, 1, 2));
     CHECK(g.at(B, 9, 1, Caste::worker).id == id && g.fact(id, Change::moved));
     auto& b = g.black.nest;
     b.terrain[9][0] = 24;
     b.holes[9] = 42;
-    CHECK(get_out_b(g, 9, {}));
+    CHECK(get_out_b(g, 9));
     CHECK(g.at(A, 42, 8, Caste::worker).id == id && g.fact(id, Change::changed_plane));
 
     // ExitHole writes 1000, packs out slot 0, then promotes stale 999.
@@ -164,7 +163,7 @@ void tunnel(bool full) {
     r.exits[9][9] = 2;
     r.terrain[9][9] = 20;
     const auto id = g.at(R, 8, 9, Caste::worker).id;
-    do_dig_in_r(g, 8, 9, 0x92, 2, {});
+    do_dig_in_r(g, 8, 9, 0x92, 2);
     CHECK(g.at(B, 9, 9, Caste::worker).id == id);
     CHECK(g.fact(id, Change::moved) && g.fact(id, Change::changed_plane));
     CHECK((g.body(id).form == Form::tile) == full);
@@ -198,7 +197,7 @@ void combat() {
     g.ant_index = 0;
     auto attacker = g.at(B, 7, 9, Caste::worker).id;
     auto defender = g.at(B, 8, 9, Caste::worker).id;
-    CHECK(check_nest_fight_b(g, 8, 9, 18, {}));
+    CHECK(check_nest_fight_b(g, 8, 9, 18));
     const auto proxy = g.at(B, 8, 9, Caste::worker);
     CHECK(proxy.id != attacker && proxy.form == Form::fight);
     CHECK(g.fact(proxy.id, Change::created, Cause::combat) && g.fact(defender, Change::removed));
@@ -215,7 +214,7 @@ void brood(bool black) {
     add_nest_ant(g, nest, 5, 9, bit + 7, 8, 0);
     auto nurse = g.at(plane, 5, 9, Caste::worker).id;
     auto egg = g.at(plane, 5, 9, Caste::brood).id;
-    if (black) do_nesting_b(g, 5, 9, 18, 2, {});
+    if (black) do_nesting_b(g, 5, 9, 18, 2);
     else do_nesting_r(g, 5, 9, 0x92, 2);
     CHECK(g.body(egg).carrier == nurse && g.fact(egg, Change::changed_form, Cause::custody));
     compact_nest_list(g, nest);
@@ -223,7 +222,7 @@ void brood(bool black) {
     nest.life[5][9] = nest.ants.type[0];
     if (black) {
         nest.ants.status[0] = 15;
-        do_nesting_b(g, 5, 9, 10, 1, {});
+        do_nesting_b(g, 5, 9, 10, 1);
     } else do_nesting_r(g, 5, 9, 0x8a, 1);
     CHECK(g.body(egg).form == Form::body && g.fact(egg, Change::changed_form));
     CHECK(nest.ants.type[1] == (black ? i16{7} : i16{130}));
@@ -245,18 +244,18 @@ void player() {
     auto egg = g.at(B, 21, 10, Caste::brood).id;
     CHECK(pickup_player_egg(g, 2, 21, 10));
     CHECK(g.body(egg).carrier == id && g.fact(egg, Change::relocated));
-    CHECK(drop_player_egg(g, 2, 20, 10, 21, 10, u8{0}));
+    CHECK(drop_player_egg(g, 2, 20, 10, 21, 10));
     CHECK(g.at(B, 21, 10, Caste::brood).id == egg);
     add_surface_ant(g, 12, 8, 0x32, 0, 0);
     auto soldier = g.at(A, 12, 8, Caste::soldier).id;
     identity::drain(g);
-    CHECK(do_life_exchange(g, 1, 12, 8, u8{0}));
+    CHECK(do_life_exchange(g, 1, 12, 8));
     CHECK(g.body(soldier).controlled && g.fact(soldier, Change::took_control));
     CHECK(g.at(B, 20, 10, Caste::worker).id == id && g.fact(id, Change::released_control));
-    yellow_death(g, 3, {});
+    yellow_death(g, 3);
     CHECK(g.fact(soldier, Change::removed) && g.fact(egg, Change::took_control));
     CHECK(g.at(B, 21, 10, Caste::soldier).id == egg);
-    yellow_death(g, 3, {});
+    yellow_death(g, 3);
     CHECK(g.fact(egg, Change::removed) && g.fact(id, Change::took_control));
 }
 
@@ -269,7 +268,7 @@ void stale() {
     add_nest_ant(g, b, 5, 6, 2, 8, 0);
     const auto egg = g.at(B, 5, 6, Caste::brood).id;
     compact_nest_list(g, b);
-    yellow_death(g, 3, {});
+    yellow_death(g, 3);
     auto child = g.at(B, 5, 6, Caste::worker);
     CHECK(child.controlled && child.id != egg && child.id != old);
     CHECK(g.fact(child.id, Change::created, Cause::replacement));
@@ -289,7 +288,7 @@ void founding() {
     identity::import_world(g);
     auto founder = g.at(B, 10, 10, Caste::new_queen).id;
     identity::drain(g);
-    yellow_birth(g, 2, 8, 10, 0x10, 1, {});
+    yellow_birth(g, 2, 8, 10, 0x10, 1);
     CHECK(g.at(B, 10, 10, Caste::queen).id == founder && g.fact(founder, Change::released_control));
     CHECK(g.black.nest.ants.end == 2 && g.black.nest.ants.type[1] == 0x6a);
     CHECK(std::ranges::count(identity::individuals(g), Caste::queen, &Individual::caste) == 1);
@@ -321,21 +320,21 @@ void creatures() {
     CHECK(g.fact(pit, Change::removed) && g.body(other).cell.x == 12);
     init_spider(g);
     auto spider = g.at(A, 64, 32, Caste::none, Species::spider).id;
-    CHECK(do_life_exchange(g, 1, 64, 32, u8{0}));
+    CHECK(do_life_exchange(g, 1, 64, 32));
     CHECK(g.fact(spider, Change::took_control));
     CHECK(g.black.nest.life[20][10] == 0 && g.black.nest.ants.type[0] != 0);
     add_nest_ant(g, g.black.nest, 21, 10, 18, 2, 0);
-    CHECK(do_life_exchange(g, 2, 21, 10, u8{0}));
+    CHECK(do_life_exchange(g, 2, 21, 10));
     CHECK(g.fact(spider, Change::released_control));
     kill_spider(g);
-    CHECK(g.body(spider).activity == scene::Activity::dying && !g.fact(spider, Change::removed));
+    CHECK(g.body(spider).activity == Activity::dying && !g.fact(spider, Change::removed));
     g.creatures.spider.death_count = 1;
-    move_spider(g, {});
+    move_spider(g);
     CHECK(g.fact(spider, Change::removed));
     init_sim_yard(g);
     g.controls.global_key = 0x8d;
-    YardInput input{};
-    input.action.time.mac = 100;
+    StepInput input{};
+    input.mac = 100;
     sim_cat(g, input);
     auto cat = g.at(Plane::yard, 252, 25, Caste::none, Species::cat).id;
     CHECK(g.fact(cat, Change::created));
@@ -363,7 +362,7 @@ void partial_exchange() {
     auto selected = g.at(B, 13, 11, Caste::worker).id;
     while (b.ants.end < 499) add_nest_ant(g, b, 1, 1, 0, 0, 0);
     identity::drain(g);
-    CHECK(!do_life_exchange(g, 2, 13, 11, u8{0}));
+    CHECK(!do_life_exchange(g, 2, 13, 11));
     CHECK(b.ants.end == 500 && b.ants.type[499] == 0x62);
     CHECK(g.body(queen).controlled && !g.fact(queen, Change::released_control));
     CHECK(g.fact(selected, Change::removed, Cause::capacity));
@@ -432,7 +431,7 @@ void visitors() {
 // A native checkpoint copy keeps IDs. Unpaired LoadGame cannot recover them.
 void regeneration() {
     Engine engine(game_type::full, {123, 12345, 424242}, {});
-    auto& g = engine.simulation();
+    auto& g = EngineTestAccess::state(engine);
     auto snapshot = engine.individuals();
     const auto before = engine.state_hash();
     auto checkpoint = engine;
@@ -444,7 +443,7 @@ void regeneration() {
     CHECK(!engine.individual(IndividualId{}));
     g.yard.black_colonies = 2;
     g.yard.black[9][8] = 3;
-    transfer_patch(g, 9, 8, {});
+    transfer_patch(g, 9, 8);
     auto events = engine.take_transitions();
     CHECK(std::ranges::count(events, Change::regenerated, &Transition::change) == 1);
     for (const auto& a : snapshot) {

@@ -11,7 +11,7 @@ void init_pillar(Simulation& g);
 void init_sow(Simulation& g);
 
 void do_sow(Simulation& g);
-void do_ant_lions(Simulation& g, StepInput input);
+void do_ant_lions(Simulation& g, i16 interrupted = -1);
 void set_ant_lion(Simulation& g, i16 index);
 i16 find_in_lion_list(const Simulation& g, i16 x, i16 y);
 void kill_ant_lion(Simulation& g, i16 index);

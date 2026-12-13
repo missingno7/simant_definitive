@@ -1,9 +1,9 @@
+#include "hash.hpp"
+#include "simant/step.hpp"
 #include <cstdint>
 
 #include "check.hpp"
-#include "simant/presentation.hpp"
 #include "simant/ant_lists.hpp"
-#include "simant/binding.hpp"
 #include "simant/creatures.hpp"
 #include "simant/life_tiles.hpp"
 #include "simant/digging.hpp"
@@ -14,21 +14,18 @@ using namespace simant;
 
 // Controlled lookup inputs for tests of state transitions. No original resource
 // is distributed. The DOS comparisons below use Experimental (no food drop).
-static void supply_samples(Game& g) {
+static void supply_samples(Simulation& g) {
     for (i16 i = 0; i < 64; ++i)
         g.sine[i] = i * 512;
 }
 
-static void check_equal(const Game& a, const Game& b) {
-    for (const Binding& entry : bindings()) {
-        for (std::size_t i = 0; i < entry.count; ++i) {
-            CHECK(entry.get(a, i) == entry.get(b, i));
-        }
-    }
+static void check_equal(const Simulation& a, const Simulation& b) {
+    CHECK(detail::continuation_hash(a) ==
+          detail::continuation_hash(b));
 }
 
 static void fresh_game(i16 type) {
-    Game g;
+    Simulation g;
     supply_samples(g);
     CHECK(g.clocks.speed == 1 && g.player.warn_health == 30 && g.warn_black_health == 30);
     g.runtime = RuntimeRng(424242);
@@ -38,17 +35,14 @@ static void fresh_game(i16 type) {
     g.lesson_given = 1;
     g.controls.tool = 10;
     g.controls.saved_pause = 1;
-    g.view.prompts = {1, 26};
     g.black.stored_queens = 7;
     g.clocks.game_time = 77;
     g.clocks.cycle = 42;
     g.history.score = 123;
-    g.view.columns = 20;
-    g.view.rows = 13;
-    Game replay = g;
+    Simulation replay = g;
     replay.sim = SimRng(0);
-    new_game(g, type);
-    new_game(replay, type);
+    generate_game(g, type);
+    generate_game(replay, type);
     check_equal(g, replay);
 
     CHECK(g.yard.patch[0] == 11 && g.yard.patch[1] == 8);
@@ -61,7 +55,7 @@ static void fresh_game(i16 type) {
     }
     CHECK(g.runtime == expected);
     // Re-enter directly with the selected word, independent of RandYard.
-    Game patch;
+    Simulation patch;
     supply_samples(patch);
     patch.type = type;
     patch.player.nest_started = type == game_type::full ? i16{0} : i16{1};
@@ -75,8 +69,6 @@ static void fresh_game(i16 type) {
 
     CHECK(g.type == type && !g.dirty && !g.just_transferred && !g.over);
     CHECK(g.clocks.paused == 1 && g.controls.tool == -1);
-    CHECK(g.view.edit_message == g.view.prompts.first + 2);
-    CHECK(g.view.edit_deadline == 0x7fffffff);
     CHECK(g.clocks.game_time == 0 && g.clocks.cycle == 0 && g.clocks.yard_cycle == -1);
     CHECK(g.history.score == 0 && g.history.start == 63 && g.history.count == 0);
     CHECK(g.black.colonies_started == 1 && g.red.colonies_started == 1);
@@ -94,8 +86,6 @@ static void fresh_game(i16 type) {
     CHECK(p.health == 100 && p.egg_carried == 0xfd && p.color == 0);
     CHECK(p.plane == p.goal_plane && p.x == p.goal_x && p.y == p.goal_y);
     CHECK(p.crazy_count == -2 && p.command == 0);
-    CHECK(g.view.plane == p.plane && g.view.mode == p.plane);
-    CHECK(g.view.origin[0] == p.x - 10 && g.view.origin[1] == p.y - 6);
     if (type == game_type::tutorial) {
         CHECK(g.lesson == 1 && g.lesson_given == 0);
         CHECK(!g.creatures.spider.enabled);
@@ -134,26 +124,34 @@ static void fresh_game(i16 type) {
 // FNV-1a over the original bytes in the order below, plus final S.
 static void original_patch(u16 seed, i16 black, i16 red, i16 x, i16 y, u16 final_s,
                            std::uint32_t expected_hash) {
-    Game g;
+    Simulation g;
     g.type = game_type::experimental;
     g.just_transferred = 1;
     g.player.nest_started = 1;
     rand_world(g, seed, black, red, x, y);
     std::uint32_t hash = 2166136261u;
-    for (auto name : {"MapA", "MapB", "MapR", "LifeA", "LifeB", "LifeR", "ExitMapB", "ExitMapR"}) {
-        const auto& field = binding(name);
-        for (std::size_t i = 0; i < field.count; ++i) {
-            hash ^= static_cast<std::uint32_t>(field.get(g, i));
-            hash *= 16777619u;
-        }
-    }
+    auto mix = [&](const auto& grid) {
+        for (const auto& column : grid)
+            for (u8 value : column) {
+                hash ^= value.raw();
+                hash *= 16777619u;
+            }
+    };
+    mix(g.surface.terrain);
+    mix(g.black.nest.terrain);
+    mix(g.red.nest.terrain);
+    mix(g.surface.life);
+    mix(g.black.nest.life);
+    mix(g.red.nest.life);
+    mix(g.black.nest.exits);
+    mix(g.red.nest.exits);
     CHECK(hash == expected_hash);
     CHECK(g.sim.state() == final_s);
 }
 
 static void patch_transfer() {
-    Game g;
-    new_game(g, game_type::experimental);
+    Simulation g;
+    generate_game(g, game_type::experimental);
     g.clocks.game_time = 400;
     g.clocks.yard_cycle = 15;
     g.clocks.cycle = 7;
@@ -175,7 +173,7 @@ static void patch_transfer() {
 }
 
 static void list_bounds() {
-    Game g;
+    Simulation g;
     auto& a = g.surface.ants;
     for (auto& column : g.surface.life)
         column.fill(0x10);
@@ -204,7 +202,7 @@ static void list_bounds() {
 
 // evaluation_order in evidence/semantic/execution-model/rng.json.
 static void placement_order() {
-    Game g;
+    Simulation g;
     g.type = game_type::full;
     g.sim = SimRng(0x87b2);
     auto expected = g.sim;
@@ -242,7 +240,7 @@ static void placement_order() {
 }
 
 static void census_transfer_guard() {
-    Game g;
+    Simulation g;
     g.sim = SimRng(678);
     g.type = game_type::full;
     g.yard.red_colonies = 1;
@@ -261,7 +259,7 @@ static void census_transfer_guard() {
 }
 
 static void food_attempts() {
-    Game g;
+    Simulation g;
     supply_samples(g);
     g.sim = SimRng(917);
     auto expected = g.sim;
@@ -284,7 +282,7 @@ static void food_attempts() {
 
     // Zero S keeps all positive-count attempts at the origin. A house
     // floor carries its variant through the first placement and caps at four.
-    Game house;
+    Simulation house;
     house.sine[0] = i16{0};
     house.surface.terrain_set = 1;
     house.surface.terrain[0][0] = 2;
@@ -297,7 +295,7 @@ static void food_attempts() {
 }
 
 static void edge_cases() {
-    Game g;
+    Simulation g;
     // FillMapLegs-002 crosses the MapA / YMapSeeds boundary by one byte.
     g.yard.seeds[15][11] = 0x1234;
     fill_map_legs(g, 30, 3, 35, 2, 4);
@@ -308,38 +306,54 @@ static void edge_cases() {
         for (auto& column : nest->terrain) column.fill(32);
         nest->terrain[20][0] = tile_ids::nest_hole;
         smooth_edges(g, *nest, 20, -1);
-        CHECK(nest->terrain[19][63] == 42);
+        CHECK(nest->terrain[19][63] == 32);
     }
-    // SmoothEdges.negative-row. The west probe at x=1 reads the same
-    // preceding byte that x=0 updates, with the original neighbour tests.
+    // Smoothing above an entrance must leave adjacent grids intact.
     g.sim.seed(1);
     g.surface.terrain[127][63] = 79;
     g.black.nest.terrain[0][0] = 24;
     smooth_edges(g, g.black.nest, 0, -1);
-    CHECK(g.surface.terrain[127][63] == 89);
+    CHECK(g.surface.terrain[127][63] == 79);
     g.black.nest.terrain[63][63] = 46;
     g.red.nest.terrain[0][0] = 24;
     smooth_edges(g, g.red.nest, 0, -1);
-    CHECK(g.black.nest.terrain[63][63] == 42);
+    CHECK(g.black.nest.terrain[63][63] == 46);
     smooth_edges(g, g.red.nest, 1, -1);
-    CHECK(g.red.nest.terrain[0][63] == 46 && g.sim.state() == 1);
-    CHECK_FAULT(new_game(g, 4));
+    CHECK(g.red.nest.terrain[0][63] == 32 && g.sim.state() == 1);
+    CHECK_FAULT(generate_game(g, 4));
     CHECK_FAULT(frac_sin(g, 0));
     CHECK(frac_sin(g, 64) == 32767 && frac_cos(g, 128) == -32767);
-    CHECK_FAULT(new_game(g, game_type::quick));
+    CHECK_FAULT(generate_game(g, game_type::quick));
     supply_samples(g);
     CHECK(frac_sin(g, 63) == frac_sin(g, 65));
     CHECK(frac_sin(g, 257) == -frac_sin(g, 129));
     // Verified on SIMANT.EXE. R=30069 gives a zero seed at [8][11].
-    // InitSow repeatedly visits the same ant lion at (0,0) with S still zero.
-    Game stalled;
-    stalled.runtime.seed(30069);
-    CHECK_FAULT(new_game(stalled, game_type::experimental));
-    CHECK(stalled.yard.seeds[8][11] == 0 && stalled.sim.state() == 0);
-    CHECK(stalled.surface.terrain[0][0] == 0x38);
+    // Generation uses a nonzero stream without modifying the stored seed.
+    Simulation yard;
+    yard.runtime.seed(30069);
+    generate_game(yard, game_type::experimental);
+    CHECK(yard.yard.seeds[8][11] == 0 && yard.sim.state() != 0);
+    Simulation patch;
+    patch.type = game_type::experimental;
+    rand_world(patch, 1, 1, 1, 11, 8);
+    CHECK(yard.surface.terrain == patch.surface.terrain && yard.sim == patch.sim);
+}
+
+// GenerateTutorial builds the teaching scenario from a populated Quick
+// patch, then applies the authored yard populations in Full mode.
+static void tutorial_yard() {
+    Simulation g;
+    supply_samples(g);
+    g.runtime = RuntimeRng(424242);
+    generate_tutorial(g, {});
+    CHECK(g.type == game_type::full);
+    CHECK(g.yard.black[0][0] == 64 && !g.yard.red[0][0]);
+    CHECK(g.yard.black[7][0] == 224 && !g.yard.red[7][0]);
+    CHECK(g.surface.ants.end >= 64);
 }
 
 int main() {
+    tutorial_yard();
     for (i16 type = 0; type < 4; ++type)
         fresh_game(type);
     original_patch(12345, 1, 1, 11, 8, 0x9a2d, 0x0512f559u);

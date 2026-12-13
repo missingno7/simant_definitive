@@ -33,7 +33,7 @@ void init_spider(Simulation& g) {
 }
 
 // recon: MoveSpider (src/simulation/spider.c)
-void move_spider(Simulation& g, StepInput input) {
+void move_spider(Simulation& g) {
     identity::Watch record{g, identity::spider, 0, Cause::none};
     auto& spider = g.creatures.spider;
     auto& ants = g.surface.ants;
@@ -58,7 +58,7 @@ void move_spider(Simulation& g, StepInput input) {
                 return;
             }
         } else if (spider.command == 8)
-            spider_scan(g, input);
+            spider_scan(g);
         d = i16(u32(get_dis(p.x, p.y, spider.user_x, spider.user_y)));
         if (d < 1) {
             spider.cycle = 2;
@@ -82,7 +82,6 @@ void move_spider(Simulation& g, StepInput input) {
         }
         p.x = spider.x >> 4;
         p.y = spider.y >> 4;
-        if (g.controls.autotrack) g.on_track(input.time);
         return;
     }
     if (!spider.enabled) {
@@ -105,7 +104,7 @@ void move_spider(Simulation& g, StepInput input) {
         if (r > 8) {
             kill_spider(g);
             if (p.mode != 1) {
-                g.on_picture(input, 0, 10046, 0);
+                notify(g, Event::Kind::picture, subject(g, identity::spider), cell_at(1, x, y), 0, 10046);
                 if (spider.revenge < 5) spider.revenge++;
                 if (spider.revenge < 3) return;
                 if (spider.revenge >= 5)
@@ -119,12 +118,12 @@ void move_spider(Simulation& g, StepInput input) {
                 return;
             }
             p.mode = 0;
-            yellow_death(g, 3, input);
+            yellow_death(g, 3);
             return;
         }
         if (r > 4) spider.mode = 4;
     }
-    if (spider.mode < 4 && spider.command == 8) spider_scan(g, input);
+    if (spider.mode < 4 && spider.command == 8) spider_scan(g);
     switch (spider.mode.raw()) {
     case 0: // idle
         spider.cycle = 2;
@@ -138,7 +137,7 @@ void move_spider(Simulation& g, StepInput input) {
             return;
         }
         if (!g.sim.below(30)) spider.direction = g.tables.turn[spider.direction][g.sim.below(8)];
-        if (spider.command == 8) spider_scan(g, input);
+        if (spider.command == 8) spider_scan(g);
         break;
     case 1: // wander
         if (spider.reverse) {
@@ -177,7 +176,6 @@ void move_spider(Simulation& g, StepInput input) {
                 p.x = x;
                 p.y = y;
                 if (spider.command == 6) spider.command = 0;
-                if (g.controls.autotrack) g.on_track(input.time);
                 return;
             }
         } else if (p.plane > 1) {
@@ -205,7 +203,7 @@ void move_spider(Simulation& g, StepInput input) {
         else
             d = get_dir(x, y, ants.x[spider.target], ants.y[spider.target]);
         spider.direction = g.tables.turn[spider.direction][d - 1];
-        effect(g, "myBeginSound", {47, 0, spider.target < 0 ? 0x7e : -5});
+        play_sound(g, 47);
         if (spider.reverse) {
             spider.x -= 5 * g.tables.spider_x[spider.direction];
             spider.y -= 5 * g.tables.spider_y[spider.direction];
@@ -218,7 +216,6 @@ void move_spider(Simulation& g, StepInput input) {
         if (p.mode == 1) {
             p.x = spider.x >> 4;
             p.y = spider.y >> 4;
-            if (g.controls.autotrack) g.on_track(input.time);
         }
         break;
     case 3: // feed
@@ -227,7 +224,6 @@ void move_spider(Simulation& g, StepInput input) {
             p.x = spider.x >> 4;
             p.y = spider.y >> 4;
             if (spider.command == 6) spider.command = 0;
-            if (g.controls.autotrack) g.on_track(input.time);
         }
         if (spider.target != -2) {
             if (spider.target >= 0) {
@@ -251,7 +247,12 @@ void move_spider(Simulation& g, StepInput input) {
                                  (g.tables.seat_y[spider.direction] + y) & 0x3f, p.type,
                                  p.direction);
                 identity::refresh(g, identity::player, 0, Cause::predation);
-                yellow_death(g, 1, input);
+                yellow_death(g, 1);
+                if (g.pending) {
+                    g.pending->x = x;
+                    g.pending->y = y;
+                    return;
+                }
                 spider.corpse_base = 0;
             }
             spider.target = -2;
@@ -263,18 +264,14 @@ void move_spider(Simulation& g, StepInput input) {
             g.surface.terrain[d][r] = g.sim.rand4() + spider.corpse_base + 0x10;
         if (spider.eat_count > 0) {
             spider.eat_count--;
-            // effect: artifact in-step-sound-rng
-            if (spider.eat_count % 10 == 0 && g.sim.rand2())
-                effect(g, "myBeginSound", {44, (g.sim.rand256() << 3) + 0x2777, -5});
+            if (spider.eat_count % 10 == 0 && g.sim.rand2()) {
+                (void)g.sim.rand256(); // Feeding rolls pitch even when effects are muted.
+                play_sound(g, 44);
+            }
             break;
         }
-        if (--spider.burp_count == 0) {
-            spider.burp_count = 10;
-            // effect: rule in-step-sound-rng
-            // effect: artifact in-step-sound-rng
-            if (!g.rules().omit_chatter_roll && g.controls.silly && !g.sim.rand2())
-                effect(g, "myBeginSound", {10, 0, 10});
-        }
+        // The feeding countdown resets independently of chatter.
+        if (--spider.burp_count == 0) spider.burp_count = 10;
         dead_ant_here(g, d, r, spider.corpse_base);
     done:
         spider.mode = 0;
@@ -321,11 +318,33 @@ void move_spider(Simulation& g, StepInput input) {
         spider.enabled = 0;
         if (p.mode == 1) {
             p.mode = 0;
-            yellow_death(g, 4, input);
+            yellow_death(g, 4);
+            if (g.pending) return;
         }
     }
     // MoveSpider.invalid-house. The final read can only disable the spider.
     // Skip it if still disabled, and use the new globals after YellowDeath.
+    if (spider.enabled && g.surface.terrain_set &&
+        g.surface.terrain[spider.x >> 4][spider.y >> 4] > 0x90)
+        spider.enabled = 0;
+}
+
+// recon: MoveSpider (src/simulation/spider.c)
+void finish_spider(Simulation& g, const Pending& wait) {
+    // Crowding returns immediately. The other paths finish on the new patch.
+    if (wait.decision.cause == 3) return;
+    identity::Watch record{g, identity::spider};
+    auto& spider = g.creatures.spider;
+    if (wait.decision.cause == 1) {
+        spider.corpse_base = 0;
+        spider.target = -2;
+        spider.eat_count = 50;
+        const i16 x = (g.tables.seat_x[spider.direction] + wait.x) & 127;
+        const i16 y = (g.tables.seat_y[spider.direction] + wait.y) & 63;
+        if (!g.surface.terrain_set && g.surface.terrain[x][y] < 24)
+            g.surface.terrain[x][y] = g.sim.rand4() + 16;
+        --spider.eat_count;
+    }
     if (spider.enabled && g.surface.terrain_set &&
         g.surface.terrain[spider.x >> 4][spider.y >> 4] > 0x90)
         spider.enabled = 0;
@@ -399,9 +418,10 @@ i16 spider_found_ant(const Simulation& g) {
 }
 
 // recon: SpiderScan (src/simulation/spider.c)
-i16 spider_scan(Simulation& g, StepInput input) {
+i16 spider_scan(Simulation& g) {
     auto& spider = g.creatures.spider;
-    if (g.rules().skip_dying_scan && spider.mode == 5) return -1;
+    // A dying spider cannot hunt or fire.
+    if (spider.mode == 5) return -1;
     i16 dir = ((spider.direction - 2) & 7) << 5;
     i16 sx = spider.x >> 4;
     i16 sy = spider.y >> 4;
@@ -420,11 +440,7 @@ i16 spider_scan(Simulation& g, StepInput input) {
             y = i16(frac_sin(g, a) * i32(r) / i32{32767}) + sy;
             if (x >= 0 && x <= 127 && y >= 0 && y <= 63 && (life = g.surface.life[x][y]) != 0 &&
                 (found = find_ant_index(g, 1, x, y, life)) >= 0) {
-                // sink: native
-                if (g.effects)
-                    effect(g, "DoLaserFire", {spider.x, spider.y, (x << 4) + 7, (y << 4) + 7});
-                else
-                    g.on_laser(input);
+                notify(g, Event::Kind::laser, subject(g, identity::surface, found), cell_at(1, x, y));
                 if (g.sim.rand4()) {
                     life_destination(g, g.surface.life[x][y]) = 0;
                     clear_surface_slot(g.surface, found);

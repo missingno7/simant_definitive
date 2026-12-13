@@ -88,7 +88,6 @@ void init_yellow_ant(Simulation& g) {
     g.player.egg_carried = 0xfd;
     if (g.player.drop_alarm != 0) {
         g.player.drop_alarm = 0;
-        g.clear_scent_layer();
     }
     set_player_health(g, 100);
 
@@ -144,7 +143,6 @@ i16 frac_sin(const Simulation& g, i16 angle) {
         value = 0x7fff;
     else {
         index &= 0x3f;
-        // stop: invalid
         if (!g.sine[index]) throw Fault("fracSIN: missing sine_quadrant_resource (1000/kind 9)");
         value = *g.sine[index];
     }
@@ -160,7 +158,7 @@ i16 frac_cos(const Simulation& g, i16 angle) { return frac_sin(g, angle + 0x40);
 void add_food(Simulation& g, i16 count, i16 sound) {
     i16 x, y, angle, r, i, radius, cx, cy;
 
-    if (sound == 1) effect(g, "myBeginSound", {32, 0, 0x7e});
+    if (sound == 1) play_sound(g, 32);
     if (count < 0) {
         cx = 0x40;
         cy = g.sim.below(0x30) + 8;
@@ -207,7 +205,8 @@ void add_food(Simulation& g, i16 count, i16 sound) {
 void rand_world(Simulation& g, u16 seed, i16 black_size, i16 red_size, i16 patch_x, i16 patch_y) {
     i16 count, roll, tries, lim1, lim2, x, n;
 
-    if (g.rules().nonzero_yard_seed && !seed && (patch_x << 4) + patch_y > 0x25) seed = 1;
+    // Yard placement needs a moving stream. Leave the stored patch seed intact.
+    if (!seed && (patch_x << 4) + patch_y > 0x25) seed = 1;
     identity::regenerate(g, patch_x, patch_y);
     g.sim.seed(seed);
     init_spider(g);
@@ -361,7 +360,6 @@ void rand_world(Simulation& g, u16 seed, i16 black_size, i16 red_size, i16 patch
     g.black.health = 100;
     g.red.health = 100;
 
-    g.clear_message_delay();
     g.black.lost = 0;
     g.red.lost = 0;
     g.clocks.cycle = 0;
@@ -369,7 +367,6 @@ void rand_world(Simulation& g, u16 seed, i16 black_size, i16 red_size, i16 patch
     clear_history(g, 0);
     count_ants(g);
 
-    g.reset_patch();
 }
 
 // recon: InitSimYard (src/simulation/yard.c)
@@ -490,7 +487,6 @@ void clear_history(Simulation& g, i16 fresh) {
         g.history.killed[i] = 0;
     }
     if (fresh == 1) {
-        // effect: rule score-dialog
         g.history.score = 0;
         g.black.colonies_started = 1;
         g.red.colonies_started = 1;
@@ -521,22 +517,16 @@ void convert_ideal_caste(Controls& controls) {
 
 // recon: initControls (src/ui/colony_controls.c)
 void init_controls(Simulation& g) {
-    g.init_control_geometry();
     auto& activity = g.controls.activity;
     auto& caste = g.controls.caste;
     activity.automatic = 1;
     caste.automatic = 1;
-    activity.show_percent = 1;
-    caste.show_percent = 1;
-    activity.button = -1;
-    caste.button = -1;
     for (i16 i = 0; i < 3; ++i) {
         activity.levels[i] = activity.defaults[i];
         activity.presets[0][i] = activity.defaults[i];
         caste.levels[i] = caste.defaults[i];
         caste.presets[0][i] = caste.defaults[i];
     }
-    g.on_controls_ready();
     convert_ideal_caste(g.controls);
 }
 
@@ -566,7 +556,6 @@ void rand_yard(Simulation& g) {
 
     g.yard.selected = g.yard.patch;
     g.lesson_threshold = 0;
-    g.reset_yard();
 
     for (i = 0; i < 192; i++)
         g.yard.seeds[i / 12][i % 12] = (g.runtime.below(0x7fff) - u16{0xc000}) & 0x7fff;
@@ -574,11 +563,7 @@ void rand_yard(Simulation& g) {
     g.player.nest_started = g.type == game_type::full ? i16{0} : i16{1};
     const u16 seed = g.yard.seeds[g.yard.patch[1]][g.yard.patch[0]];
     rand_world(g, seed, g.player.nest_started, 1, g.yard.patch[0], g.yard.patch[1]);
-
-    g.locate_player();
 }
-
-namespace {
 
 // recon: AddBlackAnts (src/simulation/world_generation.c)
 // recon: AddRedAnts (src/simulation/world_generation.c)
@@ -608,41 +593,22 @@ void add_ants(Simulation& g, Side side, i16 count) {
     }
 }
 
-}  // namespace
-
-// recon: AddBlackAnts (src/simulation/world_generation.c)
-void add_black_ants(Simulation& g, i16 count) { add_ants(g, Side::black, count); }
-
-// recon: AddRedAnts (src/simulation/world_generation.c)
-void add_red_ants(Simulation& g, i16 count) { add_ants(g, Side::red, count); }
-
-// recon: GrabMap (src/simulation/world_generation.c)
-i16 grab_map(const Simulation& g, i16 x, i16 y) {
-    if (x > 127) x = 0;
-    else if (x < 0) x = 127;
-    if (y > 63) y = 0;
-    else if (y < 0) y = 63;
-    return g.surface.terrain[x][y];
-}
-
 // recon: NewGame (src/startup/game_session.c)
 void generate_game(Simulation& g, i16 type) {
     if (type < game_type::tutorial || type > game_type::experimental)
-        // stop: invalid
         throw Fault("NewGame: unsupported scenario");
 
     g.dirty = 0;
     g.type = type;
-    if (g.rules().automatic_queens) g.controls.lay_down_queen = 1;
+    // Each game starts with automatic dispersal until the player changes it.
+    g.controls.lay_down_queen = 1;
     if (g.controls.tool == game_tool::life_transfer)
         end_life_transfer_mode(g);
     else if (g.controls.tool == game_tool::spider_target)
         end_target_mode(g);
-    g.on_default_prompt();
     g.just_transferred = 1;
     g.black.stored_queens = 0;
     rand_yard(g);
-    g.on_new_player(true);
     if (g.type == game_type::tutorial) {
         g.lesson = 1;
         g.lesson_given = 0;
@@ -653,11 +619,10 @@ void generate_game(Simulation& g, i16 type) {
 void generate_tutorial(Simulation& g, StepInput action) {
     g.type = game_type::quick;
     rand_yard(g);
-    add_black_ants(g, 32);
-    add_red_ants(g, 32);
+    add_ants(g, Side::black, 32);
+    add_ants(g, Side::red, 32);
     full_count(g, action);
     g.type = game_type::full;
-    g.on_new_player(false);
     for (i16 i = 0; i < 30; ++i) {
         const i16 x = g.tables.tutorial_x[i], y = g.tables.tutorial_y[i];
         g.yard.black[x][y] = g.tables.tutorial_black[i] << 5;
@@ -665,30 +630,17 @@ void generate_tutorial(Simulation& g, StepInput action) {
     }
 }
 
-// recon: GetRRandSeed (src/simulation/random.c)
-u32 get_runtime_seed(u32 sample) { return sample; }
-
-// recon: SetRRandSeed (src/simulation/random.c)
-// The original entry returns immediately, without touching either stream.
-void set_runtime_seed() {}
-
 // recon: SeedSRand (src/simulation/random.c)
 void seed_sim(Simulation& g, u32 tick) {
     g.sim.seed(u16(tick) ^ 0x3751);
 }
 
 // recon: SeedRRand (src/simulation/random.c)
-void warm_runtime(Simulation& g, std::optional<u32> tick) {
-    i16 count = g.sim.rand128();
-    if (!tick) tick = u32::wrap(reply(g, "TickCount"));
-    g.runtime.seed(u16(*tick));
-    for (i16 i = 0; i < count; i++) g.runtime.rand();
-}
-
-// recon: SeedRRand (src/simulation/random.c)
 void seed_runtime(Simulation& g, u32 sim_tick, u32 runtime_tick) {
     seed_sim(g, sim_tick);
-    warm_runtime(g, runtime_tick);
+    const i16 count = g.sim.rand128();
+    g.runtime.seed(u16(runtime_tick));
+    for (i16 i = 0; i < count; i++) g.runtime.rand();
 }
 
 }  // namespace simant

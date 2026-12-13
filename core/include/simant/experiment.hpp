@@ -1,5 +1,6 @@
 #pragma once
 
+#include <span>
 #include "simant/step.hpp"
 
 namespace simant::experiment {
@@ -13,10 +14,10 @@ struct Inspection {
     std::optional<i16> activity; // ModeStr index, unavailable on the Yard plane
 };
 Inspection inspect(const Simulation&, i16 x, i16 y, i16 plane);
-void process(Simulation& g, i16 plane, i16 x, i16 y, std::span<const Point> held, bool reverse, StepInput input);
-void do_tool(Simulation& g, i16 plane, i16 x, i16 y, bool reverse, StepInput input);
+void process(Simulation& g, i16 plane, i16 x, i16 y, std::span<const Point> held, bool reverse);
+void do_tool(Simulation& g, i16 plane, i16 x, i16 y, bool reverse);
 void wall(Simulation& g, i16 x, i16 y, i16 tx, i16 ty, bool remove);
-void dig(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, bool reverse, StepTime time);
+void dig(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, bool reverse);
 void add_ant(Simulation& g, i16 plane, i16 x, i16 y);
 void add_food(Simulation& g, i16 plane, i16 x, i16 y, bool remove);
 void scent(Simulation& g, i16 plane, i16 x, i16 y, bool decrease);

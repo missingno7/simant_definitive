@@ -1,4 +1,4 @@
-#include <simant/resources.hpp>
+#include <simant/decode_content.hpp>
 
 #include <cstdlib>
 #include <fstream>
@@ -68,6 +68,11 @@ int main() {
     try {
         if (!*assets) throw std::runtime_error("SIMANT_ASSETS is empty");
         verify(assets);
+        const auto content = decode_content(read_database(assets, "SHARED"),
+                                            read_database(assets, "HCEGANT"));
+        if (content->articles.at(128).title != "Top Card" || content->paragraphs.empty() ||
+            content->lists.at(1900).empty() || content->articles.at(160).frames.empty())
+            throw std::runtime_error("incomplete game text");
         return 0;
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

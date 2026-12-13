@@ -23,12 +23,12 @@ void enter(Simulation& g) {
     set_tool(g, g.controls.experimental_tool);
     g.type = game_type::experimental;
     clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
-    if (g.rules().reset_experiment_body) init_yellow_ant(g);
+    // Reset movement, alarm and cargo before handing control to the editor.
+    init_yellow_ant(g);
     g.player.mode = 2;
     identity::remove(g, identity::player, 0, Cause::edit);
     init_spider(g);
-    g.on_experiment();
-    effect(g, "myBeginSound", {2, 0, 0x7e});
+    play_sound(g, 2);
 }
 
 // recon: EditToolsMenu (src/ui/editor_menus.c)
@@ -38,8 +38,7 @@ void leave(Simulation& g, i16 plane) {
     g.type = game_type::quick;
     init_yellow_ant(g);
     if (plane == 1) set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0xff);
-    g.on_experiment();
-    effect(g, "myBeginSong", {0x2afb, 0x7e});
+    play_song(g, 0x2afb);
     set_tool(g, 7);
 }
 
@@ -48,7 +47,6 @@ Inspection inspect(const Simulation& g, i16 x, i16 y, i16 plane) {
     const i16 life = plane <= 1 ? g.surface.life[x][y] :
                      plane == 2 ? g.black.nest.life[x][y] : g.red.nest.life[x][y];
     if (!life) return {-1, std::nullopt};
-    // stop: invalid
     if (plane < 0 || plane > 3) throw Fault("MagnifyMenu: invalid plane");
     // MagnifyMenu.yard-plane: no list lookup sets the index on plane 0.
     // The resulting DOS pointer has no portable activity string.
@@ -106,11 +104,11 @@ void wall(Simulation& g, i16 x, i16 y, i16 tx, i16 ty, bool remove) {
         } else if (!g.controls.experiment_subtypes[1]) {
             if (tile < 0x50 && !g.surface.life[x][y]) tile = 0x60;
             connect_all(g, x, y);
-            effect(g, "myBeginSound", {0x28, 0, 0x7e});
+            play_sound(g, 0x28);
         } else {
             if (tile < 0x50 && !g.surface.life[x][y]) tile = g.sim.below(3) + 0x51;
-            // effect: artifact in-step-sound-rng
-            effect(g, "myBeginSound", {10, g.rules().omit_tool_pitch ? 0 : (g.sim.below(10000) + 2000).raw(), 0x7e});
+            // Only wall placement draws randomness.
+            play_sound(g, 10);
         }
         const i16 dir = get_dir(x, y, tx, ty);
         if (g.tables.dx9[dir]) x += g.tables.dx9[dir];
@@ -154,16 +152,16 @@ void fill_dirt(Simulation& g, Nest& nest, i16 x, i16 y) {
 }
 
 // recon: ExpDig (src/ui/experiment_tools.c)
-void dig(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, bool reverse, StepTime time) {
+void dig(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, bool reverse) {
     i16 fill = g.controls.experiment_subtypes[2];
     if (reverse) fill ^= 1;
     i16 dir;
     do {
         if (plane == 1) {
-            if (!fill && dig_my_new_hole(g, x, y)) effect(g, "myBeginSound", {0x13, 0, 0x7e});
+            if (!fill && dig_my_new_hole(g, x, y)) play_sound(g, 0x13);
             else {
-                effect(g, "myBeginSound", {1, 0, 0x7e});
-                g.on_dig_refused(time, x, y, fill);
+                play_sound(g, 1);
+                notify(g, Event::Kind::dig_refused, {}, cell_at(plane, x, y), fill);
             }
         } else if (plane == 2 || plane == 3) {
             const Side side = plane == 2 ? Side::black : Side::red;
@@ -172,11 +170,11 @@ void dig(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, bool reverse, S
             if (!fill && diggable && y) {
                 dig_tile(g, side, x, y);
                 if (y == 1) make_new_hole(g, side, x);
-                effect(g, "myBeginSound", {0x13, 0, 0x7e});
+                play_sound(g, 0x13);
             } else if (fill && !diggable && y) {
                 if (nest.life[x][y]) clear_life(g, nest, x, y);
                 fill_dirt(g, nest, x, y);
-                effect(g, "myBeginSound", {0x12, 0, 0x7e});
+                play_sound(g, 0x12);
             }
         }
         dir = get_dir(x, y, tx, ty);
@@ -200,7 +198,7 @@ void add_ant(Simulation& g, i16 plane, i16 x, i16 y) {
         const bool enemy = (type > 0x80) != (plane == 3);
         add_nest_ant(g, nest, x, y, type, enemy ? i16{7} : i16{2}, 0);
     }
-    effect(g, "myBeginSound", {28, 0, 0x7e});
+    play_sound(g, 28);
 }
 
 // recon: IncFoodHere (src/ui/experiment_tools.c)
@@ -234,9 +232,9 @@ i16 change_food(Simulation& g, i16 plane, i16 x, i16 y, bool remove) {
 // recon: ExpAddFood (src/ui/experiment_tools.c)
 void add_food(Simulation& g, i16 plane, i16 x, i16 y, bool remove) {
     if (!g.controls.experiment_subtypes[4]) {
-        if (change_food(g, plane, x, y, remove)) effect(g, "myBeginSound", {0x1d, 0, 0x7e});
+        if (change_food(g, plane, x, y, remove)) play_sound(g, 0x1d);
     } else {
-        effect(g, "myBeginSound", {0x20, 0, 0x7e});
+        play_sound(g, 0x20);
         for (i16 i = 0; i < 20; ++i) {
             const i16 fx = g.sim.below(9) + x - 4;
             const i16 fy = g.sim.below(9) + y - 4;
@@ -309,7 +307,7 @@ void scent(Simulation& g, i16 plane, i16 x, i16 y, bool decrease) {
     if (v > 255) v = 255;
     set_sm(g, sx, sy, v);
     smooth_many(g, sx, sy);
-    effect(g, "myBeginSound", {0x1b, 0, 0x7e});
+    play_sound(g, 0x1b);
 }
 
 // recon: ExpKillAnts (src/ui/experiment_tools.c)
@@ -321,9 +319,9 @@ void kill(Simulation& g, i16 plane, i16 x, i16 y) {
         if (scatter) {
             kx = g.sim.below(9) + x - 4;
             ky = g.sim.below(9) + y - 4;
-            // effect: artifact in-step-sound-rng
-            effect(g, "myBeginSound", {9, g.rules().omit_tool_pitch ? 0 : (g.sim.below(1000) + 0x278f).raw(), 0x7e});
-        } else effect(g, "myBeginSound", {9, 0, 0x7e});
+        }
+        // Scatter draws two coordinates per attempt. Pitch is fixed.
+        play_sound(g, 9);
         if (!valid_location(plane, kx, ky)) continue;
         if (plane == 1) {
             auto& a = g.surface;
@@ -356,16 +354,20 @@ void kill(Simulation& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: DoTool (src/ui/experiment_tools.c)
-void do_tool(Simulation& g, i16 plane, i16 x, i16 y, bool reverse, StepInput input) {
+void do_tool(Simulation& g, i16 plane, i16 x, i16 y, bool reverse) {
     const auto& last = g.controls.experiment_last;
     switch (g.controls.experimental_tool.raw()) {
     case 0:
-        if (get_life(g, plane, x, y)) g.on_inspect(input, plane, x, y);
+        if (const auto life = get_life(g, plane, x, y)) {
+            const auto id = is_yellow_ant(life) ? subject(g, identity::player)
+                                                : subject(g, plane, find_ant_index(g, plane, x, y, life));
+            notify(g, Event::Kind::inspect, id, cell_at(plane, x, y), life);
+        }
         break;
     case 1:
         if (plane == 1) wall(g, last[0], last[1], x, y, reverse);
         break;
-    case 2: dig(g, plane, last[0], last[1], x, y, reverse, input.time); break;
+    case 2: dig(g, plane, last[0], last[1], x, y, reverse); break;
     case 3: add_ant(g, plane, x, y); break;
     case 4: add_food(g, plane, x, y, reverse); break;
     case 5: scent(g, plane, x, y, reverse); break;
@@ -374,31 +376,26 @@ void do_tool(Simulation& g, i16 plane, i16 x, i16 y, bool reverse, StepInput inp
 }
 
 // recon: processExp (src/ui/experiment_tools.c)
-void process(Simulation& g, i16 plane, i16 x, i16 y, std::span<const Point> held, bool reverse, StepInput input) {
+void process(Simulation& g, i16 plane, i16 x, i16 y, std::span<const Point> held, bool reverse) {
     if (!plane) return;
     i16 count = 0;
     auto& last = g.controls.experiment_last;
     last[0] = x;
     last[1] = y;
-    if (valid_location(plane, x, y)) do_tool(g, plane, x, y, reverse, input);
-    g.on_tool_applied(input, count);
-    // effect: rule input-and-controls
+    if (valid_location(plane, x, y)) do_tool(g, plane, x, y, reverse);
     for (const Point& next : held) {
-        g.on_tool_sample();
         if (next[0] != x || next[1] != y) {
             last[0] = x;
             last[1] = y;
             x = next[0];
             y = next[1];
-            if (valid_location(plane, x, y)) do_tool(g, plane, x, y, reverse, input);
+            if (valid_location(plane, x, y)) do_tool(g, plane, x, y, reverse);
         }
         if (g.controls.experimental_tool >= 5 && valid_location(plane, x, y)) {
-            do_tool(g, plane, x, y, reverse, input);
+            do_tool(g, plane, x, y, reverse);
             g.controls.experiment_repeat ^= 1;
         }
-        // effect: artifact redraw-clock
         count = (count + 1) & 0x3f;
-        g.on_tool_applied(input, count);
     }
 }
 
@@ -408,14 +405,12 @@ static void validate_subtype(i16 tool, i16 subtype) {
         // stop: excluded GetSM.invalid-scent
         throw Fault("GetSM.invalid-scent: expected scent subtype 0..4");
     if (tool < 1 || tool > 6 || (tool != 5 && (subtype < 0 || subtype > 1)))
-        // stop: invalid
         throw Fault("DoExpMenu: invalid submenu choice");
 }
 
 // recon: DoExpMenu (src/ui/experiment_menu.c)
 void set_subtype(Simulation& g, i16 tool, i16 subtype) {
     validate_subtype(tool, subtype);
-    g.on_tool_choice();
     g.controls.experiment_subtypes[tool] = subtype;
 }
 

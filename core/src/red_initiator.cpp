@@ -32,7 +32,7 @@ void make_red_initiator(Simulation& g) {
 }
 
 // recon: DoRedInitiator (src/simulation/red_initiator.c)
-void do_red_initiator(Simulation& g, i16 i, StepInput action) {
+void do_red_initiator(Simulation& g, i16 i) {
     auto& ants = g.surface.ants;
     i16 y;
     i16 x;
@@ -75,7 +75,7 @@ void do_red_initiator(Simulation& g, i16 i, StepInput action) {
             surface_destination(g, x, y) = 0;
             move_surface_slot(g.surface, i, nx, ny);
         } else if (is_yellow_ant(life) == 1) {
-            yellow_fight(g, 1, i, action);
+            yellow_fight(g, 1, i);
         } else if (life > 0x7f) {
             ants.type[i] = rand_turn(g, t & 7) | caste;
             surface_destination(g, x, y) = ants.type[i];

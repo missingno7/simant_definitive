@@ -1,5 +1,7 @@
 #include "../../reference/src/session_internal.hpp"
+#include <algorithm>
 #include <string_view>
+#include "engine/roster.hpp"
 
 #include "check.hpp"
 #include "simant/session.hpp"
@@ -192,11 +194,9 @@ void queen_edges() {
         g.player.mode = 2;
         g.player.x = i16::wrap(column);
         g.player.y = 32;
-        for (auto cheat : {Cheat::create_black_queen, Cheat::create_red_queen}) {
-            Command cmd{Kind::cheat};
-            cmd.cheat = cheat;
-            apply_command(g, cmd);
-        }
+        // Historical files can contain stamps that new placement rejects.
+        for (auto side : {Side::black, Side::red})
+            make_queen(g, side, g.player.x + 2, g.player.y, 2);
         const i16 x = g.player.x + 2;
         const i16 k = 64 * (x - 64) + 32;
         auto& a = g.surface.ants;
@@ -322,9 +322,27 @@ void errors() {
     apply_command(g, {Kind::pause});
     CHECK_FAULT(begin_pass(g));
 }
+
+// SaveGame and LoadGame store no identity links, even for an unchanged world.
+void unpaired_load() {
+    Game g = recipient();
+    identity::begin(g);
+    start_quick(g, {12345, 424242, {}});
+    simant_test::Roster roster;
+    roster.check(g);
+    const auto old = roster.live;
+    const auto bytes = save(g);
+    load(g, bytes);
+    const auto& events = g.identities.events;
+    CHECK(std::ranges::count(events, Change::regenerated, &Transition::change) == 1);
+    for (const auto& event : events) CHECK(event.cause == Cause::load);
+    roster.check(g);
+    for (auto id : old) CHECK(!roster.live.contains(id));
+}
 }  // namespace
 
 int main() {
+    unpaired_load();
     records();
     selected_file();
     load_yard_with_queen_notice();

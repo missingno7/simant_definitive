@@ -12,13 +12,18 @@
 namespace simant {
 
 // recon: DoAntSimR (src/simulation/red_nest.c)
-void do_ant_sim_r(Simulation& g, StepInput action) {
+void do_ant_sim_r(Simulation& g, const Pending* resume) {
     auto& ants = g.red.nest.ants;
     i16 x;
     i16 y;
     i16 attr;
 
     g.ant_index = ants.end;
+    if (resume) g.ant_index = resume->slot;
+    if (resume && resume->role == 14 && g.red.fly_away > 100) {
+        ants.mode[g.ant_index] = 15;
+        if (g.ant_index < ants.end) identity::refresh(g, identity::red, g.ant_index);
+    }
     while (g.ant_index > 0) {
         --g.ant_index;
 #ifdef SIMANT_TEST_VISITS
@@ -28,12 +33,16 @@ void do_ant_sim_r(Simulation& g, StepInput action) {
         y = ants.y[g.ant_index];
         attr = ants.type[g.ant_index];
         if (attr != 0)
-            do_nest_ant_r(g, x, y, attr, action);
+            do_nest_ant_r(g, x, y, attr);
+        if (g.pending) {
+            g.pending->slot = g.ant_index;
+            return;
+        }
     }
 }
 
 // recon: DoNestAntR (src/simulation/red_nest.c)
-void do_nest_ant_r(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
+void do_nest_ant_r(Simulation& g, i16 x, i16 y, i16 attr) {
     identity::Watch record{g, identity::red, g.ant_index, Cause::none};
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
@@ -55,24 +64,24 @@ void do_nest_ant_r(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
         }
         switch (t.raw()) {
         case 0:  // random
-            do_rand_r(g, x, y, attr, caste, action);
+            do_rand_r(g, x, y, attr, caste);
             break;
         case 1:  // nest
             do_nesting_r(g, x, y, attr, caste);
             break;
         case 2:  // forage
-            do_dig_out_r(g, x, y, attr, action);
+            do_dig_out_r(g, x, y, attr);
             break;
         case 3:  // return food
-            do_food_in_r(g, x, y, attr, action);
+            do_food_in_r(g, x, y, attr);
             break;
         case 4:  // dig in
-            do_dig_in_r(g, x, y, attr, caste, action);
+            do_dig_in_r(g, x, y, attr, caste);
             break;
         case 5:  // dig out
         case 6:  // recruit
         case 7:  // attack
-            do_dig_out_r(g, x, y, attr, action);
+            do_dig_out_r(g, x, y, attr);
             break;
         case 8:  // egg
             sim_egg_r(g, x, y);
@@ -85,27 +94,31 @@ void do_nest_ant_r(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
             break;
         case 11:  // alarm
         case 12:  // defend
-            do_dig_out_r(g, x, y, attr, action);
+            do_dig_out_r(g, x, y, attr);
             break;
         case 13:  // rest
-            do_rest_r(g, x, y, attr, action);
+            do_rest_r(g, x, y, attr);
             break;
         case 14:  // reproductive loiter
-            do_rand_r(g, x, y, attr, caste, action);
+            do_rand_r(g, x, y, attr, caste);
+            if (g.pending) {
+                g.pending->role = 14;
+                return;
+            }
             if (g.red.fly_away > 100)
                 ants.mode[g.ant_index] = 15;
             break;
         case 15:  // reproductive exit
-            do_dig_out_r(g, x, y, attr, action);
+            do_dig_out_r(g, x, y, attr);
             break;
         case 16:  // reproductive fly
-            do_dig_out_r(g, x, y, attr, action);
+            do_dig_out_r(g, x, y, attr);
             break;
         case 17:  // drown
             do_drown_r(g, x, y, attr);
             break;
         default:
-            do_rand_r(g, x, y, attr, caste, action);
+            do_rand_r(g, x, y, attr, caste);
             break;
         }
     } else {
@@ -221,12 +234,12 @@ void raid_out_r(Simulation& g, i16 x, i16 y, i16 /*attr*/) {
 }
 
 // recon: DoRestR (src/simulation/red_nest.c)
-void do_rest_r(Simulation& g, i16 x, i16 y, i16 attacker, StepInput action) {
+void do_rest_r(Simulation& g, i16 x, i16 y, i16 attacker) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 type;
 
-    if (check_nest_fight_r(g, x, y, attacker, action)) return;
+    if (check_nest_fight_r(g, x, y, attacker)) return;
     nest.life[x][y] = ants.type[g.ant_index];
     if (g.sim.below(20) == 0) {
         type = ants.type[g.ant_index];
@@ -234,7 +247,7 @@ void do_rest_r(Simulation& g, i16 x, i16 y, i16 attacker, StepInput action) {
         return;
     }
     if (g.controls.silly != 0)
-        g.speech(Speech::rest, x, y, 3);
+        notify(g, Event::Kind::rest, subject(g, 3, g.ant_index), cell_at(3, x, y));
 }
 
 // recon: DoDrownR (src/simulation/red_nest.c)
@@ -259,11 +272,11 @@ void do_drown_r(Simulation& g, i16 x, i16 y, i16 attr) {
 }
 
 // recon: DoRandR (src/simulation/red_nest.c)
-void do_rand_r(Simulation& g, i16 x, i16 y, i16 attr, i16 mode_arg, StepInput action) {
+void do_rand_r(Simulation& g, i16 x, i16 y, i16 attr, i16 mode_arg) {
     auto& ants = g.red.nest.ants;
     if (g.sim.rand32() == 0)
         ants.mode[g.ant_index] = get_new_mode_r(g, mode_arg);
-    if (check_nest_fight_r(g, x, y, attr, action)) return;
+    if (check_nest_fight_r(g, x, y, attr)) return;
     if (try_move_dir_r(g, x, y, attr & 7)) return;
     try_move_dir_r(g, x, y, g.sim.rand8());
 }
@@ -284,11 +297,11 @@ void do_nest_fight_r(Simulation& g, i16 x, i16 y) {
         else
             ants.mode[g.ant_index] = g.tables.nest_fight_mode[(ants.type[g.ant_index] & 0x78) >> 3];
     } else if (g.controls.silly != 0)
-        g.speech(Speech::fight, x, y, 3);
+        notify(g, Event::Kind::fight, subject(g, 3, g.ant_index), cell_at(3, x, y));
 }
 
 // recon: CheckNestFightR (src/simulation/red_nest.c)
-i16 check_nest_fight_r(Simulation& g, i16 x, i16 y, i16 attacker, StepInput action) {
+i16 check_nest_fight_r(Simulation& g, i16 x, i16 y, i16 attacker) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 ant;
@@ -309,7 +322,7 @@ i16 check_nest_fight_r(Simulation& g, i16 x, i16 y, i16 attacker, StepInput acti
             return 1;
         }
     } else if (is_yellow_ant(ant) && g.player.color == 0) {
-        yellow_fight(g, 3, g.ant_index, action);
+        yellow_fight(g, 3, g.ant_index);
         return 1;
     }
     return 0;
@@ -361,7 +374,7 @@ void sim_egg_r(Simulation& g, i16 x, i16 y) {
         }
     }
     if (g.controls.silly != 0 && mode < 0)
-        g.speech(Speech::egg, x, y, 3);
+        notify(g, Event::Kind::egg, subject(g, 3, g.ant_index), cell_at(3, x, y));
     nest.life[x][y] = attr;
     ants.type[g.ant_index] = attr;
     ants.status[g.ant_index] = 0;
@@ -389,7 +402,8 @@ void sim_queen_r(Simulation& g, i16 x, i16 y, i16 caste, i16 attr) {
         if (g.sim.rand64() == 0) {
             if (g.red.health == 0) {
                 stamp_queen_r(g, x, y, ants.type[g.ant_index] = 0);
-                g.on_forced_picture(10016);
+                notify(g, Event::Kind::picture, subject(g, identity::red, g.ant_index),
+                       cell_at(3, x, y), 0, 10016, 1);
                 return;
             }
             if (queen_move_r(g, x, y, attr)) return;
@@ -402,7 +416,7 @@ void sim_queen_r(Simulation& g, i16 x, i16 y, i16 caste, i16 attr) {
         }
         stamp_queen_r(g, x, y, type);
         if (g.controls.silly != 0)
-            g.speech(Speech::queen, x, y, 3);
+            notify(g, Event::Kind::queen, subject(g, 3, g.ant_index), cell_at(3, x, y));
     } else if (caste == 13) {
         type = ants.type[g.ant_index];
         stamp_queen_r(g, x, y, type);
@@ -661,7 +675,7 @@ void dec_eat_r(Simulation& g) {
 }
 
 // recon: DoFoodInR (src/simulation/red_nest.c)
-void do_food_in_r(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
+void do_food_in_r(Simulation& g, i16 x, i16 y, i16 attr) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 dir;
@@ -689,7 +703,7 @@ void do_food_in_r(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
     }
     if (nest.terrain[nx][ny] >= 0x30) return;
     nest.life[x][y] = 0;
-    if (check_nest_fight_r(g, nx, ny, newattr, action)) return;
+    if (check_nest_fight_r(g, nx, ny, newattr)) return;
     newattr = (ants.type[g.ant_index] & 0xf8) | dir;
     ants.type[g.ant_index] = newattr;
     nest.life[nx][ny] = newattr;
@@ -698,7 +712,7 @@ void do_food_in_r(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
 }
 
 // recon: DoDigInR (src/simulation/red_nest.c)
-void do_dig_in_r(Simulation& g, i16 x, i16 y, i16 attr, i16 caste, StepInput action) {
+void do_dig_in_r(Simulation& g, i16 x, i16 y, i16 attr, i16 caste) {
     identity::Watch record{g, identity::red, g.ant_index, Cause::none};
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
@@ -733,14 +747,14 @@ void do_dig_in_r(Simulation& g, i16 x, i16 y, i16 attr, i16 caste, StepInput act
         if (dig_tile_them(g, Side::red, nx, ny)) {
             ants.type[g.ant_index] += 0x18;
             ants.mode[g.ant_index] = 5;
-            effect(g, "myBeginSound", {0x12, 0, 0});
+            play_sound(g, 0x12);
         } else {
             ants.mode[g.ant_index] = 0;
             return;
         }
     }
     nest.life[x][y] = 0;
-    if (check_nest_fight_r(g, nx, ny, newattr, action)) return;
+    if (check_nest_fight_r(g, nx, ny, newattr)) return;
     newattr = (ants.type[g.ant_index] & 0xf8) | dir;
     ants.type[g.ant_index] = newattr;
     nest.life[nx][ny] = newattr;
@@ -764,7 +778,7 @@ void do_dig_in_r(Simulation& g, i16 x, i16 y, i16 attr, i16 caste, StepInput act
 }
 
 // recon: DoDigOutR (src/simulation/red_nest.c)
-void do_dig_out_r(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
+void do_dig_out_r(Simulation& g, i16 x, i16 y, i16 attr) {
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 dir;
@@ -802,7 +816,7 @@ void do_dig_out_r(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
     }
     if (is_dirt(nest.terrain[nx][ny])) return;
     nest.life[x][y] = 0;
-    if (check_nest_fight_r(g, nx, ny, newattr, action)) return;
+    if (check_nest_fight_r(g, nx, ny, newattr)) return;
     ants.type[g.ant_index] = nest.life[nx][ny] = (ants.type[g.ant_index] & 0xf8) | dir;
     ants.x[g.ant_index] = nx;
     ants.y[g.ant_index] = ny;
@@ -841,13 +855,9 @@ i16 get_out_r(Simulation& g, i16 x) {
             dig_tile_them(g, Side::red, x + 1, 1);
     }
     // At absorbing S=0 every retry goes north into this same non-hole.
-    // Side digs cannot open it. DOS recurses until the stack check fails.
+    // Since side digs cannot open it, finish this attempt after the retry draw.
     const i16 retry = g.sim.rand8();
-    if (!g.sim.state() && g.tables.dx[retry] == 0 && g.tables.dy[retry] == -1) {
-        if (g.rules().stop_zero_retry) return 0;
-        // stop: missing In GetOutR with S=0 and MapR[x][0] != 0x18, what is ExitMapR[x][0] at DOS stack failure?
-        throw Fault("GetOutR: zero S state repeats a northward retry without a hole");
-    }
+    if (!g.sim.state() && g.tables.dx[retry] == 0 && g.tables.dy[retry] == -1) return 0;
     try_move_dir_r(g, x, 1, retry);
     return 0;
 }

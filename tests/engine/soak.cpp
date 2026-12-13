@@ -1,3 +1,4 @@
+#include "access.hpp"
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
@@ -54,8 +55,8 @@ struct Eggs {
     }
 };
 
-template<class World, class Step>
-void run(World& g, Step step, Totals& stats, unsigned limit, unsigned& n) {
+void run(Engine& engine, Totals& stats, unsigned limit, unsigned& n) {
+    auto& g = EngineTestAccess::state(engine);
     simant_test::Roster roster;
     roster.check(g);
     Stock stock(g);
@@ -72,7 +73,7 @@ void run(World& g, Step step, Totals& stats, unsigned limit, unsigned& n) {
             black.before(g.black.nest, ((g.clocks.cycle + 1) & 127) == 32);
             red.before(g.red.nest, ((g.clocks.cycle + 1) & 127) == 96);
         }
-        if (!step()) throw Fault("unexpected idle step");
+        if (!engine.step()) throw Fault("unexpected idle step");
         roster.check(g);
         stock.sample();
         // GstrR only decrements an existing attack. Only StartAttack can
@@ -109,20 +110,17 @@ void run(World& g, Step step, Totals& stats, unsigned limit, unsigned& n) {
     } else std::cout << "open@" << n;
 }
 
-void report(const Totals& a, const Totals& b) {
-    std::cout << "\nevent | product | DOS Normal (count, per 1000 steps)\n";
+void report(const Totals& stats) {
+    std::cout << "\nevent | count (per 1000 steps)\n";
     auto row = [&](const char* label, auto field) {
-        std::cout << label;
-        for (const auto* t : {&a, &b}) {
-            const auto count = t->*field;
-            std::cout << " | " << count;
-            if (t->steps) std::cout << " (" << 1000.0 * static_cast<double>(count) /
-                                                 static_cast<double>(t->steps) << ")";
-        }
+        const auto count = stats.*field;
+        std::cout << label << " | " << count;
+        if (stats.steps) std::cout << " (" << 1000.0 * static_cast<double>(count) /
+                                             static_cast<double>(stats.steps) << ")";
         std::cout << '\n';
     };
     auto total = [&](const char* label, auto field) {
-        std::cout << label << " | " << a.*field << " | " << b.*field << '\n';
+        std::cout << label << " | " << stats.*field << '\n';
     };
     total("steps", &Totals::steps);
     row("bird visits", &Totals::birds);
@@ -150,14 +148,11 @@ int main(int argc, char** argv) {
         return 2;
     }
     const auto* assets = std::getenv("SIMANT_ASSETS");
-    if (!assets) { std::cerr << "Set SIMANT_ASSETS for the paired soak\n"; return 77; }
-    Game ready;
-    resources::prepare_session(ready, assets);
-    Array<i16, 64> sine;
-    for (std::size_t i = 0; i < sine.size(); ++i) sine[i] = ready.sine[i].value();
+    if (!assets) { std::cerr << "Set SIMANT_ASSETS for the engine soak\n"; return 77; }
+    const auto sine = read_sine(assets);
     const bool smoke = argc == 2 && !spread;
 #ifdef SIMANT_TEST_VISITS
-    // Same seeds as the paired smoke test, through the full anchor horizon.
+    // Trace both smoke seeds through the long run.
     const unsigned games = 2;
 #else
     const unsigned games = smoke ? 2 : 200;
@@ -169,38 +164,24 @@ int main(int argc, char** argv) {
         const i16 type = !spread && batch == 0 ? game_type::quick : game_type::full;
         const auto offset = spread ? (batch + 1) * games : 0;
         if (spread) std::cout << "Full indices " << offset + 1 << "-" << offset + games << '\n';
-        Totals product, reference;
-        std::cout << (type == 1 ? "Quick" : "Full") << " seed | product | DOS Normal\n";
+        Totals product;
+        std::cout << (type == 1 ? "Quick" : "Full") << " seed | result\n";
         for (unsigned id = 1; id <= games; ++id) {
             const u32 seed = u32::wrap(2654435761u * (id + offset));
             const EngineSeeds seeds{seed, u16(seed), seed};
-            std::cout << seed.raw();
-            for (auto* totals : {&product, &reference}) {
-                unsigned n = 0;
-                std::cout << " | ";
-                try {
-                    if (totals == &product) {
-                        Engine engine(type, seeds, sine);
-                        run(engine.simulation(), [&] { return engine.step(); }, product, limit, n);
-                    } else {
-                        Game g = ready;
-                        identity::begin(g);
-                        start_session(g, type, seeds);
-                        run(g, [&] {
-                            const bool advanced = begin_pass(g);
-                            if (!g.over) finish_pass(g);
-                            return advanced;
-                        }, reference, limit, n);
-                    }
-                } catch (const Fault& e) {
-                    ++totals->faults;
-                    std::cout << "fault@" << n << " " << e.what();
-                    status = 1;
-                }
+            std::cout << seed.raw() << " | ";
+            unsigned n = 0;
+            try {
+                Engine engine(type, seeds, sine);
+                run(engine, product, limit, n);
+            } catch (const Fault& e) {
+                ++product.faults;
+                std::cout << "fault@" << n << " " << e.what();
+                status = 1;
             }
             std::cout << '\n';
         }
-        report(product, reference);
+        report(product);
     }
     return status;
 }

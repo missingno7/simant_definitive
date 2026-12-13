@@ -44,26 +44,13 @@ void smooth_edges(Simulation& g, Nest& nest, i16 x, i16 y) {
     i16 v;
     i16 bits;
 
-    if (x < 0 || x > 63 || y > 63 || (g.rules().skip_negative_row && y < 0)) return;
+    // Digging at the entrance can request smoothing above the nest.
+    if (!valid_nest(x, y)) return;
     if (y == 0) {
         if (nest.terrain[x][y] < 0x30) nest.terrain[x][y] = tile_ids::nest_hole;
         return;
     }
-    // DigTileThem at row zero smooths row -1. The original addresses
-    // column * 64 - 1, but still uses y == -1 for the neighbour tests.
-    auto cell = [&](i16 column) -> u8& {
-        // SmoothEdges.negative-row. At column zero the preceding byte
-        // belongs to the last column of the preceding terrain grid.
-        if (y == -1 && column == 0) {
-            if (&nest == &g.black.nest) return g.surface.terrain[127][63];
-            if (&nest == &g.red.nest) return g.black.nest.terrain[63][63];
-            // stop: invalid
-            throw Fault("SmoothEdges.negative-row: unknown nest");
-        }
-        if (y == -1) return nest.terrain[column - 1][63];
-        return nest.terrain[column][y];
-    };
-    v = cell(x);
+    v = nest.terrain[x][y];
     if (v < tile_ids::dirt_first) return;
     if (v > tile_ids::smooth_dry_last && v < 0x4f) return;
     v = v > 0x4d ? i16{0x2f} : i16{0};
@@ -74,7 +61,7 @@ void smooth_edges(Simulation& g, Nest& nest, i16 x, i16 y) {
         bits = 1;
     if (x > 0x3e)
         bits |= 2;
-    else if (smoothing_solid(cell(x + 1)))
+    else if (smoothing_solid(nest.terrain[x + 1][y]))
         bits |= 2;
     if (y > 0x3e)
         bits |= 4;
@@ -82,14 +69,14 @@ void smooth_edges(Simulation& g, Nest& nest, i16 x, i16 y) {
         bits |= 4;
     if (x < 1)
         bits |= 8;
-    else if (smoothing_solid(cell(x - 1)))
+    else if (smoothing_solid(nest.terrain[x - 1][y]))
         bits |= 8;
     if (bits)
-        cell(x) = bits + v + 0x1f;
+        nest.terrain[x][y] = bits + v + 0x1f;
     else if (v == 0)
-        cell(x) = g.sim.rand8();
+        nest.terrain[x][y] = g.sim.rand8();
     else
-        cell(x) = 0x4e;
+        nest.terrain[x][y] = 0x4e;
 }
 
 // recon: DigTileB (src/simulation/digging.c)
@@ -98,7 +85,6 @@ void smooth_edges(Simulation& g, Nest& nest, i16 x, i16 y) {
 // Counts, smoothing and exit neighbour tests keep the original coordinates.
 static u8& dig_terrain(Simulation& g, Nest& nest, i16 x, i16 y) {
     if (x < 64) return nest.terrain[x][y];
-    // stop: invalid
     if (x > 129) throw Fault("CheatKeys.queen-right-edge: terrain beyond last column");
     if (&nest == &g.black.nest) {
         if (x < 128) return g.red.nest.terrain[x - 64][y];
@@ -112,7 +98,6 @@ static u8& dig_terrain(Simulation& g, Nest& nest, i16 x, i16 y) {
 // recon: FixExitMapR (src/simulation/digging.c)
 static u8& dig_exit(Simulation& g, Nest& nest, i16 x, i16 y) {
     if (x < 64) return nest.exits[x][y];
-    // stop: invalid
     if (x > 129) throw Fault("CheatKeys.queen-right-edge: exit beyond last column");
     if (&nest == &g.black.nest) {
         if (x < 128) return g.red.nest.exits[x - 64][y];
@@ -225,8 +210,7 @@ void make_new_hole(Simulation& g, Side side, i16 x) {
 // recon: DigTileThemR (src/simulation/digging.c)
 i16 dig_tile_them(Simulation& g, Side side, i16 x, i16 y) {
     Nest& nest = side == Side::black ? g.black.nest : g.red.nest;
-    // DigTileThem.row-zero is excluded in play but the direct row-zero
-    // vectors still require the hole and smoothing calls below.
+    // Row zero still creates the hole before edge smoothing.
     if (y == 0 && (x < 0 || x > 63))
         // stop: excluded DigTileThem.row-zero
         throw Fault("DigTileThem.row-zero: column outside nest");

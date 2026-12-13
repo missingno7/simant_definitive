@@ -5,10 +5,9 @@
 namespace simant {
 
 // Stable effect and song IDs from export/audio.json. Equal ticks retain
-// insertion order. A dialog can offer follow-up music until it closes.
-// Ending that sequence withdraws only the unstarted cues.
+// insertion order.
 struct AudioRequest {
-    enum class Kind { effect, music, stop_music, queue_music, end_sequence };
+    enum class Kind { effect, music, stop_music };
     Kind kind;
     i16 id;
     u32 tick;

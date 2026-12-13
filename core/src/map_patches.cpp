@@ -9,21 +9,13 @@ namespace simant {
 // Tile uploads are presentation. The selected terrain and movement
 // threshold are simulation state. Call only when the set changes.
 void select_terrain(Simulation& g, i16 id) {
-    // sink: native
-    if (g.effects) {
-        effect(g, "OverlayTileSet", {0, id});
-        return;
-    }
-    // effect: artifact terrain-resource-setup
     if (id == 1001) {
         g.surface.terrain_set = 1;
-        // effect: rule terrain-resource-setup
         g.surface.barrier = 0x90;
     } else if (id == 1000) {
         g.surface.terrain_set = 0;
         g.surface.barrier = 0x50;
     } else {
-        // stop: invalid
         throw Fault("OverlayTileSet: unknown terrain ID");
     }
 }
@@ -36,8 +28,7 @@ void fill_map(Simulation& g, i16 x1, i16 x2, i16 y1, i16 y2, i16 tile) {
         for (y = y1; y <= y2; y++) {
             // FillMapLegs can begin a leg at row -1. MapA immediately
             // follows the seed bytes (src/simulation/maps_lists.c).
-            // FillMapLegs.negative-row is excluded in play. Keep the
-            // direct vector for -1 and identify unsupported earlier rows.
+            // Only row -1 has a defined neighbor before the map.
             // stop: excluded FillMapLegs.negative-row
             if (y < -1) throw Fault("FillMapLegs.negative-row: row before -1");
             if (y == -1 && x == 0) {

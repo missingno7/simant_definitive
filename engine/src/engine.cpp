@@ -1,38 +1,11 @@
 #include "simant/engine.hpp"
+#include "simant/life_tiles.hpp"
+#include "simant/orders.hpp"
 #include "simant/surface_ants.hpp"
 #include "simant/world_generation.hpp"
 #include "simant/yard.hpp"
 
 namespace simant {
-
-// recon: NewGame (src/startup/game_session.c), product decisions D12-D15
-Engine::Product::Product() {
-    rules_ = {
-        .always_try_meow = true,
-        .finish_crossing = true,
-        .omit_fight_frames = true,
-        .omit_insanity_frames = true,
-        .emit_bark_request = true,
-        .omit_tool_pitch = true,
-        .omit_chatter_roll = true,
-        .automatic_queens = true,
-        .skip_dying_scan = true,
-        .reject_finished_orders = true,
-        .cancel_tools_on_death = true,
-        .reset_experiment_body = true,
-        .keep_controlled_spider = true,
-        .restrict_exchange = true,
-        .consume_drop = true,
-        .nonzero_yard_seed = true,
-        .stop_zero_retry = true,
-        .require_queen_space = true,
-        .skip_negative_row = true,
-        .clip_footprint = true,
-        .bound_lion_probes = true,
-        .bound_player_probe = true,
-        .allow_empty_experiment = true,
-    };
-}
 
 // recon: NewGame (src/startup/game_session.c), SeedRRand (src/simulation/random.c)
 Engine::Engine(i16 type, EngineSeeds seeds, const Array<i16, 64>& sine) {
@@ -45,32 +18,68 @@ Engine::Engine(i16 type, EngineSeeds seeds, const Array<i16, 64>& sine) {
     g.runtime = RuntimeRng(seeds.runtime);
 }
 
-// recon: main (src/startup/main.c), MacTickCount (src/ui/view_dialog_helpers.c)
-u32 Engine::Product::audio_tick() const { return u32(clocks.iteration) * 3; }
-i32 Engine::Product::animal_time(StepTime) const { return i32(audio_tick() * 3); }
-i32 Engine::Product::lesson_time(StepTime time) const { return animal_time(time); }
-
-// recon: TryAntTheme (src/simulation/food_water_counts.c)
-void Engine::Product::on_theme(StepTime) {
-    if (rotate_theme(theme_time, theme, [&] { return i32(audio_tick()); }))
-        effect(*this, "myBeginSong", {theme + 10003, 0x7e});
+// recon: processEdit (src/ui/yellow_commands.c)
+bool Engine::order(Location cell, bool interact) {
+    if (game_.pending || game_.reject_yellow_command()) return false;
+    if (cell.plane < Plane::surface || cell.plane > Plane::red_nest ||
+        cell.x < 0 || cell.x >= 128 || cell.y < 0 || cell.y >= 64) return false;
+    const auto plane = i16::wrap(static_cast<int>(cell.plane));
+    const auto x = i16::wrap(cell.x), y = i16::wrap(cell.y);
+    if (!valid_location(plane, x, y)) return false;
+    return order_player(game_, plane, x, y, interact);
 }
 
 // recon: main (src/startup/main.c)
 bool Engine::running() const {
-    return !game_.over && (!game_.clocks.paused || (game_.player.move && game_.controls.tool < 10));
+    return !game_.pending && !game_.over && (!game_.clocks.paused || (game_.player.move && game_.controls.tool < 10));
 }
 
 // recon: main (src/startup/main.c), DoAntSim (src/simulation/surface_ants.c)
-bool Engine::step() {
+bool Engine::step(LessonInput lesson) {
     if (!running()) return false;
     ++game_.clocks.iteration;
-    YardInput input{};
-    input.action.modifiers = u8{0};
-    const i32 now = game_.animal_time({});
-    input.action.time.mac = now;
-    do_ant_sim(game_, input);
-    if (game_.yard.boy_message && now > game_.yard.boy_message_count) game_.yard.boy_message = 0;
+    return finish_step(lesson, nullptr);
+}
+
+// recon: DoAntSim (src/simulation/surface_ants.c)
+bool Engine::finish_step(LessonInput lesson, const Pending* resume) {
+    do_ant_sim(game_, {game_.mac_time(), lesson}, resume);
+    if (game_.pending && game_.pending->resume != Pending::Resume::complete) {
+        game_.pending->lesson = lesson;
+        return false;
+    }
+    if (game_.yard.boy_message && game_.mac_time() > game_.yard.boy_message_count)
+        game_.yard.boy_message = 0;
+    return true;
+}
+
+std::optional<Decision> Engine::pending() const {
+    if (game_.pending) return game_.pending->decision;
+    return {};
+}
+
+// recon: SpecialXfer (src/ui/yellow_commands.c)
+bool Engine::choose_patch(std::uint64_t id, int x, int y) {
+    if (!game_.pending || game_.pending->decision.kind != Decision::Kind::relocation ||
+        game_.pending->decision.id != id || x < 0 || x >= 12 || y < 0 || y >= 16) return false;
+    const auto px = i16::wrap(x), py = i16::wrap(y);
+    if (!game_.yard.black[px][py]) return false;
+    const auto resume = *game_.pending;
+    game_.pending.reset();
+    relocate(game_, px, py);
+    finish_step(resume.lesson, &resume);
+    if (!running() && (!game_.pending || game_.pending->resume == Pending::Resume::complete)) remainder_ = 0;
+    return true;
+}
+
+// recon: DrawSimPayoff, EndGameDialog (src/ui/scenario_dialogs.c)
+bool Engine::acknowledge(std::uint64_t id) {
+    if (!game_.pending || game_.pending->decision.id != id ||
+        game_.pending->decision.kind == Decision::Kind::relocation) return false;
+    const auto resume = *game_.pending;
+    game_.pending.reset();
+    if (resume.decision.kind == Decision::Kind::payoff) finish_step(resume.lesson, &resume);
+    if (game_.over && (!game_.pending || game_.pending->resume == Pending::Resume::complete)) remainder_ = 0;
     return true;
 }
 
@@ -78,13 +87,14 @@ std::uint64_t Engine::advance(std::uint32_t elapsed, std::uint32_t interval) {
     // stop: invalid
     if (!interval) throw Fault("Engine: step interval must be positive");
     if (!running()) return 0;
-    std::uint64_t credit = std::uint64_t{remainder_} + elapsed;
+    remainder_ += elapsed;
     std::uint64_t steps = 0;
-    while (credit >= interval && step()) {
-        credit -= interval;
+    while (remainder_ >= interval && running()) {
+        remainder_ -= interval;
+        if (!step()) return steps; // already paid for the suspended step
         ++steps;
     }
-    remainder_ = running() ? static_cast<std::uint32_t>(credit) : 0;
+    if (!running()) remainder_ = 0;
     return steps;
 }
 

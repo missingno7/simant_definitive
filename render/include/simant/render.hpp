@@ -2,7 +2,7 @@
 
 #include <array>
 #include "simant/resources.hpp"
-#include "simant/scene.hpp"
+#include "simant/num.hpp"
 
 namespace simant::render {
 
@@ -24,19 +24,11 @@ struct Canvas {
 // Integer magnification, clipped to the destination.
 void scale(Canvas dest, Canvas source, int factor, int left = 0, int top = 0);
 
-enum class Space { edit, map, yard };
-struct Placement {
-    Space space;
-    int x{}, y{}; // pixel position of world origin
-    int map_cell{4};
-};
-
 class Renderer {
 public:
     Renderer(const resources::Database& graphics, const resources::Database& shared,
              const resources::Font& font1, const resources::Font& font2, const resources::Font& font3,
              const resources::Font& font4, const resources::Font& bios);
-    void draw(Canvas, const scene::DrawList&, Placement) const;
     Pixel colour(int index) const;
     int width(std::string_view, int slot = 2) const;
     // UI resources follow the same display-specific, then shared lookup as db_LoadObject.
@@ -57,8 +49,6 @@ private:
         return *fonts.at(static_cast<std::size_t>(slot-1));
     }
     std::array<Pixel, 16> palette;
-    void resource(Canvas, int x, int y, const scene::Resource&, scene::Layer, Placement) const;
-    void balloon(Canvas, int x, int y, std::string_view) const;
 };
 
 }  // namespace simant::render

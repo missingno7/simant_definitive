@@ -98,7 +98,6 @@ void smooth_alarm(Simulation& g) {
 template<class Operation>
 static u8 visit_scent(Simulation& g, Scent field, i16 x, i16 y, Operation op) {
     if (x < 0 || x > 256 || y < 0 || y > 256)
-        // stop: invalid
         throw Fault("DoAntSimA.queen-live-slot: scent coordinates");
     const i16 h = 32 * (x >> 1) + (y >> 1);
     auto grid = [&](ScentGrid& cells, i16 offset) { return op(cells[offset >> 5][offset & 31]); };
@@ -151,7 +150,6 @@ static u8 visit_scent(Simulation& g, Scent field, i16 x, i16 y, Operation op) {
         return result;
     }
     }
-    // stop: invalid
     throw Fault("Unknown scent grid");
 }
 

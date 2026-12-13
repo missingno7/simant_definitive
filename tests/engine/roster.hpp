@@ -5,7 +5,7 @@
 
 #ifdef SIMANT_TEST_VISITS
 #include <iostream>
-#include "../../engine/src/state_fields.hpp"
+#include "../../engine/src/hash.hpp"
 namespace simant::identity {
 void visit(i16 row, i16 index) { std::cout << row.raw() << '.' << index.raw() << ' '; }
 }
@@ -21,11 +21,11 @@ struct Roster {
     void check(simant::Simulation& g) {
         using namespace simant;
 #ifdef SIMANT_TEST_VISITS
-        // Hash an isolated copy without the additional table. The usual
-        // continuation hash and all the original anchor checks stay intact.
+        // Hash an isolated copy without the additional table. The public hash still
+        // includes identities in ordinary builds.
         Simulation copy(g);
         copy.identities = {};
-        std::cout << "state " << detail::continuation_hash(copy, {}, {}, {}) << '\n';
+        std::cout << "state " << detail::continuation_hash(copy) << '\n';
 #ifdef SIMANT_TEST_NO_IDENTITIES
         if (g.identities.enabled || !g.identities.events.empty()) throw Fault("tracker still active");
         if (!g.identities.enabled) return;  // always; spelled so MSVC does not report the rest unreachable

@@ -14,8 +14,7 @@ void do_water(Simulation& g) {
     i16 v;
 
     if (g.yard.rain && !g.surface.terrain_set) {
-        // effect: artifact in-step-sound-rng
-        if (g.sim.below(50) == 0) effect(g, "myBeginSound", {41, 0, 0x40});
+        if (g.sim.below(50) == 0) play_sound(g, 41);
         g.surface.clear_rain = 1;
         if (g.sim.below(10) == 0 && g.water_table > 4) {
             --g.water_table;
@@ -104,8 +103,6 @@ void add_water(Simulation& g, i16 y) {
         else
             t = v + 0x2f;
         g.red.nest.terrain[x][y] = t;
-        effect(g, "ZapEuMapAt", {2, x, y});
-        effect(g, "ZapEuMapAt", {3, x, y});
     }
 }
 
@@ -128,8 +125,6 @@ void drop_water(Simulation& g, i16 y) {
         else
             t = v - 0x2f;
         g.red.nest.terrain[x][y] = t;
-        effect(g, "ZapEuMapAt", {2, x, y});
-        effect(g, "ZapEuMapAt", {3, x, y});
     }
 }
 
@@ -215,24 +210,6 @@ void food_fall(Simulation& g, i16 a, i16 b) {
         if (x < 0 || x > 0x7f) go = 0;
         if (y < 0 || y > 0x3f) go = 0;
     }
-}
-
-// recon: PickupFoodB (src/simulation/food_water_counts.c)
-// recon: PickupFoodR (src/simulation/food_water_counts.c)
-void pickup_nest_food(Simulation& g, Colony& colony, i16 x, i16 y) {
-    i16 v;
-    i16 flag;
-
-    flag = 0;
-    v = colony.nest.terrain[x][y];
-    if (v == 0x10) {
-        colony.nest.terrain[x][y] = g.sim.rand8();
-        flag = 1;
-    } else if (v >= 0x11 && v <= 0x13) {
-        colony.nest.terrain[x][y]--;
-        flag = 1;
-    }
-    if (flag == 1 && colony.food > 0) colony.food--;
 }
 
 // recon: PlaceEggB (src/simulation/food_water_counts.c)

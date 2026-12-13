@@ -1,8 +1,7 @@
+#include "simant/step.hpp"
 #include <array>
 
 #include "check.hpp"
-#include "simant/presentation.hpp"
-#include "simant/binding.hpp"
 #include "simant/strategy.hpp"
 #include "simant/yard.hpp"
 #include "simant/creatures.hpp"
@@ -12,7 +11,7 @@ using namespace simant;
 // ant-model/fields.json: caste and mode summary buckets, packed T and
 // recruit S. A forced load drop changes terrain without updating Life or FoodA.
 static void assignments() {
-    Game g;
+    Simulation g;
     g.black.castes[1] = 100;
     g.controls.ideal_caste.fill(0);
     g.controls.ideal_caste[1] = 50;
@@ -55,7 +54,7 @@ static void assignments() {
 // yard-model/fields.json: segment ring along the movement axis, six food
 // cells only on eligible underlay, no change to the aggregate food count.
 static void surface() {
-    Game g;
+    Simulation g;
     g.surface.alarm[63][31] = 10;
     CHECK(get_alarm_dir(g, 1, 1, 7) == 7);
     g.creatures.pillar_direction = 1;
@@ -92,7 +91,7 @@ static void surface() {
 // yard-model/state-machines.json: unsigned offsets, sequential growth,
 // counters and saturation, migration, mowing and the bird's ceiling eighths.
 static void patches() {
-    Game g;
+    Simulation g;
     auto& y = g.yard;
     y.black[5][4] = 8;
     y.red[4][4] = y.red[5][3] = 5;            // west and north are excluded
@@ -123,91 +122,44 @@ static void patches() {
     CHECK(y.bird_on == 2 && g.black.swarm_count == 7 && !g.red.stored_queens);
 }
 
-// presentation-effects and yard-model: the logical view gates the bark
-// deadline, and the two reads can straddle a software tick.
 static void logical_inputs() {
-    Game g;
-    const std::array<i32, 2> times{100, 101};
-    ActionInput action{u8{0}, {false, times}};
-    YardInput input{action};
+    Simulation g;
+    StepInput input{};
+    input.mac = 300;
     g.sim = SimRng(321);
     auto draws = g.sim;
-    g.view.mode = 0;
-    g.view.yard_mode = 2;
-    make_bark(g, input, 1, 5);
-    CHECK(action.edit.ticks.size() == 2 && g.sim == draws);
-    g.view.yard_mode = 1;
-    make_bark(g, input, 1, 5);
-    CHECK(action.edit.ticks.empty());
-    CHECK(g.yard.dog_bark_delay == times[1] * 3 + draws.below(30) + 60);
-    CHECK(g.sim == draws);
-    CHECK_FAULT(send_boy_msg(g, input, 1));
-    CHECK_FAULT(draw_sim_payoff(g, nullptr));
-
-    const i32 payoff_ticks[] = {100, 101, 102, 103};
-    const bool dismiss[] = {true, true};
-    action.edit.ticks = payoff_ticks;
-    action.dialog_abort = dismiss;
-    send_boy_msg(g, input, 0);
-    g.view.map_message = 1;
-    g.view.map_deadline = times[0];
-    g.yard.rain = 1;
-    g.view.plane = g.view.yard_mode = 0;
-    const YardViewInput view{true, false, false, action};
-    draw_sim_payoff(g, &view);
-    CHECK(action.edit.ticks.empty() && !g.view.map_message);
-    for (i16 i = 0; i < 14; ++i) {
-        draws.below(400);
-        draws.below(150);
-    }
-    CHECK(g.sim == draws);
-    CHECK(g.yard.swarm_center_x == 0xb2 && g.yard.swarm_center_y == 0x2e);
-
-    // A window-open content hook adds a second set of rain draws.
-    const std::array<i16, 1> hooks{2};
-    action.edit.ticks = times;
-    const YardViewInput closed{false, false, false, action, hooks};
-    draw_sim_payoff(g, &closed);
-    CHECK(action.edit.ticks.empty() && action.dialog_abort.empty());
-    for (i16 i = 0; i < 28; ++i) {
-        draws.below(400);
-        draws.below(150);
-    }
+    make_bark(g, input, 1);
+    CHECK(g.yard.dog_bark_delay == 300 + draws.below(30) + 60);
+    send_boy_msg(g, input, 1);
+    CHECK(g.yard.boy_message_count == 600 && g.yard.boy_message_offset == 1);
     CHECK(g.sim == draws);
 }
 
 // Reads inside known storage are modelled explicitly. Unresolved
 // addresses beyond that storage still fault.
 static void bounds() {
-    ActionInput action{};
-    Game g;
+    Simulation g;
     start_migrate(g, 90, 106); // column -1 reads the preceding caste table
     CHECK(g.yard.migrate_x == -1 && g.yard.migrate_y == 4);
     CHECK_FAULT(start_migrate(g, 0, 0));
     CHECK(g.yard.migrate_x == -1);
-    // FootFall reads LifeA[0][64] as LifeA[1][0]. A player marker
-    // triggers YellowDeath, while an ordinary ant needs an exact list match.
+    // FootFall clips at the surface edge, including the last column.
     g.type = game_type::quick;
     g.player.plane = 1;
     g.player.mode = 2;
     g.surface.life[1][0] = 0xff;
-    const i16 draws[] = {0, 0}; // death dialog and UpdateEverything
-    action.modal_edit_draws = draws;
-    foot_fall(g, 0, 63, action);
-    CHECK(g.over && g.black.killed == 1);
-    // FootFall.high-row. The last column continues into LifeB. A normal
-    // worker at the translated location must survive the unshifted lookup.
+    foot_fall(g, 0, 63);
+    CHECK(!g.over && !g.black.killed);
     g.surface.ants.end = 1;
     g.surface.ants.type[0] = 19;
     g.black.nest.life[0][0] = 19;
     g.sim.seed(1);
-    foot_fall(g, 127, 63, action);
+    foot_fall(g, 127, 63);
     CHECK(g.surface.ants.type[0] == 19 && g.sim.state() == 1);
-    g.surface.ants.type[0] = 0; // no replacement for the second death
+    g.surface.ants.type[0] = 0;
     g.black.nest.life[0][0] = 254;
-    action.modal_edit_draws = draws;
-    foot_fall(g, 127, 63, action);
-    CHECK(g.black.killed == 2 && g.sim.state() == 2);
+    foot_fall(g, 127, 63);
+    CHECK(!g.black.killed && g.sim.state() == 1);
 
     // DoAntLions.border. A waiting pit probes (87,64) after its centre.
     auto& pit = g.creatures.lions;
@@ -215,19 +167,19 @@ static void bounds() {
     pit.x[0] = 86;
     pit.y[0] = 63;
     g.sim.seed(55371);
-    do_ant_lions(g, action);
+    do_ant_lions(g);
     CHECK(!pit.mode[0] && g.sim.state() == 19763);
     g.surface.life[88][0] = 147;
     g.sim.seed(55371);
-    do_ant_lions(g, action);
-    CHECK(pit.mode[0] == 1 && g.red.eaten == 1 && g.surface.life[88][0] == 147);
+    do_ant_lions(g);
+    CHECK(!pit.mode[0] && !g.red.eaten && g.surface.life[88][0] == 147 && g.sim.state() == 19763);
     pit.x[0] = pit.y[0] = 0;
     pit.mode[0] = 0;
     g.red.nest.exits[62][63] = 19;
     g.sim.seed(32769);
-    do_ant_lions(g, action);
-    CHECK(pit.mode[0] == 1 && g.black.eaten == 1);
-    CHECK_FAULT(binding("src/simulation/yard.c::nodeLen").get(g, 22));
+    do_ant_lions(g);
+    CHECK(!pit.mode[0] && !g.black.eaten && g.red.nest.exits[62][63] == 19);
+    CHECK_FAULT(g.tables.node_len[22]);
 }
 
 int main() {

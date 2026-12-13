@@ -14,7 +14,6 @@ namespace simant {
 template<class State>
 auto& nest_life_byte(State& g, Side side, i16 x, i16 y) {
     if (x < 64) return (side == Side::black ? g.black : g.red).nest.life[x][y];
-    // stop: invalid
     if (x > 129 || y < 0 || y >= 64) throw Fault("Nest life beyond the documented queen and walk ranges");
     x -= 64;
     if (side == Side::black) {
@@ -37,7 +36,6 @@ auto& nest_life_byte(State& g, Side side, i16 x, i16 y) {
 template<class State>
 auto& surface_life_byte(State& g, i16 x, i16 y) {
     if (x < 128 && y < 64) return g.surface.life[x][y];
-    // stop: invalid
     if (x < 0 || x > 256 || y < 0 || y > 256) throw Fault("DoAntSimA.queen-live-slot: LifeA coordinates");
     const i16 d = 64 * x + y;
     if (d < 8192) return g.surface.life[d >> 6][d & 63];
@@ -49,7 +47,6 @@ auto& surface_life_byte(State& g, i16 x, i16 y) {
 // recon: DoAntSimA (src/simulation/surface_ants.c)
 inline u8& surface_map_byte(Simulation& g, i16 x, i16 y) {
     if (x < 128 && y < 64) return g.surface.terrain[x][y];
-    // stop: invalid
     if (x < 0 || x > 256 || y < 0 || y > 256) throw Fault("DoAntSimA.queen-live-slot: MapA coordinates");
     const i16 d = 64 * x + y;
     if (d < 8192) return g.surface.terrain[d >> 6][d & 63];
@@ -101,10 +98,6 @@ inline u8& surface_destination(Simulation& g, i16 x, i16 y) {
     return life_destination(g, surface_life_byte(g, x, y));
 }
 
-// Flat LifeA probes by DoAntLions and FootFall only. Keep the original
-// coordinates for list lookups and all subsequent actions.
-u8 probe_surface_life(const Simulation& g, i16 x, i16 y);
-
 i16 valid_surface(i16 x, i16 y);
 i16 valid_nest(i16 x, i16 y);
 i16 valid_location(i16 plane, i16 x, i16 y);
@@ -140,35 +133,31 @@ i16 is_food_at(const Simulation& g, i16 plane, i16 x, i16 y);
 void clear_life(Simulation& g, i16 plane, i16 x, i16 y, i16 value);
 void clear_player_life(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 dir);
 void move_player_life(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 dir);
-void edit_and_map_update_draw(Simulation& g, StepTime input);
 void target_ant(Simulation& g);
 void end_target_mode(Simulation& g);
 void start_life_transfer(Simulation& g);
 void end_life_transfer_mode(Simulation& g);
-void exchange_lives(Simulation& g, i16 a, i16 b, i16 c, StepInput input);
-i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y, std::optional<u8> modifiers);
-i16 drop_player_food(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers);
+void exchange_lives(Simulation& g, i16 a, i16 b, i16 c);
+i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y);
+i16 drop_player_food(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty);
 void drop_pebble(Simulation& g, i16 plane, i16 x, i16 y);
-i16 drop_player_rock(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers);
-i16 drop_player_egg(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers);
+i16 drop_player_rock(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty);
+i16 drop_player_egg(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty);
 i16 pickup_player_rock(Simulation& g, i16 plane, i16 x, i16 y);
 i16 find_egg_at(const Simulation& g, i16& index, i16 plane, i16 x, i16 y);
-i16 find_life_at(const Simulation& g, i16& index, i16 plane, i16 x, i16 y);
-void eat_player_food(Simulation& g, i16 kind, StepInput input);
+void eat_player_food(Simulation& g, i16 kind);
 i16 pickup_player_egg(Simulation& g, i16 plane, i16 x, i16 y);
 i16 pickup_player_food(Simulation& g, i16 plane, i16 x, i16 y);
-i16 drop_player_object(Simulation& g, i16 first, i16 second, i16 third, i16 fourth, i16 fifth,
-                       std::optional<u8> modifiers);
+i16 drop_player_object(Simulation& g, i16 first, i16 second, i16 third, i16 fourth, i16 fifth);
 i16 pickup_player_object(Simulation& g, i16 plane, i16 x, i16 y);
 i16 tile_can_be_moved_on(const Simulation& g, i16 plane, i16 x, i16 y, i16 from_plane, i16 from_x,
                          i16 from_y, i16 digging);
 i16 is_not_barrier(const Simulation& g, i16 x);
 i16 is_not_obstacle(const Simulation& g, i16 plane, i16 x, i16 y);
 i16 is_player_at(const Simulation& g, i16 plane, i16 x, i16 y);
-i16 is_less_than_hole(const Simulation& g, i16 x);
 i16 is_same_plane(const Simulation& g, i16 plane);
 i16 is_liftable(const Simulation& g, i16 plane, i16 x, i16 y);
-i16 try_player_drop_or_lift(Simulation& g, i16 plane, i16 x, i16 y, StepInput input);
+i16 try_player_drop_or_lift(Simulation& g, i16 plane, i16 x, i16 y);
 i16 is_hole_at(const Simulation& g, i16 plane, i16 x, i16 y);
 
 }  // namespace simant

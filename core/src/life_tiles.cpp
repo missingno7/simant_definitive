@@ -8,15 +8,6 @@
 
 namespace simant {
 
-// recon: DoAntLions (src/simulation/yard_creatures.c)
-// recon: FootFall (src/simulation/yard.c)
-u8 probe_surface_life(const Simulation& g, i16 x, i16 y) {
-    const i16 k = 64 * x + y;
-    if (k < 0) return g.red.nest.exits[(4096 + k) >> 6][k & 63];
-    if (k >= 8192) return g.black.nest.life[(k - 8192) >> 6][k & 63];
-    return g.surface.life[k >> 6][k & 63];
-}
-
 // recon: IsValidA (src/simulation/life_tiles.c)
 i16 valid_surface(i16 x, i16 y) {
     if (x >= 0 && x <= 127 && y >= 0 && y <= 63) return 1;
@@ -97,7 +88,6 @@ void set_map(Simulation& g, i16 plane, i16 x, i16 y, i16 value) {
             g.red.nest.terrain[x][y] = value;
             break;
         }
-        effect(g, "ZapEuMapAt", {plane, x, y});
     }
 }
 
@@ -179,18 +169,17 @@ void set_life(Simulation& g, i16 plane, i16 x, i16 y, i16 value) {
             g.black.nest.life[x][y] = value;
             if (value > 0 && is_diggable(g, plane, x, y) == 1) {
                 dig_my_tile(g, plane, x, y);
-                effect(g, "myBeginSound", {19, 0, 0x3f});
+                play_sound(g, 19);
             }
             break;
         case 3:
             g.red.nest.life[x][y] = value;
             if (value > 0 && is_diggable(g, plane, x, y) == 1) {
                 dig_my_tile(g, plane, x, y);
-                effect(g, "myBeginSound", {19, 0, 0x3f});
+                play_sound(g, 19);
             }
             break;
         }
-        effect(g, "ZapEuMapAt", {plane, x, y});
     }
 }
 
@@ -372,7 +361,6 @@ i16 is_nest_food(i16 value) {
 void clear_life(Simulation& g, i16 plane, i16 x, i16 y, i16 value) {
     if (valid_location(plane, x, y) == 1) {
         if (get_life(g, plane, x, y) == value) set_life(g, plane, x, y, 0);
-        effect(g, "ZapEuMapAt", {plane, x, y});
     }
 }
 
@@ -388,14 +376,6 @@ void move_player_life(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 dir)
     clear_player_life(g, g.player.plane, g.player.x, g.player.y, g.player.type, g.player.direction);
     if (!plane) plane = 1;
     set_player_life(g, plane, x, y, type, dir, 0xff);
-}
-
-// recon: DoEditAndMapUpdateDraw (src/simulation/life_tiles.c)
-void edit_and_map_update_draw(Simulation& g, StepTime input) {
-    // sink: native
-    if (g.effects) return effect(g, "DoEditAndMapUpdateDraw");
-    // DoMapUpdateDraw is empty.
-    g.on_edit(input);
 }
 
 // recon: TargetAnt (src/simulation/life_tiles.c)
@@ -435,22 +415,19 @@ void end_life_transfer_mode(Simulation& g) {
 }
 
 // recon: ExchangeLives (src/simulation/life_tiles.c)
-void exchange_lives(Simulation& g, i16 a, i16 b, i16 c, StepInput input) {
-    // effect: rule tutorial-observations
+void exchange_lives(Simulation& g, i16 a, i16 b, i16 c) {
     record_lesson_action(g);
-    if (do_life_exchange(g, a, b, c, input.modifiers) == 1) {
+    if (do_life_exchange(g, a, b, c) == 1) {
         end_life_transfer_mode(g);
-        effect(g, "myBeginSound", {15, 0, 0x7e});
+        play_sound(g, 15);
         if (g.player.type == 0x60) {
-            g.on_edit(input.time);
-            trace_effect_wait(g);
-            effect(g, "myBeginSong", {0x2afe, 0x7e});
+            play_song(g, 0x2afe);
         }
-    } else effect(g, "myBeginSound", {1, 0, 0x7e});
+    } else play_sound(g, 1);
 }
 
 // recon: DoLifeExchange (src/simulation/life_tiles.c)
-i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y, std::optional<u8> modifiers) {
+i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y) {
     i16 new_life;
     i16 t;
     i16 index;
@@ -473,17 +450,14 @@ i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y, std::optional<u8> m
         identity::retire(g, selected, Cause::capacity);
         return i16{0};
     };
-    auto override_allowed = [&] {
-        return !g.rules().restrict_exchange && (keyboard_flags(modifiers) & 8) &&
-               (keyboard_flags(modifiers) & 3);
-    };
     life = get_life(g, plane, x, y);
     if (life <= 0) {
         if (plane != 1) return 0;
         if (u32(get_dis(x * 16 + 8, y * 16 + 8, g.creatures.spider.x, g.creatures.spider.y)) >=
             0x200)
             return 0;
-        if (g.rules().keep_controlled_spider && g.player.mode == 1) return 1;
+        // Reselecting the controlled spider keeps its current command.
+        if (g.player.mode == 1) return 1;
         new_life = (g.player.type & 0x78) >> 3;
         egg = 0;
         if (g.player.type & 8) {
@@ -538,9 +512,11 @@ i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y, std::optional<u8> m
     index = find_ant_index(g, plane, x, y, life);
     if (caste == 0xc) index2 = find_ant_index(g, plane, x2, y2, new_life);
     if (index < 0) return 0;
+    // Exchange accepts eligible black bodies only, even from spider control.
+    if (life & 0x80) return 0;
+    const i16 c = (life & 0x78) >> 3;
+    if (c <= 0 || c > 0xd || c == 0xa || c == 0xb) return 0;
     if (g.player.mode == 0) {
-        i16 c;
-
         u = (g.player.type & 0x78) >> 3;
         egg = 0;
         if (g.player.type & 8) {
@@ -550,13 +526,6 @@ i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y, std::optional<u8> m
                 egg = g.player.egg_carried;
         }
         new_life = (u << 3) | g.player.direction | (life & 0x80);
-        if (life & 0x80) {
-            if (!override_allowed()) return 0;
-        }
-        c = (life & 0x78) >> 3;
-        if (c <= 0 || c > 0xd || c == 0xa || c == 0xb) {
-            if (!override_allowed() || !g.controls.special_actions) return 0;
-        }
         if (c == 5 || c == 9)
             life = (g.tables.uncarry[(life & 0x78) >> 3] << 3) | (life & 7);
         else if (c == 1) {
@@ -564,12 +533,6 @@ i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y, std::optional<u8> m
             g.player.egg_carried = direction;
         }
         t = (g.player.type == 0x60) ? i16{9} : i16{0};
-        effect(g, "ZapEuMapAt", {g.player.plane, g.player.x, g.player.y});
-        if (t)
-            effect(g, "ZapEuMapAt", {g.player.plane, g.player.x + g.tables.dx[g.player.direction ^ 4],
-                                     g.player.y + g.tables.dy[g.player.direction ^ 4]});
-        effect(g, "ZapEuMapAt", {plane, x, y});
-        if (caste == 0xc) effect(g, "ZapEuMapAt", {plane, x2, y2});
         selected = identity::take(g, row, index);
         set_ant_index(g, plane, index, 0, 0, 0, 0, 0);
         if (caste == 0xc) set_ant_index(g, plane, index2, 0, 0, 0, 0, 0);
@@ -583,15 +546,6 @@ i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y, std::optional<u8> m
             identity::released_queen(g);
         }
     } else {
-        i16 c;
-
-        if (life & 0x80) {
-            if (!override_allowed()) return 0;
-        }
-        c = (life & 0x78) >> 3;
-        if (c <= 0 || c > 0xd || c == 0xa || c == 0xb) {
-            if (!override_allowed() || !g.controls.special_actions) return 0;
-        }
         if (c == 5 || c == 9)
             life = (g.tables.uncarry[(life & 0x78) >> 3] << 3) | (life & 7);
         else if (c == 1) {
@@ -614,7 +568,7 @@ i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y, std::optional<u8> m
 }
 
 // recon: DropMyEgg (src/simulation/life_tiles.c)
-i16 drop_player_egg(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers) {
+i16 drop_player_egg(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty) {
     identity::Watch record{g, identity::player, 0, Cause::none};
     i16 i;
     i16 done;
@@ -656,13 +610,12 @@ i16 drop_player_egg(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std:
     }
     if (done) {
         g.player.direction = d;
-        if (g.rules().consume_drop || !((keyboard_flags(modifiers) & 3) && (keyboard_flags(modifiers) & 8))) {
-            g.player.type = 0x10;
-            g.player.egg_carried = 0xfd;
-        }
+        // The deposited egg leaves the worker's custody.
+        g.player.type = 0x10;
+        g.player.egg_carried = 0xfd;
         set_player_life(g, g.player.plane, g.player.x, g.player.y, g.player.type,
                         g.player.direction, 0xff);
-        effect(g, "myBeginSound", {28, 0, 0x7e});
+        play_sound(g, 28);
     }
     return done;
 }
@@ -718,7 +671,7 @@ i16 pickup_player_rock(Simulation& g, i16 plane, i16 x, i16 y) {
             g.player.type = 0x28;
         else
             g.player.type = 0x48;
-        effect(g, "myBeginSound", {30, 0, 0x7e});
+        play_sound(g, 30);
     }
     return done;
 }
@@ -747,53 +700,25 @@ i16 find_egg_at(const Simulation& g, i16& index, i16 plane, i16 x, i16 y) {
     return -1;
 }
 
-// recon: FindLifeAt (src/simulation/life_tiles.c)
-i16 find_life_at(const Simulation& g, i16& index, i16 plane, i16 x, i16 y) {
-    i16 i;
-    i16 life;
-    i16 direction;
-    i16 state;
-    i16 column;
-    i16 life_field;
-
-    life = get_life(g, plane, x, y);
-    if (life >= 0 && !is_yellow_ant(life)) {
-        index = find_ant_index(g, plane, x, y, life);
-        return life;
-    }
-    i = find_life_index(g, plane, x, y, 1, 0x7f, 0x7f);
-    if (i >= 0) {
-        get_ant_index(g, plane, i, life_field, column, life, state, direction);
-        index = i;
-        return life;
-    }
-    index = -1;
-    return -1;
-}
-
 // recon: EatMyFood (src/simulation/life_tiles.c)
-void eat_player_food(Simulation& g, i16 kind, StepInput input) {
+void eat_player_food(Simulation& g, i16 kind) {
     auto message = [&](i16 index, i16 duration) {
-        g.on_prompt(index, duration, input.time);
+        notify(g, Event::Kind::prompt, subject(g, identity::player), player_at(g), index, duration);
     };
     switch (kind.raw()) {
     case 0:
-        effect(g, "myBeginSound", {44, 0, 0x7e});
-        g.on_default_prompt();
+        play_sound(g, 44);
         break;
     case 1:
-        g.on_eating(input);
-        g.clear_message_delay();
+        notify(g, Event::Kind::meal, subject(g, identity::player), player_at(g));
         message(11, 120);
         break;
     case 2:
         message(12, 120);
         break;
     case 3:
-        effect(g, "myBeginSound", {44, 0, 0x7e});
-        trace_effect_wait(g);
-        effect(g, "myBeginSound", {10, 0, 0x7e});
-        g.clear_message_delay();
+        play_sound(g, 44);
+        play_sound(g, 10);
         message(13, 180);
         break;
     }
@@ -824,7 +749,7 @@ i16 pickup_player_egg(Simulation& g, i16 plane, i16 x, i16 y) {
             set_ant_index(g, plane, index, 0, 0, 0, 0, 0);
             if (x != g.player.x || y != g.player.y) set_life(g, plane, x, y, 0);
             if (g.player.health >= 10) {
-                effect(g, "myBeginSound", {28, 0, 0x7e});
+                play_sound(g, 28);
                 g.player.egg_carried = egg;
                 g.player.type = 8;
             } else
@@ -919,7 +844,8 @@ i16 is_player_at(const Simulation& g, i16 plane, i16 x, i16 y) {
     i16 life;
 
     if (!is_same_plane(g, plane)) return 0;
-    if (g.rules().bound_player_probe && (plane == 2 || plane == 3) && !valid_nest(x, y)) return 0;
+    // Surface orders can target columns beyond the player's nest.
+    if ((plane == 2 || plane == 3) && !valid_nest(x, y)) return 0;
     if (g.player.mode == 1) {
         if (plane > 1) return 0;
         if (u32(get_dis(x * 16 + 8, y * 16 + 8, g.creatures.spider.x, g.creatures.spider.y)) <
@@ -943,12 +869,6 @@ i16 is_player_at(const Simulation& g, i16 plane, i16 x, i16 y) {
         throw Fault("IsItYellow.invalid-plane: unsupported plane");
     }
     return is_yellow_ant(life);
-}
-
-// recon: IsLessThanHole (src/simulation/life_tiles.c)
-i16 is_less_than_hole(const Simulation& g, i16 x) {
-    if (!g.surface.terrain_set) return x < 0x50 ? i16{1} : i16{0};
-    return x < 0x59 ? i16{1} : i16{0};
 }
 
 // recon: IsSamePlane (src/simulation/life_tiles.c)
@@ -975,7 +895,7 @@ i16 is_food_at(const Simulation& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: DropMyFood (src/simulation/life_tiles.c)
-i16 drop_player_food(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers) {
+i16 drop_player_food(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty) {
     identity::Watch record{g, identity::player, 0, Cause::none};
     i16 i;
     i16 dir;
@@ -1036,9 +956,9 @@ i16 drop_player_food(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std
             else
                 g.red.food++;
         }
-        if (g.rules().consume_drop || !((keyboard_flags(modifiers) & 3) && (keyboard_flags(modifiers) & 8)))
-            g.player.type &= 0xf7;
-        effect(g, "myBeginSound", {29, 0, 0x7e});
+        // Successful placement consumes the food load.
+        g.player.type &= 0xf7;
+        play_sound(g, 29);
     }
     return done;
 }
@@ -1064,7 +984,7 @@ void drop_pebble(Simulation& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: DropMyRock (src/simulation/life_tiles.c)
-i16 drop_player_rock(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers) {
+i16 drop_player_rock(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty) {
     identity::Watch record{g, identity::player, 0, Cause::none};
     i16 tile;
     i16 i;
@@ -1117,10 +1037,9 @@ i16 drop_player_rock(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std
     if (done) {
         g.player.direction = d;
         drop_pebble(g, plane, nx, ny);
-        if (g.rules().consume_drop || !((keyboard_flags(modifiers) & 3) && (keyboard_flags(modifiers) & 8))) {
-            if (g.player.type == 0x28 || g.player.type == 0x48) g.player.type -= 0x18;
-        }
-        effect(g, "myBeginSound", {30, 0, 0x7e});
+        // Both rock carriers revert to their unloaded caste.
+        if (g.player.type == 0x28 || g.player.type == 0x48) g.player.type -= 0x18;
+        play_sound(g, 30);
     }
     return done;
 }
@@ -1162,24 +1081,23 @@ i16 pickup_player_food(Simulation& g, i16 plane, i16 x, i16 y) {
     if (eat)
         g.player.food_kind = 0;
     else {
-        effect(g, "myBeginSound", {29, 0, 0x7e});
+        play_sound(g, 29);
         g.player.type += 8;
     }
     return 1;
 }
 
 // recon: DropMyObject (src/simulation/life_tiles.c)
-i16 drop_player_object(Simulation& g, i16 first, i16 second, i16 third, i16 fourth, i16 fifth,
-                       std::optional<u8> modifiers) {
+i16 drop_player_object(Simulation& g, i16 first, i16 second, i16 third, i16 fourth, i16 fifth) {
     switch (g.player.type.raw()) {
     case 8:
-        return drop_player_egg(g, first, second, third, fourth, fifth, modifiers);
+        return drop_player_egg(g, first, second, third, fourth, fifth);
     case 0x18:
     case 0x38:
-        return drop_player_food(g, first, second, third, fourth, fifth, modifiers);
+        return drop_player_food(g, first, second, third, fourth, fifth);
     case 0x28:
     case 0x48:
-        return drop_player_rock(g, first, second, third, fourth, fifth, modifiers);
+        return drop_player_rock(g, first, second, third, fourth, fifth);
     }
     return 0;
 }
@@ -1211,20 +1129,19 @@ i16 is_liftable(const Simulation& g, i16 plane, i16 x, i16 y) {
 }
 
 // recon: TryMyDropOrLift (src/simulation/life_tiles.c)
-i16 try_player_drop_or_lift(Simulation& g, i16 plane, i16 x, i16 y, StepInput input) {
+i16 try_player_drop_or_lift(Simulation& g, i16 plane, i16 x, i16 y) {
     i16 dir;
     i16 result;
 
     if (g.player.type & 8)
-        result = drop_player_object(g, plane, g.player.x, g.player.y, x, y, input.modifiers)
+        result = drop_player_object(g, plane, g.player.x, g.player.y, x, y)
                      ? i16{1}
                      : i16{-1};
     else if (!pickup_player_object(g, plane, x, y)) {
         if ((g.controls.special_actions || (g.player.type == 0x40 && !g.player.nest_started)) &&
             g.player.plane == 1 && g.player.x == x && g.player.y == y) {
             if (dig_my_new_hole(g, x, y)) {
-                enter_nest(g, input.time);
-                g.on_track(input.time);
+                enter_nest(g);
                 result = 1;
             } else
                 result = -1;
@@ -1234,14 +1151,12 @@ i16 try_player_drop_or_lift(Simulation& g, i16 plane, i16 x, i16 y, StepInput in
         dir = get_dir(g.player.x, g.player.y, x, y);
         if (dir > 0)
             move_player_life(g, g.player.plane, g.player.x, g.player.y, g.player.type, dir - 1);
-        g.on_edit(input.time);
         if (g.player.food_kind >= 0) {
-            // Keep the original switch fall-through for direct vectors.
             // No in-game writer can supply an unsupported delayed action.
             if (g.player.food_kind > 3)
                 // stop: excluded EatMyFood.invalid-kind
                 throw Fault("EatMyFood.invalid-kind: unsupported MeFoodInType");
-            eat_player_food(g, g.player.food_kind, input);
+            eat_player_food(g, g.player.food_kind);
             g.player.food_kind = -1;
         }
         result = 1;

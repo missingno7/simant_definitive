@@ -6,6 +6,7 @@
 
 #include "simant/array.hpp"
 #include "simant/audio.hpp"
+#include "simant/events.hpp"
 #include "simant/identity.hpp"
 #include "simant/rng.hpp"
 
@@ -90,7 +91,7 @@ struct Colony {
     Point last_egg;
     Array<i16, 6> castes; // eggs, workers, soldiers, males, new queens, queens
     i16 strategy;
-    Array<u8, 50> swarm_x, swarm_y; // signed offsets when drawn
+    Array<u8, 50> swarm_x; // The displaced red mode counter aliases the first two bytes.
     i16 adults, swarm_count, stored_queens;
     Array<i16, 6> activity_counts;
     i16 swarm_delay, previous_colonies;
@@ -139,7 +140,7 @@ struct Yard {
     Array<Array<i16, 12>, 16> seeds; // [y][x], populations use [x][y]
     PopulationGrid black, red;
     i16 black_colonies, colony_update{1}, rain_count;
-    i16 migrate_x, migrate_y, swarm_center_x, swarm_center_y;
+    i16 migrate_x, migrate_y;
     Array<i16, 12> grass;
     i16 last_mow_x, last_mow_y;
     i16 bird_x, bird_y, bird_goal_x, bird_goal_y;
@@ -159,10 +160,6 @@ struct Yard {
 };
 
 struct History {
-    Array<u8, 72> graph_colors; // Only bytes 20..39 travel in SaveRec 99.
-    Array<i16, 4> graphs;
-    i16 free_colors{15};
-    Array<i16, 20> colors;
     Array<i8, 10> shown;
     Array<i16, 64> black_population, red_population, black_food, red_food;
     Array<i16, 64> black_health, red_health, surface_food, expired, eaten, killed;
@@ -171,8 +168,7 @@ struct History {
 };
 
 struct Allocation {
-    i16 preset, display_percent{1}; // live window state, separate from saved ShowPercent
-    i16 automatic, show_percent, button;
+    i16 preset, display_percent{1}, automatic;
     Array<i16, 3> defaults;
     Array<u16, 3> levels;
     Array<Array<u16, 3>, 4> presets;
@@ -186,12 +182,10 @@ struct Controls {
     Array<i8, 8> experiment_subtypes;
     Point experiment_last;
     u8 experiment_repeat;
-    i16 special_actions; // first word of the eight-byte owner
-    Array<u8, 6> special_tail;
+    i16 special_actions;
     i16 autotrack, music{1}, effects{1};
     i16 messages{1}, picture_dialogs{1};
     i16 silly;
-    Array<u8, 2> silly_tail;
 };
 
 struct Clocks {
@@ -263,70 +257,22 @@ struct Tables {
     Array<u8, 20> plug_v, plug_h;
     Array<u8, 150> rocks5;
     Array<u8, 54> rocks3;
-    Array<i16, 4> edit_modes;
-    // The first four words after GameSpeed are the signed pass delays.
-    Array<u8, 12> speed_tail;
-    Array<u8, 2> map_mode_tail;
-    Array<u8, 74> dirty_tail;
 };
 
 struct Content;
-struct EffectSink;
-struct AudioTrace;
-struct StepTime;
-struct StepInput;
-struct YardViewInput;
-struct EndGameInput;
-
-enum class LessonGoal;
-enum class Speech { fight, egg, rest, queen };
-
-// Source locations are DOS / Win16, by reconstructed function in docs/engine.md.
-// Defaults reproduce DOS. The product selects each correction at construction.
-struct Rules {
-    bool always_try_meow{};          // D12 SimCat 863 / 865
-    bool finish_crossing{};          // D12 DoAntMoveY 198 / 187,200
-    bool omit_fight_frames{};        // D12 AnimYellowFight 348 / 330
-    bool omit_insanity_frames{};     // D12 AnimYellowInsane 423 / 405
-    bool emit_bark_request{};        // D12/D14 MakeBark 1031 / 1037, bypass only the view gate
-    bool omit_tool_pitch{};          // D12 DropWall, ExpKillAnts 209,499 / 224,517
-    bool omit_chatter_roll{};        // D12 MoveSpider 108 / 125
-    bool automatic_queens{};         // D13 NewGame 295 / 145
-    bool skip_dying_scan{};          // D13 SpiderScan 513 / 542
-    bool reject_finished_orders{};   // D13 YellowCommand 1041 / 1172
-    bool cancel_tools_on_death{};    // D13 YellowDeath 526 / 617
-    bool reset_experiment_body{};    // D13 EditToolsMenu 86 / 157, MapToolsMenu 131 / 125
-    bool keep_controlled_spider{};   // D13 DoLifeExchange 660 / 711
-    bool restrict_exchange{};        // D13 DoLifeExchange 660-816 / 778-821
-    bool consume_drop{};             // D13 DropMyFood/Rock/Egg 874,969,1023 / 903,1004,1058
-    bool nonzero_yard_seed{};        // D15 RandWorld 221 / 224, MakeMap 52 / 47
-    bool stop_zero_retry{};          // D15 GetOutB/R 1068,951 / 1078,966
-    bool require_queen_space{};      // D15 CheatKeys 57 / 69
-    bool skip_negative_row{};        // D15 SmoothEdgesB/R 389,447 / 406,464
-    bool clip_footprint{};           // D15 FootFall 1059 / 1065
-    bool bound_lion_probes{};        // D15 DoAntLions 205 / 205
-    bool bound_player_probe{};       // D15 IsItYellow 1426 / 1465
-    bool allow_empty_experiment{};   // D15 YellowDeath 526 / 607
-};
-
 struct Simulation {
     Simulation();
-    Simulation(const Simulation&) = default;
-    const Rules& rules() const { return rules_; }
 
-  protected:
-    // Only the owning simulation sets policy. Assigning through a base
-    // reference must not replace the engine's policy with another client's.
-    Rules rules_;
-    Simulation& operator=(const Simulation&) = default;
-
-  public:
     // recon: YellowCommand (src/ui/yellow_commands.c)
     bool reject_yellow_command() const {
-        return rules_.reject_finished_orders && (player.mode > 1 || over);
+        // Only a live player in an unfinished game can issue orders.
+        return player.mode > 1 || over;
     }
-    virtual ~Simulation() = default;
-    EffectSink* effects = nullptr; // isolated probes only
+    std::vector<Event> events;
+    std::optional<Pending> pending;
+    std::uint64_t decisions{};
+    i32 theme_time;
+    i16 theme;
     std::shared_ptr<const Content> content;
     identity::Table identities;
     Surface surface;
@@ -344,7 +290,6 @@ struct Simulation {
     History history;
     Controls controls;
     std::vector<AudioRequest> audio;
-    AudioTrace* audio_trace{}; // optional, write-only instrumentation for DOS comparisons
     Clocks clocks;
     i16 type, just_transferred, dirty, over, black_won, forced_attacks;
     i16 lesson{1}, lesson_given;
@@ -358,62 +303,8 @@ struct Simulation {
     // computed sine or silently read an unsupplied word as zero.
     Array<std::optional<i16>, 64> sine;
 
-    // Synchronous boundaries. Only the reference game implements a desktop.
-    virtual bool graphical_yard() const { return false; }
-    virtual bool showing_plane(i16) const;
-    virtual i32 animal_time(StepTime) const;
-    virtual u32 audio_tick() const { return {}; }
-
-    virtual void init_control_geometry() {}
-    virtual void clear_message_delay() {}
-    virtual void reset_patch() {}
-    virtual void reset_yard() {}
-    virtual void locate_player() {}
-    virtual void clear_scent_layer() {}
-    virtual void high_mode_spill();
-    virtual void begin_speech() {}
-    virtual void speech(Speech, i16, i16, i16) {}
-    virtual void human_message() {}
-    virtual void on_prompt(i16, i16, StepTime);
-    virtual void on_attack(StepTime);
-    virtual void on_default_prompt() {}
-    virtual void on_alarm(i16);
-    virtual void birth_song(StepInput, bool);
-    virtual void birth_flush();
-    virtual void birth_delay(StepInput);
-    virtual void birth_frame(StepInput, i32);
-    virtual void death_exposure(StepInput);
-    virtual void on_insanity(StepInput);
-    virtual void on_predator(StepInput, i16);
-    virtual void on_yellow_notice(StepInput, i16, i16);
-    virtual void alarm_changed();
-    virtual void on_experiment();
-    virtual void on_dig_refused(StepTime, i16, i16, i16);
-    virtual void on_inspect(StepInput, i16, i16, i16);
-    virtual void on_tool_sample();
-    virtual void on_tool_applied(StepInput, i16);
-    virtual void on_transfer(const YardViewInput*);
-    virtual i32 lesson_time(StepTime) const;
-    virtual i16 lesson_navigation() const;
-    virtual bool lesson_action(LessonGoal, StepInput) const;
-    virtual void on_lesson(StepInput, i16);
-    virtual void on_advice(StepTime, i16, i16);
-    virtual void on_new_player(bool);
-    virtual void on_tool_choice();
-    virtual void on_body_transition(bool);
-    virtual void on_queen_stock();
-    virtual void on_controls_ready();
-    virtual void on_patch_lost(YardViewInput*);
-    virtual void on_laser(StepInput);
-    virtual void on_theme(StepTime);
-    virtual void on_track(StepTime);
-    virtual void on_edit(StepTime);
-    virtual void on_eating(StepInput);
-    virtual void on_picture(StepInput, i16, i16, i16);
-    virtual void on_forced_picture(i16);
-    virtual void on_fight(StepInput, i16, i16);
-    virtual void on_relocation(StepInput);
-    virtual void on_payoff(const YardViewInput*);
-    virtual void on_result(const EndGameInput*);
+    // recon: main, MacTickCount (src/startup/main.c, src/ui/view_dialog_helpers.c)
+    u32 audio_tick() const { return u32(clocks.iteration) * 3; }
+    i32 mac_time() const { return i32(audio_tick() * 3); }
 };
 }  // namespace simant

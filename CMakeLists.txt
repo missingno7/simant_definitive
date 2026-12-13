@@ -18,13 +18,9 @@ endfunction()
 
 add_subdirectory(core)
 add_subdirectory(engine)
-add_subdirectory(reference)
-add_subdirectory(oracle)
 add_subdirectory(resources)
 add_subdirectory(audio)
 add_subdirectory(render)
-add_subdirectory(app)
-add_subdirectory(game)
 
 include(CTest)
 if(BUILD_TESTING)

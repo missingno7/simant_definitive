@@ -1,20 +1,17 @@
+#include "simant/step.hpp"
 #include "check.hpp"
-#include "simant/presentation.hpp"
 #include "simant/ant_lists.hpp"
-#include "simant/binding.hpp"
 #include "simant/red_initiator.hpp"
 #include "simant/life_tiles.hpp"
 #include "simant/pheromones.hpp"
-#include "simant/persistence.hpp"
 #include "simant/world_generation.hpp"
-#include "simant/cheat_commands.hpp"
 #include "simant/surface_ants.hpp"
 
 using namespace simant;
 
 // world-model/fields.json: yard and house tile families have different ranges.
 static void terrain() {
-    Game g;
+    Simulation g;
     for (i16 kind = 0; kind <= 1; ++kind) {
         g.surface.terrain_set = kind;
         for (i16 tile = 0; tile < 256; ++tile) {
@@ -32,14 +29,7 @@ static void terrain() {
 // ant-model/fields.json: the latch aliases the high word of NextFeed.
 // Conversion selects the last red slot and leaves the Life marker alone.
 static void initiator() {
-    Game g;
-    const auto& feed = binding("NextFeed");
-    const auto& latch = binding("RedInitOn");
-    feed.set(g, 2, 0x34);
-    feed.set(g, 3, 0x12);
-    CHECK(latch.get(g, 0) == 0x1234);
-    latch.set(g, 0, -2);
-    CHECK(feed.get(g, 2) == 254 && feed.get(g, 3) == 255);
+    Simulation g;
     CHECK(g.surface.next_feed == 40);
     add_surface_ant(g, 87, 2, 0x91, 6, 32);
     add_surface_ant(g, 88, 2, 0xe8, 9, 55);
@@ -60,7 +50,7 @@ static void initiator() {
 // ant-model/fields.json: invincibility bypasses R and ordinary loss counts.
 // The defender's scratch byte preserves the winner through the fight.
 static void combat() {
-    Game g;
+    Simulation g;
     g.controls.invincible = 1;
     const auto before = g.runtime;
     add_surface_ant(g, 12, 12, 0x12, 2, 0);
@@ -76,15 +66,14 @@ static void combat() {
 // The corpse ring advances before eviction. Surface deaths of either colour
 // increment the black expiration count. Mortality precedes the mode tally.
 static void mortality() {
-    ActionInput action{};
-    Game g;
+    Simulation g;
     g.surface.dead_index = 99;
     g.surface.dead_x[0] = 4;
     g.surface.dead_y[0] = 7;
     g.surface.terrain[4][7] = 0x14;
     g.sim = SimRng(0x4000); // S(256) = 0, S(32) > 0
     add_surface_ant(g, 9, 11, 0x91, 2, 0);
-    do_ant_sim_a(g, action);
+    do_ant_sim_a(g);
     CHECK(!g.surface.ants.type[0] && !g.surface.life[9][11]);
     CHECK(g.black.expired == 1 && !g.red.expired && !g.red.mode_counts[2]);
     CHECK(g.surface.dead_index == 0 && g.surface.terrain[4][7] < 16);
@@ -95,7 +84,7 @@ static void mortality() {
 // ant-model/state-machines.json: x chooses the nest, colony bit survives.
 // A full destination leaves both the surface slot and occupancy intact.
 static void transfer() {
-    Game g;
+    Simulation g;
     auto& dest = g.red.nest.ants;
     dest.type.fill(0x90);
     dest.end = ant_ids::nest_limit;
@@ -112,10 +101,9 @@ static void transfer() {
 // ant-model/fields.json: the six activity buckets aggregate raw modes.
 // The surface tally precedes dispatch, even if a forager rests this step.
 static void activities() {
-    ActionInput action{};
-    Game g;
+    Simulation g;
     add_surface_ant(g, 9, 8, 0x92, 2, 0);
-    do_ant_sim_a(g, action); // zero seed admits rest
+    do_ant_sim_a(g); // zero seed admits rest
     CHECK(g.red.mode_counts[2] == 1 && g.surface.ants.mode[0] == 13);
     g.red.mode_counts[3] = 4;
     g.red.mode_counts[4] = 5;
@@ -133,7 +121,7 @@ static void activities() {
 // world-model/fields.json and DoReturnFoodAnt: trail intensity is a maximum
 // at half resolution, using the remaining strength after the move.
 static void return_trail() {
-    Game g;
+    Simulation g;
     add_surface_ant(g, 10, 11, 0x9a, 3, 200);
     g.surface.life[11][11] = 0x10;
     g.red.trail_scent[6][5] = 210;
@@ -147,31 +135,28 @@ static void return_trail() {
     CHECK(g.surface.ants.status[0] == 198 && g.red.trail_scent[6][5] == 210);
 }
 
-// DoAntSimA.high-mode. Reach both stamps via the actual QEEN command.
+// DoAntSimA.high-mode. Reproduce both historical stamps below the placement guard.
 static void high_modes() {
     for (int column : {93, 94}) {
         for (int kind : {19, 147}) {
             const i16 x = i16::wrap(column), type = i16::wrap(kind);
-            Game g;
-            ActionInput input{};
+            Simulation g;
             g.player.plane = 1;
             g.player.x = x;
             g.player.y = 18;
             g.sim.seed(1);
             add_surface_ant(g, 10, 10, type, 2, 120);
-            Command command{Command::Kind::cheat};
-            command.cheat = Cheat::create_red_queen;
-            cheat_command(g, command, input, nullptr);
+            make_queen(g, Side::red, x + 2, g.player.y, 2);
             const auto& ants = g.surface.ants;
             CHECK(ants.mode[0] == (x == 93 ? i16{226} : i16{234}));
             CHECK(g.sim.state() == 1);
             const auto mode = ants.mode[0];
             g.black.swarm_x[0] = 255;
-            do_ant_sim_a(g, input);
+            if (x == 93 && type == 147) CHECK_FAULT(do_ant_sim_a(g));
+            else do_ant_sim_a(g);
             CHECK(ants.mode[0] == mode && ants.type[0] == type && ants.status[0] == 120);
             CHECK(g.sim.state() == 2 && g.ant_index == 0);
             CHECK(g.creatures.sow_y[2] == (x == 93 && type == 19 ? i16{1} : i16{0}));
-            CHECK(g.view.scroll_max_x == (x == 93 && type == 147 ? i16{1} : i16{0}));
             CHECK(g.black_mode_residue == (x == 94 && type == 19 ? i16{1} : i16{0}));
             if (x == 94 && type == 147)
                 CHECK(!g.black.swarm_x[0] && g.black.swarm_x[1] == 1);
@@ -181,8 +166,7 @@ static void high_modes() {
 
 // DoAntSimA.queen-live-slot. Follow the record, not its former list index.
 static void live_slot() {
-    Game g;
-    ActionInput action{};
+    Simulation g;
     auto& s = g.surface;
     auto& a = s.ants;
     s.barrier = 80;
@@ -199,7 +183,7 @@ static void live_slot() {
     remove_surface_ant(g, 0);
     CHECK(a.end == 1 && s.displaced[0].x == 234 && !s.displaced[1].x);
     g.sim.seed(12345);
-    do_ant_sim_a(g, action);
+    do_ant_sim_a(g);
     CHECK(a.x[0] == 234 && a.y[0] == 25 && a.type[0] == 16);
     CHECK(g.red.nest.life[42][25] == 16 && s.life[3][26] == 17);
     move_surface_slot(s, 0, 235, 25);
@@ -223,7 +207,7 @@ static void live_slot() {
 // world-model/queen_live.py. Access only executed branches. Gaps and
 // unavailable machine data must stop before any substitute byte is used.
 static void scent_windows() {
-    Game g;
+    Simulation g;
     auto excluded = [](auto call) {
         try {
             call();
@@ -256,11 +240,8 @@ static void scent_windows() {
     data.descriptors[999] = 69;
     jam_scent(g, Scent::red_trail, 226, 15, 50);
     CHECK(!data.changed);
-    const auto bytes = save(g);
     dec_trail(g, 226, 15, 1);
     CHECK(data.descriptors[999] == 68 && data.changed);
-    excluded([&] { save(g); });
-    excluded([&] { load(g, bytes); });
 }
 
 int main() {

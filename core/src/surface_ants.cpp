@@ -17,34 +17,79 @@
 namespace simant {
 
 // recon: DoAntSim (src/simulation/surface_ants.c)
-void do_ant_sim(Simulation& g, YardInput& yard, const EndGameInput* end) {
-    auto& action = yard.action;
-    if (++g.clocks.cycle > 0x1000)
-        g.clocks.cycle = 0;
-    g.clocks.game_time++;
-    if (g.controls.silly == 1) g.begin_speech();
-    if ((g.clocks.cycle & 0x3f) == 0)
-        feed_ants(g);
-    if ((g.clocks.cycle & 0x1f) == 0)
-        do_smells(g, action);
-    do_sim_yard(g, yard);
-    do_water(g);
-    do_ant_lions(g, action);
-    move_spider(g, action);
-    if (g.clocks.cycle & 1)
-        do_pillar(g);
-    get_strategy(g, action.time);
-    clear_mode_pop(g);
-    do_ant_sim_a(g, action);
-    do_ant_sim_b(g, action);
-    do_ant_sim_r(g, action);
-    do_ant_sim_y(g, action);
-    tally_mode_pop(g);
-    do_ant_move_y(g, action);
-    feedback(g, action);
-    if (g.over)
-        g.on_result(end);
-    g.dirty = 1;
+void do_ant_sim(Simulation& g, StepInput action, const Pending* resume) {
+    using Phase = Pending::Resume;
+    if (g.pending) throw Fault("DoAntSim: resolve the outstanding decision first");
+    if (!resume) {
+        if (++g.clocks.cycle > 0x1000) g.clocks.cycle = 0;
+        g.clocks.game_time++;
+        if ((g.clocks.cycle & 0x3f) == 0) feed_ants(g);
+        if ((g.clocks.cycle & 0x1f) == 0) do_smells(g, action);
+    }
+
+    // A transfer replaces the patch, including Cycle, but never restarts the
+    // admitted step. Only the interrupted operation receives its saved locals.
+    auto waiting = [&](Phase phase) {
+        if (!g.pending) return false;
+        g.pending->resume = phase;
+        return true;
+    };
+    const auto start = resume ? resume->resume : Phase::yard;
+    switch (start) {
+    case Phase::yard:
+        do_sim_yard(g, action, resume);
+        if (g.pending) return; // footprint or payoff
+        [[fallthrough]];
+    case Phase::water:
+        do_water(g);
+        [[fallthrough]];
+    case Phase::lion:
+        if (start == Phase::lion) do_ant_lions(g, resume->slot);
+        else do_ant_lions(g);
+        if (waiting(Phase::lion)) return;
+        [[fallthrough]];
+    case Phase::spider:
+        if (start == Phase::spider) finish_spider(g, *resume);
+        else move_spider(g);
+        if (waiting(Phase::spider)) return;
+        if (g.clocks.cycle & 1) do_pillar(g);
+        get_strategy(g);
+        clear_mode_pop(g);
+        [[fallthrough]];
+    case Phase::surface:
+        do_ant_sim_a(g, start == Phase::surface ? resume : nullptr);
+        if (waiting(Phase::surface)) return;
+        [[fallthrough]];
+    case Phase::black:
+        do_ant_sim_b(g, start == Phase::black ? resume : nullptr);
+        if (waiting(Phase::black)) return;
+        [[fallthrough]];
+    case Phase::red:
+        do_ant_sim_r(g, start == Phase::red ? resume : nullptr);
+        if (waiting(Phase::red)) return;
+        do_ant_sim_y(g);
+        if (waiting(Phase::health)) return;
+        [[fallthrough]];
+    case Phase::health:
+        tally_mode_pop(g);
+        do_ant_move_y(g);
+        if (waiting(Phase::movement)) return;
+        [[fallthrough]];
+    case Phase::movement:
+        if (start == Phase::movement && resume->decision.cause == 0) {
+            g.player.started_fight = 0;
+            reset_yellow_vars(g, g.player.plane, g.player.x, g.player.y);
+        }
+        feedback(g, action);
+        if (g.over) {
+            notify(g, Event::Kind::result, {}, patch_at(g), g.black_won);
+            g.pending = Pending{{Decision::Kind::result, ++g.decisions, {}, patch_at(g), g.black_won}};
+        }
+        g.dirty = 1;
+        break;
+    case Phase::complete:
+        throw Fault("DoAntSim: completed step cannot resume");
+    }
 }
 
 // recon: DoSmells (src/simulation/surface_ants.c)
@@ -124,13 +169,29 @@ void feed_ants(Simulation& g) {
     g.surface.next_feed = g.sim.below(0x32) + 1;
 }
 
+// recon: DoRepoLoit, DoRepoExit (src/simulation/surface_ants.c)
+static void finish_flight(Simulation& g, i16 index, i16 role) {
+    auto& ants = g.surface.ants;
+    const i16 timer = (ants.type[index] & 0x80) ? g.red.fly_away : g.black.fly_away;
+    if (role == 14) {
+        if (timer > 100) ants.mode[g.ant_index] = 15;
+    } else if (timer && (timer == 1 || !g.sim.below(timer))) {
+        ants.mode[g.ant_index] = 16;
+    }
+}
+
 // recon: DoAntSimA (src/simulation/surface_ants.c)
-void do_ant_sim_a(Simulation& g, StepInput action) {
+void do_ant_sim_a(Simulation& g, const Pending* resume) {
     auto& ants = g.surface.ants;
     i16 t;
     i16 mode;
 
     g.ant_index = ants.end;
+    if (resume) g.ant_index = resume->slot;
+    if (resume && (resume->role == 14 || resume->role == 15)) {
+        finish_flight(g, g.ant_index, resume->role);
+        if (g.ant_index < ants.end) identity::refresh(g, identity::surface, g.ant_index);
+    }
     while (g.ant_index > 0) {
         g.ant_index--;
 #ifdef SIMANT_TEST_VISITS
@@ -161,7 +222,7 @@ void do_ant_sim_a(Simulation& g, StepInput action) {
         // DoAntSimA.high-mode. QEEN overwrites surface modes with its head
         // and tail. Count the surviving ant, then fall through the switch.
         if (mode == 226) {
-            if (t & 0x80) g.high_mode_spill();
+            if (t & 0x80) throw Fault("DoAntSimA: invalid displaced red mode");
             else ++g.creatures.sow_y[2];
         } else if (mode == 234) {
             if (t & 0x80) {
@@ -174,14 +235,14 @@ void do_ant_sim_a(Simulation& g, StepInput action) {
             g.black.mode_counts[mode]++;
         switch (mode.raw()) {
         case 0:
-            do_rand_ant_a(g, g.ant_index, action);
+            do_rand_ant_a(g, g.ant_index);
             break;
         case 1:
         case 4:
-            do_to_nest_ant(g, g.ant_index, action);
+            do_to_nest_ant(g, g.ant_index);
             break;
         case ant_ids::forage_mode.raw():
-            do_forage_ant(g, g.ant_index, action);
+            do_forage_ant(g, g.ant_index);
             break;
         case 3:
             do_return_food_ant(g, g.ant_index);
@@ -190,10 +251,10 @@ void do_ant_sim_a(Simulation& g, StepInput action) {
             do_dig_out_ant_a(g, g.ant_index);
             break;
         case 6:
-            do_recruit_ant(g, g.ant_index, action);
+            do_recruit_ant(g, g.ant_index);
             break;
         case 7:
-            do_attack_ant(g, g.ant_index, action);
+            do_attack_ant(g, g.ant_index);
             break;
         case 8:
             sim_egg_a(g, g.ant_index);
@@ -205,26 +266,31 @@ void do_ant_sim_a(Simulation& g, StepInput action) {
             do_fight_a(g, g.ant_index);
             break;
         case 11:
-            do_to_alarm(g, g.ant_index, action);
+            do_to_alarm(g, g.ant_index);
             break;
         case 12:
-            do_defend_nest(g, g.ant_index, action);
+            do_defend_nest(g, g.ant_index);
             break;
         case 13:
             do_rest_ant(g, g.ant_index);
             break;
         case 14:
-            do_repo_loit(g, g.ant_index, action);
+            do_repo_loit(g, g.ant_index);
             break;
         case 15:
-            do_repo_exit(g, g.ant_index, action);
+            do_repo_exit(g, g.ant_index);
             break;
         case 16:
             do_repo_fly(g, g.ant_index);
             break;
         case 19:
-            do_red_initiator(g, g.ant_index, action);
+            do_red_initiator(g, g.ant_index);
             break;
+        }
+        if (g.pending) {
+            g.pending->slot = g.ant_index;
+            g.pending->role = mode;
+            return;
         }
     }
 }
@@ -294,27 +360,20 @@ void do_rest_ant(Simulation& g, i16 index) {
     else if (g.sim.rand4() == 0)
         ants.mode[index] = ant_ids::forage_mode;
     else if (g.controls.silly == 1)
-        g.speech(Speech::rest, x, y, 1);
+        notify(g, Event::Kind::rest, subject(g, 1, index), cell_at(1, x, y));
 }
 
 // recon: DoRepoLoit (src/simulation/surface_ants.c)
-void do_repo_loit(Simulation& g, i16 index, StepInput action) {
-    auto& ants = g.surface.ants;
+void do_repo_loit(Simulation& g, i16 index) {
     if (g.sim.rand2())
-        do_rand_ant_aa(g, index, action);
+        do_rand_ant_aa(g, index);
     else
-        do_to_nest_ant(g, index, action);
-    if (ants.type[index] & 0x80) {
-        if (g.red.fly_away > 100)
-            ants.mode[g.ant_index] = 15;
-    } else {
-        if (g.black.fly_away > 100)
-            ants.mode[g.ant_index] = 15;
-    }
+        do_to_nest_ant(g, index);
+    if (!g.pending) finish_flight(g, index, 14);
 }
 
 // recon: DoRepoExit (src/simulation/surface_ants.c)
-void do_repo_exit(Simulation& g, i16 index, StepInput action) {
+void do_repo_exit(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
     i16 scent;
 
@@ -323,16 +382,10 @@ void do_repo_exit(Simulation& g, i16 index, StepInput action) {
     else
         scent = scent_at(g, Scent::black_home, ants.x[index], ants.y[index]);
     if (scent < 100)
-        do_to_nest_ant(g, index, action);
+        do_to_nest_ant(g, index);
     else
-        do_rand_ant_aa(g, index, action);
-    if (ants.type[index] & 0x80) {
-        if (g.red.fly_away != 0 && (g.red.fly_away == 1 || g.sim.below(g.red.fly_away) == 0))
-            ants.mode[g.ant_index] = 16;
-    } else {
-        if (g.black.fly_away != 0 && (g.black.fly_away == 1 || g.sim.below(g.black.fly_away) == 0))
-            ants.mode[g.ant_index] = 16;
-    }
+        do_rand_ant_aa(g, index);
+    if (!g.pending) finish_flight(g, index, 15);
 }
 
 // recon: DoRepoFly (src/simulation/surface_ants.c)
@@ -354,7 +407,6 @@ void do_repo_fly(Simulation& g, i16 index) {
                 if (g.sim.rand16() == 0) {
                     if (red == 0) {
                         g.black.stored_queens++;
-                        g.on_queen_stock();
                     } else
                         g.red.stored_queens++;
                 }
@@ -364,7 +416,7 @@ void do_repo_fly(Simulation& g, i16 index) {
 }
 
 // recon: DoDefendNest (src/simulation/surface_ants.c)
-void do_defend_nest(Simulation& g, i16 index, StepInput action) {
+void do_defend_nest(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
     i16 scent;
 
@@ -373,13 +425,13 @@ void do_defend_nest(Simulation& g, i16 index, StepInput action) {
     else
         scent = scent_at(g, Scent::black_home, ants.x[index], ants.y[index]);
     if (scent < 0x6e)
-        do_to_nest_ant(g, index, action);
+        do_to_nest_ant(g, index);
     else
-        do_rand_ant_aa(g, index, action);
+        do_rand_ant_aa(g, index);
 }
 
 // recon: DoRandAntA (src/simulation/surface_ants.c)
-void do_rand_ant_a(Simulation& g, i16 index, StepInput action) {
+void do_rand_ant_a(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -437,13 +489,13 @@ void do_rand_ant_a(Simulation& g, i16 index, StepInput action) {
     }
     if (is_yellow_ant(tile) == 1) {
         if ((g.player.color ^ attribute) & 0x80) {
-            yellow_fight(g, 1, index, action);
+            yellow_fight(g, 1, index);
             return;
         }
         if (g.player.wants_food == 1) {
             ants.type[index] = dir | flags;
             surface_destination(g, x, y) = ants.type[index];
-            do_troph(g, x, y, dir, action);
+            do_troph(g, x, y, dir);
         }
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
         surface_destination(g, x, y) = ants.type[index];
@@ -459,7 +511,7 @@ void do_rand_ant_a(Simulation& g, i16 index, StepInput action) {
 }
 
 // recon: DoRandAntAA (src/simulation/surface_ants.c)
-void do_rand_ant_aa(Simulation& g, i16 index, StepInput action) {
+void do_rand_ant_aa(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -495,7 +547,7 @@ void do_rand_ant_aa(Simulation& g, i16 index, StepInput action) {
     }
     if (is_yellow_ant(tile) == 1) {
         if ((g.player.color ^ attribute) & 0x80) {
-            yellow_fight(g, 1, index, action);
+            yellow_fight(g, 1, index);
             return;
         }
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
@@ -570,7 +622,7 @@ void do_dig_out_ant_a(Simulation& g, i16 index) {
 }
 
 // recon: DoToNestAnt (src/simulation/surface_ants.c)
-void do_to_nest_ant(Simulation& g, i16 index, StepInput action) {
+void do_to_nest_ant(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -625,13 +677,13 @@ void do_to_nest_ant(Simulation& g, i16 index, StepInput action) {
     }
     if (is_yellow_ant(tile) == 1) {
         if ((g.player.color ^ attribute) & 0x80) {
-            yellow_fight(g, 1, index, action);
+            yellow_fight(g, 1, index);
             return;
         }
         if (g.player.wants_food == 1) {
             ants.type[index] = dir | flags;
             surface_destination(g, x, y) = ants.type[index];
-            do_troph(g, x, y, dir, action);
+            do_troph(g, x, y, dir);
         }
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
         surface_destination(g, x, y) = ants.type[index];
@@ -646,7 +698,7 @@ void do_to_nest_ant(Simulation& g, i16 index, StepInput action) {
 }
 
 // recon: DoToAlarm (src/simulation/surface_ants.c)
-void do_to_alarm(Simulation& g, i16 index, StepInput action) {
+void do_to_alarm(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -687,7 +739,7 @@ void do_to_alarm(Simulation& g, i16 index, StepInput action) {
     }
     if (is_yellow_ant(tile) == 1) {
         if ((g.player.color ^ attribute) & 0x80) {
-            yellow_fight(g, 1, index, action);
+            yellow_fight(g, 1, index);
             return;
         }
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
@@ -743,7 +795,7 @@ void do_return_food_ant(Simulation& g, i16 index) {
 }
 
 // recon: DoForageAnt (src/simulation/surface_ants.c)
-void do_forage_ant(Simulation& g, i16 index, StepInput action) {
+void do_forage_ant(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -825,13 +877,13 @@ void do_forage_ant(Simulation& g, i16 index, StepInput action) {
     }
     if (is_yellow_ant(tile) == 1) {
         if ((g.player.color ^ attribute) & 0x80) {
-            yellow_fight(g, 1, index, action);
+            yellow_fight(g, 1, index);
             return;
         }
         if (g.player.wants_food == 1) {
             ants.type[index] = dir | flags;
             surface_destination(g, x, y) = ants.type[index];
-            do_troph(g, x, y, dir, action);
+            do_troph(g, x, y, dir);
         }
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
         surface_destination(g, x, y) = ants.type[index];
@@ -846,7 +898,7 @@ void do_forage_ant(Simulation& g, i16 index, StepInput action) {
 }
 
 // recon: DoRecruitAnt (src/simulation/surface_ants.c)
-void do_recruit_ant(Simulation& g, i16 index, StepInput action) {
+void do_recruit_ant(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -887,13 +939,13 @@ void do_recruit_ant(Simulation& g, i16 index, StepInput action) {
     }
     if (is_yellow_ant(tile)) {
         if ((g.player.color ^ attribute) & 0x80) {
-            yellow_fight(g, 1, index, action);
+            yellow_fight(g, 1, index);
             return;
         }
         if (g.player.wants_food) {
             ants.type[index] = dir | flags;
             surface_destination(g, x, y) = ants.type[index];
-            do_troph(g, x, y, dir, action);
+            do_troph(g, x, y, dir);
         }
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
         surface_destination(g, x, y) = ants.type[index];
@@ -1019,7 +1071,7 @@ void do_fight_a(Simulation& g, i16 index) {
         ants.status[index] = 0;
         dead_ant_here(g, x, y, ants.type[index] & 0x80);
     } else if (g.controls.silly == 1)
-        g.speech(Speech::fight, x, y, 1);
+        notify(g, Event::Kind::fight, subject(g, 1, index), cell_at(1, x, y));
 }
 
 // recon: DeadAntHere (src/simulation/surface_ants.c)
@@ -1069,7 +1121,7 @@ i16 rand_turn(Simulation& g, i16 dir) {
 }
 
 // recon: DoAttackAnt (src/simulation/surface_ants.c)
-void do_attack_ant(Simulation& g, i16 index, StepInput action) {
+void do_attack_ant(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -1109,7 +1161,7 @@ void do_attack_ant(Simulation& g, i16 index, StepInput action) {
     }
     if (is_yellow_ant(tile) == 1) {
         if ((g.player.color ^ attribute) & 0x80) {
-            yellow_fight(g, 1, index, action);
+            yellow_fight(g, 1, index);
             return;
         }
         ants.type[index] = rand_turn(g, attribute & 7) | flags;

@@ -63,7 +63,6 @@ using Common = std::conditional_t<
                                           std::uint16_t, std::int16_t>>>;
 
 [[noreturn]] inline void fault(const char* what) {
-    // stop: invalid
     throw Fault(what);
 }
 
@@ -229,11 +228,9 @@ class Num {
         const std::int64_t x = a.as(std::type_identity<Q>{});
         const std::int64_t y = b.as(std::type_identity<Q>{});
         if (y == 0) {
-            // stop: invalid
             detail::fault("division by zero");
         }
         if (std::is_signed_v<Q> && y == -1 && x == std::numeric_limits<Q>::min()) {
-            // stop: invalid
             detail::fault("signed division overflow");
         }
         return Num<C>::wrap(remainder ? x % y : x / y);
@@ -244,7 +241,6 @@ class Num {
         using P = detail::Promoted<R>;
         const std::int64_t n = count.raw();
         if (n < 0 || n >= static_cast<std::int64_t>(sizeof(P) * 8)) {
-            // stop: invalid
             detail::fault("shift count outside the operand width");
         }
         const std::int64_t x = a.wide();

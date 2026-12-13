@@ -1,18 +1,17 @@
+#include "simant/world_generation.hpp"
+#include "simant/step.hpp"
 #include "check.hpp"
-#include "simant/presentation.hpp"
 #include "simant/ant_lists.hpp"
-#include "simant/binding.hpp"
 #include "simant/food_water_counts.hpp"
 #include "simant/life_tiles.hpp"
 #include "simant/pheromones.hpp"
-#include "simant/random.hpp"
 
 using namespace simant;
 
 // ant-model/fields.json: end includes tombstones. Compaction is stable,
 // copies all five bytes, and never clears the inactive tail or rebuilds Life.
 static void lists() {
-    Game g;
+    Simulation g;
     auto& a = g.surface.ants;
     add_surface_ant(g, 9, 8, 16, 2, 67);
     add_surface_ant(g, 9, 8, 145, 7, 42);
@@ -46,7 +45,7 @@ static void lists() {
 // ant-model/fields.json: low bits are egg age, bit seven is colony.
 // Life can disagree with the list, especially under the player marker.
 static void eggs() {
-    Game g;
+    Simulation g;
     for (i16 t = 0; t <= 255; ++t) {
         const i16 age = t & 0x7f;
         CHECK(bool(is_this_egg(t)) == (age >= 1 && age <= 7));
@@ -67,7 +66,7 @@ static void eggs() {
 // world-model/state-machines.json: water row changes and the distinct
 // FloodNestB bulk mapping. Drown changes only mode for castes 1..11.
 static void water() {
-    Game g;
+    Simulation g;
     auto& b = g.black.nest;
     auto& r = g.red.nest;
     for (i16 caste = 0; caste < 16; ++caste) {
@@ -110,7 +109,7 @@ static void water() {
 // world-model/fields.json: deposits use tile coordinates, GetSmellT
 // uses scent coordinates. AlarmHere alone caps at 200.
 static void scents() {
-    Game g;
+    Simulation g;
     jam_scent(g, Scent::red_trail, 7, 5, 9);
     jam_scent(g, Scent::red_trail, 6, 4, 7);
     CHECK(get_smell_t(g, 2, 2, 2, 1) == 9);
@@ -141,7 +140,7 @@ static void scents() {
 }
 
 static void entrances_and_food() {
-    Game g;
+    Simulation g;
     g.surface.terrain_set = 1;
     CHECK(dig_my_new_hole(g, 127, 6) == 1);
     CHECK(g.surface.terrain[127][6] == 0 && g.red.nest.holes[6] == 0);
@@ -160,73 +159,16 @@ static void entrances_and_food() {
 }
 
 static void logical_inputs() {
-    Game g;
+    Simulation g;
     seed_sim(g, 0x12343751);
     CHECK(g.sim.state() == 0);
     seed_runtime(g, 0x3751, 0x1234abcd);
     CHECK(g.runtime.state() == 0xabcd);
     g.controls.tool = game_tool::normal;
-    g.view.prompts = {1, 26};
     target_ant(g);
-    CHECK(g.clocks.paused == 1 && g.view.edit_deadline == 0x7fffffff);
+    CHECK(g.clocks.paused == 1);
     target_ant(g);
-    CHECK(g.clocks.paused == 0 && g.view.edit_message == 0);
-    edit_message(g, 4, 5, 0, 100, 103);
-    CHECK(g.view.edit_deadline == 107 && g.view.map_deadline == 110);
-    edit_message(g, 7, 9, 0, 111, 112);
-    CHECK(g.view.edit_message == 4 && g.view.map_deadline == 110);
-    EditInput empty{true, {}};
-    CHECK_FAULT(edit_and_map_update_draw(g, empty));
-    ActionInput input{};
-    CHECK_FAULT(eating_dialog(g, input));
-    binding("fd_3D57_0798").set(g, 1, 0x80);
-    CHECK(u16(g.controls.special_actions) == 0x8000);
-}
-
-// logical-ops/operations.json: paused Edit still admits randomized palps
-// and a spider speech mode reset. Expiry is strict and reads a new sample.
-static void redraw() {
-    Game g;
-    g.view.plane = 1;
-    g.view.columns = 8;
-    g.view.rows = 6;
-    g.view.edit_message = 7;
-    g.view.edit_deadline = 40;
-    g.controls.silly = 1;
-    g.clocks.paused = 1;
-    auto& s = g.creatures.spider;
-    s.enabled = 1;
-    s.x = 128; // inclusive right edge
-    s.y = 64;
-    s.mode = 2;
-    g.sim = SimRng(0xbeef);
-    auto draws = g.sim;
-    const i32 times[] = {40, 45};
-    EditInput edit{true, times};
-    edit_update_draw(g, edit);
-    CHECK(edit.ticks.empty() && g.view.edit_message == 7 && !g.view.edit_dirty);
-    draws.below(4);
-    CHECK(g.view.balloons.spider.deadline == 45 + draws.rand32() + 30);
-    CHECK(g.sim == draws && g.view.balloons.last_spider_mode == 2);
-    g.clocks.paused = 0;
-    g.view.scent_layer = 0; // suppress ants, retain spider
-    g.view.balloons.spider.messages = {1000, 25};
-    const i32 later[] = {41, 200, 213};
-    edit = {true, later};
-    edit_update_draw(g, edit);
-    CHECK(edit.ticks.empty() && !g.view.edit_message);
-    draws.below(4);
-    CHECK(g.view.balloons.spider.deadline == 213 + draws.rand64() + 180);
-    draws.rand2();
-    CHECK(g.sim == draws);
-    auto& q = g.view.balloons;
-    q.count = 2;
-    q.tokens[0] = q.tokens[1] = 9;
-    q.planes[0] = 2;
-    q.planes[1] = 1;
-    q.points[1][1] = 64;
-    s.enabled = 0;
-    CHECK_FAULT(edit_update_draw(g, edit));
+    CHECK(g.clocks.paused == 0);
 }
 
 int main() {
@@ -236,6 +178,5 @@ int main() {
     scents();
     entrances_and_food();
     logical_inputs();
-    redraw();
     return simant_test::result();
 }

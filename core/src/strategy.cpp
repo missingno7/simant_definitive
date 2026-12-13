@@ -7,7 +7,7 @@
 namespace simant {
 
 // recon: GetStrategy (src/simulation/strategy.c)
-void get_strategy(Simulation& g, StepTime edit) {
+void get_strategy(Simulation& g) {
     i16 dis;
 
     g.creatures.spider.chased = 0;
@@ -27,7 +27,7 @@ void get_strategy(Simulation& g, StepTime edit) {
     // The X draw is consumed even though its result is overwritten.
     g.player.fuzzy_x = g.player.x;
     g.black.strategy = gstr_b(g);
-    g.red.strategy = gstr_r(g, edit);
+    g.red.strategy = gstr_r(g);
     set_caste_prod(g);
     set_mode_prod(g);
 }
@@ -124,7 +124,7 @@ void set_mode_prod(Simulation& g) {
 }
 
 // recon: GstrR (src/simulation/strategy.c)
-i16 gstr_r(Simulation& g, StepTime edit) {
+i16 gstr_r(Simulation& g) {
     if (g.red.fly_away == 0 && g.red.castes[3] + g.red.castes[4] > 20) g.red.fly_away = 200;
     if (g.forced_attacks) {
         g.forced_attacks--;
@@ -132,7 +132,7 @@ i16 gstr_r(Simulation& g, StepTime edit) {
     }
     if (g.red.health < 10 && (g.red.adults >> 1) > g.black.adults && g.black.adults > 0 &&
         g.black.queens > 0) {
-        start_attack(g, edit);
+        start_attack(g);
         return 0;
     }
     if (g.red.health < 30) return 5;
@@ -141,24 +141,22 @@ i16 gstr_r(Simulation& g, StepTime edit) {
     if (g.red.nest.dug < g.red.adults * 2) return 2;
     if (g.red.adults > 100 && g.black.adults > 0 && g.black.queens > 0 &&
         g.red.adults / 3 > g.black.adults) {
-        start_attack(g, edit);
+        start_attack(g);
         return 0;
     }
     if (g.sim.rand32() == 0 && g.red.adults > 20 && g.red.adults > g.black.adults &&
         g.sim.rand128() == 0) {
-        start_attack(g, edit);
+        start_attack(g);
         return 0;
     }
     return 1;
 }
 
 // recon: StartAttack (src/simulation/strategy.c)
-void start_attack(Simulation& g, StepTime edit) {
+void start_attack(Simulation& g) {
     g.forced_attacks = g.sim.below(100) + 30;
-    effect(g, "myBeginSong", {0x2b0a, 0x3f});
-    // sink: native
-    if (g.effects) return effect(g, "EditMessage", {EffectArg("AdviceStrs", 5), 120, 0});
-    g.on_attack(edit);
+    play_song(g, 0x2b0a);
+    notify(g, Event::Kind::attack, {}, patch_at(g));
 }
 
 // recon: ForceModeA (src/simulation/strategy.c)
@@ -190,35 +188,6 @@ void force_mode_a(Simulation& g, i16 index, i16 caste, i16 mode) {
     }
     if (mode == 6 && g.player.plane == 1)
         g.surface.ants.status[index] = ((g.player.y & 0x3c) << 2) | (g.player.x >> 3);
-}
-
-// recon: ForceModeB (src/simulation/strategy.c)
-void force_mode_b(Simulation& g, i16 index, i16 caste, i16 mode) {
-    identity::Watch record{g, identity::black, index, Cause::none};
-    switch (caste.raw()) {
-    case 1:
-        g.black.nest.ants.type[index] += 8;
-        g.black.nest.ants.mode[index] = mode;
-        g.black.nest.ants.status[index] = 0;
-        break;
-    case 3:
-    case 7:
-        g.black.nest.ants.type[index] -= 8;
-        [[fallthrough]];
-    case 2:
-    case 6:
-        g.black.nest.ants.mode[index] = mode;
-        g.black.nest.ants.status[index] = 0;
-        break;
-    case 5:
-    case 9:
-        g.black.nest.ants.type[index] -= 0x18;
-        g.black.nest.ants.mode[index] = mode;
-        g.black.nest.ants.status[index] = 0;
-        break;
-    }
-    if (mode == 6 && g.player.plane == 1)
-        g.black.nest.ants.status[index] = ((g.player.y & 0x3c) << 2) | (g.player.x >> 3);
 }
 
 // recon: Recruit (src/simulation/strategy.c)

@@ -15,8 +15,7 @@ void add_some(Simulation& g, i16 kind, StepInput a) {
     if (count < 1000) {
         i16 amount = 32;
         if (g.controls.special_actions == 1) amount = 1000 - count;
-        if (kind == 1) add_black_ants(g, amount);
-        else add_red_ants(g, amount);
+        add_ants(g, kind == 1 ? Side::black : Side::red, amount);
     }
     full_count(g, a);
 }
@@ -57,7 +56,7 @@ void subtract_food(Simulation& g) {
 void toggle(Simulation& g, i16& flag, i16* health = nullptr) {
     flag = flag ? i16{0} : i16{1};
     if (flag && health) *health = 100;
-    effect(g, "myBeginSound", {flag ? 2 : 1, 0, 0x7e});
+    play_sound(g, i16::wrap(flag ? 2 : 1));
 }
 
 // recon: MysteryButton (src/ui/view_commands.c)
@@ -72,10 +71,10 @@ bool mystery(Simulation& g, StepInput a) {
         break;
     case 5: add_food(g, 150, 1); break;
     case 6:
-        effect(g, "myBeginSoundReverse", {32, 0, 0x7e});
+        play_sound(g, 32);
         subtract_food(g);
         break;
-    case 7: effect(g, "myBeginSoundList", {0}); break;
+    case 7: break;
     case 8: case 9:
         for (i16 i = 0; i < 32; ++i) make_new_hole(g, r == 8 ? Side::red : Side::black, i * 2);
         break;
@@ -91,7 +90,7 @@ bool mystery(Simulation& g, StepInput a) {
     case 13: return true;
     case 14:
         g.creatures.spider.command = 8;
-        effect(g, "myBeginSound", {2, 0x2b77, 0x7e});
+        play_sound(g, 2);
         break;
     }
     return false;
@@ -107,23 +106,22 @@ bool special_command(Simulation& g, Cheat cheat, i16 side, StepInput a) {
     auto& p = g.player;
     switch (cheat) {
     case Cheat::add_ants: case Cheat::remove_ants:
-        // stop: invalid
         if (side != 0 && side != 1) throw Fault("MapToYellowAnt: invalid color");
         if (cheat == Cheat::add_ants) add_some(g, side, a);
         else kill_some(g, side, a);
         break;
     case Cheat::add_food: add_food(g, 150, 1); break;
     case Cheat::remove_food:
-        effect(g, "myBeginSound", {32, 0, 0x7e});
+        play_sound(g, 32);
         subtract_food(g);
         break;
     case Cheat::mystery: return mystery(g, a);
     case Cheat::red_queen_stock:
-        effect(g, "myBeginSound", {10, 0, 0x7e});
+        play_sound(g, 10);
         g.red.stored_queens += 10;
         break;
     case Cheat::restore_player_health: case Cheat::reduce_player_health:
-        effect(g, "myBeginSound", {1, 0, 0x7e});
+        play_sound(g, 1);
         set_player_health(g, cheat == Cheat::restore_player_health ? i16{100} : i16{1});
         break;
     case Cheat::money_message: return true;
@@ -133,11 +131,8 @@ bool special_command(Simulation& g, Cheat cheat, i16 side, StepInput a) {
             make_new_hole(g, cheat == Cheat::open_black_nest ? Side::black : Side::red, i);
         break;
     case Cheat::create_black_queen: case Cheat::create_red_queen: {
-        if (g.rules().require_queen_space && (!valid_nest(p.x, p.y) || p.x > 61)) return false;
-        // CheatKeys.queen-right-edge also admits surface and retained Experimental coordinates.
-        if (!valid_surface(p.x, p.y))
-            // stop: invalid
-            throw Fault("CheatKeys.queen-right-edge: player outside surface");
+        // The entire queen must fit through the head at x + 2.
+        if (!valid_nest(p.x, p.y) || p.x > 61) return false;
         make_queen(g, cheat == Cheat::create_black_queen ? Side::black : Side::red, p.x + 2, p.y, 2);
         break;
     }
@@ -158,14 +153,13 @@ bool special_command(Simulation& g, Cheat cheat, i16 side, StepInput a) {
     case Cheat::kill_black_colony: o.always_healthy = g.black.health = 0; break;
     case Cheat::black_queen_stock:
         g.black.stored_queens += 10;
-        g.on_queen_stock();
-        effect(g, "myBeginSound", {41, 0, 0x7e});
+        play_sound(g, 41);
         break;
     case Cheat::invincible_toggle: toggle(g, o.invincible); break;
     case Cheat::reverse_spider_toggle: toggle(g, g.creatures.spider.reverse); break;
     case Cheat::black_yard_population: case Cheat::mixed_yard_population: {
         const bool mixed = cheat == Cheat::mixed_yard_population;
-        effect(g, "myBeginSound", {mixed ? 1 : 2, 0, 0x7e});
+        play_sound(g, i16::wrap(mixed ? 1 : 2));
         for (i16 x = 0; x < 12; ++x)
             for (i16 y = 0; y < 16; ++y) {
                 if (!mixed || !g.sim.rand2()) {
@@ -181,7 +175,6 @@ bool special_command(Simulation& g, Cheat cheat, i16 side, StepInput a) {
     case Cheat::payoff_animation: return true;
     case Cheat::hunger_toggle: toggle(g, o.never_hungry, &p.health); break;
     case Cheat::colony_health_toggle: toggle(g, o.always_healthy, &g.black.health); break;
-    // stop: invalid
     default: throw Fault("CheatKeys: invalid cheat");
     }
     return false;

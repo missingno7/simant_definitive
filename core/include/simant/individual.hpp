@@ -7,7 +7,6 @@ namespace simant {
 
 enum class Side { black, red };
 
-namespace scene {
 enum class Species { ant, spider, cat, dog, human, bird, mower, foot, sale_sign, swarm, antlion, sowbug, caterpillar };
 enum class Caste { none, brood, worker, soldier, male, new_queen, queen, replete, fight, unknown };
 enum class Load { none, egg, food, dirt, pebble };
@@ -16,7 +15,6 @@ enum class Activity { random, nesting, foraging, returning_food, digging_in, dig
                       preparing_flight, leaving, flying, drowning, unnamed, red_initiator,
                       idle, walking, interacting, digging, requesting_food, pursuing, feeding,
                       dying, waiting, emerging, retracting, sitting, fleeing, mowing, dormant };
-}
 
 // Zero denotes no subject. IDs are local to one game timeline.
 enum class IndividualId : std::uint64_t {};
@@ -31,13 +29,13 @@ struct Location {
 
 struct Individual {
     IndividualId id{};
-    scene::Species kind{};
+    Species kind{};
     std::optional<Side> colony;
-    scene::Caste caste{};
+    Caste caste{};
     Location cell;
     std::optional<Heading> direction;
-    scene::Load load{};
-    std::optional<scene::Activity> activity;
+    Load load{};
+    std::optional<Activity> activity;
     Form form{};
     IndividualId carrier{};
     bool controlled{};
@@ -60,13 +58,13 @@ struct Transition {
     IndividualId subject;
     Location from, to;
     std::optional<Heading> direction;
-    std::optional<scene::Activity> activity;
+    std::optional<Activity> activity;
     Form form;
     IndividualId carrier;
-    scene::Species kind;
+    Species kind;
     std::optional<Side> colony;
-    scene::Caste caste;
-    scene::Load load;
+    Caste caste;
+    Load load;
     friend bool operator==(const Transition&, const Transition&) = default;
 };
 

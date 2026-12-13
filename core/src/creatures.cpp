@@ -138,7 +138,7 @@ void do_sow(Simulation& g) {
 }
 
 // recon: DoAntLions (src/simulation/yard_creatures.c)
-void do_ant_lions(Simulation& g, StepInput input) {
+void do_ant_lions(Simulation& g, i16 interrupted) {
     auto& lions = g.creatures.lions;
     i16 i;
     i16 dir;
@@ -152,14 +152,22 @@ void do_ant_lions(Simulation& g, StepInput input) {
     i16 j;
     i16 d;
     auto prey = [&](i16 px, i16 py) -> u8 {
-        if (g.rules().bound_lion_probes && !valid_surface(px, py)) return 0;
-        return probe_surface_life(g, px, py);
+        // Outside the surface there is neither prey nor an encircling ant.
+        if (!valid_surface(px, py)) return 0;
+        return g.surface.life[px][py];
     };
-    if (lions.end == 0 && lions.initial > 0 && g.sim.below(0x400) == 0) {
+    // Finish the old slot even outside the newly generated active prefix.
+    if (interrupted >= 0) {
+        lions.hold[interrupted] = 50;
+        lions.mode[interrupted] = 1;
+        lions.frame[interrupted] = 1;
+        set_ant_lion(g, interrupted);
+        if (interrupted < lions.end) identity::refresh(g, identity::pit, interrupted);
+    } else if (lions.end == 0 && lions.initial > 0 && g.sim.below(0x400) == 0) {
         add_rand_ant_lion(g);
         return;
     }
-    for (i = 0; i < lions.end; i++) {
+    for (i = interrupted + 1; i < lions.end; i++) {
         identity::Watch record{g, identity::pit, i};
         switch (lions.mode[i].raw()) {
         case 0: // waiting
@@ -172,11 +180,10 @@ void do_ant_lions(Simulation& g, StepInput input) {
                         nx = x + g.tables.dx[d] * 2;
                         if (is_clear_tile(g, 1, nx, ny = y + g.tables.dy[d] * 2) == 1) {
                             set_map(g, 1, nx, ny, tile);
-                            effect(g, "myBeginSound", {30, 0, 10});
+                            play_sound(g, 30);
                             break;
                         }
                     }
-                    effect(g, "myBeginSoundSection", {0x26, 0, 0, 0, 6000, 10});
                     lions.hold[i] = 0x19;
                     lions.mode[i] = 1;
                     lions.frame[i] = 1;
@@ -197,10 +204,13 @@ void do_ant_lions(Simulation& g, StepInput input) {
                     move_player_life(g, 1, lions.x[i], lions.y[i], g.player.type,
                                      g.player.direction);
                     identity::refresh(g, identity::player, 0, Cause::predation);
-                    yellow_death(g, 2, input);
+                    yellow_death(g, 2);
+                    if (g.pending) {
+                        g.pending->slot = i;
+                        return;
+                    }
                 } else {
-                    // effect: artifact in-step-sound-rng
-                    if (g.sim.rand8() == 0) effect(g, "myBeginSoundSection", {0x26, 0, 0, 0, 6000, 10});
+                    (void)g.sim.rand8(); // The capture sound roll precedes prey removal.
                     j = find_surface_ant(g, nx, ny);
                     if (j >= 0) remove_surface_ant(g, j);
                     if ((tile & 0x80) == 0)
@@ -221,7 +231,7 @@ void do_ant_lions(Simulation& g, StepInput input) {
                 if (prey(lions.x[i] + g.tables.dx[dir], lions.y[i] + g.tables.dy[dir]) != 0)
                     count++;
             if (count >= 7) {
-                g.on_picture(input, 0, 10050, 0);
+                notify(g, Event::Kind::picture, subject(g, identity::pit, i), cell_at(1, lions.x[i], lions.y[i]), 0, 10050);
                 kill_ant_lion(g, i);
                 continue;
             }

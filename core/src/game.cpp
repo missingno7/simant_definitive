@@ -4,32 +4,12 @@
 
 namespace simant {
 
-// recon: InitSimVars (src/simulation/world_generation.c)
-void init_sim_vars(Simulation& game) {
-    game.clocks.speed = 1;  // Normal
-    game.player.warn_health = 30;
-    game.warn_black_health = 30;
-    game.controls.experimental_tool = 0;  // Magnify
-    game.red.swarm_count = 0;
-    game.black.swarm_count = 0;
-    game.red.stored_queens = 0;
-    game.black.stored_queens = 0;
-}
-
 // recon: initStuff (src/resources/game_strings.c)
 // Load-time data from src/simulation/{tables,digging,food_water_counts,surface_ants}.c
 // and src/ui/edit_view.c.
 // The caller supplies decoded sine words and seeds, never a clock.
 Simulation::Simulation() {
-    // recon: HistGraphColors (src/simulation/tables.c)
-    history.graph_colors = table<u8>({
-        0x0F, 0x00, 0x08, 0x00, 0x0D, 0x00, 0x09, 0x00, 0x0A, 0x00, 0x03, 0x00, 0x02, 0x00, 0x04, 0x00,
-        0x0B, 0x00, 0x05, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x55, 0x00, 0x00, 0x5B, 0x54,
-        0x00, 0x57, 0x00, 0x56, 0x59, 0x58, 0x5A, 0x5C, 0x00, 0x1B, 0x1A, 0x1F, 0x1D, 0x18, 0x1A, 0x1F,
-        0x1C, 0x1B, 0x19, 0x1F, 0x1E, 0x18, 0x19, 0x1F});
     controls.experiment_subtypes = table<i8>({-1, 0, 0, 0, 0, 0, 0, -1});
-    history.graphs.fill(-32768); // shownGraphs (src/ui/history_window.c)
     tables.dx = table<i8>({0, 1, 1, 1, 0, -1, -1, -1});
     tables.dy = table<i8>({-1, -1, 0, 1, 1, 1, 0, -1});
     // src/simulation/tables.c and the local movement tables in yard.c.
@@ -204,14 +184,6 @@ Simulation::Simulation() {
                                0x58, 0x57, 0,    0,    0,    0x5b, 0x55, 0,    0x59, 0x57, 0,
                                0,    0,    0,    0x5b, 0x55, 0,    0x5a, 0x56, 0,    0x59, 0x57,
                                0,    0x5b, 0x55, 0,    0x5a, 0x5e, 0x55, 0x59, 0x58, 0x57});
-    tables.speed_tail = table<u8>({0x15, 0, 7, 0, 0, 0, 0xff, 0xff, 0, 1, 2, 3});
-    tables.map_mode_tail = table<u8>({1, 0});
-    tables.dirty_tail = table<u8>(
-        {1,    0, 2,    0, 7,    0, 9,    0, 0x0a, 0, 0x0b, 0, 0x0d, 0,   0x0e, 0, 0x0f, 0, 0x11, 0,
-         0x12, 0, 0x13, 0, 0x14, 0, 0x17, 0, 0x15, 0, 0x16, 0, 0x17, 0,   0x18, 0, 0x18, 0, 0x1a, 0,
-         0x1b, 0, 0x1c, 0, 0x1d, 0, 0x1e, 0, 0x20, 0, 0x23, 0, 0x24, 0,   0x25, 0, 0x26, 0, 0x28, 0,
-         0x2a, 0, 0x2d, 0, 0x2c, 0, 0x2f, 0, 0x31, 0, 0x29, 0, 0xff, 0xff});
-    tables.edit_modes = table<i16>({0, 0, 1, 2});
     controls.ideal_caste = table<i16>({0x3c, 0x28, 0, 0, 4, 6, 2});
     controls.activity.defaults = table<i16>({i16(u16{0x9999}), 0x3333, 0x3333});
     controls.activity.presets[0] = table<u16>({0x9999, 0x3333, 0x3333});
@@ -225,11 +197,18 @@ Simulation::Simulation() {
     controls.caste.presets[3] = table<u16>({0, 0, 0xffff});
 
     controls.caste.automatic = 1;
-    controls.caste.show_percent = 1;
 
     // OverlayOutsideTiles (src/platform/block_helpers.c), before InitSimVars.
     surface.barrier = 0x50;
-    init_sim_vars(*this);
+    // recon: InitSimVars (src/simulation/world_generation.c)
+    clocks.speed = 1;  // Normal
+    player.warn_health = 30;
+    warn_black_health = 30;
+    controls.experimental_tool = 0;  // Magnify
+    red.swarm_count = 0;
+    black.swarm_count = 0;
+    red.stored_queens = 0;
+    black.stored_queens = 0;
 }
 
 }  // namespace simant

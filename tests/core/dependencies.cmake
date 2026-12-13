@@ -7,11 +7,20 @@ if(NOT "${engine_links}" STREQUAL "simant_core" OR NOT "${engine_interface}" STR
 endif()
 
 # A relative include could bypass the target's include directories.
-file(GLOB_RECURSE sources "${CMAKE_CURRENT_LIST_DIR}/../../core/*.cpp" "${CMAKE_CURRENT_LIST_DIR}/../../core/*.hpp"
+file(GLOB_RECURSE sources
+    "${CMAKE_CURRENT_LIST_DIR}/../../resources/*.hpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../resources/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../audio/*.hpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../audio/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../render/*.hpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../render/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/.././*.hpp"
+    "${CMAKE_CURRENT_LIST_DIR}/.././*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../core/*.cpp" "${CMAKE_CURRENT_LIST_DIR}/../../core/*.hpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../engine/*.cpp" "${CMAKE_CURRENT_LIST_DIR}/../../engine/*.hpp")
 foreach(source IN LISTS sources)
-    file(STRINGS "${source}" includes REGEX "^ *# *include.*reference/")
+    file(STRINGS "${source}" includes REGEX "^ *# *include.*(archive|reference)/")
     if(includes)
-        message(FATAL_ERROR "${source} includes reference code via ${includes}")
+        message(FATAL_ERROR "${source} includes archived code via ${includes}")
     endif()
 endforeach()

@@ -257,15 +257,11 @@ static void cross_plane_walk() {
                             (*fields.at(static_cast<std::size_t>(offset / 1001)))[i16::wrap(offset % 1001)];
                 cell = u8::wrap(value);
                 CHECK(get_life(g, p.plane, x, y) == -1);
-                CHECK(is_player_at(g, p.plane, x, y) == (value >= 254 ? i16{1} : i16{0}));
-                const auto old_goal = p.goal_x;
+                CHECK(!is_player_at(g, p.plane, x, y));
                 submit(g, {Kind::walk, x, y});
                 CHECK(g.schedule.clock.tick == 6 && cell.raw() == value);
-                if (value >= 254) {
-                    CHECK(!p.move && p.goal_x == old_goal && g.view.plane == p.plane && g.lesson_temp);
-                } else {
-                    CHECK(p.move && !p.command && p.goal_plane == 1 && p.goal_x == x && p.goal_y == y);
-                }
+                CHECK(p.move && !p.command && p.goal_plane == 1 && p.goal_x == x && p.goal_y == y);
+                CHECK(g.view.plane == 1 && !g.lesson_temp);
             }
         }
     }
@@ -284,7 +280,7 @@ static void deferred_drop() {
         CHECK(!g.surface.food && g.player.move);
         CHECK(begin_pass(g));
         CHECK(g.surface.food == 1 && g.surface.terrain[11][10] == 0x48);
-        CHECK(((g.player.type & 8) != 0) == retain && !g.schedule.retain_load);
+        CHECK(!(g.player.type & 8) && !g.schedule.retain_load);
         finish_pass(g);
     }
 }

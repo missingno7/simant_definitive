@@ -4,14 +4,13 @@
 
 namespace simant {
 
-void get_strategy(Simulation& g, StepTime edit);
+void get_strategy(Simulation& g);
 i16 gstr_b(const Simulation& g);
 void set_caste_prod(Simulation& g);
 void set_mode_prod(Simulation& g);
-i16 gstr_r(Simulation& g, StepTime edit);
-void start_attack(Simulation& g, StepTime edit);
+i16 gstr_r(Simulation& g);
+void start_attack(Simulation& g);
 void force_mode_a(Simulation& g, i16 index, i16 caste, i16 mode);
-void force_mode_b(Simulation& g, i16 index, i16 caste, i16 mode);
 void recruit(Simulation& g, i16 count);
 void unrecruit(Simulation& g, i16 all);
 void recruit_red(Simulation& g, i16 count);

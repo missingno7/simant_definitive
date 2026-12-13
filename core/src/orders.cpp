@@ -43,14 +43,14 @@ void process_spider(Simulation& g, i16 x, i16 y, i16 mode) {
                 s.target = index;
                 s.mode = 2;
                 if (targeting) {
-                    effect(g, "myBeginSound", {15, 0, 0x7e});
+                    play_sound(g, 15);
                     s.command = 6;
                     end_target_mode(g);
                 }
                 return;
             }
         }
-        if (targeting) return effect(g, "myBeginSound", {1, 0, 0x7e});
+        if (targeting) return play_sound(g, 1);
     }
     s.target = -2;
     s.target_life = -1;
@@ -88,13 +88,13 @@ static void set_goals(Player& p, i16 plane, i16 x, i16 y) {
 }
 
 // recon: processEdit (src/ui/yellow_commands.c)
-bool order_player(Simulation& g, i16 plane, i16 x, i16 y, bool action, StepInput input) {
+bool order_player(Simulation& g, i16 plane, i16 x, i16 y, bool action) {
     identity::Watch record{g, identity::player, 0, Cause::none};
     auto& p = g.player;
     p.died = 0;
     constexpr i16 surface = 1;
     if (g.controls.tool == game_tool::life_transfer) {
-        exchange_lives(g, plane ? plane : surface, x, y, input);
+        exchange_lives(g, plane ? plane : surface, x, y);
         return false;
     }
     if (g.controls.tool == game_tool::spider_target) {
@@ -130,36 +130,34 @@ bool order_player(Simulation& g, i16 plane, i16 x, i16 y, bool action, StepInput
 void order_recruit(Simulation& g, i16 count) {
     if (g.reject_yellow_command()) return;
     if (count != 5 && count != 10 && count != 1000)
-        // stop: invalid
         throw Fault("YellowCommand: recruit count must be 5, 10 or 1000");
-    effect(g, "myBeginSong", {count == 5 ? 0x2b05 : count == 10 ? 0x2b06 : 0x2b07, 0x7e});
+    play_song(g, i16::wrap(count == 5 ? 0x2b05 : count == 10 ? 0x2b06 : 0x2b07));
     recruit(g, count);
 }
 
 // recon: YellowCommand (src/ui/yellow_commands.c)
 void order_release(Simulation& g, i16 all) {
     if (g.reject_yellow_command()) return;
-    effect(g, "myBeginSong", {all ? 0x2b09 : 0x2b08, 0x7e});
+    play_song(g, i16::wrap(all ? 0x2b09 : 0x2b08));
     unrecruit(g, all);
 }
 
 // recon: YellowCommand (src/ui/yellow_commands.c)
-void queen_drop_or_lift(Simulation& g, StepInput input) {
+void queen_drop_or_lift(Simulation& g) {
     if (g.reject_yellow_command()) return;
     const auto& p = g.player;
-    if (p.plane != 1 || try_player_drop_or_lift(g, p.plane, p.x, p.y, input) == -1)
-        effect(g, "myBeginSound", {1, 0, 0x7e});
+    if (p.plane != 1 || try_player_drop_or_lift(g, p.plane, p.x, p.y) == -1)
+        play_sound(g, 1);
 }
 
 // recon: YellowCommand (src/ui/yellow_commands.c)
-void queen_become_worker(Simulation& g, StepInput input) {
+void queen_become_worker(Simulation& g) {
     if (g.reject_yellow_command()) return;
     const auto& p = g.player;
     if (p.plane == 2 && p.y >= 3) {
-        g.on_body_transition(true);
         yellow_birth(g, p.plane, p.x + g.tables.dx[p.direction ^ 4] * 2,
-                     p.y + g.tables.dy[p.direction ^ 4] * 2, 0x10, 1, input);
-    } else effect(g, "myBeginSound", {1, 0, 0x7e});
+                     p.y + g.tables.dy[p.direction ^ 4] * 2, 0x10, 1);
+    } else play_sound(g, 1);
 }
 
 // recon: YellowCommand (src/ui/yellow_commands.c)
@@ -169,11 +167,11 @@ void toggle_spider(Simulation& g, bool hunt) {
     const i16 command = hunt ? i16{7} : i16{8};
     if (s.command == command) {
         s.command = 0;
-        effect(g, "myBeginSound", {2, 0x56ee, 0x7e});
+        play_sound(g, 2);
     } else {
         s.command = command;
-        if (command == 7) effect(g, "myBeginSound", {2, 0x2b77, 0x7e});
-        else effect(g, "myBeginSound", {0x29, 0, 0x7e});
+        if (command == 7) play_sound(g, 2);
+        else play_sound(g, 0x29);
     }
 }
 

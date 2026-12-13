@@ -1,3 +1,4 @@
+#include "access.hpp"
 #include <algorithm>
 #include <vector>
 
@@ -19,10 +20,11 @@ Engine start() {
 
 std::vector<std::uint64_t> replay(unsigned chunk, unsigned interval, bool observe) {
     auto engine = start();
-    auto& g = engine.simulation();
+    auto& g = EngineTestAccess::state(engine);
     std::vector<std::uint64_t> log;
     for (unsigned n = 0; n < 840; n += 120) {
-        order_player(g, 2, 32, n % 240 ? i16{5} : i16{8}, false);
+        if (observe) engine.order({Plane::black_nest, 32, n % 240 ? 5 : 8}, false);
+        else order_player(g, 2, 32, n % 240 ? i16{5} : i16{8}, false);
         if (n == 240) order_recruit(g, 5);
         if (n == 480) order_release(g, 1);
         for (unsigned i = 0; i < 120; i += chunk) {
@@ -48,7 +50,9 @@ std::vector<std::uint64_t> replay(unsigned chunk, unsigned interval, bool observ
 
 void clock_and_hash() {
     auto engine = start();
-    auto& g = engine.simulation();
+    auto& g = EngineTestAccess::state(engine);
+    CHECK(g.sim.state() == 12345 && g.runtime.state() == 424242);
+    CHECK(!g.clocks.iteration && !g.clocks.game_time);
     const auto initial = engine.state_hash();
     const auto s = g.sim;
     g.sim.rand2();
@@ -62,9 +66,10 @@ void clock_and_hash() {
     CHECK(engine.advance(8) == 0 && engine.state_hash() != initial);
     CHECK(engine.advance(1) == 1 && g.clocks.game_time == 1);
     CHECK(g.clocks.iteration == 1 && g.audio_tick() == 3);
-    CHECK(g.animal_time({nullptr, 999}) == 9 && g.lesson_time({}) == 9);
+    CHECK(g.mac_time() == 9);
     CHECK(g.yard.cat_delay == 209 && g.yard.bird_delay == 21);
-    YardInput input{};
+    StepInput input{};
+    input.mac = g.mac_time();
     send_boy_msg(g, input, 1);
     CHECK(g.yard.boy_message_count == 309);
     CHECK(engine.advance(33 * 9) == 33 && g.yard.boy_message);
@@ -76,19 +81,20 @@ void clock_and_hash() {
 
 void theme_and_bark() {
     auto engine = start();
-    auto& g = engine.simulation();
+    auto& g = EngineTestAccess::state(engine);
     // TryAntTheme threshold 0x1c20 = 7200 private ticks.
     g.clocks.iteration = 2399;
     g.audio.clear();
-    g.on_theme({});
+    try_theme(g);
     CHECK(g.audio.empty());
     ++g.clocks.iteration;
-    g.on_theme({});
-    g.on_theme({});
-    YardInput input{};
+    try_theme(g);
+    try_theme(g);
+    StepInput input{};
+    input.mac = g.mac_time();
     g.sim.seed(1);
-    make_bark(g, input, 1, 5);
-    make_bark(g, input, 1, 5);
+    make_bark(g, input, 1);
+    make_bark(g, input, 1);
     CHECK(g.sim.state() == 2 && g.yard.dog_bark_delay == 21662);
     CHECK(g.audio.size() == 2);
     if (g.audio.size() == 2) {
@@ -99,10 +105,12 @@ void theme_and_bark() {
 
 void pause_walk() {
     auto engine = start();
-    auto& g = engine.simulation();
+    auto& g = EngineTestAccess::state(engine);
     pause_game(g, 1);
     const auto before = engine.state_hash();
     CHECK(!engine.step() && !engine.advance(1000) && engine.state_hash() == before);
+    CHECK(!g.clocks.iteration && !g.clocks.game_time);
+    CHECK(g.sim.state() == 12345 && g.runtime.state() == 424242);
     order_player(g, 2, g.player.x, g.player.y + 1, true);
     CHECK(g.player.move);
     start_life_transfer(g);

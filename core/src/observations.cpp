@@ -99,8 +99,8 @@ PlayerState player_status(const Simulation& g) {
     count_followers(g.red.nest.ants);
     if (control == Control::spider) {
         const auto& spider = g.creatures.spider;
-        result.body = {scene::Species::spider, spider.direction, spider.cycle, {}, scene::Caste::none,
-                       scene::Load::none, {}, true, false, spider.mode};
+        result.body = {Species::spider, spider.direction, spider.cycle, {}, Caste::none,
+                       Load::none, {}, true, false, spider.mode};
         result.x = spider.x >> 4;
         result.y = spider.y >> 4;
     }
@@ -197,7 +197,6 @@ InspectionText describe(const Simulation& g, i16 list, i16 index, std::optional<
 // recon: MagnifyMenu (src/ui/editor_menus.c), IsLiftable (src/simulation/life_tiles.c)
 Cell cell_state(const Simulation& g, i16 plane, i16 x, i16 y) {
     if (plane < 0 || plane > 3 || !valid_location(plane, x, y))
-        // stop: invalid
         throw Fault("Cell outside the requested world plane");
     // Yard uses surface terrain and Life, but MagnifyMenu does no list lookup there.
     const i16 requested = plane;
@@ -287,18 +286,15 @@ std::optional<i16> glossary_id(std::string word) {
 ArticleText information_card(const Simulation& g, i16 selected) {
     using K = ArticleTarget::Kind;
     if (!g.content)
-        // stop: invalid
         throw Fault("Missing encyclopedia content");
     const auto& data = *g.content;
     auto card = [&](i16 id) -> const Article& {
         if (!data.articles.contains(id))
-            // stop: invalid
             throw Fault("Missing encyclopedia card " + std::to_string(id.raw()));
         return data.articles.at(id);
     };
     auto paragraph = [&](Topic topic, i16 id) -> Text {
         if (!data.paragraphs.contains(id))
-            // stop: invalid
             throw Fault("Missing encyclopedia text " + std::to_string(id.raw()));
         return {{topic, u32(id)}, data.paragraphs.at(id)};
     };

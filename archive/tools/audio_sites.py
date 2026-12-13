@@ -20,7 +20,7 @@ SITES = {
     "adapter": "4 127",
     "life_tiles": "5 6 7/10 8 9 11 14 15 16 17 18 19 20 12 13 21",
     "red_nest": "22",
-    "spider": "23/24 25 26",
+    "spider": "23/24 25",
     "strategy": "27",
     "world_generation": "28",
     "yard": "29 30 31 32 33 34 35 36 37 38 39 40 41 42 114/115/116 117 128 129 119 153/154 152",
@@ -33,7 +33,7 @@ SITES = {
     "cheat_commands": "67/125",
     "special": ("69/70/71/72/75/76/77/78/123/124 "
                        "121 122 126 101 64 65/66 68 73/74"),
-    "experiment": "79/102 80/103 81 82 83 84/87 85/86 88/89 90 91 92 93 95 94",
+    "experiment": "79/102 80/103 81 82 83 84/87 85/86 88/89 90 91 92 93 95/94",
     "controls": "97",
     "persistence": "104",
     "new_game": "112",
@@ -120,7 +120,9 @@ def main(path):
     for i, name in ABSENT.items():
         assert name == rows[i]["function"]
         print(i, name, rows[i]["anchor"], "excluded: fixed A.ANT-H.ANT slots, no filename input")
-    assert found | INTERNAL.keys() | ABSENT.keys() == set(range(len(rows)))
+    # D12 removes the chatter-dependent burp roll and sound from MoveSpider.
+    assert rows[26]["function"] == "MoveSpider"
+    assert found | {26} | INTERNAL.keys() | ABSENT.keys() == set(range(len(rows)))
     print(len(found), "request sites,", len(INTERNAL), "driver-internal,", len(ABSENT), "outside the session")
 
 

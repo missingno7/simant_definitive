@@ -1,18 +1,11 @@
 #include "simant/identity.hpp"
 #include "simant/world.hpp"
+#include "simant/step.hpp"
 #include <algorithm>
 #include <utility>
 
 namespace simant::identity {
 namespace {
-using scene::Activity;
-using scene::Species;
-using scene::Caste;
-using scene::Load;
-
-Location cell(i16 row, i16 x, i16 y) {
-    return {static_cast<Plane>(row.raw()), x.raw(), y.raw()};
-}
 
 Tag* slot(Simulation& g, i16 row, i16 i) {
     auto& entries = g.identities.rows[row];
@@ -44,7 +37,6 @@ void end(Simulation& g, Individual& a, Cause cause) {
 // Only compare projections of a known owner. Never pair two observations by location.
 void update(Simulation& g, Individual& old, Individual a, Cause cause) {
     if (old.id == IndividualId{}) {
-        // stop: invalid
         if (!g.identities.next) throw Fault("Individual identity space exhausted");
         a.id = static_cast<IndividualId>(g.identities.next++);
         emit(g, a, Change::created, cause, a.cell);
@@ -128,7 +120,7 @@ void project(Simulation& g, const AntList<N>& list, i16 row, i16 i, Cause cause)
     }
     t.parent = {};
     const bool proxy = (type & 0x78) == 0x70;
-    auto a = ant(g, cell(row, list.x[i], list.y[i]), type, list.mode[i], proxy ? Form::fight : Form::body);
+    auto a = ant(g, cell_at(row, list.x[i], list.y[i]), type, list.mode[i], proxy ? Form::fight : Form::body);
     if (proxy) {
         a.activity = Activity::fighting;
         if (list.status[i] && (list.status[i] & 0x78) != 0x70) {
@@ -154,7 +146,7 @@ void creature(Simulation& g, i16 row, i16 i, Cause cause) {
     case pit.raw():
         if (i >= c.lions.end) return;
         a.kind = Species::antlion;
-        a.cell = cell(surface, c.lions.x[i], c.lions.y[i]);
+        a.cell = cell_at(surface, c.lions.x[i], c.lions.y[i]);
         a.activity = c.lions.mode[i] == 0 ? Activity::waiting :
                      c.lions.mode[i] == 1 ? Activity::emerging : Activity::retracting;
         break;
@@ -162,7 +154,7 @@ void creature(Simulation& g, i16 row, i16 i, Cause cause) {
         const auto& s = c.spider;
         active = s.enabled != 0;
         a.kind = Species::spider;
-        a.cell = cell(surface, s.x >> 4, s.y >> 4);
+        a.cell = cell_at(surface, s.x >> 4, s.y >> 4);
         a.controlled = g.player.mode == 1;
         dir = s.direction;
         switch (s.mode.raw()) {
@@ -178,30 +170,30 @@ void creature(Simulation& g, i16 row, i16 i, Cause cause) {
     case pillar.raw():
         active = c.pillar_state != 0;
         a.kind = Species::caterpillar;
-        a.cell = cell(surface, c.pillar_x, c.pillar_y);
+        a.cell = cell_at(surface, c.pillar_x, c.pillar_y);
         dir = c.pillar_direction * 2;
         break;
     case sow.raw():
         a.kind = Species::sowbug;
-        a.cell = cell(surface, c.sow_x[i], c.sow_y[i]);
+        a.cell = cell_at(surface, c.sow_x[i], c.sow_y[i]);
         dir = c.sow_direction[i];
         if (g.surface.terrain_set) a.activity = Activity::dormant;
         break;
     case boy.raw():
         a.kind = Species::human;
-        a.cell = cell(0, y.boy_x, y.boy_y);
+        a.cell = cell_at(0, y.boy_x, y.boy_y);
         dir = y.boy_direction * 2;
         if (y.mowing) a.activity = Activity::mowing;
         break;
     case dog.raw():
         a.kind = Species::dog;
-        a.cell = cell(0, y.dog_x, y.dog_y);
+        a.cell = cell_at(0, y.dog_x, y.dog_y);
         if (y.dog_direction < 4) dir = y.dog_direction * 2;
         break;
     case cat.raw():
         active = y.cat_on != 0;
         a.kind = Species::cat;
-        a.cell = cell(0, y.cat_x, y.cat_y);
+        a.cell = cell_at(0, y.cat_x, y.cat_y);
         dir = y.cat_direction;
         a.activity = y.cat_on == 1 ? Activity::walking :
                      y.cat_on == 2 ? Activity::sitting : Activity::fleeing;
@@ -209,7 +201,7 @@ void creature(Simulation& g, i16 row, i16 i, Cause cause) {
     case bird.raw():
         active = y.bird_on != 0;
         a.kind = Species::bird;
-        a.cell = cell(0, y.bird_x, y.bird_y);
+        a.cell = cell_at(0, y.bird_x, y.bird_y);
         a.activity = y.bird_on == 1 ? Activity::flying : Activity::leaving;
         break;
     }
@@ -240,7 +232,7 @@ void refresh(Simulation& g, i16 row, i16 index, Cause cause) {
         const auto& p = g.player;
         auto* t = slot(g, player, 0);
         if (!t || t->body.id == IndividualId{} || p.mode) return;
-        update(g, t->body, ant(g, cell(p.plane, p.x, p.y), p.type, {}, Form::player), cause);
+        update(g, t->body, ant(g, cell_at(p.plane, p.x, p.y), p.type, {}, Form::player), cause);
         follow(g, *t, cause);
     } else creature(g, row, index, cause);
 }
@@ -262,11 +254,7 @@ void remove(Simulation& g, i16 row, i16 index, Cause cause) {
 
 void reset(Simulation& g, i16 first, i16 last, Cause cause) {
     if (!g.identities.enabled) return;
-    for (i16 r = first; r <= last; ++r) {
-        auto& entries = g.identities.rows[r];
-        for (auto& t : entries) retire(g, t, cause);
-        entries.clear();
-    }
+    for (i16 r = first; r <= last; ++r) truncate(g, r, 0, cause);
     auto& tiles = g.identities.tiles;
     std::erase_if(tiles, [&](Tile& tile) {
         const i16 r = i16::wrap(static_cast<int>(tile.tag.body.cell.plane));
@@ -283,8 +271,16 @@ void shift(Simulation& g, i16 row, i16 from, i16 to) {
     extend(g, row, to) = moved;
 }
 
-void truncate(Simulation& g, i16 row, i16 end_index) {
-    if (g.identities.enabled) g.identities.rows[row].resize(static_cast<std::size_t>(end_index.raw()));
+// recon: BuildAntListA (src/simulation/ant_lists.c)
+// Rebuilding retires old owners but keeps tile seeds. Compaction has
+// already moved or retired the owners of the discarded suffix.
+void truncate(Simulation& g, i16 row, i16 end_index, Cause cause) {
+    if (!g.identities.enabled) return;
+    auto& entries = g.identities.rows[row];
+    const auto size = static_cast<std::size_t>(end_index.raw());
+    if (cause != Cause::none)
+        for (auto i = size; i < entries.size(); ++i) retire(g, entries[i], cause);
+    entries.resize(size);
 }
 
 void prepare(Simulation& g, Tag t, Cause reason) {
@@ -383,7 +379,7 @@ void control(Simulation& g, Tag t, Cause cause) {
     const auto& p = g.player;
     if (p.mode == 0) {
         if (auto* s = slot(g, spider, 0); s && s->body.controlled) refresh(g, spider);
-        update(g, t.body, ant(g, cell(p.plane, p.x, p.y), p.type, {}, Form::player), cause);
+        update(g, t.body, ant(g, cell_at(p.plane, p.x, p.y), p.type, {}, Form::player), cause);
         follow(g, t, cause);
         extend(g, player, 0) = t;
     } else retire(g, t, cause);
@@ -398,18 +394,18 @@ void keep_load(Simulation& g) {
 Tag found(Simulation& g, i16 row, i16 x, i16 y) {
     if (!g.identities.enabled) return {};
     Tag child;
-    auto a = ant(g, cell(row, x, y), 1, {}, Form::tile);
+    auto a = ant(g, cell_at(row, x, y), 1, {}, Form::tile);
     update(g, child.body, a, Cause::birth);
     return child;
 }
 
 // recon: RandWorld, AddBlackAnts, AddRedAnts (src/simulation/world_generation.c)
-void regenerate(Simulation& g, i16 x, i16 y) {
+void regenerate(Simulation& g, i16 x, i16 y, Cause cause) {
     if (!g.identities.enabled) return;
-    reset(g, player, pillar, Cause::generation);
+    reset(g, player, cause == Cause::load ? bird : pillar, cause);
     Individual world{};
-    world.cell = cell(0, x, y);
-    emit(g, world, Change::regenerated, Cause::generation, g.identities.patch);
+    world.cell = cell_at(0, x, y);
+    emit(g, world, Change::regenerated, cause, g.identities.patch);
     g.identities.patch = world.cell;
 }
 
@@ -417,15 +413,8 @@ void seed(Simulation& g, i16 x, i16 y, Cause cause) {
     if (!g.identities.enabled) return;
     const auto stamp = g.surface.life[x][y];
     Tag t;
-    update(g, t.body, ant(g, cell(surface, x, y), stamp, {}, Form::tile), cause);
+    update(g, t.body, ant(g, cell_at(surface, x, y), stamp, {}, Form::tile), cause);
     g.identities.tiles.push_back({t, stamp});
-}
-
-// recon: BuildAntListA (src/simulation/ant_lists.c)
-void clear_surface(Simulation& g) {
-    if (!g.identities.enabled) return;
-    for (auto& t : g.identities.rows[surface]) retire(g, t, Cause::generation);
-    truncate(g, surface, 0);
 }
 
 // recon: BuildAntListA (src/simulation/ant_lists.c)
@@ -434,7 +423,7 @@ void bind_seed(Simulation& g, i16 index, Cause cause) {
     if (!g.identities.enabled) return;
     const auto& a = g.surface.ants;
     auto& tiles = g.identities.tiles;
-    const auto here = cell(surface, a.x[index], a.y[index]);
+    const auto here = cell_at(surface, a.x[index], a.y[index]);
     auto it = std::find_if(tiles.begin(), tiles.end(), [&](const Tile& t) {
         return t.tag.body.cell == here && t.stamp == a.type[index];
     });
@@ -451,7 +440,7 @@ void transfer_tile(Simulation& g, i16 x, i16 y, i16 type) {
     if (!g.identities.enabled) return;
     auto& t = g.identities.pending;
     if (t.body.id != IndividualId{}) {
-        update(g, t.body, ant(g, cell(black, x, y), type, {}, Form::tile), Cause::capacity);
+        update(g, t.body, ant(g, cell_at(black, x, y), type, {}, Form::tile), Cause::capacity);
         follow(g, t, Cause::capacity);
         g.identities.tiles.push_back({t, u8(type)});
         t = {};
@@ -463,7 +452,7 @@ void overwrite(Simulation& g, i16 row, i16 x, i16 y) {
     auto& tiles = g.identities.tiles;
     if (tiles.empty()) return;
     std::erase_if(tiles, [&](Tile& tile) {
-        if (tile.tag.body.cell != cell(row, x, y)) return false;
+        if (tile.tag.body.cell != cell_at(row, x, y)) return false;
         retire(g, tile.tag, Cause::overwrite);
         return true;
     });
@@ -496,11 +485,7 @@ void replacement(Simulation& g) {
 // recon: LoadGame (src/ui/save_load.c). DOS stores no lineage or carrier links.
 void import_world(Simulation& g) {
     if (!g.identities.enabled) return;
-    reset(g, player, bird, Cause::load);
-    Individual world{};
-    world.cell = cell(0, g.yard.patch[0], g.yard.patch[1]);
-    emit(g, world, Change::regenerated, Cause::load, g.identities.patch);
-    g.identities.patch = world.cell;
+    regenerate(g, g.yard.patch[0], g.yard.patch[1], Cause::load);
     auto row = [&](i16 r, i16 n) {
         for (i16 i = 0; i < n; ++i) refresh(g, r, i, Cause::load);
     };

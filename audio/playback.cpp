@@ -33,10 +33,6 @@ void Playback::service() {
     if (!done())
         for (auto& v : voices)
             if (!v.playing) v.priority = 0;
-    if (done() && !pending_music.empty()) {
-        play(pending_music.front());
-        pending_music.pop_front();
-    }
 }
 
 // recon: snd_choose_voice_by_priority, snd_start_instrument_note (src/sound/midi_voices.c)
@@ -99,19 +95,10 @@ void Playback::dispatch(const AudioRequest& request) {
         else start(id >= 17 && id <= 19 ? i16{2} : i16{3}, id, 60, 127);
         break;
     case Kind::music:
-        pending_music.clear();
         play(id);
         break;
     case Kind::stop_music:
-        pending_music.clear();
         stop();
-        break;
-    case Kind::queue_music:
-        pending_music.push_back(id);
-        service();
-        break;
-    case Kind::end_sequence:
-        pending_music.clear();
         break;
     }
 }

@@ -1,6 +1,5 @@
 #pragma once
 
-#include <deque>
 #include <map>
 #include <vector>
 
@@ -53,8 +52,6 @@ struct Playback {
     std::size_t next{};
     u16 stage{16}, slow;
     u32 remainder;
-
-    std::deque<i16> pending_music;
 
     void dispatch(const AudioRequest& request);
     bool done() const { return state == State::stopped; }
