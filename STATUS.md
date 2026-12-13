@@ -124,6 +124,7 @@ the working frontend prototype (`game/`), which stays a client, not the product.
 | 8 | Five small clients on the public API only (D19.8) | After 5 |
 | 9 | Quality gate: sanitizers, malformed saves, invalid commands, long deterministic runs (D18.8) | Alongside 6 to 8 |
 | 10 | Focused maintainability and API review; then the frontend technology reassessment (D16) | Before frontend work resumes |
+| 11 | Gameplay fidelity review from an experienced player's perspective (D24) | Before release, on the finished client |
 
 Measured against D18 and D19 at `3f4efd5`: `Simulation` has 55 virtual hooks and all state
 public; observation is by list number and slot with original integer types; there is no

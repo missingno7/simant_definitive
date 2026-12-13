@@ -418,6 +418,26 @@ repository.
 * **Standard.** An experienced C++ developer who does not know the reconstruction
   understands the product code as an ordinary game engine.
 
+## D24. Gameplay fidelity is a product acceptance criterion (owner, 2026-12-13)
+
+D23 removes historical implementation constraints, not gameplay requirements. An
+experienced SimAnt player recognises the original in mechanics, behaviour, difficulty,
+balance, pacing and the interactions between systems.
+
+* Algorithms, constants, probability distributions, update order, timing relationships,
+  state transitions and emergent behaviour are preserved wherever no change was
+  explicitly approved. The reconstructed source is the authority.
+* Every meaningful player-observable difference from the chosen original behaviour is
+  one of: an approved modernisation, an intentional combination of DOS and Windows
+  features, or a documented correction of an original defect. Each is listed once, in
+  [engine.md](engine.md). Anything else is treated as a potential implementation defect.
+* Regression hashes protect refactoring; they do not establish fidelity. Directed tests
+  of the original gameplay contracts and their interactions are retained.
+* Before release, a gameplay fidelity review from an experienced player's perspective:
+  complete Quick and Full games, colony development, strategic behaviour, combat,
+  environmental events, pacing and difficulty. It is an acceptance step, not a
+  statistical campaign and not a reason to restore the compatibility architecture.
+
 ## Owner decisions
 
 D1 (language), D6 (presentation), D7 (logical view), D8 (desktop first, chatter default), D9 (one sound-independent timeline), D10 (audio boundary) and D11 to D22 (engine-first direction, engine contract, causal verification, layer closure and source-driven method, 2026-12-13) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
