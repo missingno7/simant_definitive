@@ -90,6 +90,20 @@ when it holds for the whole layer; the last column is what closure still needs.
 | User interface and input | Working prototype (`game/`), paused (D16) | Engine contract complete, API review, technology reassessment (step 10) |
 | Historical reference and verification | R D I V; DOS session isolated in `simant_reference` and `oracle/` | Product no longer links it (step 7); pin moved to the reconstruction revision that carries the cross-edition findings |
 
+## Convergence (D23)
+
+The DOS reference is cut from the product tree after the identity step. Indicators,
+updated at each closure:
+
+| Indicator | 2026-12-13, before the cut | Target |
+|---|---|---|
+| Virtual hooks on the simulation | 56 (143 call sites) | 0 |
+| Compatibility switches | 23 (30 sites) | 0 |
+| Product libraries linking the reference | 3 (resources, render, prototype frontend) | 0 |
+| Test targets linking reference or harness | 26 of 36 | only the isolated save import and function comparisons |
+| Public mutable simulation state | whole `Simulation` struct, `Engine::simulation()` | none |
+| Layers a gameplay command passes through | client, reference command handler, operation | client, engine command |
+
 ## Work queue
 
 Direction since 2026-12-13: engine first (decisions D11 to D19). The primary deliverable is

@@ -163,7 +163,7 @@ effects disabled) to learn which mechanisms were platform-specific. The findings
 our understanding; they do not replace the DOS reference schedule. The Windows edition's
 help mode (click anything to learn about it) goes into the Guide of the new interface.
 
-## D11. The product engine has no desktop; the DOS schedule is a development-only reference (owner, 2026-12-13)
+## D11. (Amended by D23) The product engine has no desktop; the DOS schedule is a development-only reference (owner, 2026-12-13)
 
 Supersedes the parts of D7 that kept the original's logical view state in `core/` and the
 part of D9 that made the DOS schedule the product's timeline. Evidence and reasoning:
@@ -311,7 +311,7 @@ substantial frontend development resumes.
    issues commands.
 9. The frontend technology stays open (D16) and does not shape the engine.
 
-## D20. Differences are explained causally (owner, 2026-12-13)
+## D20. (Anchor clause amended by D23) Differences are explained causally (owner, 2026-12-13)
 
 Statistics are a diagnostic and a system-level sanity check, not the method of
 establishing correctness, and nothing is tuned to reproduce historical aggregates. An
@@ -381,6 +381,42 @@ interactions are established by reading the DOS and Windows code together.
 * Stable identities do not silently change targeting semantics: intentional targeting is
   told apart from accidental slot reuse after compaction, and the chosen product rule is
   documented with the original behaviour.
+
+## D23. Definitive is the clean implementation; the DOS reference leaves the product tree (owner, 2026-12-13)
+
+Definitive is the game we would write with the original source in hand, not a
+reconstruction that is gradually cleaned. Historical accuracy belongs to `simant_recon`
+and `simantw_recon`. Continuous whole-step equality with DOS no longer shapes this
+repository.
+
+* **Anchor.** The revision at which step-for-step equality with DOS was proven is kept as
+  a tag (`dos-anchor`) and stays reproducible there. This amends D11 (the reference
+  library is no longer part of the active tree) and D20 (the anchor is reproducible at the
+  tag, not on current code).
+* **Regression baseline.** State hashes of the product engine, recorded after its
+  intended rules were causally verified, protect behaviour-preserving refactoring. They
+  never legitimise behaviour that was not verified.
+* **One behaviour.** The compatibility switches are resolved to their product values and
+  the historical branches deleted; the directed test of each rule stays.
+* **Natural interfaces.** Historical hooks are replaced by simulation operations,
+  explicit inputs, typed events and pending decisions. The public API replaces the
+  obsolete interfaces; it is not a layer above them. Mutable state is encapsulated.
+* **No reference in the product.** No product library depends on the reference library;
+  superseded frontend prototypes are archived.
+* **Original saves** are still imported, through an isolated format conversion that
+  produces valid engine state. It is not a reason to keep the historical state model or
+  the DOS session.
+* **Verification.** Source-derived directed tests and comparisons of single functions
+  with the original are kept where they are valuable and do not distort the
+  implementation. No replacement compatibility framework is built to preserve every
+  historical comparison.
+* **Consolidation.** After the cut, and as each subsystem closes, remove obsolete
+  fields, adapters, wrappers, diagnostics and historical concepts, and express code more
+  directly where gameplay is unchanged. Reports state what was removed and simplified,
+  and `STATUS.md` tracks the indicators (hooks, switches, public mutable state,
+  dependency boundaries, layers a command passes through). Line count is not a target.
+* **Standard.** An experienced C++ developer who does not know the reconstruction
+  understands the product code as an ordinary game engine.
 
 ## Owner decisions
 
