@@ -59,6 +59,7 @@ void Builder::experiment() {
         const bool hover=slot.contains(view.mouse_x,view.mouse_y);
         const auto action=i==7 ? Command{K::experiment_leave} : Command{K::experiment_select_tool,i16::wrap(i)};
         auto& control=box(slot,i==active ? bone : hover ? raised : night,rule,5);
+        control.padding=px(4);
         if (available) {
             control.action=action;
             control.key=key;
@@ -70,7 +71,7 @@ void Builder::experiment() {
         auto& art=box({slot.x+px(5),mid-source.height*k/2,source.width*k,source.height*k});
         art.magnification=k;
         renderer.picture(art.picture.emplace(source.width,source.height).canvas(),0,0,picture);
-        const int x=slot.x+px(40), span=slot.right()-x-px(2);
+        const int x=slot.x+px(40), span=slot.right()-x-px(5);
         label({x,mid-px(20),span,px(21)},names[i],available ? color : dim,14,Face::bold);
         keycap({x+span/2-px(10),mid+px(1),px(20),px(18)},key);
         left+=w;

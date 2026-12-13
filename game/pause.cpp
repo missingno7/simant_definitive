@@ -140,7 +140,8 @@ int Builder::pause_page(Box page) {
             button({right-px(86),y,px(86),px(40)},"Save",F{F::save},{},true,!view.name.empty());
         } else {
             const Box row{x,y,w,px(48)};
-            box(row,raised,rule,5).action=F{F::name};
+            box(row,raised,rule,5);
+            box({x,y,w-px(100),row.h}).action=F{F::name};
             icon({x+px(10),y,px(24),px(48)},Icon::plus,bone);
             label({x+px(40),y,w-px(150),px(48)},"Save as a new game",bone,16,Face::bold,true);
             button({right-px(98),y+px(9),px(86),px(30)},"Save",F{F::name});
@@ -151,6 +152,7 @@ int Builder::pause_page(Box page) {
     for (const auto& entry:files) {
         const bool current=(mode==F::replace || mode==F::load) && view.pending.index==index;
         const int h=px(84);
+        page_rows.push_back({x,y,w,h});
         box({x,y,w,h},current ? raised : night,current ? amber : rule,5);
         const int k=std::max(1,px(96)/96);
         const int left=x+px(12)+96*k+px(10);
@@ -195,6 +197,7 @@ int Builder::settings(Box page) {
     for (int i=0;i<6;++i) {
         const int left=x+i%2*(span+px(12)), top=y+i/2*px(49);
         const Box slot{left,top,span,px(44)};
+        page_rows.push_back(slot);
         box(slot,raised,rule,5).action=Command{K::option_toggle,i16::wrap(i)};
         label({left+px(10),top+px(3),span-px(72),px(19)},names[i],bone,15,Face::bold,true);
         label({left+px(10),top+px(22),span-px(72),px(17)},hints[i],muted,13,Face::regular,true);
@@ -209,10 +212,11 @@ int Builder::settings(Box page) {
         for (int j:{4,3,2,1,0}) {
             const int scales[]={0,100,125,150,200};
             const int scale=ui ? scales[j] : j+2;
-            const auto title=scale ? std::to_string(scale)+(ui ? "%" : "x") : "Auto";
+            const auto title=scale ? std::to_string(scale)+(ui ? "%" : "\xc3\x97") : "Auto";
             const bool enabled=ui ? view.width*100>=1280*scale && view.height*100>=720*scale :
                 scale*16*(logical_view(g).plane==1 ? 128 : 64)>=out.world.w && scale*1024>=out.world.h;
             left-=px(66);
+            if (!j) page_rows.push_back({x,y,w,px(30)});
             button({left,y,px(64),px(30)},title,F{ui ? F::scale : F::zoom,scale},{},
                    (ui ? view.interface_scale : out.zoom)==scale,enabled);
         }
@@ -227,7 +231,7 @@ int Builder::keys(Box area) {
     const char* bindings[][2]={{"Left click","Use the first action"},{"Right click","Pin the pointer menu"},
         {"Shift F1","What is this?"},{"Esc","Close or cancel"},
         {"Home","Find your ant"},{"Arrows","Scroll the world"},{"Wheel","Scroll a panel or zoom"},
-        {"F1","Surface"},{"F2","Black nest"},{"F3","Red nest"},{"F4","Yard in a Full Game"},
+        {"F6","Focus top bar icons"},{"Enter","Use focused icon"},{"F1","Surface"},{"F2","Black nest"},{"F3","Red nest"},{"F4","Yard in a Full Game"},
         {"1","Recruit five ants"},{"2","Recruit ten ants"},{"Shift 2","Recruit all"},
         {"3","Release half"},{"4","Release all"},{"A","Toggle alarm scent"},{"X","Exchange lives"},
         {"Tab","Colony"},{"R","Records"},{"L","Messages"},{"G","Guide"},{"0","Castes"},{"M","Sound"},
@@ -236,6 +240,7 @@ int Builder::keys(Box area) {
     int j=0;
     for (const auto& row:bindings) {
         const int left=area.x+j%2*(span+px(12)), top=area.y+j/2*px(30);
+        page_rows.push_back({left,top,span,px(24)});
         keycap({left,top,px(80),px(24)},row[0]);
         label({left+px(88),top,span-px(88),px(24)},row[1],bone,14,Face::regular,true);
         ++j;

@@ -23,7 +23,8 @@ def main():
     parser.add_argument("--seed", type=int, default=12345)
     parser.add_argument("--passes", type=int, help="override Quick's 1580 passes and other modes' 48")
     parser.add_argument("--mode", choices=MODES)
-    parser.add_argument("--view", choices=MOVE + ("lessons",) + PROPERTY + PAGES + TRIP + ("experiment",), help="one review view")
+    parser.add_argument("--view", choices=MOVE + ("lessons", "focus", "hover") + PROPERTY + PAGES + TRIP + ("experiment",), help="one review view")
+    parser.add_argument("--layout", action="store_true", help="check all shot layouts without rendering")
     args = parser.parse_args()
     if args.view:
         if args.view in MOVE and args.seed != 12345:
@@ -40,6 +41,8 @@ def main():
         parser.error("--passes must be positive")
     if not 1 <= args.seed <= 65535:
         parser.error("--seed must be 1..65535")
+    if args.layout and not args.assets.is_dir() and "SIMANT_ASSETS" not in os.environ:
+        raise SystemExit(77)
     exe = args.build_dir / "game" / ("game_shots.exe" if os.name == "nt" else "game_shots")
     if not exe.is_file():
         parser.error(f"Missing {exe}, build the game_shots target first")
@@ -51,6 +54,9 @@ def main():
         for mode in ([args.mode] if args.mode else MODES):
             passes = args.passes or (1580 if mode == "quick" else 48)
             command = [exe, args.assets, tmp, mode, str(args.seed), str(passes)]
+            if args.layout:
+                subprocess.run(command + ["--layout"], env=env, check=True)
+                continue
             subprocess.run(command + ([args.view] if args.view else []), env=env, check=True)
             views = [mode]
             if mode == "full":

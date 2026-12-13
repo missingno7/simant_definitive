@@ -156,7 +156,24 @@ void run(const std::filesystem::path& dir,int mode,unsigned seed,int frames) {
                 if (timeout && (event.key.key==SDLK_ESCAPE || event.key.key==SDLK_SPACE))
                     return reply(r.choice(A::proceed).command);
             }
-            if (auto* answer=std::get_if<Command>(&action)) return reply(*answer);
+            if (r.kind==R::relocate) {
+                if (auto* answer=std::get_if<Command>(&action)) {
+                    if (event.type==SDL_EVENT_KEY_DOWN) return reply(*answer);
+                    const auto destination=std::ranges::find_if(r.choices,[&](const auto& c) {
+                        return c.command.value==answer->value && c.command.y==answer->y;
+                    });
+                    const int index=static_cast<int>(destination-r.choices.begin());
+                    if (index==modal.destination.value_or(r.choices.size()==1 ? 0 : -1))
+                        return reply(*answer);
+                    modal.destination=index;
+                } else if (event.type==SDL_EVENT_KEY_DOWN && event.key.key==SDLK_TAB)
+                    modal.destination=(modal.destination.value_or(-1)+1)%static_cast<int>(r.choices.size());
+                else if (auto* a=std::get_if<Local>(&action); a && *a==Local::back_to_map)
+                    apply_action(session,modal,l,action);
+                else continue;
+                l=layout(type,session,modal);
+                present(l);
+            } else if (auto* answer=std::get_if<Command>(&action)) return reply(*answer);
         }
     };
     while (frames!=0) {
@@ -170,6 +187,7 @@ void run(const std::filesystem::path& dir,int mode,unsigned seed,int frames) {
         check(SDL_GetWindowSizeInPixels(window.get(),&v.width,&v.height));
         v.display_scale=SDL_GetWindowDisplayScale(window.get());
         auto point=[&](float x,float y) {
+            v.focus_key.clear();
             v.mouse_x=static_cast<int>(x*float(v.width)/float(std::max(1,w)));
             v.mouse_y=static_cast<int>(y*float(v.height)/float(std::max(1,h)));
         };
@@ -266,7 +284,7 @@ void run(const std::filesystem::path& dir,int mode,unsigned seed,int frames) {
                         scroll_grip=l.thumb.contains(v.mouse_x,v.mouse_y) ? v.mouse_y-l.thumb.y : l.thumb.h/2;
                         move(l);
                     } else if (!pinned || l.menu.contains(v.mouse_x,v.mouse_y)) {
-                        if (l.viewport.contains(v.mouse_x,v.mouse_y))
+                        if (l.visible.contains(v.mouse_x,v.mouse_y))
                             for (int i=0;i<2;++i) if (l.drag(i,v.mouse_x,v.mouse_y)) triangle=i;
                         if (triangle>=0) move(l);
                         else {
@@ -308,6 +326,10 @@ void run(const std::filesystem::path& dir,int mode,unsigned seed,int frames) {
             if (event.type!=SDL_EVENT_KEY_DOWN || event.key.repeat) continue;
             const auto key=event.key.key;
             cancel_drag();
+            if (!v.focus_key.empty() && key!=SDLK_F6 && key!=SDLK_RETURN) {
+                v.focus_key.clear();
+                if (key==SDLK_ESCAPE) continue;
+            }
             if (key==SDLK_F11) {
                 check(SDL_SetWindowFullscreen(window.get(),!(SDL_GetWindowFlags(window.get())&SDL_WINDOW_FULLSCREEN)));
             } else if (key==SDLK_ESCAPE) {
@@ -330,7 +352,7 @@ void run(const std::filesystem::path& dir,int mode,unsigned seed,int frames) {
                 if (key==SDLK_2 && (event.key.mod&SDL_KMOD_SHIFT)) name="Shift 2";
                 const auto l=layout(type,session,v);
                 if (key==SDLK_PAGEUP || key==SDLK_PAGEDOWN)
-                    apply(l,Select{Select::scroll,l.offset+(key==SDLK_PAGEUP ? -1 : 1)*(l.viewport.h-l.px(50))});
+                    apply(l,Select{Select::scroll,l.offset+(key==SDLK_PAGEUP ? -1 : 1)*((key==SDLK_PAGEUP ? l.viewport.h : l.visible.h)-l.px(32))});
                 else apply(l,l.shortcut(name));
             }
         }

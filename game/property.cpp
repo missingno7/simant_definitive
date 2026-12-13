@@ -17,9 +17,9 @@ std::string strength(const PatchStatus& p) {
 // narrow gaps between trapezoids in the nearest cell's hit area.
 std::optional<Point> Layout::patch(int x,int y) const {
     if (!yard_art.contains(x,y)) return {};
-    const int row=(y-yard_art.y)/yard_scale-66;
+    const int row=(y-yard_art.y)*226/yard_art.h-66;
     if (row<0 || row>=160) return {};
-    const int col=(x-yard_art.x)/yard_scale+row-168;
+    const int col=(x-yard_art.x)*513/yard_art.w+row-168;
     if (col<0 || col>=12*28) return {};
     Point at;
     at[0]=i16::wrap(col/28);
@@ -30,39 +30,46 @@ std::optional<Point> Layout::patch(int x,int y) const {
 void Builder::property() {
     const auto mode=logical_view(g).yard_mode;
     const int w=out.right_edge(), center=w/2;
-    const int scale=std::max(1,std::min((w-px(16))/513,(out.world.h-px(126))/226));
-    out.yard_scale=scale;
-    const Box art{center-513*scale/2,out.world.cy()-113*scale,513*scale,226*scale};
+    const int top=out.world.y+px(12);
+    const int width=std::min(w-px(32),(out.world.h-px(132))*513/226);
+    const Box art{center-width/2,top+px(46),width,(width*226+256)/513};
     out.yard_art=art;
     box(art.inset(-px(2)),clear,rule,2);
     const int span=std::min(px(138),(w-px(20))/4);
     const char* names[]={"Yard","House","Strategic map","Colony map"};
     for (int i=0;i<4;++i)
-        button({center+(i-2)*span,art.y-px(50),span,px(34)},names[i],
+        button({center+(i-2)*span,top,span,px(34)},names[i],
                Command{K::yard_mode,i16::wrap(i),0,Window::yard},{},i==mode.raw());
     const auto patches=overview(g);
     const auto pointed=out.patch(view.mouse_x,view.mouse_y);
-    std::string caption="Select a patch to see its colonies";
-    for (const auto& column:patches) for (const auto& p:column) {
-        const bool hover=pointed && (*pointed)[0]==p.x && (*pointed)[1]==p.y;
-        if (!p.current && !p.selected && !hover) continue;
-        const int x=art.x+(169+28*p.x.raw()-10*p.y.raw())*scale;
-        const int y=art.y+(67+10*p.y.raw())*scale;
-        const auto color=hover ? bone : p.current ? blue : amber;
-        for (int j=0;j<7*scale;++j) {
-            const bool edge=j<scale || j>=6*scale;
-            box({x-j,y+j,edge ? 24*scale : scale,1},color);
-            if (!edge) box({x-j+23*scale,y+j,scale,1},color);
-        }
-        if (hover || (!pointed && p.selected))
-            caption="Patch "+name(p)+(p.house ? "    House      " : "    Yard      ")+strength(p)+(p.current ? "      You" : "");
+    out.yard_hover=pointed;
+    const int y=art.bottom()+px(10);
+    const int count=mode>=2 ? 4 : 2;
+    const int step=std::min(px(148),(w-px(20))/count);
+    int left=center-step*count/2;
+    auto legend=[&](Pixel fill,Pixel edge,const char* text) {
+        box({left,y+px(6),px(16),px(12)},fill,edge,4);
+        label({left+px(22),y,step-px(24),px(24)},text,bone,14,Face::medium,true);
+        left+=step;
+    };
+    legend(blue,blue,"Your patch");
+    legend(amber,amber,"Selected");
+    if (mode>=2) {
+        legend(rgb(0x080808),bone,mode==2 ? "Black colony" : "Black strength");
+        legend(red,bone,mode==2 ? "Red colony" : "Red strength");
     }
-    label({0,art.bottom()+px(10),w,px(26)},caption,bone,16,Face::bold);
     const auto notice=notifications(g);
     const auto* event=session.ambient();
-    const auto note=event ? event->content.text : notice.overview ? notice.overview->text : std::string{};
-    label({0,art.bottom()+px(36),w,px(22)},note.empty() ? "Blue marks your colony. Gold marks the selected patch." :
-          fit(type,{px(14)},note,w-px(12)),event ? amber : muted).action=event ? Action{Panel::messages} : Action{};
+    std::string note=event ? event->content.text : notice.overview ? notice.overview->text : std::string{};
+    const auto warning=session.warning();
+    if (!event && warning && warning->content.text==note) note.clear();
+    if (!event && pointed) {
+        const auto& p=patches[(*pointed)[0]][(*pointed)[1]];
+        note="Under pointer    "+name(p)+(p.house ? "    House      " : "    Yard      ")+strength(p);
+    }
+    if (note.empty()) note="Select a patch to inspect its colonies";
+    label({0,y+px(26),w,px(24)},fit(type,{px(15)},note,w-px(16)),event ? amber : muted,15)
+        .action=event ? Action{Panel::messages} : Action{};
 }
 
 int Builder::property_page(Box page) {
@@ -96,15 +103,17 @@ int Builder::property_page(Box page) {
         for (int i=0;i<2;++i)
             button({x+i*half,y,half,px(30)},i ? "Automatic" : "By hand",Command{K::yard_queen_placement_mode,i16::wrap(i)},{},automatic==(i==1));
         y+=px(38);
+        note(std::to_string(queen.stored_queens.raw())+" new queens waiting.");
         const Command place{K::yard_place_queen,p.x,p.y};
         const auto allowed=availability(g,place);
-        button({x,y,half-px(3),px(31)},"Place queen at "+name(p),place,{},allowed.allowed(),allowed.allowed());
+        button({x,y,w,px(31)},"Place queen at "+name(p),place,{},allowed.allowed(),allowed.allowed());
+        y+=px(36);
+        if (!allowed.allowed()) note(allowed.reason);
+        else if (automatic) note("Placing a queen switches to manual placement.");
         const Command flight{K::yard_mating_flight};
         const auto ready=availability(g,flight);
-        button({x+half+px(3),y,half-px(3),px(31)},"Mating flight",flight,{},false,ready.allowed());
-        y+=px(38);
-        note(std::to_string(queen.stored_queens.raw())+" waiting. "+
-             (allowed.allowed() ? "Placing a queen switches to manual placement." : std::string(allowed.reason)+"."));
+        button({x,y,w,px(31)},"Mating flight",flight,{},false,ready.allowed());
+        y+=px(36);
         if (!ready.allowed()) note(ready.reason);
         else if (queen.flight_remaining) note("Mating flight in progress");
     }
@@ -119,6 +128,7 @@ int Builder::property_page(Box page) {
     std::ranges::stable_sort(colonies,[](const auto& a,const auto& b){return a.black>b.black;});
     for (const auto& p:colonies) {
         const Box row{x,y,w,px(31)};
+        page_rows.push_back(row);
         box(row,p.selected ? raised : night,p.selected ? amber : rule,4).action=Command{K::yard_select_patch,p.x,p.y};
         label({x+px(9),y,px(48),row.h},name(p),bone,14,Face::bold,true);
         label({x+px(64),y,px(58),row.h},p.current ? "You" : p.house ? "House" : "Yard",p.current ? blue : muted);

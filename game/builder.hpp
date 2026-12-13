@@ -17,6 +17,7 @@ struct Builder {
     Layout& out;
     bool tight;
     bool scrolling=false;
+    std::vector<Box> page_rows{}; // atomic rows at a scrolling page boundary
     int px(int n) const { return out.px(n); }
 
     Item& box(Box b, Pixel bg=clear, Pixel edge=clear, int r=0) {
@@ -47,6 +48,7 @@ struct Builder {
         const bool hover=enabled && b.contains(view.mouse_x,view.mouse_y+(scrolling ? view.scroll : 0));
         auto& item=box(b,!enabled ? rgb(0x25221e) : on ? bone : hover ? rgb(0x453c31) : flat ? clear : night,
                        !enabled || flat || on ? clear : rule,4);
+        item.padding=px(6);
         if (const auto* c=std::get_if<Command>(&action)) item.topic=guide_topic(*c);
         if (enabled) {
             item.action=action;
@@ -58,10 +60,16 @@ struct Builder {
             b.x+=gap;
             b.w-=gap;
         }
-        if (!s.empty()) label(b,s,color,14,on ? Face::bold : Face::medium);
+        if (!s.empty()) {
+            b.x+=px(6);
+            b.w-=2*px(6);
+            label(b,s,color,14,on ? Face::bold : Face::medium);
+        }
     }
     void keycap(Box b,std::string_view key) {
-        box(b,night,rule,3);
+        auto& cap=box(b,night,rule,3);
+        cap.padding=px(3);
+        cap.keycap=true;
         label(b,key,muted,13,Face::bold);
     }
     void keyed(Box b,const std::string& s,Action action,const std::string& key,bool on=false) {
@@ -69,7 +77,7 @@ struct Builder {
         const std::string display=key=="Return" ? "Enter" : key=="Escape" ? "Esc" : key;
         const int w=type.width({px(13),Face::bold},display)+px(12);
         keycap({b.right()-w-px(6),b.cy()-px(10),w,px(20)},display);
-        label({b.x,b.y,b.w-w-px(8),b.h},s,on ? night : bone,14,on ? Face::bold : Face::medium);
+        label({b.x+px(6),b.y,b.w-w-px(18),b.h},s,on ? night : bone,14,on ? Face::bold : Face::medium);
     }
     void interruption(const simant::Request&);
     void ambient();

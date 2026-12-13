@@ -148,6 +148,7 @@ int Builder::guide_page(Box page) {
         const char* names[]={"Workers","Soldiers","Males","New queens","Queens","Forage","Dig","Nurse"};
         const int values[]={status.workers.raw(),status.soldiers.raw(),status.males.raw(),status.young_queens.raw(),
                             status.queens.raw(),counts[0].raw(),counts[1].raw(),counts[2].raw()};
+        page_rows.push_back({x,y,w,px(88)});
         box({x,y,w,px(88)},night,rule,5);
         label({x+px(12),y+px(6),w-px(24),px(20)},"IN YOUR COLONY NOW",muted,14,Face::bold,true);
         const int span=w/(jobs ? 3 : 5);

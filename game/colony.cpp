@@ -86,7 +86,7 @@ void Builder::allocation_card(Box card,AllocationKind kind) {
     box(card,rgb(0x231e18),status.automatic ? rule : amber,6).topic=jobs ? 146 : 139;
     const Box inner=card.inset(px(10));
     label({inner.x,inner.y,px(96),px(24)},jobs ? "BEHAVIOR" : "CASTE",bone,15,Face::bold,true);
-    button({inner.right()-px(116),inner.y,px(50),px(24)},"Auto",Command{mode,1},{},status.automatic);
+    button({inner.right()-px(66)-px(50),inner.y,px(50),px(24)},"Auto",Command{mode,1},{},status.automatic);
     button({inner.right()-px(66),inner.y,px(66),px(24)},"Manual",Command{mode,0},{},!status.automatic);
     label({inner.x,inner.y+px(27),inner.w,px(18)},jobs ? "What your ants do with their day." :
           "What the queen's eggs grow into.",muted,14,Face::regular,true);
@@ -101,7 +101,7 @@ void Builder::allocation_card(Box card,AllocationKind kind) {
         const std::string actual=sum(now) ? "now "+std::to_string(percent(now,i))+"%" : "No ants yet";
         const int center=i==0 ? tri.cx() : i==1 ? tri.x : tri.right();
         const int y=i==0 ? tri.y-px(45) : tri.bottom()+px(8);
-        const int label_width=px(tight ? 124 : 150);
+        const int label_width=std::min(px(tight ? 124 : 150),card.w-w-px(4));
         const int x=center-label_width/2;
         label({x,y,label_width,px(19)},words[i]+" "+pc,colors[i],tight ? 14 : 16,Face::bold);
         label({x,y+px(19),label_width,px(17)},actual,muted,13,Face::regular);
@@ -112,15 +112,13 @@ void Builder::allocation_card(Box card,AllocationKind kind) {
         const int share=percent(v,best);
         name=(share>=99 ? "All " : share==50 ? "Half " : share>50 ? "Mostly " : "More ")+name;
         const int span=(inner.w-px(8))/3;
-        const Box preset{inner.x+static_cast<int>(i)*(span+px(4)),inner.bottom()-px(tight ? 56 : 43),span,px(tight ? 56 : 43)};
+        const Box preset{inner.x+static_cast<int>(i)*(span+px(4)),inner.bottom()-px(56),span,px(56)};
         const bool current=!status.automatic && status.preset.raw()==static_cast<int>(i);
         box(preset,preset.contains(view.mouse_x,view.mouse_y) ? raised : night,current ? amber : rule,4).action=
             Command{jobs ? K::behavior_preset : K::caste_preset,i16::wrap(i)};
-        if (tight) {
-            const auto space=name.find(' ');
-            label({preset.x,preset.y+px(3),span,px(18)},name.substr(0,space),bone,13,Face::bold);
-            label({preset.x,preset.y+px(20),span,px(18)},name.substr(space+1),bone,13,Face::bold);
-        } else label({preset.x,preset.y,span,preset.h-px(14)},name,bone,14,Face::bold);
+        const auto space=name.find(' ');
+        label({preset.x,preset.y+px(3),span,px(18)},name.substr(0,space),bone,13,Face::bold);
+        label({preset.x,preset.y+px(20),span,px(18)},name.substr(space+1),bone,13,Face::bold);
         int start=preset.x+px(5), acc=0;
         for (unsigned j=0;j<3;++j) {
             acc+=v[j];
@@ -139,9 +137,8 @@ int Builder::colony_page(Box page) {
     box({x+px(166),y+px(5),px(12),px(12)},night,bone,6);
     label({x+px(184),y,px(250),px(22)},"What the ants are doing now",bone,14,Face::medium,true);
     y+=px(32);
-    const int span=tight ? (w-px(10))/2 : w, h=px(tight ? 350 : 358);
+    const int span=(w-px(10))/2, h=px(tight ? 350 : 366);
     allocation_card({x,y,span,h},AllocationKind::behavior);
-    if (!tight) y+=h+px(10);
     allocation_card({x+w-span,y,span,h},AllocationKind::caste);
     y+=h+px(9);
     const auto black=colony_status(g,Side::black), other=colony_status(g,Side::red);
@@ -156,13 +153,14 @@ int Builder::colony_page(Box page) {
     const auto left=census(black), right=census(other);
     const int peak=std::max({1,*std::max_element(left.begin(),left.end()-1),*std::max_element(right.begin(),right.end()-1)});
     const char* names[]={"Brood","Workers","Soldiers","Males","New queens","Queens","Health, of 100"};
-    const int rows[]={0,2,6,4,8,12};
+    const int sprite_rows[]={0,2,6,4,8,12};
     const int topics[]={164,140,141,143,144,145,162};
     for (unsigned i=0;i<7;++i) {
+        page_rows.push_back({x,y,w,px(32)});
         box({x,y,w,px(32)}).topic=topics[i];
         label({page.cx()-px(56),y,px(112),px(32)},names[i],left[i] || right[i] ? bone : dim);
         for (bool enemy : {false,true}) {
-            if (i<6) sprite({enemy ? page.right()-px(32) : x,y,px(32),px(32)},rows[i],i==0 || i==5,enemy);
+            if (i<6) sprite({enemy ? page.right()-px(32) : x,y,px(32),px(32)},sprite_rows[i],i==0 || i==5,enemy);
             const int n=enemy ? right[i] : left[i];
             const auto color=enemy ? red : bone;
             const int margin=px(i==6 ? 0 : 33);

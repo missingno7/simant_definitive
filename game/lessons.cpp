@@ -80,19 +80,19 @@ void Builder::tutorial_dock() {
     box(bar,rgb(0x19232a),rgb(0x385363)).topic=171;
     const auto active=tutorial(g);
     const int n=out.lesson;
-    const int x=bar.x+px(18), right=bar.right()-px(148);
+    const int x=bar.x+px(18), right=bar.right()-px(272);
     const int done=n-1;
     const auto title=active ? std::string(chapter(n))+"     Lesson "+std::to_string(n)+" of 56" : "Tutorial complete";
     label({x,bar.y+px(7),px(240),px(23)},title,blue,16,Face::bold,true);
-    const int start=x+px(245), step=(right-start-px(150))/56;
+    const int start=x+px(245), step=(bar.right()-start-px(150))/56;
     for (int i=0;i<56;++i)
         box({start+i*step,bar.y+px(15),step-px(2),px(7)},i<done ? blue : i==done ? amber : rule);
     label({start+56*step,bar.y+px(7),px(142),px(23)},std::to_string(done)+" complete",muted);
     const int end=paragraph({x,bar.y+px(34),right-x,0},active ? text(*active) :
         "All 56 lessons complete. Explore the Guide or keep playing.",16);
     if (end>bar.bottom()) throw Fault("Tutorial instruction exceeds the lesson dock");
-    button({right+px(10),bar.y+px(10),px(124),px(30)},"All lessons",Panel::lessons,{},view.panel==Panel::lessons);
-    const Box action{right+px(10),bar.bottom()-px(40),px(124),px(30)};
+    button({right+px(10),bar.y+px(39),px(116),px(36)},"All lessons",Panel::lessons,{},view.panel==Panel::lessons);
+    const Box action{right+px(134),bar.y+px(39),px(124),px(36)};
     if (!active) button(action,"Strategy",Select{Select::article,171},{},true);
     else {
         const auto next=task(active->goal);
@@ -102,7 +102,8 @@ void Builder::tutorial_dock() {
             else button(action,next.label,next.command,{},active->given,active->given);
         } else if (active->goal==LessonGoal::change_behavior)
             button(action,"Colony",Panel::colony,{},view.panel==Panel::colony);
-        else label(action,active->goal==LessonGoal::advance ? "Reading" : "Try it now",amber);
+        else if (active->goal==LessonGoal::advance) label(action,"Reading",muted);
+        else button(action,"Try it now",Local::practice,{},true);
     }
 }
 
@@ -115,18 +116,18 @@ int Builder::lesson_page(Box page) {
             label({x,y,w,px(32)},chapter(i),blue,17,Face::bold,true);
             y+=px(36);
         }
-        const Box row{x,y,w,px(35)};
         const bool current=i==out.lesson;
-        box(row,view.lesson==i ? raised : night,current ? amber : rule,5).action=Select{Select::lesson,i};
-        label({x,y,px(44),row.h},std::to_string(i),current ? amber : muted);
-        std::string title=text(card);
-        for (auto& ch:title) if (static_cast<unsigned char>(ch)<32) ch=' ';
-        const int span=w-px(96);
-        label({x+px(45),y,span,row.h},fit(type,{px(14)},title,span),bone,14,Face::medium,true);
-        icon({row.right()-px(36),y,px(32),row.h},i<out.lesson ? Icon::check : current ? Icon::right : Icon::chevron,i<out.lesson ? green : current ? amber : muted);
-        y+=px(40);
+        const auto index=out.body.size();
+        box({x,y,w,0},view.lesson==i ? raised : night,current ? amber : rule,5).action=Select{Select::lesson,i};
+        const int end=paragraph({x+px(45),y+px(7),w-px(90),0},text(card),14);
+        auto& row=out.body[index].box;
+        row.h=end-y+px(7);
+        page_rows.push_back(row);
+        const int height=row.h;
+        label({x,y,px(44),height},std::to_string(i),current ? amber : muted);
+        icon({page.right()-px(36),y,px(32),height},i<out.lesson ? Icon::check : current ? Icon::right : Icon::chevron,i<out.lesson ? green : current ? amber : muted);
+        y+=height+px(5);
         if (view.lesson==i) {
-            y=paragraph({x+px(12),y+px(5),w-px(24),0},text(card),16)+px(12);
             if (i==11) {
                 // The shipped databases lack picture 17014 (inventory,
                 // lesson.11). This lesson describes the actual patch map.
@@ -139,11 +140,14 @@ int Builder::lesson_page(Box page) {
             } else if (card.illustration.key) {
                 const auto id=static_cast<resources::SignedWord>(card.illustration.key.raw());
                 const auto& art=std::get<resources::Picture>(session.renderer().ui(2,id)).image;
-                const int k=std::max(1,std::min(w/art.width,px(144)/art.height));
-                auto& item=box({page.cx()-art.width*k/2,y,art.width*k,art.height*k});
+                const int k=std::max(1,std::min({(w-px(20))/art.width,px(144)/art.height,out.zoom}));
+                y+=px(7);
+                const Box picture{page.cx()-art.width*k/2,y,art.width*k,art.height*k};
+                box(picture.inset(-px(7)),night,rule,5);
+                auto& item=box(picture);
                 item.magnification=k;
                 session.renderer().picture(item.picture.emplace(art.width,art.height).canvas(),0,0,id);
-                y+=art.height*k+px(14);
+                y+=art.height*k+px(19);
             }
         }
     }

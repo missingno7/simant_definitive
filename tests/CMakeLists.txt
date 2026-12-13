@@ -138,6 +138,9 @@ if(TARGET play_screen)
     target_link_libraries(test_game PRIVATE play_screen simant_oracle simant_audio)
     target_compile_definitions(test_game PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
     set_tests_properties(test_game PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME test_game_layout COMMAND "${Python3_EXECUTABLE}" -B
+        "${PROJECT_SOURCE_DIR}/tools/game_shots.py" --build-dir "${PROJECT_BINARY_DIR}" --layout)
+    set_tests_properties(test_game_layout PROPERTIES SKIP_RETURN_CODE 77)
     if(TARGET simant_game)
         add_test(NAME test_game_sdl COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/game_sdl.py" $<TARGET_FILE:simant_game>)

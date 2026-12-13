@@ -21,7 +21,7 @@ std::string grouped(int n) {
 }
 
 int Layout::reading(int x,int y) const {
-    if (samples && viewport.contains(x,y))
+    if (samples && visible.contains(x,y))
         for (auto b:charts) if (b.contains(x,y))
             return ((x-b.x)*(samples-1)+b.w/2)/(b.w-1);
     return -1;
@@ -78,21 +78,21 @@ int Builder::records_page(Box page) {
         for (int j=0;j<px(20);j+=run+px(3))
             box({left+j,top-px(1),std::min(run,px(20)-j),px(2)},colors[i]);
     };
-    int left=x;
+    const int stride=(w+px(6))/3;
     y+=px(30);
     for (int i=0;i<10;++i) {
         auto line=history_series(g,static_cast<Series>(i));
-        const int span=type.width({px(14)},names[static_cast<int>(line.series)])+px(62);
-        if (left+span>page.right()) { left=x; y+=px(32); }
+        const int span=stride-px(6), left=x+i%3*stride;
+        if (i && i%3==0) y+=px(32);
         const Box chip{left,y,span,px(26)};
+        page_rows.push_back(chip);
         const auto color=active(i) ? bone : muted;
         box(chip,chip.contains(view.mouse_x,view.mouse_y+view.scroll) ? rgb(0x453c31) : active(i) ? raised : panel,rule,4).action=Select{Select::series,i};
         box({left+px(6),y+px(6),px(14),px(14)},active(i) ? bone : night,muted,2);
         if (active(i)) icon({left+px(6),y+px(4),px(14),px(18)},Icon::check,night);
         swatch(left+px(26),chip.cy(),i);
-        label({left+px(51),y,span-px(54),chip.h},names[static_cast<int>(line.series)],color,14,Face::medium,true);
+        label({left+px(51),y,span-px(58),chip.h},names[static_cast<int>(line.series)],color,14,Face::medium,true);
         if (active(i)) selected.push_back(std::move(line));
-        left+=span+px(6);
     }
     label({page.right()-px(112),page.y,px(112),px(22)},std::to_string(selected.size())+" of 4 shown",bone);
     y+=px(40);
@@ -115,6 +115,7 @@ int Builder::records_page(Box page) {
             y+=px(28);
         }
         const int height=px(90)+static_cast<int>(selected.size())*px(24);
+        page_rows.push_back({x,y,w,px(75)});
         box({x,y,w,height},rgb(0x211c17),rule,6);
         label({x+px(14),y+px(8),px(210),px(20)},"AT THE MARKER",muted,14,Face::bold,true);
         const int back=n-cross-1;
@@ -122,6 +123,7 @@ int Builder::records_page(Box page) {
         for (int j=0;j<2;++j) label({page.right()-px(166-j*78),y+px(29),px(76),px(20)},j ? "now" : "then",muted);
         int row=y+px(51);
         for (const auto& line:selected) {
+            page_rows.push_back({x,row,w,px(24)});
             swatch(x+px(14),row+px(12),static_cast<int>(line.series));
             label({x+px(42),row,px(270),px(24)},names[static_cast<int>(line.series)],bone,15,Face::medium,true);
             for (int j=0;j<2;++j)
@@ -129,6 +131,7 @@ int Builder::records_page(Box page) {
                       (line.unit==Unit::percent ? "%" : ""),j ? muted : bone,16,Face::bold);
             row+=px(24);
         }
+        page_rows.push_back({x,row,w,height-(row-y)});
         label({x+px(14),row+px(5),w-px(28),px(22)},"Move the pointer over a chart to read another moment.",muted,14,Face::regular,true);
         y+=height+px(16);
     }
@@ -144,6 +147,7 @@ int Builder::score_block(Box page) {
         label({x,y,w,px(36)},"Experimental games have no score.",muted,18,Face::voice,true);
         return y+px(36);
     }
+    page_rows.push_back({x,y,w,px(60)});
     label({x,y,px(170),px(21)},"SCORE",muted,14,Face::bold,true);
     label({x+px(180),y,w-px(180),px(21)},out.title ? "RATING" : "RATING SO FAR",muted,14,Face::bold,true);
     label({x,y+px(22),px(170),px(38)},grouped(score.total.raw()),bone,34,Face::bold,true);
@@ -160,6 +164,7 @@ int Builder::score_block(Box page) {
         label({left,y,span,px(22)},j ? "UNIVERSE" : "COLONY",muted,14,Face::bold,true);
         for (int i=0;i<4;++i) {
             const int id=i+4*j, value=score.components[i16::wrap(id)].raw(), top=y+px(23+i*32);
+            page_rows.push_back({left,top,span,px(27)});
             label({left,top,span-px(64),px(20)},parts[id],bone,14,Face::regular,true);
             label({left+span-px(64),top,px(64),px(20)},std::to_string(value),bone);
             box({left,top+px(22),span,px(5)},night,clear,2);
@@ -186,7 +191,7 @@ void Builder::result_screen() {
     const int x=card.right()-px(26)-w;
     const Box left{card.x+px(20),card.y+px(28),x-card.x-px(44),height-px(56)};
     const int k=std::max(1,std::min((left.w-px(18))/source.width,(left.h-px(130))/source.height));
-    const int top=left.cy()-source.height*k/2-px(43);
+    const int top=card.cy()-px(300)+px(14);
     box({left.x,top-px(14),left.w,source.height*k+px(116)},night,rule,6);
     auto& illustration=box({left.cx()-source.width*k/2,top,source.width*k,source.height*k});
     illustration.magnification=k;
@@ -196,7 +201,16 @@ void Builder::result_screen() {
         const auto& sign=std::get<resources::Picture>(renderer.ui(2,1260)).image;
         renderer.picture(art.canvas(),source.width-sign.width-4,source.height-sign.height-4,1260);
     }
-    paragraph({left.x+px(28),illustration.box.bottom()+px(18),left.w-px(56),0},session.outcome().content.text,17);
+    const int caption_y=illustration.box.bottom()+px(18);
+    // Keep each wrapped line centred on the art, including short defeats.
+    const auto first=out.items.size();
+    paragraph({left.x+px(28),caption_y,left.w-px(56),0},session.outcome().content.text,17);
+    for (auto line=first;line<out.items.size();) {
+        auto end=line+1;
+        while (end<out.items.size() && out.items[end].box.y==out.items[line].box.y) ++end;
+        const int offset=left.cx()-(out.items[line].box.x+out.items[end-1].box.right())/2;
+        for (;line<end;++line) out.items[line].box.x+=offset;
+    }
     int y=card.cy()-px(300);
     label({x,y,w,px(25)},state.name.text+(victory ? "    VICTORY" : "    DEFEAT"),
           victory ? amber : red,18,Face::bold,true);

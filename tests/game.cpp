@@ -268,16 +268,28 @@ void property(const Assets& assets,Type& type) {
             CHECK(l.modal);
             if (r.kind==R::relocate) {
                 CHECK(std::holds_alternative<Local>(l.shortcut("Escape")));
+                if (r.choices.size()==1) {
+                    CHECK(std::get<Command>(l.shortcut("Return")).kind==K::yard_relocate_after_death);
+                    apply_action(s,v,l,l.shortcut("Escape"));
+                    CHECK(v.destination==-1);
+                    const auto picker=layout(type,s,v);
+                    CHECK(std::holds_alternative<Local>(picker.shortcut("Return")));
+                }
                 for (const auto& choice:r.choices) {
                     const auto cmd=choice.command;
-                    const int x=l.yard_art.x+(177+28*cmd.value.raw()-10*cmd.y.raw())*l.yard_scale;
-                    const int y=l.yard_art.y+(70+10*cmd.y.raw())*l.yard_scale;
+                    const int x=l.yard_x(177+28*cmd.value.raw()-10*cmd.y.raw());
+                    const int y=l.yard_y(70+10*cmd.y.raw());
                     const auto action=std::get<Command>(l.click(x,y));
                     CHECK(action.kind==K::yard_relocate_after_death && action.value==cmd.value && action.y==cmd.y);
                 }
                 moved=true;
             }
             if (r.kind==R::death) death=true;
+            if (r.kind==R::save_changes) {
+                CHECK(l.backdrop!=nullptr);
+                CHECK(r.meaning(std::get<Command>(l.shortcut("Return")))==simant::Answer::save);
+                CHECK(r.meaning(std::get<Command>(l.shortcut("Escape")))==simant::Answer::cancel);
+            }
             if (v.width==1280) CHECK(!draw(assets,s,l).flatten().pixels.empty());
         }
         if (r.kind==R::save_changes) return r.choice(simant::Answer::cancel).command;
@@ -296,9 +308,11 @@ void property(const Assets& assets,Type& type) {
         const auto l=layout(type,s,v);
         bounds(l);
         CHECK(l.yard && l.dock.w && l.yard_art.right()<=l.dock.x);
+        CHECK(l.yard_art.y==l.world.y+l.px(58));
+        CHECK(l.yard_art.w>=l.dock.x-l.px(33) || l.yard_art.h>=l.world.h-l.px(133));
         for (int x=0;x<12;++x) for (int y=0;y<16;++y) {
-            const auto pos=std::get<Command>(l.click(l.yard_art.x+(177+28*x-10*y)*l.yard_scale,
-                                                     l.yard_art.y+(70+10*y)*l.yard_scale));
+            const auto pos=std::get<Command>(l.click(l.yard_x(177+28*x-10*y),
+                                                     l.yard_y(70+10*y)));
             CHECK(pos.kind==K::yard_select_patch && pos.value.raw()==x && pos.y.raw()==y);
         }
     }
@@ -359,6 +373,18 @@ void inspect(const Assets& assets,Type& type) {
 void input(const Assets& assets,Type& type) {
     Session s(assets,mode_number("quick"),234);
     const auto& g=s.game();
+    View focus=sizes[0];
+    for (auto k:{"L","R","G","M"}) {
+        const auto before=layout(type,s,focus);
+        apply_action(s,focus,before,before.shortcut("F6"));
+        const auto l=layout(type,s,focus);
+        CHECK(l.focus.w && l.top.contains(l.focus) && !l.hint.empty() && l.hint_key==k);
+        CHECK(l.shortcut("Return").index()==l.shortcut(k).index());
+        View hover=sizes[0];
+        hover.mouse_x=l.focus.cx();
+        hover.mouse_y=l.focus.cy();
+        CHECK(layout(type,s,hover).hint==l.hint);
+    }
     auto key=[&](std::string_view k) {
         auto a=layout(type,s,sizes[0]).shortcut(k);
         CHECK(std::holds_alternative<Command>(a));
@@ -423,6 +449,10 @@ void panels(const Assets& assets,Type& type) {
             bounds(l);
             CHECK(l.dock.w && l.world.contains(l.dock) && l.dock.contains(l.viewport));
             CHECK(!l.body.empty());
+            if (v.panel==Panel::colony) {
+                CHECK(l.triangles[0].y==l.triangles[1].y && !intersects(l.triangles[0],l.triangles[1]));
+                if (v.width==3840) CHECK(!l.limit);
+            }
             if (v.width==1280 && (v.panel==Panel::colony || v.panel==Panel::records)) CHECK(l.limit>0 && l.thumb.h>0);
             std::vector<Box> labels;
             for (const auto& item:l.body) {

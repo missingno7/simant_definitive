@@ -71,7 +71,7 @@ bool in_yard(const Game&);
 int mode_number(std::string_view);
 void script(Session&, int passes);
 
-enum class Local { none, help, zoom_in, zoom_out, sound, fold_previews, fold_map, choose_scent, find, cycle_scent, close_inspection, again, choose, quit };
+enum class Local { none, focus_next, practice, back_to_map, help, zoom_in, zoom_out, sound, fold_previews, fold_map, choose_scent, find, cycle_scent, close_inspection, again, choose, quit };
 enum class Panel { closed, colony, records, messages, guide, pause, load, settings, credits, property, lessons };
 struct Select {
     enum Kind { lesson, scroll, series, article, definition, previous, message, show, filter, clear_log, scent, locate } kind;
@@ -117,9 +117,10 @@ struct View {
     std::array<std::optional<bool>,6> options{};
     bool quit=false, help=false, pinned=false, quit_after_save=false;
     const simant::Request* prompt=nullptr;
-    std::string help_message{};
+    std::string help_message{}, focus_key{};
     bool warnings=false;
     int selected=-1, lesson=0;
+    std::optional<int> destination{}; // unset offers a sole survivor, -1 returns to the map
     std::optional<simant::Anchor> location{};
     std::optional<Inspection> inspection{};
     std::optional<Command> preview{};
@@ -137,21 +138,28 @@ struct Item {
     std::optional<Image> picture{};
     int magnification=1;
     std::optional<int> topic{};
+    bool keycap{};
+    int padding{}; // horizontal text inset for framed controls, including disabled ones
 };
 struct Layout {
     Box screen, top, world, strip;
+    std::unique_ptr<Layout> backdrop{};
     int scale, zoom, left, top_pixel;
     bool yard, title, modal;
     Box portrait{}, menu{}, pointed{}, yard_art{};
-    int yard_scale{}, lesson{};
+    int yard_x(int x) const { return yard_art.x+(x*yard_art.w+256)/513; }
+    int yard_y(int y) const { return yard_art.y+(y*yard_art.h+113)/226; }
+    int lesson{};
     Box lesson_bar{}, notice{};
+    std::optional<simant::Point> yard_hover{};
     std::optional<Command> map_choice{};
     std::optional<simant::Point> patch(int x,int y) const;
     std::vector<Item> items{}, body{};
-    Box dock{}, viewport{}, rail{}, thumb{};
+    Box dock{}, viewport{}, visible{}, rail{}, thumb{};
     int offset{}, limit{};
     std::array<Box,2> triangles{}, charts{};
     std::string hint{}, hint_key{};
+    Box focus{};
     Pixel danger=clear;
     int samples{}, scent{};
     std::optional<Field> field{};

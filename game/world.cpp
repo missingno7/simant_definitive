@@ -1,4 +1,4 @@
-#include "play.hpp"
+#include "builder.hpp"
 
 #include <algorithm>
 
@@ -101,15 +101,61 @@ scene::DrawList local(const Game& g, i16 plane, int x, int y, int w, int h) {
 void landscape(Layers& frame, const Layout& l, const Game& g, const render::Renderer& renderer, Draw& hud) {
     const auto v=logical_view(g);
     if (l.yard) {
-        frame.zoom=l.yard_scale;
-        frame.world=Image(513,226,rgb(0x14110e));
-        frame.x=l.yard_art.x;
-        frame.y=l.yard_art.y;
-        auto mode=v.yard_mode;
-        if (l.modal) mode=0;
-        auto yard=scene::yard_overview(g,mode);
-        std::erase_if(yard.entries,[](const scene::Entry& e) { return e.layer==scene::Layer::ribbon || e.layer==scene::Layer::balloon; });
-        renderer.draw(frame.world.canvas(),yard.entries,{render::Space::yard});
+        const auto art=l.yard_art;
+        frame.zoom=1;
+        frame.x=art.x;
+        frame.y=art.y;
+        const int mode=l.modal ? 0 : v.yard_mode.raw();
+        // The DOS strategic strips begin below a message slot and include
+        // part of its right border. Use the actual property as the base.
+        auto yard=scene::yard_overview(g,i16::wrap(mode==1 ? 1 : 0));
+        std::erase_if(yard.entries,[mode](const scene::Entry& e) {
+            return e.layer==scene::Layer::ribbon || e.layer==scene::Layer::balloon ||
+                   e.layer==scene::Layer::cursor || (mode>=2 && e.layer!=scene::Layer::terrain);
+        });
+        Image source(513,226,night);
+        renderer.draw(source.canvas(),yard.entries,{render::Space::yard});
+        frame.world=Image(art.w,art.h);
+        for (int j=0;j<art.h;++j) for (int i=0;i<art.w;++i)
+            frame.world.pixels[std::size_t(j*art.w+i)]=
+                source.pixels[std::size_t((j*226/art.h)*513+i*513/art.w)];
+        auto map=hud.clipped(art);
+        if (mode>=2) map.rect(art,rgb(0x100f09,150));
+        const auto patches=overview(g);
+        for (const auto& column:patches) for (const auto& p:column) {
+            const bool hover=l.yard_hover && (*l.yard_hover)[0]==p.x && (*l.yard_hover)[1]==p.y;
+            const int a=169+28*p.x.raw()-10*p.y.raw(), b=67+10*p.y.raw();
+            const int top=l.yard_y(b),h=l.yard_y(b+8)-top,w=l.yard_x(a+25)-l.yard_x(a);
+            const int line=std::max(l.px(2),h/6);
+            const auto ink=p.current ? blue : p.selected && !l.modal ? amber : clear;
+            if (mode>=2 || hover || ink.a) for (int j=0;j<h;++j) {
+                const int x=l.yard_x(a)-j;
+                if (mode>=2) map.rect({x,top+j,w,1},rgb(0xd0caad,52));
+                if (!ink.a && !hover) continue;
+                const int edge=std::min(j,h-1-j);
+                auto outline=[&](Pixel color,int stroke) {
+                    if (edge<stroke) map.rect({x,top+j,w,1},color);
+                    else {
+                        map.rect({x,top+j,stroke,1},color);
+                        map.rect({x+w-stroke,top+j,stroke,1},color);
+                    }
+                };
+                if (ink.a) outline(ink,line+1);
+                if (hover) outline(bone,ink.a ? 1 : line);
+            }
+            if (mode<2) continue;
+            for (bool enemy:{false,true}) {
+                const int strength=enemy ? p.red.raw() : p.black.raw();
+                if (!strength) continue;
+                const int size=h-2;
+                const int cx=l.yard_x(a+(p.red && p.black ? (enemy ? 14 : 5) : 9));
+                const int height=mode==2 ? size : size+strength*h/255;
+                Box marker{cx-size/2,top+h-1-height,size,height};
+                const int radius=mode==2 ? size/2 : l.px(2);
+                map.rect(marker,enemy ? red : rgb(0x080808),radius);
+                map.rect(marker,bone,radius,l.px(1));
+            }
+        }
         return;
     }
     const int size=16*l.zoom;
@@ -148,7 +194,8 @@ void portrait(Draw& d,const Layout& l,const Game& g,const render::Renderer& rend
 }
 
 Layers draw(const Assets& assets, const Session& session, const Layout& l) {
-    Layers frame{Image(1,1),Image(l.screen.w,l.screen.h),l.world,0,0,l.zoom};
+    auto frame=l.backdrop ? draw(assets,session,*l.backdrop) :
+        Layers{Image(1,1),Image(l.screen.w,l.screen.h),l.world,0,0,l.zoom};
     Draw d(frame.overlay.canvas());
     auto hud=d.clipped(l.world);
     if (l.yard) {
@@ -159,7 +206,7 @@ Layers draw(const Assets& assets, const Session& session, const Layout& l) {
         hud.rect({0,a.y,a.x,a.h},bg);
         hud.rect({a.right(),a.y,l.world.right()-a.right(),a.h},bg);
     }
-    if (!l.title) landscape(frame,l,session.game(),assets.renderer,hud);
+    if (!l.title && !l.backdrop) landscape(frame,l,session.game(),assets.renderer,hud);
     const int fade=l.px(16);
     hud.gradient({0,l.world.y,l.world.w,fade},rgb(0,75),clear);
     hud.gradient({0,l.world.bottom()-fade,l.world.w,fade},clear,rgb(0,75));
@@ -194,14 +241,14 @@ Layers draw(const Assets& assets, const Session& session, const Layout& l) {
         if (item.picture) painter.image(item.box.x,item.box.y,*item.picture,item.magnification);
     };
     for (const auto& item:l.items) paint(d,item);
-    auto clipped=d.clipped(l.viewport);
+    auto clipped=d.clipped(l.visible);
     for (const auto& item:l.body) paint(clipped,item);
     if (l.limit) {
         const int h=l.px(22);
         const auto vp=l.viewport;
         const auto shade=rgb(0x1f1b16);
         if (l.offset) clipped.gradient({vp.x,vp.y,vp.w,h},shade,clear);
-        if (l.offset<l.limit) clipped.gradient({vp.x,vp.bottom()-h,vp.w,h},clear,shade);
+
     }
     portrait(d,l,session.game(),assets.renderer);
     return frame;

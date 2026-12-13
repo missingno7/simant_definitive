@@ -89,7 +89,9 @@ int Builder::messages_page(Box page) {
         const int header=px(split==text.npos ? 40 : 60);
         const int height=header+(selected ? px(110) : 0);
         const Box row{x,y,w,height};
-        box(row,selected ? raised : panel,selected ? muted : rule,5).action=Select{Select::message,index};
+        page_rows.push_back(row);
+        box(row,selected ? raised : panel,selected ? muted : rule,5);
+        box({x,y,w,header}).action=Select{Select::message,index};
         label({x+px(4),y,px(37),header},std::to_string(number),muted,13);
         box({x+px(45),y+header/2-px(5),px(10),px(10)},colony ? night : accent,accent,5);
         label({x+px(62),y,px(62),header},who,accent,14,Face::bold,true);

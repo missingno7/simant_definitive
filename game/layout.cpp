@@ -98,12 +98,15 @@ void Builder::top() {
     button(take(icons ? 36 : 93),icons ? "" : "Records",Panel::records,"R",view.panel==Panel::records,true,Icon::records,true);
     if (introduced(13)) button(take(icons ? 36 : 109),icons ? "" : "Messages",Panel::messages,"L",view.panel==Panel::messages,true,Icon::messages,true);
     for (const auto& item:out.items) {
-        if (!item.box.contains(view.mouse_x,view.mouse_y)) continue;
+        if (!view.focus_key.empty()) {
+            if (item.key!=view.focus_key) continue;
+            out.focus=item.box;
+        } else if (!item.box.contains(view.mouse_x,view.mouse_y)) continue;
         if (const auto* p=std::get_if<Panel>(&item.action)) {
             out.hint=*p==Panel::messages ? "Messages" : *p==Panel::records ? "Records" :
                      *p==Panel::guide ? "Field guide" : "Pause and open the menu";
         } else if (const auto* a=std::get_if<Local>(&item.action); a && *a==Local::sound)
-            out.hint=audible ? "Mute music and effects" : "Enable music and effects";
+            out.hint=audible ? "Sound on   Mute music and effects" : "Sound off   Enable music and effects";
         else if (const auto* c=std::get_if<Command>(&item.action); c && c->kind==K::pause)
             out.hint=state.paused ? "Resume" : "Pause";
         else continue;
@@ -121,7 +124,7 @@ void Builder::top() {
     const auto warning=session.warning();
     const int width=right-left-px(6);
     if (!warning) {
-        label({left,mid-px(13),width,px(26)},tight ? "All quiet" : "Nothing needs you right now",
+        label({left,mid-px(13),width,px(26)},"All quiet",
               muted,16,Face::voice);
         return;
     }
@@ -145,7 +148,8 @@ void Builder::colony(int left) {
     const int w=std::min(right-left,px(wide ? 592 : 374));
     int x=right-w;
     const Box summary{x,y-px(22),w,px(44)};
-    box(summary,raised,rule,6).action=Panel::colony;
+    box(summary,raised,rule,6);
+    box({x,y-px(22),w-px(wide ? 92 : 64),px(44)}).action=Panel::colony;
     if (summary.contains(view.mouse_x,view.mouse_y)) {
         out.hint_key="Tab";
         out.hint="Change behavior and caste targets or compare both colonies.";
@@ -168,7 +172,7 @@ void Builder::colony(int left) {
         const auto a=allocation(g,kind);
         const bool activity=kind==AllocationKind::behavior;
         const char* jobs[]={"Forage","Dig","Nest"};
-        const char* castes[]={"Reproductive","Worker","Soldier"};
+        const char* castes[]={"Breeders","Worker","Soldier"};
         int best=0;
         for (int i=1;i<3;++i) if (a.shares[i16::wrap(i)]>a.shares[i16::wrap(best)]) best=i;
         const int pc=(a.shares[i16::wrap(best)].raw()*100+32767)/65535;
@@ -183,9 +187,9 @@ void Builder::colony(int left) {
             tri.ay=(65535-a.shares[0].raw())*tri.box.h/65535;
             tx+=px(39);
             const auto title=std::string(activity ? "Behavior" : "Caste")+(a.automatic ? " auto" : "");
-            label({tx,y-px(17),section-(tx-x),px(17)},title,muted,14,Face::regular,true).topic=activity ? 146 : 139;
+            label({tx,y-px(17),section-(tx-x)-px(6),px(17)},title,muted,14,Face::regular,true).topic=activity ? 146 : 139;
         }
-        label({tx,y+(wide ? 0 : activity ? -px(17) : 0),section-(tx-x),px(17)},desc,
+        label({tx,y+(wide ? 0 : activity ? -px(17) : 0),section-(tx-x)-px(6),px(17)},desc,
               activity ? green : bone,14,Face::bold,true).topic=activity ? 146 : 139;
         if (wide) x+=section;
     }
@@ -266,18 +270,20 @@ void Builder::strip(const PlayerStatus& p) {
     icon({fol.x+px(4),fol.y,px(22),fol.h},Icon::brackets,fc);
     label({fol.x+px(24),fol.y,fol.w-px(27),fol.h},
           std::to_string(p.followers.raw())+(p.followers==1 ? " follower" : " followers"),fc,14,Face::bold);
+    const bool hints=out.scale>100 || !tight;
     auto order=[&](int w,std::string title_,std::string key,Command cmd,bool on=false,bool enable=true) {
         const auto admission=availability(g,cmd);
         const bool enabled=enable && admission.allowed();
-        auto b=take(w+(tight ? 0 : 12),26,-8);
+        auto b=take(w+(tight ? 0 : 12),hints ? 26 : 30,hints ? -8 : 0);
         const bool hover=enabled && b.contains(view.mouse_x,view.mouse_y);
         auto& item=box(b,!enabled ? rgb(0x25221e) : on ? amber : hover ? rgb(0x493f31) : raised,enabled ? rule : clear,4);
+        item.padding=px(4);
         item.topic=guide_topic(cmd);
         if (enabled) { item.action=cmd; item.key=key; }
-        label(b,title_,!enabled ? dim : on ? night : bone,14,Face::bold);
+        label({b.x+px(4),b.y,b.w-2*px(4),b.h},title_,!enabled ? dim : on ? night : bone,14,Face::bold);
         const int kw=std::max(px(18),type.width({px(12)},key)+px(7));
         const Box cap{b.cx()-kw/2,b.bottom()+px(2),kw,px(16)};
-        if (Box{b.x,b.y,b.w,cap.bottom()-b.y}.contains(view.mouse_x,view.mouse_y)) {
+        if (b.contains(view.mouse_x,view.mouse_y) || (hints && cap.contains(view.mouse_x,view.mouse_y))) {
             if (!admission.allowed()) out.hint=std::string(admission.reason);
             else if (!enable) out.hint=cmd.kind==K::release ? "No followers to release. Recruit ants first." :
                                                              "Alarm scent can only be laid on the surface.";
@@ -289,15 +295,17 @@ void Builder::strip(const PlayerStatus& p) {
             else out.hint=on ? "Cancel the exchange." : "Choose another ant to exchange lives with.";
             out.hint_key=key;
         }
-        box(cap,night,rule,3).topic=guide_topic(cmd);
-        label(cap,key,enabled ? muted : dim,12);
+        if (hints) {
+            box(cap,night,rule,3).topic=guide_topic(cmd);
+            label(cap,key,enabled ? muted : dim,12);
+        }
         x+=px(tight ? 4 : 6);
     };
-    label(take(tight ? 66 : 82,20,-8),"RECRUIT",muted,13,Face::bold);
+    label(take(tight ? 66 : 82,20,hints ? -8 : 0),"RECRUIT",muted,13,Face::bold);
     order(34,"+5","1",{K::recruit,5});
     order(39,"+10","2",{K::recruit,10});
     order(52,"All","Shift 2",{K::recruit,1000});
-    label(take(tight ? 66 : 82,20,-8),"RELEASE",muted,13,Face::bold);
+    label(take(tight ? 66 : 82,20,hints ? -8 : 0),"RELEASE",muted,13,Face::bold);
     order(44,"Half","3",{K::release,0},false,p.followers!=0);
     order(36,"All","4",{K::release,1},false,p.followers!=0);
     x+=px(5);
@@ -378,7 +386,7 @@ Action Layout::click(int x,int y) const {
         }
         return {};
     };
-    if (viewport.contains(x,y)) {
+    if (visible.contains(x,y)) {
         for (int i=0;i<2;++i) {
             if (auto c=drag(i,x,y)) return *c;
         }
@@ -400,6 +408,8 @@ Action Layout::shortcut(std::string_view key) const {
         for (const auto& i:items) if (!i.key.empty() && key==i.key) return i.action;
         return {};
     }
+    if (key=="F6" && !title) return Local::focus_next;
+    if (key=="Return" && focus.w) return click(focus.cx(),focus.cy());
     if (key=="Shift F1" && !title) return Local::help;
     if (key=="S" && (!lesson || lesson>=27) && !yard && !title) return Local::cycle_scent;
     if (key=="0" && !title) return Select{Select::article,139};
@@ -419,6 +429,12 @@ Layout layout(Type& type,const Session& session,const View& view) {
         l.world=l.screen;
         l.zoom=1;
         Builder builder{type,session,g,view,l,tight};
+        if (view.prompt->kind==RequestKind::save_changes) {
+            auto behind=view;
+            behind.prompt=nullptr;
+            behind.mouse_x=behind.mouse_y=-1;
+            l.backdrop=std::make_unique<Layout>(layout(type,session,behind));
+        }
         builder.interruption(*view.prompt);
         return l;
     }
@@ -481,7 +497,7 @@ Layout layout(Type& type,const Session& session,const View& view) {
         Box zoom{x,y,l.px(92),l.px(28)};
         b.box(zoom,panel,rule,5);
         b.button({x,y,l.px(28),zoom.h},"",Local::zoom_out,{},false,l.zoom>min_zoom,Icon::minus,true);
-        b.label({x+l.px(28),y,l.px(36),zoom.h},std::to_string(l.zoom)+"x");
+        b.label({x+l.px(28),y,l.px(36),zoom.h},std::to_string(l.zoom)+"\xc3\x97");
         b.button({zoom.right()-l.px(28),y,l.px(28),zoom.h},"",Local::zoom_in,{},false,l.zoom<10,Icon::plus,true);
         Box back;
         if (p.control!=PlayerStatus::Control::experimental) {
@@ -504,13 +520,15 @@ Layout layout(Type& type,const Session& session,const View& view) {
         b.ambient();
         if (view.inspection) b.inspect_card();
         if ((!view.help || view.pinned) && !zoom.contains(view.mouse_x,view.mouse_y) && !back.contains(view.mouse_x,view.mouse_y)) b.pointer();
+        if (b.introduced(10)) b.markers(session.plane_scene(1));
     }
+    if (l.focus.w) b.box(l.focus,clear,amber,4);
     if (!l.hint.empty()) {
         const int room=l.right_edge()-l.px(20)-(l.overview.w ? l.overview.w+l.px(12) : 0);
         const int key=l.hint_key.empty() ? 0 : type.width({l.px(13),Face::bold},l.hint_key)+l.px(20);
         const int w=std::min(room,type.width({l.px(15)},l.hint)+key+l.px(26));
-        const int left=std::clamp(view.mouse_x-w/2,l.px(10),room-w+l.px(10));
-        const Box tip{left,l.world.bottom()-l.px(84),w,l.px(34)};
+        const int left=std::clamp((l.focus.w ? l.focus.cx() : view.mouse_x)-w/2,l.px(10),room-w+l.px(10));
+        const Box tip{left,l.focus.w || l.top.contains(view.mouse_x,view.mouse_y) ? l.world.y+l.px(12) : l.world.bottom()-l.px(84),w,l.px(34)};
         b.box(tip,bone,night,6).shadow=l.px(6);
         if (key) b.keycap({left+l.px(8),tip.cy()-l.px(11),key-l.px(6),l.px(22)},l.hint_key);
         b.label({left+key,tip.y,w-key,tip.h},fit(type,{l.px(15)},l.hint,w-key-l.px(10)),night,15);

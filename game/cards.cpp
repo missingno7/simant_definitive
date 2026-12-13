@@ -172,7 +172,7 @@ void Builder::markers(const scene::DrawList& surface) {
         if (overlaps(last,target) || overlaps(you,target))
             target.y+=target.cy()<area.cy() ? px(36) : -px(36);
         if (overlaps(you,target) || overlaps(out.overview,target) || overlaps(out.previews,target) ||
-            overlaps(last,target) || overlaps(out.menu,target)) return;
+            overlaps(last,target) || overlaps(out.menu,target) || overlaps(out.notice,target) || overlaps(out.inspection,target)) return;
         box(target,rgb(0x14110e,238),rule,6).action=action;
         icon({target.x,target.y,px(26),target.h},horizontal ? dx<0 ? Icon::left : Icon::right :
              dy<0 ? Icon::up : Icon::down,color);
@@ -246,7 +246,7 @@ void Builder::cards() {
     const int top=y;
     if (!introduced(10)) return;
     const auto& surface=session.plane_scene(1);
-    if (out.dock.w) { markers(surface); return; }
+    if (out.dock.w) return;
     const int food=static_cast<int>(std::ranges::count_if(surface,[](const auto& e){ return e.ground && e.ground->food; }));
     if (introduced(20)) {
         for (int plane=1;plane<=3;++plane) {
@@ -263,6 +263,5 @@ void Builder::cards() {
     out.overview={edge-w,out.world.bottom()-px(12)-h,w,h};
     if (view.overview) overview_card(out.overview,surface,food);
     else button(out.overview,"Overview map",Local::fold_map,{},false,true,Icon::plus);
-    markers(surface);
 }
 } // namespace play

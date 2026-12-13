@@ -8,6 +8,46 @@ namespace {
 using namespace play;
 using namespace simant;
 
+// Exercise the exact layouts used for review, including the synchronous
+// prompts. Inline links own their text. Framed controls also own the runs
+// drawn over them, including key hints and disabled labels.
+void check_layout(const Layout& l) {
+    auto describe=[](Box b) {
+        return std::to_string(b.x)+","+std::to_string(b.y)+" "+std::to_string(b.w)+"x"+std::to_string(b.h);
+    };
+    auto overlap=[](Box a,Box b) {
+        return a.x<b.right() && b.x<a.right() && a.y<b.bottom() && b.y<a.bottom();
+    };
+    auto check=[&](const std::vector<Item>& items) {
+        std::vector<Box> controls;
+        for (const auto& item:items) {
+            const auto* local=std::get_if<Local>(&item.action);
+            const bool active=!local || *local!=Local::none;
+            if (!active && !item.padding) continue;
+            const auto b=item.box;
+            if (!item.keycap) {
+                for (auto sibling:controls) if (overlap(b,sibling))
+                    throw Fault("Overlapping controls "+describe(b)+" and "+describe(sibling));
+                controls.push_back(b);
+            }
+            if (item.label.width) continue;
+            const int pad=item.padding ? item.padding : l.px(4);
+            const Box inner{b.x+pad,b.y+l.px(2),b.w-2*pad,b.h-2*l.px(2)};
+            for (const auto& run:items) if (run.label.width) {
+                const auto& mask=run.label;
+                const Box ink{run.box.cx()-mask.width/2,mask.top(run.box.cy()),mask.width,mask.height};
+                if (overlap(ink,b) && !inner.contains(ink))
+                    throw Fault("Text "+describe(ink)+" violates padding in "+describe(b));
+            }
+        }
+    };
+    for (const auto& item:l.body)
+        if (item.box.x<l.viewport.x || item.box.right()>l.viewport.right())
+            throw Fault("Panel item outside viewport "+describe(item.box));
+    check(l.items);
+    check(l.body);
+}
+
 struct Review {
     Type& type;
     const Assets& assets;
@@ -16,7 +56,7 @@ struct Review {
     std::string filter;
 
     void capture(const std::string& name,play::View state,std::optional<scene::Position> point={}) {
-        if (!filter.empty() && filter!=name) return;
+        if (!filter.empty() && filter!="--layout" && filter!=name) return;
         const auto& g=session.game();
         if (session.choosing()) std::cout<<name<<" at game selection"<<std::endl;
         else std::cout << name << " after " << progress(g).elapsed_steps.raw()
@@ -31,11 +71,23 @@ struct Review {
                 const auto cell=layout(type,session,v).cell(point->x.raw(),point->y.raw());
                 v.mouse_x=cell.cx();
                 v.mouse_y=cell.cy();
+            } else if (name=="focus" || name=="hover") {
+                const auto bar=layout(type,session,v);
+                apply_action(session,v,bar,bar.shortcut("F6"));
+                if (name=="hover") {
+                    const auto icon=layout(type,session,v).focus;
+                    v.focus_key.clear();
+                    v.mouse_x=icon.cx();
+                    v.mouse_y=icon.cy();
+                }
             } else if (v.panel==Panel::closed && v.chooser==Local::none) {
                 v.mouse_x=v.width*3/5;
                 v.mouse_y=v.height*2/5;
             }
             const auto l=layout(type,session,v);
+            try { check_layout(l); }
+            catch (const Fault& e) { throw Fault(name+" "+std::to_string(v.width)+": "+e.what()); }
+            if (filter=="--layout") continue;
             auto frame=draw(assets,session,l).flatten();
             const auto path=directory/(name+"-"+std::to_string(v.width)+"x"+std::to_string(v.height)+".rgba");
             std::ofstream out(path,std::ios::binary);
@@ -110,7 +162,7 @@ struct Review {
         apply_action(session,v,layout(type,session,v),Local::help);
         capture("help",v);
         apply_action(session,v,layout(type,session,v),Local::help);
-        if (filter.empty() || filter=="saves" || filter=="menu") {
+        if (filter.empty() || filter=="--layout" || filter=="saves" || filter=="menu") {
             session.archive.directory=directory/"saves";
             open("P");
             session.save_as("First expedition");
@@ -124,11 +176,70 @@ struct Review {
         }
     }
 
+    void founding() {
+        // Opening orders from full-founding-flight. Raise reproductives,
+        // launch successive flights and place only queens that return.
+        const auto& g=session.game();
+        session.issue({K::speed,3});
+        for (int step=0;step<2400;++step) {
+            if (step==1) session.issue({K::pick_up,31,33,Window::other,i16{1}});
+            if (step==6) session.issue({K::plane,2});
+            if (step==7) session.issue({K::dig,33,11,Window::other,i16{2}});
+            if (step==30) session.issue({K::dig,29,12,Window::other,i16{2}});
+            if (step==55) session.issue({K::queen_become_worker});
+            if (step==86) {
+                Command produce{K::caste_weights};
+                produce.weights[0]=65535;
+                session.issue(produce);
+            }
+            if (step==360) session.issue({K::yard_mode,2});
+            if (step>=730 && (step-730)%210==0 && availability(g,{K::yard_mating_flight}).allowed())
+                session.issue({K::yard_mating_flight});
+            if (step>=730 && colony_status(g,Side::black).stored_queens) {
+                for (auto target:{Command{K::yard_place_queen,8,5},Command{K::yard_place_queen,9,10},
+                                  Command{K::yard_place_queen,10,7}}) {
+                    const auto p=overview(g)[target.value][target.y];
+                    if (p.black || p.red || !availability(g,target).allowed()) continue;
+                    session.issue(target);
+                    session.issue({K::yard_select_patch,p.x,p.y});
+                    break;
+                }
+            }
+            if (progress(g).black_colonies>=4) {
+                capture("full",play::View{1280,720});
+                return;
+            }
+            if (!session.pass()) throw Fault("Decision during colony founding");
+            session.audio();
+        }
+        throw Fault("Mating flights did not establish four colonies");
+    }
+
+    void forage() {
+        // Continue the scripted return trip until the load and trail
+        // are both visible. A new camera never supplies a game input.
+        session.issue({K::speed,3});
+        for (int pass=0;pass<40;++pass) {
+            if (!session.pass()) throw Fault("Decision while carrying food");
+            session.audio();
+            const auto& g=session.game();
+            const auto p=player_status(g);
+            if (pass<3 || p.plane!=1 || p.body.load!=scene::Load::food ||
+                inspect_cell(g,1,p.x,p.y).black_trail<30) continue;
+            play::View v{1280,720};
+            v.scent=2;
+            v.zoom=6;
+            v.location=Anchor{Anchor::Kind::player,1,p.x,p.y};
+            capture("forage",v,scene::Position{p.x,p.y});
+            return;
+        }
+        throw Fault("Did not find the returning player carrying food on a black trail");
+    }
+
     void expedition() {
         play::View v{1280,720};
         const auto& g=session.game();
         auto act=[&](const Action& action) { apply_action(session,v,layout(type,session,v),action); };
-        capture("forage",v);
         act(Local::fold_previews);
         act(Local::fold_map);
         capture("folded",v);
@@ -143,8 +254,8 @@ struct Review {
         Command walk{K::walk,110,31};
         walk.plane=i16{1};
         session.issue(walk);
-        bool danger=false, raid=false, busy=false;
-        for (int pass=0;pass<140 && !(danger && raid && busy);++pass) {
+        bool danger=false, raid=false, busy=false, quick=false;
+        for (int pass=0;pass<140 && !(danger && raid && busy && quick);++pass) {
             if (!session.pass()) throw Fault("Decision during expedition");
             session.audio();
             const auto player=player_status(g);
@@ -157,7 +268,17 @@ struct Review {
             }
             if (pass<12) continue;
             const auto actors=scene::untinted_world(g,1,{0,0,128,64});
+            const auto fights=std::ranges::count_if(actors,[](const auto& e) {
+                return e.actor && e.actor->caste==scene::Caste::fight;
+            });
             for (const auto& e:actors) if (e.actor) {
+                if (!quick && fights>=2 && e.actor->caste==scene::Caste::fight) {
+                    auto close=v;
+                    close.zoom=6;
+                    close.location=Anchor{Anchor::Kind::cell,1,e.at.x,e.at.y};
+                    capture("quick",close,e.at);
+                    quick=true;
+                }
                 if (!raid && e.actor->colony==Side::red && e.actor->caste==scene::Caste::soldier &&
                     std::abs(e.at.x.raw()-player.x.raw())<=10 && std::abs(e.at.y.raw()-player.y.raw())<=6) {
                     auto attack=v;
@@ -175,7 +296,7 @@ struct Review {
                 }
             }
         }
-        if (!danger || !raid || !busy)
+        if (!danger || !raid || !busy || !quick)
             throw Fault("Expedition did not observe hunger, a red soldier and a fight");
         session.issue({K::focus_black_queen});
         const auto nest=scene::untinted_world(g,2,{0,0,64,64});
@@ -199,7 +320,11 @@ int main(int argc,char** argv) try {
     Session session(assets,mode_number(argv[3]),seed);
     script(session,passes);
     Review review{type,assets,session,argv[2],argc==7 ? argv[6] : ""};
-    review.capture(argv[3],play::View{1280,720});
+    const bool expedition=std::string_view(argv[3])=="quick" && seed==12345 && passes==1580;
+    if (std::string_view(argv[3])=="full" && seed==12345 && passes==48) {
+        Session colony(assets,mode_number("full"),seed);
+        Review{type,assets,colony,review.directory,review.filter}.founding();
+    } else if (!expedition) review.capture(argv[3],play::View{1280,720});
     if (std::string_view(argv[3])=="full") {
         play::View v{1280,720};
         session.issue({K::yard_mode});
@@ -240,15 +365,22 @@ int main(int argc,char** argv) try {
         throw simant::Fault("No surface ant to inspect");
     }
     if (std::string_view(argv[3])=="quick") {
-        if (seed==12345 && passes==1580) {
+        if (expedition) {
+            Session carrier(assets,mode_number("quick"),seed);
+            script(carrier,passes);
+            Review{type,assets,carrier,review.directory,review.filter}.forage();
             Session trip(assets,mode_number("quick"),seed);
             script(trip,passes);
             Review{type,assets,trip,review.directory,review.filter}.expedition();
         }
+        if (review.filter=="--layout" || review.filter=="focus" || review.filter=="hover") {
+            review.capture("focus",play::View{1280,720});
+            review.capture("hover",play::View{1280,720});
+        }
         review.pages();
         for (bool win:{false,true}) {
             const std::string name=win ? "victory" : "defeat";
-            if (!review.filter.empty() && review.filter!=name) continue;
+            if (!review.filter.empty() && review.filter!="--layout" && review.filter!=name) continue;
             Session final_game(assets,mode_number("quick"),win ? 1u : 12345u);
             final_game.issue({K::speed,3});
             for (int pass=0;pass<12000 && final_game.pass();++pass) final_game.audio();

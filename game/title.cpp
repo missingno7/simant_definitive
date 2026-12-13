@@ -27,8 +27,9 @@ void Builder::title_screen() {
     const auto& renderer=session.renderer();
     const auto& files=session.archive.entries;
     const auto screen=out.screen;
-    const int split=std::clamp(screen.w*2/5,512,screen.w-px(744));
-    const int k=std::min(split/512,(screen.h-px(164))/372);
+    const int height_scale=(screen.h-px(164))/372;
+    const int split=std::clamp(std::max(screen.w*2/5,512*height_scale),512,screen.w-px(744));
+    const int k=std::min(split/512,height_scale);
     const int center=split/2;
     const int start=(screen.h-372*k-px(146))/2;
     box(screen,rgb(0x0d0b09));
@@ -38,11 +39,13 @@ void Builder::title_screen() {
     renderer.picture(art.canvas(),-1,-1,2000);
     renderer.picture(art.canvas(),-1,171,2001);
     const int links=start+372*k+px(26);
-    keyed({center-px(187),links,px(182),px(36)},"Load a game",Panel::load,"L",view.panel==Panel::load);
-    keyed({center+px(5),links,px(182),px(36)},"Field guide",Panel::guide,"G",view.panel==Panel::guide);
-    keyed({center-px(187),links+px(44),px(118),px(36)},"Settings",Panel::settings,"S",view.panel==Panel::settings);
-    keyed({center-px(59),links+px(44),px(118),px(36)},"Credits",Panel::credits,"C",view.panel==Panel::credits);
-    keyed({center+px(69),links+px(44),px(118),px(36)},"Quit",Local::quit,"Escape");
+    const int link_width=std::clamp(split*2/3,px(374),px(648));
+    const int gap=px(10),half=(link_width-gap)/2,third=(link_width-2*gap)/3;
+    keyed({center-gap/2-half,links,half,px(36)},"Load a game",Panel::load,"L",view.panel==Panel::load);
+    keyed({center+gap/2,links,half,px(36)},"Field guide",Panel::guide,"G",view.panel==Panel::guide);
+    keyed({center-third/2-gap-third,links+px(44),third,px(36)},"Settings",Panel::settings,"S",view.panel==Panel::settings);
+    keyed({center-third/2,links+px(44),third,px(36)},"Credits",Panel::credits,"C",view.panel==Panel::credits);
+    keyed({center+third/2+gap,links+px(44),third,px(36)},"Quit",Local::quit,"Escape");
     label({0,links+px(98),split,px(22)},"By Justin McCormick & Will Wright    IBM version by Daniel Goldman",muted,13);
 
     // A terrain texture, independent of the simulation or any future opening position.

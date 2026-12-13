@@ -8,7 +8,7 @@ namespace {
 using R=RequestKind;
 std::string title(R kind) {
     switch (kind) {
-    case R::death: return "Life in the colony";
+    case R::death: return "Your ant has died";
     case R::rebirth: return "A new life";
     case R::lesson: return "SimAnt tutorial";
     case R::payoff: return "The house is yours";
@@ -39,28 +39,32 @@ void Builder::interruption(const Request& request) {
     const int cx=screen.cx(),cy=screen.cy();
     if (request.kind==R::relocate) {
         // SpecialXfer is synchronous. Only offered patches are live and
-        // there is intentionally no cancel, default or timeout.
+        // Back returns to the map without submitting a reply.
         out.yard=true;
         const int k=std::max(1,std::min((screen.w-px(48))/513,(screen.h-px(238))/226));
-        out.yard_scale=k;
         out.yard_art={cx-513*k/2,cy-113*k,513*k,226*k};
         const auto art=out.yard_art;
         label({0,art.y-px(88),screen.w,px(44)},title(request.kind),bone,26,Face::bold);
         label({0,art.y-px(44),screen.w,px(32)},request.content.text,amber,17,Face::bold);
         if (request.choices.empty()) throw Fault("Relocation has no available colonies");
         const int count=static_cast<int>(request.choices.size());
-        const int span=px(150);
-        int x=cx-count*span/2;
-        if (count>7)
-            label({0,art.bottom()+px(20),screen.w,px(38)},std::to_string(count)+" surviving colonies marked in gold",bone,17);
+        const int selected=view.destination.value_or(count==1 ? 0 : -1);
+        const int y=art.bottom()+px(10);
+        box({cx-px(179),y+px(5),px(18),px(13)},blue,clear,3);
+        label({cx-px(154),y,px(146),px(24)},"Previous patch",bone,15,Face::medium,true);
+        box({cx+px(6),y+px(5),px(18),px(13)},amber,clear,3);
+        label({cx+px(31),y,px(185),px(24)},"Surviving colony",bone,15,Face::medium,true);
+        if (selected>=0) {
+            const auto& cmd=request.choices.at(static_cast<std::size_t>(selected)).command;
+            const auto patch=std::string(1,static_cast<char>('A'+cmd.value.raw()))+std::to_string(cmd.y.raw()+1);
+            keyed({cx-px(185),y+px(36),px(178),px(38)},"Back to map",Local::back_to_map,"Escape");
+            keyed({cx+px(7),y+px(36),px(178),px(38)},"Move to "+patch,cmd,"Return",true);
+        } else {
+            label({0,y+px(36),screen.w,px(38)},"Select a gold patch or press Tab to review a destination.",amber,16);
+        }
         for (const auto& response:request.choices) {
             const auto& cmd=response.command;
             const int a=cmd.value.raw(),b=cmd.y.raw();
-            if (count<=7) {
-                const auto patch=std::string(1,static_cast<char>('A'+a))+std::to_string(b+1);
-                button({x+px(4),art.bottom()+px(20),span-px(8),px(38)},"Move to "+patch,cmd,{},true);
-                x+=span;
-            }
             const int left=art.x+(169+28*a-10*b)*k,top=art.y+(67+10*b)*k;
             for (int j=0;j<9*k;++j) {
                 auto& row=box({left-j,top+j,25*k,1},amber);
@@ -72,12 +76,11 @@ void Builder::interruption(const Request& request) {
     // Keep the current patch visible through the scrim, including when a
     // synchronous picture is requested in the middle of a pass.
     const auto plane=logical_view(g).plane;
-    if (!plane) {
+    if (!plane && !out.backdrop) {
         out.yard=true;
         const int k=std::max(1,std::min(screen.w/513,screen.h/226));
-        out.yard_scale=k;
         out.yard_art={cx-513*k/2,cy-113*k,513*k,226*k};
-    } else {
+    } else if (!out.backdrop) {
         const auto p=player_status(g);
         out.zoom=std::max({px(3),(screen.w+1023)/1024,(screen.h+1023)/1024});
         const int unit=16*out.zoom;
@@ -86,7 +89,7 @@ void Builder::interruption(const Request& request) {
     }
     box(screen,rgb(0x100e0b,178));
     const bool map=request.kind==R::select_cell;
-    const int w=px(650),x=cx-w/2+px(26),span=w-px(52);
+    const int w=px(request.kind==R::death ? 490 : 650),x=cx-w/2+px(26),span=w-px(52);
     // Lay out at zero first so the card hugs short captions and small art.
     const auto first=out.items.size();
     box({cx-w/2,0,w,0},panel,rule,10).shadow=px(16);
@@ -106,7 +109,7 @@ void Builder::interruption(const Request& request) {
         const auto id=static_cast<resources::SignedWord>(request.illustration.key.raw());
         const auto& art=std::get<resources::Picture>(session.renderer().ui(2,id)).image;
         const int k=std::max(1,std::min(span/art.width,px(330)/art.height));
-        picture(*this,request.illustration,{x,y,span,k*art.height});
+        picture(*this,request.illustration,{x,y,request.kind==R::death ? k*art.width : span,k*art.height});
         y+=k*art.height+px(16);
     }
     std::string text=request.content.text;
@@ -114,6 +117,14 @@ void Builder::interruption(const Request& request) {
         const auto lesson=tutorial(g);
         if (lesson && lesson->number==56)
             text="You have finished the SimAnt tutorial. Explore the Guide for more strategies and keep playing!";
+    }
+    if (request.kind==R::death) {
+        if (request.content.ref.topic==Topic::prompt) text.clear();
+        if (!text.empty()) text+=" ";
+        text+="You will take over another black ant if one is available.";
+        const auto state=progress(g);
+        if (state.mode==game_type::full && state.black_colonies>=2)
+            text+=" If this colony is lost, choose another surviving colony.";
     }
     if (request.kind==R::save_changes)
         text=request.content.ref.key==128 ? "Save your game before quitting?" : "Save your game before loading another one?";
@@ -127,9 +138,12 @@ void Builder::interruption(const Request& request) {
         const bool cancel=response.meaning==Answer::cancel ||
             (response.meaning==Answer::no && request.choices.size()==2);
         const Box slot{end-width,bottom,width,px(42)};
-        if (proceed) keyed(slot,response.label,response.command,"Return",true);
+        if (proceed || response.meaning==Answer::save) keyed(slot,response.label,response.command,"Return",true);
         else if (cancel) keyed(slot,response.label,response.command,"Escape");
-        else button(slot,response.label,response.command,{},response.meaning==Answer::save);
+        else if (response.meaning==Answer::discard) {
+            box(slot,rgb(0x401e17),red,4).action=response.command;
+            label(slot,response.label,rgb(0xff9982),14,Face::bold);
+        } else button(slot,response.label,response.command);
         end-=width+px(9);
     }
     const int height=bottom+px(68);

@@ -89,7 +89,7 @@ int guide_topic(const scene::Actor& a) {
 
 namespace {
 int topic_at(const Game& g,const View& v,const Layout& l,int x,int y) {
-    const auto& items=l.viewport.contains(x,y) ? l.body : l.items;
+    const auto& items=l.visible.contains(x,y) ? l.body : l.items;
     for (auto i=items.rbegin();i!=items.rend();++i) {
         if (!i->box.contains(x,y)) continue;
         if (i->topic) return *i->topic;

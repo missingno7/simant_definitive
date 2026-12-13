@@ -271,6 +271,7 @@ std::string name(const Cell& c) {
     if (c.occupant && c.occupant->player) return "Your ant";
     if (c.description && c.occupant) {
         const auto& actor=*c.occupant;
+        if (actor.caste==scene::Caste::fight) return "Ants fighting";
         if (actor.caste==scene::Caste::brood) return actor.phase<=2 ? "Egg" : actor.phase<=5 ? "Larva" : "Pupa";
         auto identity=c.description->identity.text;
         if (!identity.empty() && identity.front()>='A' && identity.front()<='Z')

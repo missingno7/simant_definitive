@@ -26,17 +26,18 @@ void Builder::panel_view() {
     const char* title=page_id==Panel::lessons ? "Lessons" : page_id==Panel::property ? "Property" : view.panel==Panel::colony ? "Colony" : view.panel==Panel::records ? "Records" :
                       view.panel==Panel::load ? "Load a game" : view.panel==Panel::settings ? "Settings" :
                       view.panel==Panel::credits ? "Credits" : view.panel==Panel::guide ? "Field guide" : view.panel==Panel::pause ? "Game paused" : "Messages";
-    label({x,dock.y,px(164),head},title,bone,18,Face::bold,true);
+    const int title_width=page_id==Panel::guide ? dock.w-px(477) : px(164);
+    label({x,dock.y,title_width,head},title,bone,18,Face::bold,true);
     if (page_id==Panel::property)
-        keyed({dock.right()-px(144),dock.y+px(8),px(132),px(28)},"Back to patch",Command{K::return_patch},"Escape");
+        keyed({dock.right()-px(180),dock.y+px(8),px(168),px(28)},"Back to patch",Command{K::return_patch},"Escape");
     else if (view.panel==Panel::pause)
         keyed({dock.right()-px(128),dock.y+px(8),px(116),px(28)},"Resume",Panel::closed,"Escape",true);
     else keyed({dock.right()-px(112),dock.y+px(8),px(100),px(28)},"Close",Panel::closed,"Escape");
     out.viewport={dock.x+1,dock.y+head+1,dock.w-px(14),dock.h-head-2};
     if (view.panel==Panel::guide) {
         const int right=dock.right()-px(120);
-        if (!out.title) button({right-px(363),dock.y+px(8),px(107),px(28)},"What is this?",Local::help);
-        button({right-px(252),dock.y+px(8),px(72),px(28)},"Back",Select{Select::previous,0},{},false,!view.previous.empty());
+        if (!out.title) button({right-px(331),dock.y+px(8),px(106),px(28)},"What is this?",Local::help);
+        button({right-px(221),dock.y+px(8),px(41),px(28)},"",Select{Select::previous,0},{},false,!view.previous.empty(),Icon::left);
         button({right-px(176),dock.y+px(8),px(86),px(28)},"Contents",Select{Select::article,128},{},view.article==128);
         button({right-px(86),dock.y+px(8),px(86),px(28)},"Glossary",Select{Select::article,0},{},!view.article);
         if (view.definition) out.viewport.h-=glossary_popup({x,out.viewport.y,w,out.viewport.h});
@@ -45,7 +46,7 @@ void Builder::panel_view() {
         const auto& log=session.messages();
         const auto warnings=std::ranges::count_if(log,[](const Notification& n){return n.content.ref.topic==Topic::advice;});
         const int right=dock.right()-px(120);
-        button({right-px(218),dock.y+px(8),px(93),px(28)},"All "+std::to_string(log.size()),Select{Select::filter,0},{},!view.warnings);
+        button({right-px(125)-px(93),dock.y+px(8),px(93),px(28)},"All "+std::to_string(log.size()),Select{Select::filter,0},{},!view.warnings);
         button({right-px(125),dock.y+px(8),px(125),px(28)},"Warnings "+std::to_string(warnings),Select{Select::filter,1},{},view.warnings);
         out.viewport.h-=px(48);
         const int y=out.viewport.bottom()+px(10);
@@ -75,7 +76,20 @@ void Builder::panel_view() {
     for (auto& i:out.body) i.box.y-=out.offset;
     for (auto& b:out.triangles) b.y-=out.offset;
     for (auto& b:out.charts) b.y-=out.offset;
+    // Keep the scroll extent stable while clipping painting and hit testing
+    // to the last complete row. Page down starts before that same boundary.
+    out.visible=out.viewport;
     if (!out.limit) return;
+    auto trim=[&](Box row) {
+        if (row.y>=out.visible.y && row.y<out.visible.bottom() && row.bottom()>out.visible.bottom())
+            out.visible.h=row.y-out.visible.y;
+    };
+    for (auto row:page_rows) {
+        row.y-=out.offset;
+        trim(row);
+    }
+    for (const auto& item:out.body)
+        if (item.padding || item.label.width) trim(item.box);
     const auto& vp=out.viewport;
     out.rail={vp.right()+px(2),vp.y+px(6),px(8),vp.h-px(12)};
     const auto& rail=out.rail;
@@ -85,7 +99,7 @@ void Builder::panel_view() {
     box(out.thumb,muted,clear,4);
     if (out.offset<out.limit) {
         const Box more{dock.cx()-px(80),vp.bottom()+px(5),px(160),px(24)};
-        button(more,"More below",Select{Select::scroll,out.offset+vp.h-px(60)},"PageDown",true);
+        button(more,"More below",Select{Select::scroll,out.offset+out.visible.h-px(32)},"PageDown",true);
     }
 }
 
@@ -108,6 +122,8 @@ std::optional<Command> Layout::drag(int index,int x,int y) const {
 
 void apply_action(Session& session,View& v,const Layout& l,const Action& action) {
     v.help_message.clear();
+    const auto* local=std::get_if<Local>(&action);
+    if (!local || *local!=Local::focus_next) v.focus_key.clear();
     if (const auto* file=std::get_if<FileAction>(&action)) {
         apply_file(session,v,*file);
     } else if (const auto* c=std::get_if<Command>(&action)) {
@@ -242,6 +258,22 @@ void apply_action(Session& session,View& v,const Layout& l,const Action& action)
             }
         }
     } else switch (std::get<Local>(action)) {
+    case Local::focus_next: {
+        const std::string keys=l.lesson && l.lesson<13 ? "RGM" : "LRGM";
+        const auto i=keys.find(v.focus_key);
+        v.focus_key=keys.substr(v.focus_key.empty() ? 0 : (i+1)%keys.size(),1);
+        v.mouse_x=v.mouse_y=-1;
+        break;
+    }
+    case Local::back_to_map: v.destination=-1; break;
+    case Local::practice: {
+        apply_action(session,v,l,Panel::closed);
+        const auto p=player_status(session.game());
+        if (logical_view(session.game()).plane!=p.plane || l.yard) session.issue({K::focus_player});
+        v.location=Anchor{Anchor::Kind::player,p.plane,p.x,p.y};
+        v.chooser=Local::none;
+        break;
+    }
     case Local::help:
         toggle_help(v);
         if (v.help && v.panel==Panel::guide) { v.panel=Panel::closed; v.definition=v.scroll=0; }
