@@ -28,6 +28,16 @@ AREAS = (
 )
 CLASSES = ("Essential simulation", "Semantic player functionality", "Presentation", "Platform or artifact")
 STATES = ("implemented", "partial", "missing", "not-applicable")
+EDITIONS = ("dos", "windows", "mac")
+DISPOSITIONS = ("preserved", "adapted", "replaced", "excluded", "decision-needed")
+# Scratch reports are outside the handoff. Only cite reviewed sections, never
+# treat them as export IDs or evidence of a passing comparison.
+REPORT_SECTIONS = {
+    "xv-content": ("A", "B", "C", "Owner decisions"),
+    "xv-rules": ("3.2", "3.4", "3.5", "5.4", "7.3", "9"),
+    "xv-robust": ("3.1", "3.2", "3.3", "3.4", "3.5", "6.1", "6.2", "7.2", "7.3"),
+}
+PENDING = {f"{name} §{s}" for name, sections in REPORT_SECTIONS.items() for s in sections}
 CATEGORIES = set("""
     core_simulation ant_ai strategic_yard colony_management world_generation player_control
     presentation_with_sim_effects game_orchestration tutorial_help persistence statistics_scoring
@@ -556,7 +566,9 @@ def validate(data, definitions, guards, package):
     required, known, checks = package or (set(), set(), {})
     remaining = required | guards.keys()
     seen, references, open_items = set(), set(), set()
-    fields = {"id", "area", "title", "class", "original", "here", "state", "verified", "note"}
+    fields = {"id", "area", "title", "class", "original", "here", "state", "verified", "note",
+              "presence", "difference", "disposition", "reason", "pending"}
+    help_groups = []
     for row in data["items"]:
         key = row["id"]
 
@@ -564,7 +576,26 @@ def validate(data, definitions, guards, package):
             if not condition:
                 raise ValueError(f"{key}: {reason}")
 
-        require(row.keys() == fields, "unexpected fields")
+        is_help = key.startswith("help.win.")
+        require(row.keys() == (fields | {"help"} if is_help else fields), "missing or unexpected fields")
+        presence = row["presence"]
+        require(isinstance(presence, dict) and presence.keys() == set(EDITIONS)
+                and all(v in ("yes", "no", "unknown") for v in presence.values()), "invalid edition presence")
+        require(row["disposition"] in DISPOSITIONS, "invalid disposition")
+        for field in ("reason", "difference"):
+            value = row[field]
+            require(isinstance(value, str) and value == value.strip() and len(value.splitlines()) <= 1,
+                    f"invalid {field}")
+        require(row["reason"], "empty reason")
+        if "yes" in presence.values() and "no" in presence.values():
+            require(row["difference"], "missing edition difference")
+        if is_help:
+            help_group = row["help"]
+            require(isinstance(help_group, dict) and help_group.keys() == {"contexts", "count"}
+                    and type(help_group["count"]) is int and help_group["count"] > 0
+                    and isinstance(help_group["contexts"], str) and help_group["contexts"].strip(),
+                    "invalid Windows Help group")
+            help_groups.append(help_group)
         require(re.fullmatch(r"[a-z0-9][a-z0-9._-]*", key) and key not in seen, "invalid or duplicate id")
         seen.add(key)
         require(row["area"] in AREAS and row["state"] in STATES, "unknown area or state")
@@ -574,12 +605,16 @@ def validate(data, definitions, guards, package):
         require(row["title"].strip() and row["note"].strip(), "empty title or note")
         if row["class"] == 4:
             require(re.search(r"\bRemoval (changes|preserves) gameplay\b", row["note"]), "specify removal impact")
-        for field in ("original", "here", "verified"):
+        for field in ("original", "here", "verified", "pending"):
             values = row[field]
             require(isinstance(values, list) and all(isinstance(v, str) for v in values)
                     and len(values) == len(set(values)), f"invalid {field} list")
         original = set(row["original"])
-        require(original, "no original evidence")
+        require(set(row["pending"]) <= PENDING, "unknown pending report section")
+        require(original or "xv-content §B" in row["pending"], "no original evidence")
+        if not original:
+            require(row["verified"] == ["none"] and row["state"] in ("missing", "not-applicable"),
+                    "pending publication alone cannot support implementation or verification")
         for kind in ("command:", "stop:"):
             require(sum(r.startswith(kind) for r in original) <= 1, f"separate items required for {kind}")
         require(row["state"] != "implemented" or row["here"], "no implementation")
@@ -621,6 +656,9 @@ def validate(data, definitions, guards, package):
                     commands = {v[8:] for v in original if v.startswith("command:")}
                     inputs = checks.get("inputs:" + method.split(":", 1)[1], set())
                     require(not commands or commands & inputs, f"no matching command for {claim}")
+    if help_groups and (len({g["contexts"] for g in help_groups}) != 13 or len(help_groups) != 13
+                        or sum(g["count"] for g in help_groups) != 339):
+        raise ValueError("expected 13 distinct Windows Help groups covering 339 topics")
     priorities = data.get("priorities", [])
     if len(set(priorities)) != len(priorities) or not set(priorities) <= open_items:
         raise ValueError("priorities must be distinct missing or partial items")
@@ -672,15 +710,32 @@ def render(data, lock):
     lines = ["<!-- Generated by python tools/inventory.py from docs/inventory.json -->",
              f"<!-- Pinned inventory {stamp} -->", "# Feature inventory", "",
              f"{len(rows)} items at reconstruction `{lock['git_revision'][:12]}`. "
-             "See [D6](decisions.md#d6-the-presentation-is-designed-anew-the-original-interface-is-reference-owner-2026-12-12) "
-             "and [core stops](stops.md). See [logical view effects](view-effects.md) for D7 classifications and sites.", "",
+             "The [owner decisions](decisions.md) D11–D17 and [reassessment](reassessment.md) define the modern game. "
+             "See [core stops](stops.md) and [logical view effects](view-effects.md) for the DOS reference.", "",
+             "[Edition differences](#edition-differences) · [Decisions needed](#decisions-needed) · "
+             "[Windows Help](#windows-help) · [Priority findings](#priority-findings)", "",
+             "Disposition and reason describe the product target. A disposition accounts for a feature: preserved or adapted does not promise an identical implementation or a dedicated control. State, evidence and scope describe current coverage. "
+             "A DOS comparison cannot verify a Windows correction. The rule items cover each choice in "
+             "[reassessment section 2](reassessment.md#2-what-the-windows-reconstruction-changes).", "",
+             "Edition columns follow DOS / Windows / Macintosh. Presence concerns the named operation or content, "
+             "even if its entry point is uncertain. Mac lesson presence concerns the exercise or predicate. "
+             "An unknown leaves the comparison open. A blank difference means no further difference was established.", "",
+             "References marked **pending publication** identify sections of "
+             "`simant_recon/build/workers/<report>/REPORT.md` outside the pin. "
+             "The original IDs use xv-content A and C, supplemented by xv-rules and xv-robust. "
+             "Section C gives aggregate coverage. The remaining PC entries follow the shared baseline except "
+             "for the separate command preview and DOS-only retain-load modifier. Mac simulation presence "
+             "also uses the operations in `simant_recon/docs/mac-comparison.md` and "
+             "`evidence/semantic/mac/differences.json`. Direct evidence takes precedence over report totals, "
+             "including the pinned `presentation-effects.json` Mac branches and Windows defect comparisons. "
+             "The comparison is static and makes no claim of complete edition parity.", "",
              f"Assigned references cover {assigned['command']} commands, {assigned['machine']} state machines, "
              f"{assigned['effect']} effect families, {assigned['content']} content entries, "
              f"{assigned['save']} save records, {assigned['fn']} original functions and "
              f"{assigned['stop']} excluded or unimplemented stops.", "",
              "Implemented refers to the stated behavior in the supported logical profile. "
              "Partial includes semantics confined to the reference application. "
-             "Not-applicable marks deliberate exclusions. Class 4 notes assess removing the original constraint.",
+             "Not-applicable marks exclusions from the stated scope. Class 4 notes assess removing the original constraint.",
              "", "Evidence names refer to the pinned export. Save numbers are zero-based stream indices. "
              "A source name after # is checked against its reconstruction tag. "
              "File references identify surrounding code or the boundary where support ends.", "",
@@ -715,6 +770,16 @@ def render(data, lock):
         counts = Counter(x["state"] for x in items)
         line(title, *(counts[k] for k in STATES), len(items))
 
+    def link(row):
+        return f'[`{row["id"]}`](#item-{row["id"]})'
+
+    def presence(row):
+        return "/".join(row["presence"][k] for k in EDITIONS)
+
+    dispositions = Counter(row["disposition"] for row in rows)
+    table([*DISPOSITIONS, "Total"])
+    line(*(dispositions[k] for k in DISPOSITIONS), len(rows))
+    lines.append("")
     table(["Area", *STATES, "Total"])
     for area in AREAS:
         counts(f"[{area}](#{slug(area)})", [x for x in rows if x["area"] == area])
@@ -725,13 +790,39 @@ def render(data, lock):
         counts(f"{n}. {label}", [x for x in rows if x["class"] == n])
     lines.extend(["", "[Priority findings](#priority-findings) · "
                   "[Gaps and verification limits](#gaps-and-verification-limits) · [Unassigned](#unassigned)"])
+    lines.extend(["", "## Decisions needed", ""])
+    if dispositions["decision-needed"]:
+        table(["Item", "Alternatives"])
+        for row in rows:
+            if row["disposition"] == "decision-needed":
+                line(link(row), row["reason"])
+    else:
+        lines.append("None.")
+    lines.extend(["", "## Windows Help", "",
+                  "Context IDs are hexadecimal. Ranges can have gaps. Counts follow authored titles, "
+                  "including FD49 and FD4A without numeric mappings. Equivalent DOS Info subjects may exist.", ""])
+    table(["Subject", "Context or title IDs", "Topics"])
+    groups = [r for r in rows if "help" in r]
+    for row in groups:
+        line(f'[{row["title"]}](#item-{row["id"]})', row["help"]["contexts"], row["help"]["count"])
+    line("Total", "", sum(r["help"]["count"] for r in groups))
+    lines.extend(["", "## Edition differences", ""])
+    table(["Item", "DOS/Windows/Mac", "Difference", "Disposition"])
+    for row in rows:
+        if row["difference"]:
+            line(link(row), presence(row), row["difference"], row["disposition"])
     for area in AREAS:
         lines.extend(["", "## " + area, ""])
-        table(["Feature", "Class", "State", "Original", "Here", "Evidence", "Scope or gap"])
+        table(["Feature", "Class", "DOS/Windows/Mac", "Modern game", "State",
+               "Original", "Here", "Evidence", "Scope or gap"])
         for row in rows:
             if row["area"] == area:
+                refs = [group(row["original"])] if row["original"] else []
+                if row["pending"]:
+                    refs.append("Pending publication — " + ", ".join(row["pending"]))
                 line(f'<a id="item-{row["id"]}"></a>{row["title"]} <br><code>{row["id"]}</code>',
-                     row["class"], row["state"], group(row["original"]),
+                     row["class"], presence(row), f'**{row["disposition"]}**<br>{row["reason"]}',
+                     row["state"], "<br>".join(refs),
                      "<br>".join(f'[{ref}](../{ref.partition("#")[0]})' for ref in row["here"]) or "—",
                      group(row["verified"]), row["note"])
     lines.extend(["", "## Unassigned", ""])
@@ -780,7 +871,9 @@ def main():
             raise ValueError("docs/inventory.md is stale. Run python tools/inventory.py")
     else:
         DOC.write_text(page, encoding="utf-8", newline="\n")
-    print(f'inventory: {len(data["items"])} items, {len(data["unassigned"])} unassigned')
+    counts = Counter(row["disposition"] for row in data["items"])
+    summary = ", ".join(f"{counts[k]} {k}" for k in DISPOSITIONS)
+    print(f'inventory: {len(data["items"])} items, {len(data["unassigned"])} unassigned, {summary}')
 
 
 if __name__ == "__main__":

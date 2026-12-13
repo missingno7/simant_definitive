@@ -15,6 +15,8 @@ class Inventory(unittest.TestCase):
     def setUp(self):
         self.row = dict(id="walk", area=inv.AREAS[0], title="Walk", state="implemented",
                         original=["fn:Walk"], here=["core/src/ant.cpp#walk"],
+                        presence=dict(dos="yes", windows="yes", mac="unknown"), difference="",
+                        disposition="preserved", reason="Keep movement.", pending=[],
                         verified=["vector:Walk"], note="Walk to a destination.")
         self.row["class"] = 1
         self.data = {"items": [self.row], "unassigned": {}}
@@ -27,6 +29,61 @@ class Inventory(unittest.TestCase):
 
     def validate(self):
         inv.validate(self.data, self.definitions, self.guards, (self.required, self.known, self.checks))
+
+    def test_edition_schema(self):
+        for field, value in (("presence", {"dos": "yes"}), ("presence", dict.fromkeys(inv.EDITIONS, True)),
+                             ("presence", dict(dos="yes", windows="no", mac="unknown")),
+                             ("difference", "a\nb"), ("reason", " "), ("disposition", "later"),
+                             ("pending", ["xv-rules §999"])):
+            with self.subTest(field=field), patch.dict(self.row, {field: value}), self.assertRaises(ValueError):
+                self.validate()
+        del self.row["disposition"]
+        with self.assertRaisesRegex(ValueError, "missing"):
+            self.validate()
+
+    def test_pending_publication_and_decision(self):
+        self.row.update(original=[], here=[], verified=["none"], state="missing", pending=["xv-content §B"],
+                        disposition="decision-needed", reason="Keep or omit?", difference="Windows adds a shortcut.")
+        with self.assertRaisesRegex(ValueError, "unaccounted"):
+            self.validate()
+        self.required.clear()
+        self.validate()
+        page = inv.render(self.data, {"git_revision": "a"})
+        self.assertIn("Keep or omit?", page.split("## Decisions needed")[1].split("## Windows Help")[0])
+        self.assertIn("Windows adds a shortcut.", page.split("## Edition differences")[1])
+        self.assertIn("Pending publication — xv-content §B", page)
+        self.assertIn("| 0 | 0 | 0 | 0 | 1 | 1 |", page)
+        self.row.update(verified=["vector:Walk"])
+        with self.assertRaisesRegex(ValueError, "publication"):
+            self.validate()
+
+    def test_windows_help_groups(self):
+        self.data["items"] = [dict(self.row, id=f"help.win.{i}", help=dict(contexts=str(i), count=26))
+                              for i in range(13)]
+        with self.assertRaisesRegex(ValueError, "339 topics"):
+            self.validate()
+        self.data["items"][0]["help"]["count"] += 1
+        self.validate()
+        self.data["items"][1]["help"]["contexts"] = "0"
+        with self.assertRaisesRegex(ValueError, "distinct"):
+            self.validate()
+
+    def test_inventory_contains_cross_edition_evidence(self):
+        rows = json.loads((inv.ROOT / "docs/inventory.json").read_bytes())["items"]
+        groups = [row for row in rows if row["id"].startswith("help.win.")]
+        self.assertEqual(len(groups), 13)
+        self.assertEqual(sum(row["help"]["count"] for row in groups), 339)
+        for group in groups:
+            self.assertEqual(group["presence"], dict(dos="no", windows="yes", mac="unknown"))
+        rules = [row for row in rows if row["id"].startswith("rule.")]
+        self.assertEqual(len(rules), 12)
+        for rule in rules:
+            with self.subTest(rule=rule["id"]):
+                self.assertIn("DOS", rule["difference"])
+                self.assertIn("Windows", rule["difference"])
+                self.assertIn("D13", rule["reason"])
+                self.assertTrue(any(ref.startswith("fn:") for ref in rule["original"]))
+                self.assertIn("xv-rules §9", rule["pending"])
 
     def test_tag_on_definition(self):
         text = '''
