@@ -4,8 +4,6 @@
 
 namespace simant {
 
-enum class Side { black, red };
-
 i16 can_be_house_hole(i16 value);
 void hole_border(Simulation& g, i16 x, i16 y);
 i16 smoothing_solid(i16 value);

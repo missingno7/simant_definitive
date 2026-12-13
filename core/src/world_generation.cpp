@@ -24,10 +24,14 @@ void make_queen(Simulation& g, Side side, i16 x, i16 y, i16 dir) {
         if (column > 63) spill = &nest_life_byte(g, side, column, row);
         if (spill && side == Side::red && colony.nest.ants.end < ant_ids::nest_limit)
             track_queen_stamp(g.surface, column, row, type);
-        append_nest_slot(colony.nest, column, row, type, ant_ids::queen_mode, 0, spill);
+        append_nest_slot(g, colony.nest, column, row, type, ant_ids::queen_mode, 0, spill);
+        if (spill && side == Side::red)
+            identity::refresh(g, identity::surface, 64 * (column - 64) + row, Cause::stale_record);
     };
+    const auto first = colony.nest.ants.end;
     append(x, y, dir + head);
     append(x + g.tables.dx[d], y + g.tables.dy[d], dir + head + 8);
+    identity::link(g, identity::plane(g, colony.nest), first, first + 1);
     ++colony.queens;  // Even if a full list refused either append.
 }
 
@@ -125,6 +129,7 @@ void init_yellow_ant(Simulation& g) {
         g.player.type = 0x10;
     }
     reset_yellow_vars(g, g.player.plane, g.player.x, g.player.y);
+    identity::control(g, {}, Cause::generation);
 }
 
 // recon: fracSIN (src/simulation/world_generation.c)
@@ -203,6 +208,7 @@ void rand_world(Simulation& g, u16 seed, i16 black_size, i16 red_size, i16 patch
     i16 count, roll, tries, lim1, lim2, x, n;
 
     if (g.rules().nonzero_yard_seed && !seed && (patch_x << 4) + patch_y > 0x25) seed = 1;
+    identity::regenerate(g, patch_x, patch_y);
     g.sim.seed(seed);
     init_spider(g);
     // Ant lion placement still sees the previous Life grid here.
@@ -276,6 +282,7 @@ void rand_world(Simulation& g, u16 seed, i16 black_size, i16 red_size, i16 patch
                     g.surface.life[count][x] = g.sim.rand8() + 0x20;
                 else
                     g.surface.life[count][x] = g.sim.rand8() + 0x40;
+                identity::seed(g, count, x, Cause::generation);
             }
         }
     }
@@ -302,6 +309,7 @@ void rand_world(Simulation& g, u16 seed, i16 black_size, i16 red_size, i16 patch
                     g.surface.life[count][x] = g.sim.rand8() - 0x60;
                 else
                     g.surface.life[count][x] = g.sim.rand8() - 0x40;
+                identity::seed(g, count, x, Cause::generation);
             }
         }
     }
@@ -331,8 +339,8 @@ void rand_world(Simulation& g, u16 seed, i16 black_size, i16 red_size, i16 patch
     if (red_size > 1) dig_out_nest(g, Side::red, red_size << 4);
 
     build_surface_list(g);
-    clear_nest_list(g.black.nest);
-    clear_nest_list(g.red.nest);
+    clear_nest_list(g, g.black.nest);
+    clear_nest_list(g, g.red.nest);
 
     g.black.queens = 0;
     g.red.queens = 0;
@@ -406,10 +414,14 @@ void init_sim_yard(Simulation& g) {
     g.red.previous_colonies = 1;
     g.yard.boy_message_offset = -1;
     g.clocks.yard_cycle = -1;
+    identity::reset(g, identity::boy, identity::bird, Cause::generation);
+    identity::refresh(g, identity::boy, 0, Cause::generation);
+    identity::refresh(g, identity::dog, 0, Cause::generation);
 }
 
 // recon: ClrArrays (src/simulation/world_generation.c)
 void clear_arrays(Simulation& g) {
+    identity::reset(g, identity::player, identity::bird, Cause::generation);
     g.surface.displaced = {};
     i16 x, y, v;
 
@@ -587,6 +599,7 @@ void add_ants(Simulation& g, Side side, i16 count) {
                 }
                 const i16 type = g.sim.rand8() + base + (red ? i16{0x80} : i16{0});
                 g.surface.life[x][y] = type;
+                identity::seed(g, x, y, Cause::placement);
                 add_surface_ant(g, x, y, type, kind, 0);
                 if (--count <= 0) return;
                 if (g.surface.ants.end >= ant_ids::surface_limit) return;

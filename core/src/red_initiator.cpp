@@ -22,6 +22,7 @@ void make_red_initiator(Simulation& g) {
                 ants.type[index] = 0xb0;
                 ants.mode[index] = 19;
                 ants.status[index] = 0;
+                identity::refresh(g, identity::surface, index, Cause::conversion);
                 g.initiator.task = 0;
                 g.initiator.active = 1;
                 return;
@@ -65,19 +66,19 @@ void do_red_initiator(Simulation& g, i16 i, StepInput action) {
     if (dir < 0) {
         if (g.sim.below(10) == 0)
             g.initiator.task = 0;
-        surface_life_byte(g, x, y) = ants.type[i];
+        surface_destination(g, x, y) = ants.type[i];
     } else {
         nx = g.tables.dx[dir] + x;
         ny = g.tables.dy[dir] + y;
         if ((life = surface_life_byte(g, nx, ny)) == 0) {
-            ants.type[i] = surface_life_byte(g, nx, ny) = caste | dir;
-            surface_life_byte(g, x, y) = 0;
+            ants.type[i] = surface_destination(g, nx, ny) = caste | dir;
+            surface_destination(g, x, y) = 0;
             move_surface_slot(g.surface, i, nx, ny);
         } else if (is_yellow_ant(life) == 1) {
             yellow_fight(g, 1, i, action);
         } else if (life > 0x7f) {
             ants.type[i] = rand_turn(g, t & 7) | caste;
-            surface_life_byte(g, x, y) = ants.type[i];
+            surface_destination(g, x, y) = ants.type[i];
         }
     }
 }

@@ -36,7 +36,9 @@ the first command and the first step use known streams. No clock is read.
   in little-endian order, with presence bytes for optionals. It includes
   both generators, all list slots, grids, tables, sine, rules, clocks,
   deadlines, theme state, history, controls, diagnostics and the elapsed
-  remainder. Emitted audio, borrowed probes, addresses,
+  remainder. It also covers the identity allocator, owners, part and cargo
+  links, tile proxies and pending transfers. Emitted audio and transitions,
+  borrowed probes, addresses,
   padding and immutable localized content are outside the continuation.
   Draining audio leaves the hash unchanged. Keep this field list in sync
   with the simulation as the checkpoint format develops.
@@ -66,6 +68,77 @@ participates. Entrance theme rotation uses the shared
 A pause admits a **whole world step** exactly while `player.move` is set
 and `controls.tool < 10`. The pause remains set after arrival. There are
 no idle iterations.
+
+## Identity
+
+Use `Engine::individuals()` for a value snapshot, `individual(id)` for a
+single optional result and `take_transitions()` to drain the ordered facts
+since the last call. Drain once after construction to consume generation.
+A call to `advance` can include several steps. Each fact carries the game
+time at the operation, so commands between steps can share a timestamp
+with the preceding step. Preserve emission order, including repeated
+dispatch of the same individual. Draining has no effect on continuation.
+
+[IndividualId](../core/include/simant/individual.hpp) is opaque and local to
+a game. Zero means no subject. Allocation increases monotonically, even
+across a patch change or an import. A copy of the running engine keeps
+the allocator and all tags. A future native checkpoint must do likewise.
+The engine starts tracking before generation. Low-level reference clients
+can opt in with `identity::begin` before startup. Direct writes to test
+fixtures bypass lifecycle operations.
+
+An individual has a kind, cell and form, plus caste, load, colony,
+direction and activity where represented. Surface and nest coordinates
+are cells. Use the spider's containing cell and the caterpillar's head.
+Yard animals and the boy use yard motion coordinates. A `regenerated`
+fact has no subject and gives the old and new patch indices. Interpolate
+`moved` within one plane. Cut on `relocated`, `changed_plane` or
+`regenerated`. A plane change also identifies a change of ant list.
+`changed_form` includes changes of caste, load, colony or carrier.
+A carried egg names its carrier. Control belongs to a body independently
+of these attributes.
+
+The keys below refer to `operations` in
+`simant_recon/evidence/semantic/ant-model/lifecycle.json`. Its
+`references` section governs targeting. The original slot, position,
+type and search order still determine which record an operation affects.
+Tags follow that result. Neither movement nor selection consults them.
+
+| Operation | Registry source | Identity outcome | Facts |
+| --- | --- | --- | --- |
+| Append, edit and reuse | AddAntToAList:268-282, AddAntToBList:286-300, AddAntToRList:304-318, SetAntIndex:189-217, ExpAddAnt:367-405 | A new live record gets a fresh ID. A zero or a tail owns none. Rewriting an existing body preserves it. Reviving a hole starts a new owner. | created, changed_form, removed |
+| Tombstone, shift and pack | RemoveFromAList:117-132, CompactListA:42-63, CompactListB:67-88, CompactListR:92-113 | Retire at the actual clear. Shift surviving owners and cargo together. Excluded suffix bytes have no owner. | removed once, none for packing |
+| Generation and tile custody | RandWorld:221-379, AddBlackAnts:763-797, AddRedAnts:802-836, BuildAntListA:347-368, SetLife:361-386 | A seed placed on a tile binds once on insertion. A tile-only owner ends on overwrite, even with an identical byte. A normal list owner's occupancy marker is only a projection. | created, changed_form, removed |
+| Motion and behaviour | DoAntSimA:311-398, DoAntSimB:40-55, DoAntSimR:115-130, DoAntMoveY:104-271 | Keep the dispatched body through turns, movement, mode and load changes. | moved, relocated, turned, changed_activity, changed_form |
+| Laying and development | PlaceEggB:474-481, PlaceEggR:486-493, SimQueenB:513-525, SimQueenR:524-535, SimEggB:423-456, SimEggR:460-485 | A committed egg is new. The developing egg and its adult share an ID. | created, changed_form |
+| Death, hazards and corpses | DeadAntHere:1242-1278, DoDrownB:290-307, DoDrownR:352-368, MoveSpider:160-176, FootFall:1059-1092, ExpKillAnts:482-541 | Retire the affected body at destruction, including unreleased cargo. A dying phase can still be live. A corpse is terrain and never inherits an ID. | changed_activity, removed |
+| Nest entry and exit | GoInNest:1125-1146, GetOutB:1068-1097, GetOutR:951-980, LeaveNestB:1045-1061, ExitHole:225-264, EnterNest:553-576, ExitNest:583-637 | Transfer the same owner on success. A capacity discard ends it. A promoted stale nonzero record is fresh. | changed_plane, removed, created |
+| Raid tunnel | DoDigInR:887-893 | Keep the invading red ant on entry to the black nest. A failed append can leave it on the destination tile alone. | changed_plane, changed_form |
+| Combat and restoration | StartFightA:1151-1169, GetWinner:1181-1214, DoNestAntB:178-195, DoNestAntR:226-241, DoFightA:1219-1236, DoNestFightB:347-362, DoNestFightR:391-405, YellowFight:489-529 | Follow the winning branch even when bytes coincide. The target fight represents the surviving winner through restoration. A lost or zero payload cannot recover an earlier body. | removed, changed_form, changed_activity |
+| Attacker still present | CheckNestFightB:367-387, CheckNestFightR:410-432 | Keep the defender if it wins. If the attacker wins and stays in its own record, retire the defender and create a distinct derived proxy. Biological continuity is unknown. | removed, created or changed_form |
+| Egg custody | PickupMyEgg:1211-1233, DropMyEgg:984-1035, DoNestingB:748-765 and 776-782, DoNestingR:685-695 and 696-704 | Transfer the witnessed egg under its carrier and back to the deposited record. The red nurse loses age. Raw status and phase bits do not establish custody. Failed release or overwritten cargo ends it. | changed_form, relocated, removed |
+| Queen parts | MakeBlkQueen:624-635, MakeRedQueen:666-677, QueenMoveB:581-612, QueenMoveR:540-571, MakeNewTailB:618-631, MakeNewTailR:575-588 | The head owns one body. A linked, replaced or orphaned tail is a part with no separate lifetime. | created or moved for head only |
+| Founding and control | InitYelloAnt:543-589, YellowBirth:392-480 | The founder becomes the committed queen head. Her new child goes from tile to control. Selecting existing brood preserves it. | created, changed_form, released_control, took_control |
+| Body exchange | DoLifeExchange:678-715 and 716-815 | Bodies keep their IDs. Control can move to the existing spider. An extra live copy from a partial failure is fresh. An unbound selection ends. | released_control, took_control, changed_form, created, removed |
+| Player death | YellowDeath:535-624 and 625-710 | Retire the dead ant. A selected live replacement keeps its own ID. An inclusive stale selection has no owner and starts fresh. Spider lifetime follows spider state. | removed, created if needed, released_control, took_control |
+| Red initiator | MakeRedInitiator:23-43 | Conversion preserves the selected body. | changed_form, turned, changed_activity |
+| Flight and yard counts | DoRepoFly:517-541, MaintainSwarm:1125-1154, SimColonies:1180-1310, PlaceQueenInYard:532-638 | Flight ends the individual. Full games can increment a swarm count. Yard populations and mates have no individual records. | removed, none for counts |
+| Creatures | AddAntLion:179-198, KillAntLion:336-351, InitSpider:36-56, KillSpider:443-448, MoveSpider:108-414, InitPillar:356-369, DoPillar:375-494, InitSow:85-104, DoSow:109-137 | Pits shift with their occupants. The spider survives its dying interval until disabled. One caterpillar owns its segments. Each sowbug has its own ID. | created, moved, turned, changed_activity, removed |
+| Yard actors | InitSimYard:180-222, SimKidOutside:291-466, SimKidInside:562-768, SimBird:786-848, SimCat:863-938, SimDog:951-991 | Boy and dog belong to the yard. Bird and cat follow presence intervals. Foot and mower are projections. | created, moved, turned, changed_activity, removed |
+| Patch replacement | XferPatch:469-506, RandWorld:221-379, InitSow:85-104 | Retire local ants including the player, tile owners and regenerated creatures. Preserve yard actors and the implicit sowbug the original leaves alone. House sowbugs are dormant. | removed, regenerated, created |
+| DOS load | SaveGame:170-229, DoPreLoadInits:573-580, LoadGame:113-162 | Ignore the temporary preload generation. An unpaired stream starts fresh owners for the restored records. | removed, regenerated, created |
+
+Individuality is lost at destruction, discarded transfers, stale copies,
+unrecoverable fight payloads, lost custody, aggregation, replacement of a
+patch and unpaired DOS import. Coordinates, identical bytes, a retained
+corpse or a later population count cannot recover it.
+
+[Directed cases](../tests/engine/test_identity.cpp) exercise the registry
+branches. The anchor and soak independently reconcile the emitted facts
+with live columns after each step. The paired test compares visits and
+the simulation hash with identity maintenance linked in and compiled
+as a no-op. Both builds run the two smoke seeds per mode for up to 4096
+steps, including the exact DOS Normal anchor trajectory.
 
 ## Causal verification
 

@@ -7,6 +7,7 @@ namespace simant {
 
 // recon: YellowCommandKey (src/ui/yellow_commands.c)
 bool stop_player(Simulation& g) {
+    identity::Watch record{g, identity::player, 0, Cause::none};
     const auto& p = g.player;
     auto& s = g.creatures.spider;
     if (p.mode == 0) {
@@ -30,6 +31,7 @@ void set_health_warning(Simulation& g, bool colony, i16 percent) {
 
 // recon: processSpider (src/ui/yellow_commands.c)
 void process_spider(Simulation& g, i16 x, i16 y, i16 mode) {
+    identity::Watch record{g, identity::spider, 0, Cause::none};
     auto& s = g.creatures.spider;
     const bool targeting = g.controls.tool == game_tool::spider_target;
     if (mode >= 1 || targeting) {
@@ -87,6 +89,7 @@ static void set_goals(Player& p, i16 plane, i16 x, i16 y) {
 
 // recon: processEdit (src/ui/yellow_commands.c)
 bool order_player(Simulation& g, i16 plane, i16 x, i16 y, bool action, StepInput input) {
+    identity::Watch record{g, identity::player, 0, Cause::none};
     auto& p = g.player;
     p.died = 0;
     constexpr i16 surface = 1;

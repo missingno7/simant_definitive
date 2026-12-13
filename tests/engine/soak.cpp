@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "script.hpp"
+#include "roster.hpp"
 
 using namespace simant;
 
@@ -55,6 +56,8 @@ struct Eggs {
 
 template<class World, class Step>
 void run(World& g, Step step, Totals& stats, unsigned limit, unsigned& n) {
+    simant_test::Roster roster;
+    roster.check(g);
     Stock stock(g);
     g.sim.trace(&stock);
     Eggs black, red;
@@ -70,6 +73,7 @@ void run(World& g, Step step, Totals& stats, unsigned limit, unsigned& n) {
             red.before(g.red.nest, ((g.clocks.cycle + 1) & 127) == 96);
         }
         if (!step()) throw Fault("unexpected idle step");
+        roster.check(g);
         stock.sample();
         // GstrR only decrements an existing attack. Only StartAttack can
         // change a zero counter to a positive one on this single patch.
@@ -152,7 +156,12 @@ int main(int argc, char** argv) {
     Array<i16, 64> sine;
     for (std::size_t i = 0; i < sine.size(); ++i) sine[i] = ready.sine[i].value();
     const bool smoke = argc == 2 && !spread;
+#ifdef SIMANT_TEST_VISITS
+    // Same seeds as the paired smoke test, through the full anchor horizon.
+    const unsigned games = 2;
+#else
     const unsigned games = smoke ? 2 : 200;
+#endif
     const unsigned limit = smoke ? 128 : 4096;
     std::cout << std::fixed << std::setprecision(4);
     int status = 0;
@@ -175,6 +184,7 @@ int main(int argc, char** argv) {
                         run(engine.simulation(), [&] { return engine.step(); }, product, limit, n);
                     } else {
                         Game g = ready;
+                        identity::begin(g);
                         start_session(g, type, seeds);
                         run(g, [&] {
                             const bool advanced = begin_pass(g);

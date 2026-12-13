@@ -12,6 +12,7 @@ void build_surface_list(Simulation& g) {
     auto& ants = g.surface.ants;
 
     g.surface.displaced = {};
+    identity::clear_surface(g);
     ants.end = 0;
     for (x = 0; x < 128; x++) {
         for (y = 0; y < 64; y++) {
@@ -23,7 +24,10 @@ void build_surface_list(Simulation& g) {
                 ants.type[ants.end] = ant;
                 ants.status[ants.end] = 0;
                 // Once capped, keep overwriting the first inactive slot.
-                if (ants.end < ant_ids::rebuild_limit) ants.end++;
+                if (ants.end < ant_ids::rebuild_limit) {
+                    ants.end++;
+                    identity::bind_seed(g, ants.end - 1, Cause::generation);
+                }
             }
         }
     }
@@ -31,11 +35,15 @@ void build_surface_list(Simulation& g) {
 
 // recon: ClearListB (src/simulation/ant_lists.c)
 // recon: ClearListR (src/simulation/ant_lists.c)
-void clear_nest_list(Nest& nest) { nest.ants.end = 0; }
+void clear_nest_list(Simulation& game, Nest& nest) {
+    const auto row = identity::plane(game, nest);
+    identity::reset(game, row, row, Cause::generation);
+    nest.ants.end = 0;
+}
 
 // recon: AddAntToBList (src/simulation/ant_lists.c)
 // recon: AddAntToRList (src/simulation/ant_lists.c)
-void append_nest_slot(Nest& nest, i16 x, i16 y, i16 type, i16 mode, i16 status, u8* spill) {
+void append_nest_slot(Simulation& game, Nest& nest, i16 x, i16 y, i16 type, i16 mode, i16 status, u8* spill) {
     auto& ants = nest.ants;
     if (ants.end >= ant_ids::nest_limit) return;
     const i16 n = ants.end;
@@ -47,12 +55,15 @@ void append_nest_slot(Nest& nest, i16 x, i16 y, i16 type, i16 mode, i16 status, 
     if (spill) *spill = type;
     else nest.life[x][y] = type;
     ++ants.end;
+    const auto row = identity::plane(game, nest);
+    identity::overwrite(game, row, x, y);
+    identity::append(game, row, n, mode == 8 ? Cause::birth : Cause::placement);
 }
 
 // recon: AddAntToBList (src/simulation/ant_lists.c)
 // recon: AddAntToRList (src/simulation/ant_lists.c)
-void add_nest_ant(Nest& nest, i16 x, i16 y, i16 type, i16 mode, i16 status) {
-    append_nest_slot(nest, x, y, type, mode, status, nullptr);
+void add_nest_ant(Simulation& game, Nest& nest, i16 x, i16 y, i16 type, i16 mode, i16 status) {
+    append_nest_slot(game, nest, x, y, type, mode, status, nullptr);
 }
 
 // recon: CountAnts (src/simulation/food_water_counts.c)
@@ -130,12 +141,13 @@ void count_ants(Simulation& g) {
 // recon: CompactListB (src/simulation/ant_lists.c)
 // recon: CompactListR (src/simulation/ant_lists.c)
 template <std::size_t N>
-static void compact(AntList<N>& ants, Surface* surface = nullptr) {
+static void compact(AntList<N>& ants, Simulation& game, i16 row, Surface* surface = nullptr) {
     i16 shift = 0;
     for (i16 i = 0; i < ants.end; i++) {
         if (ants.type[i]) {
             if (shift) {
                 i16 j = shift + i;
+                identity::shift(game, row, i, j);
                 if (surface) surface->displaced[j] = surface->displaced[i];
                 ants.type[j] = ants.type[i];
                 ants.x[j] = ants.x[i];
@@ -149,22 +161,28 @@ static void compact(AntList<N>& ants, Surface* surface = nullptr) {
     if (surface)
         for (i16 i = ants.end + shift; i < ants.end; ++i) surface->displaced[i] = {};
     ants.end += shift;
+    identity::truncate(game, row, ants.end);
 }
 
 // recon: CompactListA (src/simulation/ant_lists.c)
-void compact_surface_list(Simulation& g) { compact(g.surface.ants, &g.surface); }
+void compact_surface_list(Simulation& g) { compact(g.surface.ants, g, identity::surface, &g.surface); }
 
 // recon: CompactListB (src/simulation/ant_lists.c)
 // recon: CompactListR (src/simulation/ant_lists.c)
-void compact_nest_list(Nest& nest) { compact(nest.ants); }
+void compact_nest_list(Simulation& game, Nest& nest) {
+    compact(nest.ants, game, identity::plane(game, nest));
+}
 
 // recon: RemoveFromAList (src/simulation/ant_lists.c)
 void remove_surface_ant(Simulation& g, i16 index) {
     auto& ants = g.surface.ants;
     // stop: invalid
     if (index < 0 || index >= ants.end) throw Fault("RemoveFromAList: inactive index");
-    surface_life_byte(g, ants.x[index], ants.y[index]) = 0;
+    surface_destination(g, ants.x[index], ants.y[index]) = 0;
+    identity::remove(g, identity::surface, index, Cause::predation);
     if (ants.end > 0) ants.end--;
+    for (i16 i = index; i < ants.end; ++i) identity::shift(g, identity::surface, i + 1, i);
+    identity::truncate(g, identity::surface, ants.end);
     i32 count = ants.end - index;
     i16 next = index + 1;
     // BlockMove reads the low unsigned word of the long argument.
@@ -214,7 +232,7 @@ i16 find_nest_ant(const Nest& nest, i16 x, i16 y, i16 type) {
 
 // recon: DrownBList (src/simulation/ant_lists.c)
 // recon: DrownRList (src/simulation/ant_lists.c)
-void drown_nest_list(Nest& nest, i16 y) {
+void drown_nest_list(Simulation& game, Nest& nest, i16 y) {
     auto& ants = nest.ants;
     i16 i = ants.end;
     while (i > 0) {
@@ -224,11 +242,17 @@ void drown_nest_list(Nest& nest, i16 y) {
         i16 caste = (ants.type[i] & 0x78) >> 3;
         if (caste <= 0 || caste >= 12) continue;
         ants.mode[i] = 17;
+        identity::refresh(game, identity::plane(game, nest), i);
     }
 }
 
 // recon: ExitHole (src/simulation/ant_lists.c)
 i16 exit_hole(Simulation& g, i16 x, i16 y, i16 type, i16 mode, i16 status) {
+    return exit_from_nest(g, x, y, type, mode, status, -1);
+}
+
+// recon: ExitHole (src/simulation/ant_lists.c)
+i16 exit_from_nest(Simulation& g, i16 x, i16 y, i16 type, i16 mode, i16 status, i16 origin) {
     auto& ants = g.surface.ants;
     i16 i, nx, ny;
     for (i = 0; i < 8; i++) {
@@ -256,10 +280,15 @@ i16 exit_hole(Simulation& g, i16 x, i16 y, i16 type, i16 mode, i16 status) {
         }
     }
     if (ants.end >= ant_ids::surface_limit) {
+        if (origin >= 0) identity::remove(g, origin, g.ant_index, Cause::capacity);
         compact_surface_list(g);
         if (ants.end >= ant_ids::surface_limit) return 1;
+        identity::prepare(g, {}, Cause::stale_record);
+    } else if (origin >= 0) {
+        identity::prepare(g, identity::take(g, origin, g.ant_index), Cause::arrival);
     }
     ants.end++;
+    identity::append(g, identity::surface, ants.end - 1);
     return 1;
 }
 
@@ -276,6 +305,7 @@ void add_surface_ant(Simulation& g, i16 x, i16 y, i16 type, i16 mode, i16 status
     ants.status[n] = status;
     surface_life_byte(g, x, y) = type;
     ants.end++;
+    identity::bind_seed(g, n);
 }
 
 // recon: GetFromAlist (src/simulation/ant_lists.c)

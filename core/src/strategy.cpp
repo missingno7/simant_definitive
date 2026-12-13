@@ -163,6 +163,7 @@ void start_attack(Simulation& g, StepTime edit) {
 
 // recon: ForceModeA (src/simulation/strategy.c)
 void force_mode_a(Simulation& g, i16 index, i16 caste, i16 mode) {
+    identity::Watch record{g, identity::surface, index, Cause::none};
     switch (caste.raw()) {
     case 1:
         g.surface.ants.type[index] += 8;
@@ -193,6 +194,7 @@ void force_mode_a(Simulation& g, i16 index, i16 caste, i16 mode) {
 
 // recon: ForceModeB (src/simulation/strategy.c)
 void force_mode_b(Simulation& g, i16 index, i16 caste, i16 mode) {
+    identity::Watch record{g, identity::black, index, Cause::none};
     switch (caste.raw()) {
     case 1:
         g.black.nest.ants.type[index] += 8;
@@ -237,6 +239,7 @@ void recruit(Simulation& g, i16 count) {
             if (caste == 2 || caste == 6) {
                 if (g.surface.ants.mode[i] != 6) {
                     g.surface.ants.mode[i] = 6;
+                    identity::refresh(g, identity::surface, i);
                     g.surface.ants.status[i] = 0;
                     n--;
                 }
@@ -253,6 +256,7 @@ void recruit(Simulation& g, i16 count) {
             if (caste == 2 || caste == 6) {
                 if (g.black.nest.ants.mode[i] != 6) {
                     g.black.nest.ants.mode[i] = 6;
+                    identity::refresh(g, identity::black, i);
                     g.black.nest.ants.status[i] = 0;
                     n--;
                 }
@@ -279,6 +283,7 @@ void unrecruit(Simulation& g, i16 all) {
         type = g.surface.ants.type[i];
         if (type != 0 && !(type & 0x80) && g.surface.ants.mode[i] == 6) {
             g.surface.ants.mode[i] = 0;
+            identity::refresh(g, identity::surface, i);
             n--;
         }
     }
@@ -289,6 +294,7 @@ void unrecruit(Simulation& g, i16 all) {
         type = g.black.nest.ants.type[i];
         if (type != 0 && !(type & 0x80) && g.black.nest.ants.mode[i] == 6) {
             g.black.nest.ants.mode[i] = 0;
+            identity::refresh(g, identity::black, i);
             n--;
         }
     }
@@ -299,6 +305,7 @@ void unrecruit(Simulation& g, i16 all) {
         type = g.red.nest.ants.type[i];
         if (type != 0 && !(type & 0x80) && g.red.nest.ants.mode[i] == 6) {
             g.red.nest.ants.mode[i] = 7;
+            identity::refresh(g, identity::red, i);
             n--;
         }
     }
@@ -324,6 +331,7 @@ void recruit_red(Simulation& g, i16 count) {
             if (mode == 2 || mode == 6) {
                 if (cur != 0x13 && cur != 6) {
                     g.surface.ants.mode[i] = 6;
+                    identity::refresh(g, identity::surface, i);
                     g.surface.ants.status[i] = 0;
                     need--;
                 }
@@ -341,7 +349,10 @@ void unrecruit_red(Simulation& g) {
     while (i > 0) {
         i--;
         type = g.surface.ants.type[i];
-        if (type != 0 && type > 0x7f && g.surface.ants.mode[i] == 6) g.surface.ants.mode[i] = 0;
+        if (type != 0 && type > 0x7f && g.surface.ants.mode[i] == 6) {
+            g.surface.ants.mode[i] = 0;
+            identity::refresh(g, identity::surface, i);
+        }
     }
 }
 

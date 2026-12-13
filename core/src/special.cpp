@@ -37,6 +37,7 @@ void kill_some(Simulation& g, i16 kind, StepInput a) {
             dead_ant_here(g, ants.x[i], ants.y[i], 1);
         }
         clear_surface_slot(g.surface, i);
+        identity::remove(g, identity::surface, i, Cause::edit);
         if (++n > 50) break;
     }
     compact_surface_list(g);

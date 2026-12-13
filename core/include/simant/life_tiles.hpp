@@ -89,6 +89,18 @@ inline void clear_surface_slot(Surface& s, i16 i) {
     s.displaced[i] = {};
 }
 
+// recon: SetLife (src/simulation/life_tiles.c), DoDigInR (src/simulation/red_nest.c)
+// Only writes terminate tile-only custody. Reads and list owners are unaffected.
+inline u8& life_destination(Simulation& g, u8& destination) {
+    if (!g.identities.tiles.empty()) identity::overwrite(g, destination);
+    return destination;
+}
+
+// recon: DoAntSimA (src/simulation/surface_ants.c)
+inline u8& surface_destination(Simulation& g, i16 x, i16 y) {
+    return life_destination(g, surface_life_byte(g, x, y));
+}
+
 // Flat LifeA probes by DoAntLions and FootFall only. Keep the original
 // coordinates for list lookups and all subsequent actions.
 u8 probe_surface_life(const Simulation& g, i16 x, i16 y);

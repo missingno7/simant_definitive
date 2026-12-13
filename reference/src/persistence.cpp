@@ -1,4 +1,5 @@
 #include "simant/persistence.hpp"
+#include <utility>
 
 #include <string>
 
@@ -226,6 +227,9 @@ void load(Game& g, std::span<const std::uint8_t> bytes) {
         // stop: excluded DoAntSimA.queen-machine-bytes
         throw Fault("DoAntSimA.queen-machine-bytes: changed save_record_table");
     g.dirty = 0;
+    // DoPreLoadInits builds a scratch world, never a playable generation.
+    auto identities = std::move(g.identities);
+    g.identities = {};
     pre_load(g);
     const i16 cached_terrain = g.surface.terrain_set;
     std::size_t pos = 0;
@@ -245,6 +249,8 @@ void load(Game& g, std::span<const std::uint8_t> bytes) {
     effect(g, "SetMenuEntries");
     pause_game(g, 1);
     post_load(g, cached_terrain);
+    g.identities = std::move(identities);
+    identity::import_world(g);
     if (!g.controls.music) effect(g, "StopSong");
 }
 

@@ -22,6 +22,9 @@ class Engine {
     static constexpr std::uint32_t normal = 9;
     std::uint64_t advance(std::uint32_t elapsed, std::uint32_t interval = normal);
     std::uint64_t state_hash() const;
+    std::vector<Individual> individuals() const { return identity::individuals(game_); }
+    std::optional<Individual> individual(IndividualId id) const;
+    std::vector<Transition> take_transitions() { return identity::drain(game_); }
 
   private:
     struct Product final : Simulation {

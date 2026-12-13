@@ -38,6 +38,7 @@ Engine::Product::Product() {
 Engine::Engine(i16 type, EngineSeeds seeds, const Array<i16, 64>& sine) {
     auto& g = game_;
     for (std::size_t i = 0; i < sine.size(); ++i) g.sine[i] = sine[i];
+    identity::begin(g);
     seed_runtime(g, seeds.generation, seeds.generation);
     generate_game(g, type);
     g.sim.seed(seeds.simulation);
@@ -85,6 +86,12 @@ std::uint64_t Engine::advance(std::uint32_t elapsed, std::uint32_t interval) {
     }
     remainder_ = running() ? static_cast<std::uint32_t>(credit) : 0;
     return steps;
+}
+
+std::optional<Individual> Engine::individual(IndividualId id) const {
+    for (const auto& body : individuals())
+        if (body.id == id) return body;
+    return {};
 }
 
 }  // namespace simant

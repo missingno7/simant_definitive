@@ -18,6 +18,9 @@ add_test(NAME test_core_dependencies COMMAND "${CMAKE_COMMAND}"
 simant_test(test_engine engine/test_engine.cpp)
 target_link_libraries(test_engine PRIVATE simant_engine)
 
+simant_test(test_identity engine/test_identity.cpp)
+target_link_libraries(test_identity PRIVATE simant_engine)
+
 simant_test(test_engine_rules engine/test_rules.cpp)
 target_link_libraries(test_engine_rules PRIVATE simant_engine simant_reference)
 
@@ -31,6 +34,25 @@ target_link_libraries(engine_soak PRIVATE simant_engine simant_resources)
 target_compile_definitions(engine_soak PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
 add_test(NAME test_engine_soak COMMAND engine_soak --smoke)
 set_tests_properties(test_engine_soak PROPERTIES SKIP_RETURN_CODE 77)
+
+# Trace every descending visit, including holes. Only these test objects
+# include the visit probe. Both executables run the same paired soak.
+add_library(identity_visits OBJECT ../core/src/surface_ants.cpp ../core/src/black_nest.cpp
+    ../core/src/red_nest.cpp)
+target_link_libraries(identity_visits PRIVATE simant_core)
+target_compile_definitions(identity_visits PRIVATE SIMANT_TEST_VISITS)
+foreach(peer IN ITEMS tracked untracked)
+    add_executable(soak_${peer} engine/soak.cpp $<TARGET_OBJECTS:identity_visits>)
+    target_compile_definitions(soak_${peer} PRIVATE SIMANT_TEST_VISITS
+        $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
+    target_link_libraries(soak_${peer} PRIVATE simant_engine simant_resources)
+endforeach()
+target_sources(soak_untracked PRIVATE engine/no_identity.cpp)
+target_compile_definitions(soak_untracked PRIVATE SIMANT_TEST_NO_IDENTITIES)
+add_test(NAME test_engine_equivalence COMMAND "${CMAKE_COMMAND}"
+    "-Dtracked=$<TARGET_FILE:soak_tracked>" "-Duntracked=$<TARGET_FILE:soak_untracked>"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/engine/equivalence.cmake")
+set_tests_properties(test_engine_equivalence PROPERTIES SKIP_REGULAR_EXPRESSION "Set SIMANT_ASSETS")
 
 simant_test(test_num core/test_num.cpp)
 target_link_libraries(test_num PRIVATE simant_core)

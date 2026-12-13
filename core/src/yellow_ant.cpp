@@ -12,6 +12,7 @@ namespace simant {
 
 // recon: DoAntMoveY (src/simulation/yellow_ant.c)
 void do_ant_move_y(Simulation& g, StepInput input) {
+    identity::Watch record{g, identity::player, 0, Cause::none};
     auto& p = g.player;
     i16 x;
     i16 result;
@@ -73,6 +74,7 @@ void do_ant_move_y(Simulation& g, StepInput input) {
     p.last_x = p.x;
     p.last_y = p.y;
     move_player_life(g, p.plane, x, y, p.type, d);
+    identity::refresh(g, identity::player);
     p.steps++;
     if (p.plane == 1) {
         if (p.scent > 0 && (p.type == 0x18 || p.type == 0x38)) {
@@ -204,6 +206,7 @@ void do_ant_sim_y(Simulation& g, StepInput input) {
 
 // recon: EnterNest (src/simulation/yellow_ant.c)
 void enter_nest(Simulation& g, StepTime edit) {
+    identity::Watch record{g, identity::player, 0, Cause::none};
     auto& p = g.player;
     g.on_theme(edit);
     if (p.drop_alarm != 0) set_alarm_drop_state(g, 0, 1);
@@ -224,6 +227,7 @@ void enter_nest(Simulation& g, StepTime edit) {
 
 // recon: ExitNest (src/simulation/yellow_ant.c)
 void exit_nest(Simulation& g, StepTime edit) {
+    identity::Watch record{g, identity::player, 0, Cause::none};
     auto& p = g.player;
     i16 step;
     i16 nx;
@@ -518,6 +522,7 @@ void yellow_fight(Simulation& g, i16 list, i16 index, StepInput input) {
             set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0xff);
             if (list <= 1) dead_ant_here(g, x, y, life & 0x80);
             life = 0;
+            identity::remove(g, list <= 1 ? identity::surface : list, index, Cause::combat);
             if (list <= 1) g.surface.displaced[index] = {};
             if (p.command == 3 && p.plane == p.target_plane && p.target_index == index)
                 reset_yellow_vars(g, p.plane, p.x, p.y);
@@ -558,15 +563,17 @@ i16 find_replacement(Simulation& g, i16& life) {
             const i16 t = list.type[i];
             if (t != 0 && (egg ? t < 8 : (t > 7 && t < 0x68))) {
                 if (!egg) life = t;
+                identity::prepare(g, identity::take(g, plane, i), Cause::replacement);
                 list.type[i] = 0;
                 p.reborn_y = list.y[i];
                 p.reborn_x = list.x[i];
                 // T < 0x68 includes a black queen head across the right edge.
                 if (plane == 1) {
                     g.surface.displaced[i] = {};
-                    surface_life_byte(g, p.reborn_x, p.reborn_y) = 0;
+                    surface_destination(g, p.reborn_x, p.reborn_y) = 0;
                 }
-                else nest_life_byte(g, plane == 2 ? Side::black : Side::red, p.reborn_x, p.reborn_y) = 0;
+                else life_destination(g, nest_life_byte(g, plane == 2 ? Side::black : Side::red,
+                                                         p.reborn_x, p.reborn_y)) = 0;
                 found = egg ? i16{1} : i16{2};
                 p.plane = plane;
                 break;
@@ -588,7 +595,9 @@ void finish_birth(Simulation& g, i16 x, i16 y, i16 type, i16 mode) {
     } else {
         clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
         const auto side = p.plane == 2 ? Side::black : Side::red;
+        identity::prepare(g, identity::take(g, identity::player, 0), Cause::development);
         make_queen(g, side, p.x, p.y, p.direction);
+        identity::cancel(g, Cause::capacity);
         ++(p.plane == 2 ? g.black : g.red).castes[5];
         set_player_life(g, p.plane, x, y, type, p.direction ^ 4, 0xff);
         auto& colony = !p.color ? g.black : g.red;
@@ -620,6 +629,7 @@ void yellow_birth(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, St
     auto& p = g.player;
     const i16 save = g.controls.effects;
     const i16 old_type = p.type;
+    identity::Tag child;
     // effect: artifact birth-animation
     g.controls.effects = 0;
     p.mode = 0;
@@ -627,6 +637,7 @@ void yellow_birth(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, St
         p.egg = 1;
         // effect: rule birth-animation
         set_player_life(g, plane, x, y, 0, p.direction, 0xff);
+        identity::replacement(g);
     } else {
         clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
         set_player_life(g, p.plane, p.x, p.y, 0x60, p.direction, 0xff);
@@ -637,6 +648,7 @@ void yellow_birth(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, St
         effect(g, "myBeginSong", {0x4e20, 0x7e});
         g.birth_song(input, false);
         set_life(g, plane, x, y, 1);
+        child = identity::found(g, plane, x, y);
         edit_and_map_update_draw(g, input.time);
     }
     g.birth_flush();
@@ -664,6 +676,8 @@ void yellow_birth(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 mode, St
     if (mode) g.birth_song(input, true);
     effect(g, "myBeginSound", {49, 0, 0x7e});
     finish_birth(g, x, y, type, mode);
+    if (mode) identity::control(g, child, Cause::development);
+    else identity::refresh(g, identity::player, 0, Cause::development);
     g.on_edit(input.time);
     trace_effect_wait(g);
     effect(g, "myBeginSong", {mode ? 0x4e21 : 0x2afd, 0x7e});
@@ -681,6 +695,14 @@ void yellow_death(Simulation& g, i16 cause, StepInput input) {
     g.on_body_transition(false);
     g.on_default_prompt();
     release_cargo(g, input.modifiers);
+    Cause loss = Cause::death;
+    if (cause == 0) loss = Cause::combat;
+    if (cause == 1 || cause == 2) loss = Cause::predation;
+    if (cause == 5 || cause == 6 || cause == 9) loss = Cause::impact;
+    if (cause == 7) loss = Cause::drowning;
+    if (cause == 8) loss = Cause::starvation;
+    identity::remove(g, identity::player, 0, loss);
+    identity::refresh(g, identity::spider);
     g.on_track(input.time);
     edit_and_map_update_draw(g, input.time);
     if (!g.rules().omit_insanity_frames && cause >= 7 && cause < 10)
@@ -784,6 +806,7 @@ void yellow_death(Simulation& g, i16 cause, StepInput input) {
         set_player_life(g, p.plane, p.reborn_x, p.reborn_y, life & 0xf8, p.direction,
                         (life & 0xf8) + p.direction);
         reset_yellow_vars(g, p.plane, p.reborn_x, p.reborn_y);
+        identity::replacement(g);
         set_player_health(g, 100);
         g.on_track(input.time);
         edit_and_map_update_draw(g, input.time);

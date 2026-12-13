@@ -2,12 +2,12 @@
 <!-- Pinned exclusion set: 175ca37cf5a9ce9f2476fd6c754f46903030885b5ec71ce58d3798200cfeb3b1 -->
 # Core, engine and reference stops
 
-186 sites, counting the shared throw in `detail::fault` and its call sites separately.
+187 sites, counting the shared throw in `detail::fault` and its call sites separately.
 Messages show the source expression so variable parts stay visible.
 
 | Class | Sites |
 |---|---:|
-| [Invalid input](#invalid-input) | 153 |
+| [Invalid input](#invalid-input) | 154 |
 | [Excluded by the reconstruction](#excluded-by-the-reconstruction) | 20 |
 | [Not implemented](#not-implemented) | 3 |
 | [Host value](#host-value) | 10 |
@@ -26,9 +26,9 @@ Includes malformed state, missing resources or call inputs, and commands outside
 | [core/include/simant/num.hpp:233](../core/include/simant/num.hpp#L233) | `divide` | `"division by zero"` |
 | [core/include/simant/num.hpp:237](../core/include/simant/num.hpp#L237) | `divide` | `"signed division overflow"` |
 | [core/include/simant/num.hpp:248](../core/include/simant/num.hpp#L248) | `shift` | `"shift count outside the operand width"` |
-| [core/src/ant_lists.cpp:82](../core/src/ant_lists.cpp#L82) | `count_ants` | `"CountAnts: MeType outside census"` |
-| [core/src/ant_lists.cpp:165](../core/src/ant_lists.cpp#L165) | `remove_surface_ant` | `"RemoveFromAList: inactive index"` |
-| [core/src/ant_lists.cpp:177](../core/src/ant_lists.cpp#L177) | `remove_surface_ant::move` | `"BlockMove: missing source bytes"` |
+| [core/src/ant_lists.cpp:93](../core/src/ant_lists.cpp#L93) | `count_ants` | `"CountAnts: MeType outside census"` |
+| [core/src/ant_lists.cpp:180](../core/src/ant_lists.cpp#L180) | `remove_surface_ant` | `"RemoveFromAList: inactive index"` |
+| [core/src/ant_lists.cpp:195](../core/src/ant_lists.cpp#L195) | `remove_surface_ant::move` | `"BlockMove: missing source bytes"` |
 | [core/src/controls.cpp:20](../core/src/controls.cpp#L20) | `toggle_option` | `"ProcMenu: invalid option"` |
 | [core/src/controls.cpp:27](../core/src/controls.cpp#L27) | `set_speed` | `"ProcMenu: invalid speed"` |
 | [core/src/controls.cpp:37](../core/src/controls.cpp#L37) | `set_automatic` | `"colony controls: invalid automatic flag"` |
@@ -36,31 +36,32 @@ Includes malformed state, missing resources or call inputs, and commands outside
 | [core/src/digging.cpp:61](../core/src/digging.cpp#L61) | `smooth_edges::cell` | `"SmoothEdges.negative-row: unknown nest"` |
 | [core/src/digging.cpp:102](../core/src/digging.cpp#L102) | `dig_terrain` | `"CheatKeys.queen-right-edge: terrain beyond last column"` |
 | [core/src/digging.cpp:116](../core/src/digging.cpp#L116) | `dig_exit` | `"CheatKeys.queen-right-edge: exit beyond last column"` |
-| [core/src/experiment.cpp:51](../core/src/experiment.cpp#L51) | `inspect` | `"MagnifyMenu: invalid plane"` |
-| [core/src/experiment.cpp:406](../core/src/experiment.cpp#L406) | `validate_subtype` | `"DoExpMenu: invalid submenu choice"` |
+| [core/src/experiment.cpp:52](../core/src/experiment.cpp#L52) | `inspect` | `"MagnifyMenu: invalid plane"` |
+| [core/src/experiment.cpp:412](../core/src/experiment.cpp#L412) | `validate_subtype` | `"DoExpMenu: invalid submenu choice"` |
+| [core/src/identity.cpp:48](../core/src/identity.cpp#L48) | `update` | `"Individual identity space exhausted"` |
 | [core/src/lessons.cpp:250](../core/src/lessons.cpp#L250) | `lesson_done` | `"LessonDone: MeLocX/MeLocY outside MapA"` |
 | [core/src/map_patches.cpp:27](../core/src/map_patches.cpp#L27) | `select_terrain` | `"OverlayTileSet: unknown terrain ID"` |
 | [core/src/observations.cpp:201](../core/src/observations.cpp#L201) | `cell_state` | `"Cell outside the requested world plane"` |
 | [core/src/observations.cpp:291](../core/src/observations.cpp#L291) | `information_card` | `"Missing encyclopedia content"` |
 | [core/src/observations.cpp:296](../core/src/observations.cpp#L296) | `information_card::card` | `"Missing encyclopedia card " + std::to_string(id.raw())` |
 | [core/src/observations.cpp:302](../core/src/observations.cpp#L302) | `information_card::paragraph` | `"Missing encyclopedia text " + std::to_string(id.raw())` |
-| [core/src/orders.cpp:131](../core/src/orders.cpp#L131) | `order_recruit` | `"YellowCommand: recruit count must be 5, 10 or 1000"` |
+| [core/src/orders.cpp:134](../core/src/orders.cpp#L134) | `order_recruit` | `"YellowCommand: recruit count must be 5, 10 or 1000"` |
 | [core/src/pheromones.cpp:102](../core/src/pheromones.cpp#L102) | `visit_scent` | `"DoAntSimA.queen-live-slot: scent coordinates"` |
 | [core/src/pheromones.cpp:155](../core/src/pheromones.cpp#L155) | `visit_scent` | `"Unknown scent grid"` |
-| [core/src/special.cpp:110](../core/src/special.cpp#L110) | `special_command` | `"MapToYellowAnt: invalid color"` |
-| [core/src/special.cpp:139](../core/src/special.cpp#L139) | `special_command` | `"CheatKeys.queen-right-edge: player outside surface"` |
-| [core/src/special.cpp:184](../core/src/special.cpp#L184) | `special_command` | `"CheatKeys: invalid cheat"` |
+| [core/src/special.cpp:111](../core/src/special.cpp#L111) | `special_command` | `"MapToYellowAnt: invalid color"` |
+| [core/src/special.cpp:140](../core/src/special.cpp#L140) | `special_command` | `"CheatKeys.queen-right-edge: player outside surface"` |
+| [core/src/special.cpp:185](../core/src/special.cpp#L185) | `special_command` | `"CheatKeys: invalid cheat"` |
 | [core/src/step.cpp:29](../core/src/step.cpp#L29) | `trace_audio` | `"non-numeric audio argument"` |
 | [core/src/step.cpp:51](../core/src/step.cpp#L51) | `effect` | `"missing audio ID"` |
 | [core/src/step.cpp:74](../core/src/step.cpp#L74) | `reply` | `"missing reply for " + std::string(callee)` |
 | [core/src/text.cpp:7](../core/src/text.cpp#L7) | `content_lines` | `"Missing simulation text. Supply decoded content before reading text"` |
 | [core/src/text.cpp:11](../core/src/text.cpp#L11) | `content_lines` | `"Missing game text " + std::to_string(list.raw())` |
 | [core/src/text.cpp:30](../core/src/text.cpp#L30) | `content_text` | `"Missing game text " + std::to_string(list.raw()) + "/" + std::to_string(index.raw())` |
-| [core/src/world_generation.cpp:143](../core/src/world_generation.cpp#L143) | `frac_sin` | `"fracSIN: missing sine_quadrant_resource (1000/kind 9)"` |
-| [core/src/world_generation.cpp:619](../core/src/world_generation.cpp#L619) | `generate_game` | `"NewGame: unsupported scenario"` |
-| [core/src/yard.cpp:1062](../core/src/yard.cpp#L1062) | `set_queen_mode` | `"ProcYardEvent: invalid queen mode"` |
-| [core/src/yellow_ant.cpp:769](../core/src/yellow_ant.cpp#L769) | `yellow_death` | `"YellowDeath: unknown game type"` |
-| [engine/src/engine.cpp:78](../engine/src/engine.cpp#L78) | `Engine::advance` | `"Engine: step interval must be positive"` |
+| [core/src/world_generation.cpp:148](../core/src/world_generation.cpp#L148) | `frac_sin` | `"fracSIN: missing sine_quadrant_resource (1000/kind 9)"` |
+| [core/src/world_generation.cpp:632](../core/src/world_generation.cpp#L632) | `generate_game` | `"NewGame: unsupported scenario"` |
+| [core/src/yard.cpp:1070](../core/src/yard.cpp#L1070) | `set_queen_mode` | `"ProcYardEvent: invalid queen mode"` |
+| [core/src/yellow_ant.cpp:791](../core/src/yellow_ant.cpp#L791) | `yellow_death` | `"YellowDeath: unknown game type"` |
+| [engine/src/engine.cpp:79](../engine/src/engine.cpp#L79) | `Engine::advance` | `"Engine: step interval must be positive"` |
 | [reference/src/adapter.cpp:27](../reference/src/adapter.cpp#L27) | `Game::init_control_geometry` | `"gr_BitMapSize: missing knob dimensions"` |
 | [reference/src/adapter.cpp:33](../reference/src/adapter.cpp#L33) | `Game::init_control_geometry` | `"win_GetObjRect: missing rectangle"` |
 | [reference/src/availability.cpp:135](../reference/src/availability.cpp#L135) | `queue_relocation` | `"relocation requires a running Full Game and a different patch"` |
@@ -83,11 +84,11 @@ Includes malformed state, missing resources or call inputs, and commands outside
 | [reference/src/new_game.cpp:149](../reference/src/new_game.cpp#L149) | `goto_my_ant` | `"GotoMyAnt: unsupported player plane"` |
 | [reference/src/new_game.cpp:178](../reference/src/new_game.cpp#L178) | `edit_changed` | `"win_EditChanged: missing Edit object extent"` |
 | [reference/src/observe.cpp:123](../reference/src/observe.cpp#L123) | `information_cards` | `"Missing encyclopedia content"` |
-| [reference/src/persistence.cpp:112](../reference/src/persistence.cpp#L112) | `width` | `"SaveRec: unknown binding type"` |
-| [reference/src/persistence.cpp:157](../reference/src/persistence.cpp#L157) | `rebuild` | `std::string("DoLoadInitializations: ListIndex") + list` |
-| [reference/src/persistence.cpp:168](../reference/src/persistence.cpp#L168) | `rebuild` | `std::string("DoLoadInitializations: ") + list + (x > 129 ? "listX[" : "listY[") + std::to_string(i.raw()) + "]"` |
-| [reference/src/persistence.cpp:199](../reference/src/persistence.cpp#L199) | `post_load` | `"SetQueenTail: MeDir outside direction table"` |
-| [reference/src/persistence.cpp:238](../reference/src/persistence.cpp#L238) | `load::lambda at line 234` | `"LoadGame: short read at " + std::string(r.name)` |
+| [reference/src/persistence.cpp:113](../reference/src/persistence.cpp#L113) | `width` | `"SaveRec: unknown binding type"` |
+| [reference/src/persistence.cpp:158](../reference/src/persistence.cpp#L158) | `rebuild` | `std::string("DoLoadInitializations: ListIndex") + list` |
+| [reference/src/persistence.cpp:169](../reference/src/persistence.cpp#L169) | `rebuild` | `std::string("DoLoadInitializations: ") + list + (x > 129 ? "listX[" : "listY[") + std::to_string(i.raw()) + "]"` |
+| [reference/src/persistence.cpp:200](../reference/src/persistence.cpp#L200) | `post_load` | `"SetQueenTail: MeDir outside direction table"` |
+| [reference/src/persistence.cpp:242](../reference/src/persistence.cpp#L242) | `load::lambda at line 238` | `"LoadGame: short read at " + std::string(r.name)` |
 | [reference/src/player_commands.cpp:106](../reference/src/player_commands.cpp#L106) | `yellow_command` | `"YellowCommand: unknown operation"` |
 | [reference/src/presentation.cpp:121](../reference/src/presentation.cpp#L121) | `eating_dialog::expose` | `"YellowDialog.eating: incomplete exposure admissions"` |
 | [reference/src/presentation.cpp:207](../reference/src/presentation.cpp#L207) | `message_token` | `"missing message list"` |
@@ -178,25 +179,25 @@ Each record has verdict `excluded` in the pinned export’s `contracts.edge_case
 
 | Site | Enclosing function | Message | Record ID |
 |---|---|---|---|
-| [core/src/creatures.cpp:301](../core/src/creatures.cpp#L301) | `do_pillar` | `"PillDir.invalid: DoPillar heading outside 0..3"` | `PillDir.invalid` |
+| [core/src/creatures.cpp:317](../core/src/creatures.cpp#L317) | `do_pillar` | `"PillDir.invalid: DoPillar heading outside 0..3"` | `PillDir.invalid` |
 | [core/src/digging.cpp:232](../core/src/digging.cpp#L232) | `dig_tile_them` | `"DigTileThem.row-zero: column outside nest"` | `DigTileThem.row-zero` |
-| [core/src/experiment.cpp:267](../core/src/experiment.cpp#L267) | `get_sm` | `"GetSM.invalid-scent: expected scent subtype 0..4"` | `GetSM.invalid-scent` |
-| [core/src/experiment.cpp:403](../core/src/experiment.cpp#L403) | `validate_subtype` | `"GetSM.invalid-scent: expected scent subtype 0..4"` | `GetSM.invalid-scent` |
-| [core/src/life_tiles.cpp:914](../core/src/life_tiles.cpp#L914) | `is_player_at` | `"IsItYellow.invalid-plane: unsupported plane"` | `IsItYellow.invalid-plane` |
-| [core/src/life_tiles.cpp:1211](../core/src/life_tiles.cpp#L1211) | `try_player_drop_or_lift` | `"EatMyFood.invalid-kind: unsupported MeFoodInType"` | `EatMyFood.invalid-kind` |
+| [core/src/experiment.cpp:271](../core/src/experiment.cpp#L271) | `get_sm` | `"GetSM.invalid-scent: expected scent subtype 0..4"` | `GetSM.invalid-scent` |
+| [core/src/experiment.cpp:409](../core/src/experiment.cpp#L409) | `validate_subtype` | `"GetSM.invalid-scent: expected scent subtype 0..4"` | `GetSM.invalid-scent` |
+| [core/src/life_tiles.cpp:943](../core/src/life_tiles.cpp#L943) | `is_player_at` | `"IsItYellow.invalid-plane: unsupported plane"` | `IsItYellow.invalid-plane` |
+| [core/src/life_tiles.cpp:1243](../core/src/life_tiles.cpp#L1243) | `try_player_drop_or_lift` | `"EatMyFood.invalid-kind: unsupported MeFoodInType"` | `EatMyFood.invalid-kind` |
 | [core/src/map_patches.cpp:42](../core/src/map_patches.cpp#L42) | `fill_map` | `"FillMapLegs.negative-row: row before -1"` | `FillMapLegs.negative-row` |
 | [core/src/pheromones.cpp:119](../core/src/pheromones.cpp#L119) | `visit_scent` | `"DoAntSimA.queen-machine-bytes: PherMapBT+4096 alignment byte"` | `DoAntSimA.queen-machine-bytes` |
 | [core/src/pheromones.cpp:125](../core/src/pheromones.cpp#L125) | `visit_scent` | `"DoAntSimA.queen-machine-bytes: PherMapRN+2048 alignment byte"` | `DoAntSimA.queen-machine-bytes` |
 | [core/src/pheromones.cpp:140](../core/src/pheromones.cpp#L140) | `visit_scent` | `"DoAntSimA.queen-machine-bytes: gap before save_record_table"` | `DoAntSimA.queen-machine-bytes` |
 | [core/src/pheromones.cpp:143](../core/src/pheromones.cpp#L143) | `visit_scent` | `"DoAntSimA.queen-machine-bytes: missing loaded PherMapRT neighbours"` | `DoAntSimA.queen-machine-bytes` |
-| [core/src/yard.cpp:279](../core/src/yard.cpp#L279) | `sim_kid_inside` | `"SimKidInside.invalid-node: no length for node"` | `SimKidInside.invalid-node` |
-| [core/src/yard.cpp:294](../core/src/yard.cpp#L294) | `sim_kid_inside` | `"SimKidInside.invalid-node: invalid successor draw"` | `SimKidInside.invalid-node` |
-| [core/src/yard.cpp:411](../core/src/yard.cpp#L411) | `sim_kid_inside` | `"SimKidInside.invalid-node: no frame table for node"` | `SimKidInside.invalid-node` |
-| [core/src/yard.cpp:419](../core/src/yard.cpp#L419) | `sim_kid_inside` | `"SimKidInside.invalid-node: zero exit divisor"` | `SimKidInside.invalid-node` |
-| [core/src/yard.cpp:426](../core/src/yard.cpp#L426) | `sim_kid_inside` | `"SimKidInside.invalid-node: node outside indoor route"` | `SimKidInside.invalid-node` |
-| [core/src/yard.cpp:978](../core/src/yard.cpp#L978) | `start_migrate` | `"StartMigrate.invalid: source row outside the column preceding YMapPopB"` | `StartMigrate.invalid` |
-| [reference/src/persistence.cpp:211](../reference/src/persistence.cpp#L211) | `save` | `"DoAntSimA.queen-machine-bytes: changed save_record_table"` | `DoAntSimA.queen-machine-bytes` |
-| [reference/src/persistence.cpp:227](../reference/src/persistence.cpp#L227) | `load` | `"DoAntSimA.queen-machine-bytes: changed save_record_table"` | `DoAntSimA.queen-machine-bytes` |
+| [core/src/yard.cpp:281](../core/src/yard.cpp#L281) | `sim_kid_inside` | `"SimKidInside.invalid-node: no length for node"` | `SimKidInside.invalid-node` |
+| [core/src/yard.cpp:296](../core/src/yard.cpp#L296) | `sim_kid_inside` | `"SimKidInside.invalid-node: invalid successor draw"` | `SimKidInside.invalid-node` |
+| [core/src/yard.cpp:413](../core/src/yard.cpp#L413) | `sim_kid_inside` | `"SimKidInside.invalid-node: no frame table for node"` | `SimKidInside.invalid-node` |
+| [core/src/yard.cpp:421](../core/src/yard.cpp#L421) | `sim_kid_inside` | `"SimKidInside.invalid-node: zero exit divisor"` | `SimKidInside.invalid-node` |
+| [core/src/yard.cpp:428](../core/src/yard.cpp#L428) | `sim_kid_inside` | `"SimKidInside.invalid-node: node outside indoor route"` | `SimKidInside.invalid-node` |
+| [core/src/yard.cpp:986](../core/src/yard.cpp#L986) | `start_migrate` | `"StartMigrate.invalid: source row outside the column preceding YMapPopB"` | `StartMigrate.invalid` |
+| [reference/src/persistence.cpp:212](../reference/src/persistence.cpp#L212) | `save` | `"DoAntSimA.queen-machine-bytes: changed save_record_table"` | `DoAntSimA.queen-machine-bytes` |
+| [reference/src/persistence.cpp:228](../reference/src/persistence.cpp#L228) | `load` | `"DoAntSimA.queen-machine-bytes: changed save_record_table"` | `DoAntSimA.queen-machine-bytes` |
 | [reference/src/presentation.cpp:590](../reference/src/presentation.cpp#L590) | `edit_update_draw` | `"DrawBalloons.hidden-prefix: stale queue reaches out-of-range handle slot"` | `DrawBalloons.hidden-prefix` |
 
 ## Not implemented
@@ -205,9 +206,9 @@ These guards stop a repeated search or recursive retry. The original has no know
 
 | Site | Enclosing function | Message | Question for simant_recon |
 |---|---|---|---|
-| [core/src/black_nest.cpp:887](../core/src/black_nest.cpp#L887) | `get_out_b` | `"GetOutB: zero S state repeats a northward retry without a hole"` | In GetOutB with S=0 and MapB[x][0] != 0x18, what is ExitMapB[x][0] at DOS stack failure? |
-| [core/src/creatures.cpp:99](../core/src/creatures.cpp#L99) | `init_sow` | `"InitSow: repeated S state with no available placement"` | Can InitSow repeat a nonzero S state with no MapA[x][y] < 16 on a generated patch? |
-| [core/src/red_nest.cpp:817](../core/src/red_nest.cpp#L817) | `get_out_r` | `"GetOutR: zero S state repeats a northward retry without a hole"` | In GetOutR with S=0 and MapR[x][0] != 0x18, what is ExitMapR[x][0] at DOS stack failure? |
+| [core/src/black_nest.cpp:913](../core/src/black_nest.cpp#L913) | `get_out_b` | `"GetOutB: zero S state repeats a northward retry without a hole"` | In GetOutB with S=0 and MapB[x][0] != 0x18, what is ExitMapB[x][0] at DOS stack failure? |
+| [core/src/creatures.cpp:108](../core/src/creatures.cpp#L108) | `init_sow` | `"InitSow: repeated S state with no available placement"` | Can InitSow repeat a nonzero S state with no MapA[x][y] < 16 on a generated patch? |
+| [core/src/red_nest.cpp:849](../core/src/red_nest.cpp#L849) | `get_out_r` | `"GetOutR: zero S state repeats a northward retry without a hole"` | In GetOutR with S=0 and MapR[x][0] != 0x18, what is ExitMapR[x][0] at DOS stack failure? |
 
 ## Host value
 

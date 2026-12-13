@@ -169,6 +169,7 @@ i16 is_diggable(const Simulation& g, i16 plane, i16 x, i16 y) {
 // recon: SetLife (src/simulation/life_tiles.c)
 void set_life(Simulation& g, i16 plane, i16 x, i16 y, i16 value) {
     if (valid_location(plane, x, y) == 1) {
+        identity::overwrite(g, plane <= 1 ? identity::surface : plane, x, y);
         switch (plane.raw()) {
         case 0:
         case 1:
@@ -233,6 +234,7 @@ void set_player_health(Simulation& g, i16 health) {
 
 // recon: ResetYellowVars (src/ui/yellow_commands.c)
 void reset_yellow_vars(Simulation& g, i16 plane, i16 x, i16 y) {
+    identity::Watch record{g, identity::player, 0, Cause::none};
     g.player.plane = plane;
     g.player.goal_plane = plane;
     g.player.x = x;
@@ -277,6 +279,8 @@ void set_ant_index(Simulation& g, i16 list, i16 index, i16 life, i16 column, i16
         ants.type[index] = attribute;
         ants.mode[index] = state;
         ants.status[index] = direction;
+        identity::refresh(g, list <= 1 ? identity::surface : list, index,
+                          attribute ? Cause::stale_record : Cause::death);
     };
     if (list <= 1) return slot(g.surface.ants);
     if (list == 2) return slot(g.black.nest.ants);
@@ -328,11 +332,11 @@ i16 add_ant_to_list(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 a, i16
         }
     } else if (plane == 2) {
         if (g.black.nest.ants.end < 500) {
-            add_nest_ant(g.black.nest, x, y, type, a, b);
+            add_nest_ant(g, g.black.nest, x, y, type, a, b);
             added = 1;
         }
     } else if (g.red.nest.ants.end < 500) {
-        add_nest_ant(g.red.nest, x, y, type, a, b);
+        add_nest_ant(g, g.red.nest, x, y, type, a, b);
         added = 1;
     }
     if (added == 1) set_life(g, plane, x, y, type);
@@ -463,6 +467,12 @@ i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y, std::optional<u8> m
     i16 life_field;
     i16 u;
 
+    identity::Tag selected;
+    const auto row = plane <= 1 ? identity::surface : plane;
+    auto failed = [&]() {
+        identity::retire(g, selected, Cause::capacity);
+        return i16{0};
+    };
     auto override_allowed = [&] {
         return !g.rules().restrict_exchange && (keyboard_flags(modifiers) & 8) &&
                (keyboard_flags(modifiers) & 3);
@@ -487,12 +497,14 @@ i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y, std::optional<u8> m
             t = 9;
         else
             t = 0;
+        identity::outgoing(g);
         if (!add_ant_to_list(g, g.player.plane, g.player.x, g.player.y, life, t, egg)) return 0;
         if (g.player.type == 0x60) {
             if (!add_ant_to_list(g, g.player.plane,
                                  g.player.x + g.tables.dx[g.player.direction ^ 4],
                                  g.player.y + g.tables.dy[g.player.direction ^ 4], life + 8, t, 0))
                 return 0;
+            identity::released_queen(g);
         }
         set_player_life(g, g.player.plane, g.player.x, g.player.y, g.player.type,
                         g.player.direction, 0);
@@ -503,6 +515,7 @@ i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y, std::optional<u8> m
         g.creatures.spider.mode = 0;
         g.creatures.spider.command = 0;
         g.player.color = 0;
+        identity::refresh(g, identity::spider, 0, Cause::exchange);
         reset_yellow_vars(g, plane, g.creatures.spider.user_x, g.creatures.spider.user_y);
         set_player_health(g, 100);
         return 1;
@@ -557,14 +570,17 @@ i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y, std::optional<u8> m
                                      g.player.y + g.tables.dy[g.player.direction ^ 4]});
         effect(g, "ZapEuMapAt", {plane, x, y});
         if (caste == 0xc) effect(g, "ZapEuMapAt", {plane, x2, y2});
+        selected = identity::take(g, row, index);
         set_ant_index(g, plane, index, 0, 0, 0, 0, 0);
         if (caste == 0xc) set_ant_index(g, plane, index2, 0, 0, 0, 0, 0);
-        if (!add_ant_to_list(g, g.player.plane, g.player.x, g.player.y, new_life, t, egg)) return 0;
+        identity::outgoing(g);
+        if (!add_ant_to_list(g, g.player.plane, g.player.x, g.player.y, new_life, t, egg)) return failed();
         if (g.player.type == 0x60) {
             if (!add_ant_to_list(
                     g, g.player.plane, g.player.x + g.tables.dx[g.player.direction ^ 4],
                     g.player.y + g.tables.dy[g.player.direction ^ 4], new_life + 8, t, 0))
-                return 0;
+                return failed();
+            identity::released_queen(g);
         }
     } else {
         i16 c;
@@ -582,6 +598,7 @@ i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y, std::optional<u8> m
             get_ant_index(g, plane, index, life_field, column, attribute, state, direction);
             g.player.egg_carried = direction;
         }
+        selected = identity::take(g, row, index);
         set_ant_index(g, plane, index, 0, 0, 0, 0, 0);
         if (caste == 0xc) set_ant_index(g, plane, index2, 0, 0, 0, 0, 0);
     }
@@ -592,11 +609,13 @@ i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y, std::optional<u8> m
     set_player_health(g, 100);
     set_player_life(g, plane, x, y, life & 0x78, life & 7, 0xff);
     if (g.player.type < 8) g.player.egg = g.player.direction;
+    identity::control(g, selected, Cause::exchange);
     return 1;
 }
 
 // recon: DropMyEgg (src/simulation/life_tiles.c)
 i16 drop_player_egg(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers) {
+    identity::Watch record{g, identity::player, 0, Cause::none};
     i16 i;
     i16 done;
     i16 dir;
@@ -630,7 +649,11 @@ i16 drop_player_egg(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std:
             if (is_clear_tile(g, plane, nx, ny) || get_map(g, plane, nx, ny) == 0x38) done = 1;
         }
     }
-    if (done) done = add_ant_to_list(g, plane, nx, ny, g.player.egg_carried, 8, 0);
+    if (done) {
+        identity::drop(g, identity::player, 0);
+        done = add_ant_to_list(g, plane, nx, ny, g.player.egg_carried, 8, 0);
+        if (!done) identity::keep_load(g);
+    }
     if (done) {
         g.player.direction = d;
         if (g.rules().consume_drop || !((keyboard_flags(modifiers) & 3) && (keyboard_flags(modifiers) & 8))) {
@@ -646,6 +669,7 @@ i16 drop_player_egg(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std:
 
 // recon: PickupMyRock (src/simulation/life_tiles.c)
 i16 pickup_player_rock(Simulation& g, i16 plane, i16 x, i16 y) {
+    identity::Watch record{g, identity::player, 0, Cause::none};
     i16 tile;
     i16 done;
 
@@ -785,13 +809,18 @@ void eat_player_food(Simulation& g, i16 kind, StepInput input) {
 
 // recon: PickupMyEgg (src/simulation/life_tiles.c)
 i16 pickup_player_egg(Simulation& g, i16 plane, i16 x, i16 y) {
+    identity::Watch record{g, identity::player, 0, Cause::none};
     i16 egg;
     i16 index;
 
     if (g.player.type == 0x10 || g.player.health < 10) {
         g.player.egg_carried = 0xfd;
+        identity::discard(g, identity::player, 0);
         egg = find_egg_at(g, index, plane, x, y);
         if (egg >= 0) {
+            const auto row = plane <= 1 ? identity::surface : plane;
+            if (g.player.health >= 10) identity::pickup(g, row, index, identity::player, 0);
+            else identity::remove(g, row, index, Cause::predation);
             set_ant_index(g, plane, index, 0, 0, 0, 0, 0);
             if (x != g.player.x || y != g.player.y) set_life(g, plane, x, y, 0);
             if (g.player.health >= 10) {
@@ -947,6 +976,7 @@ i16 is_food_at(const Simulation& g, i16 plane, i16 x, i16 y) {
 
 // recon: DropMyFood (src/simulation/life_tiles.c)
 i16 drop_player_food(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers) {
+    identity::Watch record{g, identity::player, 0, Cause::none};
     i16 i;
     i16 dir;
     i16 done;
@@ -1035,6 +1065,7 @@ void drop_pebble(Simulation& g, i16 plane, i16 x, i16 y) {
 
 // recon: DropMyRock (src/simulation/life_tiles.c)
 i16 drop_player_rock(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std::optional<u8> modifiers) {
+    identity::Watch record{g, identity::player, 0, Cause::none};
     i16 tile;
     i16 i;
     i16 dir;
@@ -1096,6 +1127,7 @@ i16 drop_player_rock(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, std
 
 // recon: PickupMyFood (src/simulation/life_tiles.c)
 i16 pickup_player_food(Simulation& g, i16 plane, i16 x, i16 y) {
+    identity::Watch record{g, identity::player, 0, Cause::none};
     i16 eat;
     i16 tile;
 

@@ -57,7 +57,7 @@ void do_smells(Simulation& g, StepInput action) {
         smooth_alarm(g);
         break;
     case 1:
-        compact_nest_list(g.black.nest);
+        compact_nest_list(g, g.black.nest);
         fill_holes(g, g.black);
         decay_home_scent(g.black);
         decay_black_trail(g);
@@ -68,7 +68,7 @@ void do_smells(Simulation& g, StepInput action) {
         smooth_alarm(g);
         break;
     case 3:
-        compact_nest_list(g.red.nest);
+        compact_nest_list(g, g.red.nest);
         fill_holes(g, g.red);
         decay_home_scent(g.red);
         decay_red_trail(g);
@@ -133,6 +133,9 @@ void do_ant_sim_a(Simulation& g, StepInput action) {
     g.ant_index = ants.end;
     while (g.ant_index > 0) {
         g.ant_index--;
+#ifdef SIMANT_TEST_VISITS
+        identity::visit(identity::surface, g.ant_index);
+#endif
         if (g.sim.rand256() == 0) {
             t = ants.type[g.ant_index];
             if (t) {
@@ -144,6 +147,7 @@ void do_ant_sim_a(Simulation& g, StepInput action) {
                     dead_ant_here(g, ants.x[g.ant_index], ants.y[g.ant_index],
                                   ants.type[g.ant_index] & 0x80);
                     clear_surface_slot(g.surface, g.ant_index);
+                    identity::remove(g, identity::surface, g.ant_index, Cause::starvation);
                     // DOS charges surface expiration to black even for a red ant.
                     g.black.expired++;
                 }
@@ -152,6 +156,7 @@ void do_ant_sim_a(Simulation& g, StepInput action) {
         t = ants.type[g.ant_index];
         if (t == 0)
             continue;
+        identity::Watch record{g, identity::surface, g.ant_index};
         mode = ants.mode[g.ant_index];
         // DoAntSimA.high-mode. QEEN overwrites surface modes with its head
         // and tail. Count the surviving ant, then fall through the switch.
@@ -234,10 +239,11 @@ void sim_egg_a(Simulation& g, i16 index) {
     x = ants.x[index];
     y = ants.y[index];
     type = ants.type[index];
-    surface_life_byte(g, x, y) = type;
+    surface_destination(g, x, y) = type;
     if (g.sim.below(200) == 0) {
         clear_surface_slot(g.surface, index);
-        surface_life_byte(g, x, y) = 0;
+        identity::remove(g, identity::surface, index, Cause::death);
+        surface_destination(g, x, y) = 0;
     }
 }
 
@@ -251,11 +257,12 @@ void sim_queen_a(Simulation& g, i16 index) {
     x = ants.x[index];
     y = ants.y[index];
     type = ants.type[index];
-    surface_life_byte(g, x, y) = type;
+    surface_destination(g, x, y) = type;
     if ((type & 0x7f) > 0x67) {
         if (lost_head_a(g, x, y, type)) {
-            surface_life_byte(g, x, y) = 0;
+            surface_destination(g, x, y) = 0;
             clear_surface_slot(g.surface, index);
+            identity::remove(g, identity::surface, index, Cause::death);
         }
     }
 }
@@ -337,7 +344,8 @@ void do_repo_fly(Simulation& g, i16 index) {
     if (g.sim.rand32() == 0) {
         if ((red == 0 && g.black.swarm_count < 50) || (red != 0 && g.red.swarm_count < 50)) {
             clear_surface_slot(g.surface, index);
-            surface_life_byte(g, ants.x[index], ants.y[index]) = 0;
+            identity::remove(g, identity::surface, index, g.type == game_type::full ? Cause::aggregation : Cause::flight);
+            surface_destination(g, ants.x[index], ants.y[index]) = 0;
             if (g.type == game_type::full) {
                 if (red == 0)
                     g.black.swarm_count++;
@@ -399,7 +407,7 @@ void do_rand_ant_a(Simulation& g, i16 index, StepInput action) {
     if (is_surface_food(g, tile) == 1) {
         if (caste == 6 || caste == 2) {
             ants.type[index] = dir | flags | 8;
-            surface_life_byte(g, x, y) = ants.type[index];
+            surface_destination(g, x, y) = ants.type[index];
             ants.mode[index] = 3;
             pickup_surface_food(g, nx, ny);
             ants.status[index] = 200;
@@ -407,13 +415,13 @@ void do_rand_ant_a(Simulation& g, i16 index, StepInput action) {
         }
     } else if (tile > g.surface.barrier) {
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     tile = surface_life_byte(g, nx, ny);
     if (tile == 0) {
-        ants.type[index] = surface_life_byte(g, nx, ny) = dir | flags;
-        surface_life_byte(g, x, y) = 0;
+        ants.type[index] = surface_destination(g, nx, ny) = dir | flags;
+        surface_destination(g, x, y) = 0;
         move_surface_slot(g.surface, index, nx, ny);
         if (ants.status[index] != 0) {
             ants.status[index]--;
@@ -434,16 +442,16 @@ void do_rand_ant_a(Simulation& g, i16 index, StepInput action) {
         }
         if (g.player.wants_food == 1) {
             ants.type[index] = dir | flags;
-            surface_life_byte(g, x, y) = ants.type[index];
+            surface_destination(g, x, y) = ants.type[index];
             do_troph(g, x, y, dir, action);
         }
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     if (((tile ^ attribute) & 0x80) == 0) {
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         ants.mode[index] = get_new_mode(g, caste, attribute);
         return;
     }
@@ -475,13 +483,13 @@ void do_rand_ant_aa(Simulation& g, i16 index, StepInput action) {
     ny = y + g.tables.dy[dir];
     if (surface_map_byte(g, nx, ny) > g.surface.barrier) {
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     tile = surface_life_byte(g, nx, ny);
     if (tile == 0) {
-        ants.type[index] = surface_life_byte(g, nx, ny) = dir | flags;
-        surface_life_byte(g, x, y) = 0;
+        ants.type[index] = surface_destination(g, nx, ny) = dir | flags;
+        surface_destination(g, x, y) = 0;
         move_surface_slot(g.surface, index, nx, ny);
         return;
     }
@@ -491,12 +499,12 @@ void do_rand_ant_aa(Simulation& g, i16 index, StepInput action) {
             return;
         }
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     if (((attribute ^ tile) & 0x80) == 0) {
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     start_fight_a(g, index, x, y, nx, ny);
@@ -535,21 +543,21 @@ void do_dig_out_ant_a(Simulation& g, i16 index) {
         ants.type[index] -= 0x18;
         ants.mode[index] = get_new_mode(g, digmode, attribute);
         ants.status[index] = 0;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     if (surface_map_byte(g, nx, ny) > g.surface.barrier) {
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     if (surface_life_byte(g, nx, ny) == 0) {
-        ants.type[index] = surface_life_byte(g, nx, ny) = dirindex | flags;
-        surface_life_byte(g, x, y) = 0;
+        ants.type[index] = surface_destination(g, nx, ny) = dirindex | flags;
+        surface_destination(g, x, y) = 0;
         move_surface_slot(g.surface, index, nx, ny);
     } else {
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     if (ants.status[index] != 0) {
@@ -590,7 +598,7 @@ void do_to_nest_ant(Simulation& g, i16 index, StepInput action) {
     if (is_surface_food(g, tile) == 1) {
         if (caste == 6 || caste == 2) {
             ants.type[index] = dir | flags | 8;
-            surface_life_byte(g, x, y) = ants.type[index];
+            surface_destination(g, x, y) = ants.type[index];
             ants.mode[index] = 3;
             pickup_surface_food(g, nx, ny);
             ants.status[index] = 200;
@@ -598,13 +606,13 @@ void do_to_nest_ant(Simulation& g, i16 index, StepInput action) {
         }
     } else if (tile > g.surface.barrier) {
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     tile = surface_life_byte(g, nx, ny);
     if (tile == 0) {
-        ants.type[index] = surface_life_byte(g, nx, ny) = dir | flags;
-        surface_life_byte(g, x, y) = 0;
+        ants.type[index] = surface_destination(g, nx, ny) = dir | flags;
+        surface_destination(g, x, y) = 0;
         move_surface_slot(g.surface, index, nx, ny);
         if (ants.status[index] != 0) {
             ants.status[index]--;
@@ -622,16 +630,16 @@ void do_to_nest_ant(Simulation& g, i16 index, StepInput action) {
         }
         if (g.player.wants_food == 1) {
             ants.type[index] = dir | flags;
-            surface_life_byte(g, x, y) = ants.type[index];
+            surface_destination(g, x, y) = ants.type[index];
             do_troph(g, x, y, dir, action);
         }
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     if (((tile ^ attribute) & 0x80) == 0) {
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     start_fight_a(g, index, x, y, nx, ny);
@@ -658,7 +666,7 @@ void do_to_alarm(Simulation& g, i16 index, StepInput action) {
     }
     flags = attribute & 0xf8;
     if (scent_at(g, Scent::alarm, x, y) == 0 && g.sim.rand4() == 0) {
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         ants.mode[index] = get_new_mode(g, (attribute & 0x78) >> 3, attribute);
         return;
     }
@@ -667,13 +675,13 @@ void do_to_alarm(Simulation& g, i16 index, StepInput action) {
     ny = y + g.tables.dy[dir];
     if (surface_map_byte(g, nx, ny) > g.surface.barrier) {
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     tile = surface_life_byte(g, nx, ny);
     if (tile == 0) {
-        ants.type[index] = surface_life_byte(g, nx, ny) = dir | flags;
-        surface_life_byte(g, x, y) = 0;
+        ants.type[index] = surface_destination(g, nx, ny) = dir | flags;
+        surface_destination(g, x, y) = 0;
         move_surface_slot(g.surface, index, nx, ny);
         return;
     }
@@ -683,12 +691,12 @@ void do_to_alarm(Simulation& g, i16 index, StepInput action) {
             return;
         }
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     if (((tile ^ attribute) & 0x80) == 0) {
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     start_fight_a(g, index, x, y, nx, ny);
@@ -718,12 +726,12 @@ void do_return_food_ant(Simulation& g, i16 index) {
     ny = y + g.tables.dy[ndir];
     if (surface_map_byte(g, nx, ny) > g.surface.barrier) {
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     // A returning carrier overwrites even an occupied destination.
-    ants.type[index] = surface_life_byte(g, nx, ny) = ndir | flags;
-    surface_life_byte(g, x, y) = 0;
+    ants.type[index] = surface_destination(g, nx, ny) = ndir | flags;
+    surface_destination(g, x, y) = 0;
     move_surface_slot(g.surface, index, nx, ny);
     if (ants.status[index] != 0) {
         ants.status[index]--;
@@ -785,7 +793,7 @@ void do_forage_ant(Simulation& g, i16 index, StepInput action) {
     tile = surface_map_byte(g, nx, ny);
     if (is_surface_food(g, tile) == 1) {
         ants.type[index] = dir | flags | 8;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         ants.mode[index] = 3;
         pickup_surface_food(g, nx, ny);
         ants.status[index] = 200;
@@ -793,7 +801,7 @@ void do_forage_ant(Simulation& g, i16 index, StepInput action) {
     }
     if (tile > g.surface.barrier) {
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         if (g.sim.rand16() == 0) {
             ants.mode[index] = get_new_mode(g, caste, attribute);
             ants.status[index] = 0;
@@ -802,8 +810,8 @@ void do_forage_ant(Simulation& g, i16 index, StepInput action) {
     }
     tile = surface_life_byte(g, nx, ny);
     if (tile == 0) {
-        ants.type[index] = surface_life_byte(g, nx, ny) = dir | flags;
-        surface_life_byte(g, x, y) = 0;
+        ants.type[index] = surface_destination(g, nx, ny) = dir | flags;
+        surface_destination(g, x, y) = 0;
         move_surface_slot(g.surface, index, nx, ny);
         if (ants.status[index] != 0) {
             ants.status[index]--;
@@ -822,16 +830,16 @@ void do_forage_ant(Simulation& g, i16 index, StepInput action) {
         }
         if (g.player.wants_food == 1) {
             ants.type[index] = dir | flags;
-            surface_life_byte(g, x, y) = ants.type[index];
+            surface_destination(g, x, y) = ants.type[index];
             do_troph(g, x, y, dir, action);
         }
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     if (((tile ^ attribute) & 0x80) == 0) {
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     start_fight_a(g, index, x, y, nx, ny);
@@ -867,13 +875,13 @@ void do_recruit_ant(Simulation& g, i16 index, StepInput action) {
     ny = y + g.tables.dy[dir];
     if (surface_map_byte(g, nx, ny) > g.surface.barrier) {
         ants.type[index] = g.sim.rand8() | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     tile = surface_life_byte(g, nx, ny);
     if (tile == 0) {
-        ants.type[index] = surface_life_byte(g, nx, ny) = dir | flags;
-        surface_life_byte(g, x, y) = 0;
+        ants.type[index] = surface_destination(g, nx, ny) = dir | flags;
+        surface_destination(g, x, y) = 0;
         move_surface_slot(g.surface, index, nx, ny);
         return;
     }
@@ -884,16 +892,16 @@ void do_recruit_ant(Simulation& g, i16 index, StepInput action) {
         }
         if (g.player.wants_food) {
             ants.type[index] = dir | flags;
-            surface_life_byte(g, x, y) = ants.type[index];
+            surface_destination(g, x, y) = ants.type[index];
             do_troph(g, x, y, dir, action);
         }
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     if (((tile ^ attribute) & 0x80) == 0) {
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     start_fight_a(g, index, x, y, nx, ny);
@@ -904,25 +912,27 @@ void go_in_nest(Simulation& g, i16 x, i16 y, i16 index) {
     auto& ants = g.surface.ants;
     if (x < 0x40) {
         if (g.black.nest.ants.end >= ant_ids::nest_limit)
-            compact_nest_list(g.black.nest);
+            compact_nest_list(g, g.black.nest);
         if (g.black.nest.ants.end >= ant_ids::nest_limit)
             return;
-        add_nest_ant(g.black.nest, y, 1, (ants.type[index] & 0xf8) + 4, ants.mode[index],
+        identity::prepare(g, identity::take(g, identity::surface, index), Cause::arrival);
+        add_nest_ant(g, g.black.nest, y, 1, (ants.type[index] & 0xf8) + 4, ants.mode[index],
                      ants.status[index]);
         if (g.black.nest.holes[y] != 0)
             dig_tile(g, Side::black, y, 1);
     } else {
         if (g.red.nest.ants.end >= ant_ids::nest_limit)
-            compact_nest_list(g.red.nest);
+            compact_nest_list(g, g.red.nest);
         if (g.red.nest.ants.end >= ant_ids::nest_limit)
             return;
-        add_nest_ant(g.red.nest, y, 1, (ants.type[index] & 0xf8) + 4, ants.mode[index],
+        identity::prepare(g, identity::take(g, identity::surface, index), Cause::arrival);
+        add_nest_ant(g, g.red.nest, y, 1, (ants.type[index] & 0xf8) + 4, ants.mode[index],
                      ants.status[index]);
         if (g.red.nest.holes[y] != 0)
             dig_tile(g, Side::red, y, 1);
     }
     clear_surface_slot(g.surface, index);
-    surface_life_byte(g, x, y) = 0;
+    surface_destination(g, x, y) = 0;
 }
 
 // recon: StartFightA (src/simulation/surface_ants.c)
@@ -934,20 +944,28 @@ void start_fight_a(Simulation& g, i16 ant, i16 x, i16 y, i16 nx, i16 ny) {
 
     type = ants.type[ant];
     clear_surface_slot(g.surface, ant);
-    surface_life_byte(g, x, y) = 0;
+    surface_destination(g, x, y) = 0;
     loser = find_surface_ant(g, nx, ny);
     if (loser >= 0) {
-        winner = get_winner(g, ants.type[loser], type);
+        bool first;
+        winner = choose_winner(g, ants.type[loser], type, &first);
         ants.type[loser] = (winner & 0x80) + 0x70;
-        surface_life_byte(g, nx, ny) = (winner & 0x80) + 0x70;
+        surface_destination(g, nx, ny) = (winner & 0x80) + 0x70;
         ants.mode[loser] = 10;
         ants.status[loser] = winner;
+        identity::fight(g, identity::surface, ant, loser, first, false);
         alarm_here2(g, nx, ny, 0x28);
-    }
+    } else identity::remove(g, identity::surface, ant, Cause::combat);
 }
 
 // recon: GetWinner (src/simulation/surface_ants.c)
 i16 get_winner(Simulation& g, i16 a, i16 b) {
+    return choose_winner(g, a, b, nullptr);
+}
+
+// recon: GetWinner (src/simulation/surface_ants.c)
+i16 choose_winner(Simulation& g, i16 a, i16 b, bool* first) {
+    if (first) *first = false;
     i16 levelA;
     i16 levelB;
     i16 threshold;
@@ -956,6 +974,7 @@ i16 get_winner(Simulation& g, i16 a, i16 b) {
         g.red.killed++;
         if (a & 0x80)
             return b;
+        if (first) *first = true;
         return a;
     }
     levelA = g.tables.combat_level[(a & 0x78) >> 3];
@@ -969,6 +988,7 @@ i16 get_winner(Simulation& g, i16 a, i16 b) {
             g.red.lost++;
             g.red.killed++;
         }
+        if (first) *first = true;
         return a;
     }
     if (b & 0x80) {
@@ -983,6 +1003,7 @@ i16 get_winner(Simulation& g, i16 a, i16 b) {
 
 // recon: DoFightA (src/simulation/surface_ants.c)
 void do_fight_a(Simulation& g, i16 index) {
+    identity::Watch record{g, identity::surface, index, Cause::combat};
     auto& ants = g.surface.ants;
     i16 x;
     i16 y;
@@ -990,9 +1011,9 @@ void do_fight_a(Simulation& g, i16 index) {
     x = ants.x[index];
     y = ants.y[index];
     ants.type[index] = (ants.type[index] & 0xf8) + g.sim.below(7);
-    surface_life_byte(g, x, y) = ants.type[index];
+    surface_destination(g, x, y) = ants.type[index];
     if (g.sim.rand16() == 0) {
-        surface_life_byte(g, x, y) = ants.status[index];
+        surface_destination(g, x, y) = ants.status[index];
         ants.type[index] = surface_life_byte(g, x, y);
         ants.mode[g.ant_index] = get_new_mode(g, (ants.type[index] & 0x78) >> 3, ants.type[index]);
         ants.status[index] = 0;
@@ -1039,7 +1060,7 @@ void dead_ant_here(Simulation& g, i16 x, i16 y, i16 type) {
                 tile = g.sim.below(2) + (otile + 2) * 4;
         }
     }
-    surface_life_byte(g, x, y) = 0;
+    surface_destination(g, x, y) = 0;
 }
 
 // recon: RandTurn (src/simulation/surface_ants.c)
@@ -1076,13 +1097,13 @@ void do_attack_ant(Simulation& g, i16 index, StepInput action) {
     ny = y + g.tables.dy[dir];
     if (surface_map_byte(g, nx, ny) > g.surface.barrier) {
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     tile = surface_life_byte(g, nx, ny);
     if (tile == 0) {
-        ants.type[index] = surface_life_byte(g, nx, ny) = dir | flags;
-        surface_life_byte(g, x, y) = 0;
+        ants.type[index] = surface_destination(g, nx, ny) = dir | flags;
+        surface_destination(g, x, y) = 0;
         move_surface_slot(g.surface, index, nx, ny);
         return;
     }
@@ -1092,12 +1113,12 @@ void do_attack_ant(Simulation& g, i16 index, StepInput action) {
             return;
         }
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     if (((tile ^ attribute) & 0x80) == 0) {
         ants.type[index] = rand_turn(g, attribute & 7) | flags;
-        surface_life_byte(g, x, y) = ants.type[index];
+        surface_destination(g, x, y) = ants.type[index];
         return;
     }
     start_fight_a(g, index, x, y, nx, ny);

@@ -25,6 +25,7 @@ void enter(Simulation& g) {
     clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
     if (g.rules().reset_experiment_body) init_yellow_ant(g);
     g.player.mode = 2;
+    identity::remove(g, identity::player, 0, Cause::edit);
     init_spider(g);
     g.on_experiment();
     effect(g, "myBeginSound", {2, 0, 0x7e});
@@ -120,21 +121,24 @@ void wall(Simulation& g, i16 x, i16 y, i16 tx, i16 ty, bool remove) {
 
 // recon: ClearLifeB (src/ui/experiment_tools.c)
 // recon: ClearLifeR (src/ui/experiment_tools.c)
-void clear_life(Nest& nest, i16 x, i16 y) {
+void clear_life(Simulation& game, Nest& nest, i16 x, i16 y) {
     auto& a = nest.ants;
     i16 i = a.end;
     while (i) {
         --i;
-        if (a.type[i] && a.x[i] == x && a.y[i] == y) a.type[i] = 0;
+        if (a.type[i] && a.x[i] == x && a.y[i] == y) {
+            a.type[i] = 0;
+            identity::remove(game, identity::plane(game, nest), i, Cause::edit);
+        }
     }
-    nest.life[x][y] = 0;
+    life_destination(game, nest.life[x][y]) = 0;
 }
 
 // recon: FillDirtB (src/ui/experiment_tools.c)
 // recon: FillDirtR (src/ui/experiment_tools.c)
 void fill_dirt(Simulation& g, Nest& nest, i16 x, i16 y) {
     nest.terrain[x][y] = 0x2e;
-    nest.life[x][y] = 0;
+    life_destination(g, nest.life[x][y]) = 0;
     if (nest.dug > 1) {
         nest.total_x -= x;
         if (nest.total_x < 0) nest.total_x = 0;
@@ -170,7 +174,7 @@ void dig(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, bool reverse, S
                 if (y == 1) make_new_hole(g, side, x);
                 effect(g, "myBeginSound", {0x13, 0, 0x7e});
             } else if (fill && !diggable && y) {
-                if (nest.life[x][y]) clear_life(nest, x, y);
+                if (nest.life[x][y]) clear_life(g, nest, x, y);
                 fill_dirt(g, nest, x, y);
                 effect(g, "myBeginSound", {0x12, 0, 0x7e});
             }
@@ -194,7 +198,7 @@ void add_ant(Simulation& g, i16 plane, i16 x, i16 y) {
         if (nest.terrain[x][y] >= 0x1c)
             dig_tile(g, plane == 2 ? Side::black : Side::red, x, y);
         const bool enemy = (type > 0x80) != (plane == 3);
-        add_nest_ant(nest, x, y, type, enemy ? i16{7} : i16{2}, 0);
+        add_nest_ant(g, nest, x, y, type, enemy ? i16{7} : i16{2}, 0);
     }
     effect(g, "myBeginSound", {28, 0, 0x7e});
 }
@@ -328,7 +332,8 @@ void kill(Simulation& g, i16 plane, i16 x, i16 y) {
                 if (index >= 0) {
                     dead_ant_here(g, kx, ky, a.ants.type[index] & 0x80);
                     a.ants.type[index] = 0;
-                    a.life[kx][ky] = 0;
+                    identity::remove(g, plane, index, Cause::edit);
+                    life_destination(g, a.life[kx][ky]) = 0;
                 }
             }
             const auto& s = g.creatures.spider;
@@ -342,7 +347,8 @@ void kill(Simulation& g, i16 plane, i16 x, i16 y) {
                 index = find_nest_ant(nest, kx, ky, life);
                 if (index >= 0) {
                     nest.ants.type[index] = 0;
-                    life = 0;
+                    identity::remove(g, plane, index, Cause::edit);
+                    life_destination(g, life) = 0;
                 }
             }
         }

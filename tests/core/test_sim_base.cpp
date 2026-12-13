@@ -54,7 +54,7 @@ static void eggs() {
     i16 index;
     g.black.nest.life[4][5] = 0x83;
     CHECK(find_egg_at(g, index, 2, 4, 5) == 0x83 && index == -1);
-    add_nest_ant(g.black.nest, 4, 5, 0x85, 8, 0);
+    add_nest_ant(g, g.black.nest, 4, 5, 0x85, 8, 0);
     set_player_life(g, 2, 4, 5, 16, 3, 255);
     CHECK(find_egg_at(g, index, 2, 4, 5) == 0x85 && index == 0);
     g.player.health = 10;
@@ -71,8 +71,8 @@ static void water() {
     auto& b = g.black.nest;
     auto& r = g.red.nest;
     for (i16 caste = 0; caste < 16; ++caste) {
-        add_nest_ant(b, caste, 3, (caste << 3) | 1, 2, 41);
-        add_nest_ant(r, caste, 3, (caste << 3) | 0x81, 2, 41);
+        add_nest_ant(g, b, caste, 3, (caste << 3) | 1, 2, 41);
+        add_nest_ant(g, r, caste, 3, (caste << 3) | 0x81, 2, 41);
         r.terrain[caste][3] = 0x2e;
     }
     add_water(g, 3);

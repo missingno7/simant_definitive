@@ -2,8 +2,10 @@
 #include <cstdlib>
 #include <memory>
 #include "check.hpp"
+#include "simant/persistence.hpp"
 #include "simant/surface_ants.hpp"
 #include "compare.hpp"
+#include "roster.hpp"
 #include "policies.hpp"
 #include "../../reference/src/session_view.hpp"
 
@@ -20,7 +22,7 @@ constexpr Changes product_time{true, true, true, true, true, true, true, true};
 struct Lane final : Game {
     Changes change;
 
-    Lane(const Game& ready, Rules chosen) : Game(ready) { rules_ = chosen; }
+    Lane(const Game& ready, Rules chosen) : Game(ready) { rules_ = chosen; identity::begin(*this); }
 
     void install_seeds() {
         sim.seed(schedule.first_sim);
@@ -91,6 +93,7 @@ struct Bare : Simulation {
     i16 theme;
 
     Bare(i16 kind, EngineSeeds seeds, const Game& ready) {
+        identity::begin(*this);
         sine = ready.sine;
         trail_neighbours = ready.trail_neighbours;
         seed_runtime(*this, seeds.generation, seeds.generation);
@@ -157,10 +160,13 @@ struct Run {
             lane->change = changes;
         }
         Simulation& other = engine ? engine->simulation() : plain ? static_cast<Simulation&>(*plain) : *lane;
+        Roster left_ids, right_ids;
         Trace x, y;
         x.attach(a);
         y.attach(other);
         auto different = [&](unsigned n) {
+            left_ids.check(a);
+            right_ids.check(other);
             if (first_draw && std::equal(x.draws.begin(), x.draws.end(), y.draws.begin(), y.draws.end(), same))
                 return false;
             if (engine) {
@@ -191,9 +197,12 @@ struct Run {
                 if (!a.over) finish_pass(a);
             }
             if (pristine && !n) {
+                Roster first_pass;
+                first_pass.check(*pristine);
                 play(*pristine, n);
                 CHECK(begin_pass(*pristine));
                 if (!pristine->over) finish_pass(*pristine);
+                first_pass.check(*pristine);
                 Difference diff;
                 diff.compare<Simulation>(*pristine, a);
                 CHECK(!diff);
@@ -251,9 +260,13 @@ void inspect(const Run& run) {
 void admission(const Run& run) {
     auto game = std::make_unique<Game>(run.ready);
     auto& g = *game;
+    identity::begin(g);
     start_session(g, run.type, run.seeds);
     Engine engine(run.type, run.seeds, run.sine);
     auto& e = engine.simulation();
+    Roster dos_ids, product_ids;
+    dos_ids.check(g);
+    product_ids.check(e);
     set_queen_mode(e, 0); // Keep the first yard visit identical for the pause test.
     CHECK(g.schedule.first_step && e.sim.state() == run.seeds.simulation);
     CHECK(e.runtime.state() == run.seeds.runtime);
@@ -271,9 +284,28 @@ void admission(const Run& run) {
     pause_game(g, 0);
     pause_game(e, 0);
     CHECK(begin_pass(g) && engine.step());
+    dos_ids.check(g);
+    product_ids.check(e);
     CHECK(g.yard.bird_delay == 22 && e.yard.bird_delay == 21);
     CHECK(g.yard.cat_delay == i32(tick + 1) * 3 + 200 && e.yard.cat_delay == 209);
     CHECK(g.sim == e.sim && g.runtime == e.runtime);
+}
+
+// SaveGame:170-229, DoPreLoadInits:573-580 and LoadGame:113-162.
+// Loading identical columns does not identify any body from the previous world.
+void unpaired_load(const Game& ready) {
+    auto g = std::make_unique<Lane>(ready, Rules{});
+    start_session(*g, game_type::quick, {123, 12345, 424242});
+    Roster roster;
+    roster.check(*g);
+    const auto old = roster.live;
+    const auto bytes = save(*g);
+    load(*g, bytes);
+    const auto& events = g->identities.events;
+    CHECK(std::ranges::count(events, Change::regenerated, &Transition::change) == 1);
+    for (const auto& event : events) CHECK(event.cause == Cause::load);
+    roster.check(*g);
+    for (auto id : old) CHECK(!roster.live.contains(id));
 }
 
 void witnesses(const Game& ready, const Array<i16, 64>& sine) {
@@ -303,6 +335,7 @@ int main(int argc, char** argv) {
     resources::prepare_session(ready, assets);
     Array<i16, 64> sine;
     for (std::size_t i = 0; i < sine.size(); ++i) sine[i] = ready.sine[i].value();
+    unpaired_load(ready);
     witnesses(ready, sine);
     const bool survey = argc == 2 && std::string_view(argv[1]) == "--survey";
     const bool isolate = argc == 2 && std::string_view(argv[1]) == "--isolate";

@@ -24,7 +24,7 @@ void kill(Simulation& g, i16 plane, i16 x, i16 y);
 i16 change_food(Simulation& g, i16 plane, i16 x, i16 y, bool remove);
 void connect_all(Simulation& g, i16 x, i16 y);
 void connect_wall(Simulation& g, i16 x, i16 y);
-void clear_life(Nest& nest, i16 x, i16 y);
+void clear_life(Simulation& game, Nest& nest, i16 x, i16 y);
 void fill_dirt(Simulation& g, Nest& nest, i16 x, i16 y);
 void smooth_many(Simulation& g, i16 x, i16 y);
 void smooth_cell(Simulation& g, i16 x, i16 y);

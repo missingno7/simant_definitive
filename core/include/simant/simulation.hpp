@@ -6,6 +6,7 @@
 
 #include "simant/array.hpp"
 #include "simant/audio.hpp"
+#include "simant/identity.hpp"
 #include "simant/rng.hpp"
 
 namespace simant {
@@ -327,6 +328,7 @@ struct Simulation {
     virtual ~Simulation() = default;
     EffectSink* effects = nullptr; // isolated probes only
     std::shared_ptr<const Content> content;
+    identity::Table identities;
     Surface surface;
     std::optional<TrailNeighbours> trail_neighbours;
     Colony black, red;

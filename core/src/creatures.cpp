@@ -9,6 +9,7 @@ void init_ant_lions(Simulation& g, i16 count) {
     i16 i;
 
     auto& lions = g.creatures.lions;
+    identity::reset(g, identity::pit, identity::pit, Cause::generation);
     lions.end = 0;
     lions.eaten = 0;
     if (count > 10) count = 10;
@@ -55,7 +56,10 @@ void add_ant_lion(Simulation& g, i16 x, i16 y) {
     lions.mode[lions.end] = 0;
     lions.hold[lions.end] = 0;
     lions.frame[lions.end] = 0;
-    if (lions.end < 9) lions.end++;
+    if (lions.end < 9) {
+        lions.end++;
+        identity::refresh(g, identity::pit, lions.end - 1, Cause::placement);
+    }
 }
 
 // recon: InitPillar (src/simulation/yard_creatures.c)
@@ -69,7 +73,9 @@ void init_pillar(Simulation& g) {
     g.creatures.pillar_direction = 0;
     for (i = 0; i < 6; i++)
         g.creatures.pillar_map[i] = 0;
+    identity::refresh(g, identity::pillar, 0, Cause::generation);
     if (g.surface.terrain_set == 0) init_sow(g);
+    else for (i16 n = 0; n < 3; ++n) identity::refresh(g, identity::sow, n, Cause::generation);
 }
 
 // recon: InitSow (src/simulation/yard_creatures.c)
@@ -81,6 +87,7 @@ void init_sow(Simulation& g) {
     // Slot 0 survives patch changes. With an absorbing or short-period
     // stream the placement loop can repeat forever. Only fault after a
     // full return to the same draw state with no intervening placement.
+    identity::refresh(g, identity::sow, 0, Cause::generation);
     u16 start = g.sim.state();
     i = 2;
     while (i) {
@@ -92,6 +99,8 @@ void init_sow(Simulation& g) {
             g.creatures.sow_direction[i] = g.sim.below(8);
             g.creatures.sow_underneath[i] = g.surface.terrain[x][y];
             g.surface.terrain[x][y] = g.tables.sow[g.creatures.sow_direction[i]];
+            identity::remove(g, identity::sow, i, Cause::generation);
+            identity::refresh(g, identity::sow, i, Cause::generation);
             i--;
             start = g.sim.state();
         } else if (start == g.sim.state()) {
@@ -109,6 +118,7 @@ void do_sow(Simulation& g) {
     i16 new_y;
     i16 terrain;
     for (i = 0; i < 3; i++) {
+        identity::Watch record{g, identity::sow, i};
         if (g.sim.rand4() == 0) continue;
         if (g.sim.rand4() == 0) {
             c.sow_direction[i] = (c.sow_direction[i] + g.sim.below(3) - 1) & 7;
@@ -150,6 +160,7 @@ void do_ant_lions(Simulation& g, StepInput input) {
         return;
     }
     for (i = 0; i < lions.end; i++) {
+        identity::Watch record{g, identity::pit, i};
         switch (lions.mode[i].raw()) {
         case 0: // waiting
             x = lions.x[i];
@@ -185,6 +196,7 @@ void do_ant_lions(Simulation& g, StepInput input) {
                 if (is_yellow_ant(tile) == 1) {
                     move_player_life(g, 1, lions.x[i], lions.y[i], g.player.type,
                                      g.player.direction);
+                    identity::refresh(g, identity::player, 0, Cause::predation);
                     yellow_death(g, 2, input);
                 } else {
                     // effect: artifact in-step-sound-rng
@@ -260,19 +272,23 @@ void kill_ant_lion(Simulation& g, i16 index) {
     i16 i;
     set_map(g, 1, lions.x[index], lions.y[index], 0x3f);
     if (lions.end > 0) {
+        identity::remove(g, identity::pit, index, Cause::death);
         lions.end--;
         for (i = index; i < lions.end; i++) {
+            identity::shift(g, identity::pit, i + 1, i);
             lions.x[i] = lions.x[i + 1];
             lions.y[i] = lions.y[i + 1];
             lions.frame[i] = lions.frame[i + 1];
             lions.mode[i] = lions.mode[i + 1];
             lions.hold[i] = lions.hold[i + 1];
         }
+        identity::truncate(g, identity::pit, lions.end);
     }
 }
 
 // recon: DoPillar (src/simulation/yard_creatures.c)
 void do_pillar(Simulation& g) {
+    identity::Watch record{g, identity::pillar, 0, Cause::none};
     auto& c = g.creatures;
     i16 life;
     if (g.surface.terrain_set == 1) return;
@@ -303,6 +319,7 @@ void do_pillar(Simulation& g) {
     if (life) {
         if (is_pill_dead(g) == 1) {
             c.pillar_state = 0;
+            identity::remove(g, identity::pillar, 0, Cause::death);
             make_pill_food(g);
         }
         return;

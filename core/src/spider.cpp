@@ -9,7 +9,9 @@ namespace simant {
 
 // recon: InitSpider (src/simulation/spider.c)
 void init_spider(Simulation& g) {
+    identity::Watch record{g, identity::spider, 0, Cause::none};
     auto& spider = g.creatures.spider;
+    identity::remove(g, identity::spider, 0, Cause::generation);
     spider.burp_count = 10;
     spider.eat_count = 0;
     spider.corpse_base = 0;
@@ -32,6 +34,7 @@ void init_spider(Simulation& g) {
 
 // recon: MoveSpider (src/simulation/spider.c)
 void move_spider(Simulation& g, StepInput input) {
+    identity::Watch record{g, identity::spider, 0, Cause::none};
     auto& spider = g.creatures.spider;
     auto& ants = g.surface.ants;
     auto& p = g.player;
@@ -236,8 +239,9 @@ void move_spider(Simulation& g, StepInput input) {
                         g.black.eaten++;
                         spider.corpse_base = 0;
                     }
-                    surface_life_byte(g, ants.x[spider.target], ants.y[spider.target]) = 0;
+                    surface_destination(g, ants.x[spider.target], ants.y[spider.target]) = 0;
                     clear_surface_slot(g.surface, spider.target);
+                    identity::remove(g, identity::surface, spider.target, Cause::predation);
                 } else {
                     spider.target = -2;
                     goto done;
@@ -246,6 +250,7 @@ void move_spider(Simulation& g, StepInput input) {
                 move_player_life(g, p.plane, (g.tables.seat_x[spider.direction] + x) & 0x7f,
                                  (g.tables.seat_y[spider.direction] + y) & 0x3f, p.type,
                                  p.direction);
+                identity::refresh(g, identity::player, 0, Cause::predation);
                 yellow_death(g, 1, input);
                 spider.corpse_base = 0;
             }
@@ -298,6 +303,7 @@ void move_spider(Simulation& g, StepInput input) {
     case 5: // dying
         if (--spider.death_count == 0) {
             spider.mode = spider.enabled = 0;
+            identity::remove(g, identity::spider, 0, Cause::death);
             drop_surface_food(g, x, y);
             drop_surface_food(g, x, y);
             drop_surface_food(g, x, y);
@@ -349,6 +355,7 @@ i16 scan_for_ants(const Simulation& g) {
 
 // recon: KillSpider (src/simulation/spider.c)
 void kill_spider(Simulation& g) {
+    identity::Watch record{g, identity::spider, 0, Cause::none};
     auto& spider = g.creatures.spider;
     spider.mode = 5;
     spider.death_count = 500;
@@ -419,8 +426,9 @@ i16 spider_scan(Simulation& g, StepInput input) {
                 else
                     g.on_laser(input);
                 if (g.sim.rand4()) {
-                    g.surface.life[x][y] = 0;
+                    life_destination(g, g.surface.life[x][y]) = 0;
                     clear_surface_slot(g.surface, found);
+                    identity::remove(g, identity::surface, found, Cause::predation);
                     dead_ant_here(g, x, y, life & 0x80);
                     killed++;
                 }

@@ -191,8 +191,8 @@ static void list_bounds() {
     CHECK(g.black.adults == 996);
     auto& nest = g.black.nest;
     nest.ants.end = 499;
-    add_nest_ant(nest, 5, 6, 0x32, 7, 9);
-    add_nest_ant(nest, 6, 6, 0x12, 7, 9);
+    add_nest_ant(g, nest, 5, 6, 0x32, 7, 9);
+    add_nest_ant(g, nest, 6, 6, 0x12, 7, 9);
     CHECK(nest.ants.end == 500 && nest.life[5][6] == 0x32 && nest.life[6][6] == 0);
     a.type[1000] = 99;
     nest.ants.status[500] = 101;

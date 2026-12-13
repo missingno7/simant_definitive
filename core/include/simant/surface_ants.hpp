@@ -30,6 +30,7 @@ void do_recruit_ant(Simulation& g, i16 index, StepInput action);
 void go_in_nest(Simulation& g, i16 x, i16 y, i16 index);
 void start_fight_a(Simulation& g, i16 ant, i16 x, i16 y, i16 nx, i16 ny);
 i16 get_winner(Simulation& g, i16 a, i16 b);
+i16 choose_winner(Simulation& g, i16 a, i16 b, bool* first);
 void do_fight_a(Simulation& g, i16 index);
 void dead_ant_here(Simulation& g, i16 x, i16 y, i16 type);
 i16 rand_turn(Simulation& g, i16 dir);

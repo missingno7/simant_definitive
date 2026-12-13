@@ -20,6 +20,9 @@ void do_ant_sim_b(Simulation& g, StepInput action) {
     g.ant_index = ants.end;
     while (g.ant_index > 0) {
         --g.ant_index;
+#ifdef SIMANT_TEST_VISITS
+        identity::visit(identity::black, g.ant_index);
+#endif
         x = ants.x[g.ant_index];
         y = ants.y[g.ant_index] & 0xff;
         attr = ants.type[g.ant_index];
@@ -30,6 +33,7 @@ void do_ant_sim_b(Simulation& g, StepInput action) {
 
 // recon: DoNestAntB (src/simulation/black_nest.c)
 void do_nest_ant_b(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
+    identity::Watch record{g, identity::black, g.ant_index, Cause::none};
     auto& nest = g.black.nest;
     auto& ants = nest.ants;
     i16 caste;
@@ -43,7 +47,8 @@ void do_nest_ant_b(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
         g.black.mode_counts[t]++;
         if (g.sim.rand256() == 0 && t != 9 && g.sim.rand32() > g.black.health) {
             ants.type[g.ant_index] = 0;
-            nest.life[x][y] = 0;
+            life_destination(g, nest.life[x][y]) = 0;
+            identity::remove(g, identity::black, g.ant_index, Cause::starvation);
             g.black.expired++;
             return;
         }
@@ -122,16 +127,19 @@ void do_nest_ant_b(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
             if (caste < 8) {
                 ants.mode[g.ant_index] = 3;
                 ants.type[g.ant_index] |= 8;
-                nest.life[x][y] = ants.type[g.ant_index];
+                life_destination(g, nest.life[x][y]) = ants.type[g.ant_index];
                 ants.type[i] = 0;
+                identity::remove(g, identity::black, i, Cause::predation);
                 g.history.eggs_died++;
             } else {
-                t = get_winner(g, ants.type[i], attr);
+                bool first;
+                t = choose_winner(g, ants.type[i], attr, &first);
                 ants.type[g.ant_index] = 0;
                 ants.status[i] = t;
                 ants.type[i] = (t & 0x80) + 0x70;
-                nest.life[x][y] = ants.type[i];
+                life_destination(g, nest.life[x][y]) = ants.type[i];
                 ants.mode[i] = 10;
+                identity::fight(g, identity::black, g.ant_index, i, first, false);
             }
             return;
         }
@@ -156,7 +164,7 @@ void raid_in_b(Simulation& g, i16 x, i16 y, i16 dir_hint, StepInput action) {
         steal_food_b(g, x, y);
         ants.mode[g.ant_index] = 3;
         ants.type[g.ant_index] |= 8;
-        nest.life[x][y] = ants.type[g.ant_index];
+        life_destination(g, nest.life[x][y]) = ants.type[g.ant_index];
         return;
     }
     dir = (g.sim.below(3) + dir_hint - 2) & 7;
@@ -166,7 +174,7 @@ void raid_in_b(Simulation& g, i16 x, i16 y, i16 dir_hint, StepInput action) {
         dir = g.sim.below(8);
     if (try_move_dir_b(g, x, y, dir, action) != 0) return;
     ants.mode[g.ant_index] = 1;
-    nest.life[x][y] = ants.type[g.ant_index];
+    life_destination(g, nest.life[x][y]) = ants.type[g.ant_index];
 }
 
 // recon: RaidOutB (src/simulation/black_nest.c)
@@ -182,7 +190,7 @@ void raid_out_b(Simulation& g, i16 x, i16 y, i16 /*attr*/, StepInput action) {
         dir--;
     if (try_move_dir_b(g, x, y, dir, action) == 0) {
         if (try_move_dir_b(g, x, y, g.sim.rand8(), action) == 0)
-            nest.life[x][y] = ants.type[g.ant_index];
+            life_destination(g, nest.life[x][y]) = ants.type[g.ant_index];
     }
 }
 
@@ -193,7 +201,7 @@ void do_rest_b(Simulation& g, i16 x, i16 y, i16 attacker, StepInput action) {
     i16 type;
 
     if (check_nest_fight_b(g, x, y, attacker, action) == 1) return;
-    nest.life[x][y] = ants.type[g.ant_index];
+    life_destination(g, nest.life[x][y]) = ants.type[g.ant_index];
     if (g.sim.below(20) == 0) {
         type = ants.type[g.ant_index];
         ants.mode[g.ant_index] = get_new_mode(g, (type & 0x78) >> 3, type);
@@ -205,6 +213,7 @@ void do_rest_b(Simulation& g, i16 x, i16 y, i16 attacker, StepInput action) {
 
 // recon: DoDrownB (src/simulation/black_nest.c)
 void do_drown_b(Simulation& g, i16 x, i16 y, i16 attr) {
+    identity::Watch record{g, identity::black, g.ant_index, Cause::drowning};
     auto& nest = g.black.nest;
     auto& ants = nest.ants;
     if (nest.terrain[x][y] < 0x14) {
@@ -213,9 +222,9 @@ void do_drown_b(Simulation& g, i16 x, i16 y, i16 attr) {
     }
     attr = ((g.sim.below(3) + attr - 1) & 7) | (attr & 0xf8);
     ants.type[g.ant_index] = attr;
-    nest.life[x][y] = ants.type[g.ant_index];
+    life_destination(g, nest.life[x][y]) = ants.type[g.ant_index];
     if (g.sim.below(100) == 0) {
-        nest.life[x][y] = 0;
+        life_destination(g, nest.life[x][y]) = 0;
         ants.type[g.ant_index] = nest.life[x][y];
         if (attr & 0x80)
             g.red.expired++;
@@ -247,12 +256,13 @@ void do_recruit_n(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
 
 // recon: DoNestFightB (src/simulation/black_nest.c)
 void do_nest_fight_b(Simulation& g, i16 x, i16 y) {
+    identity::Watch record{g, identity::black, g.ant_index, Cause::combat};
     auto& nest = g.black.nest;
     auto& ants = nest.ants;
     ants.type[g.ant_index] = (ants.type[g.ant_index] & 0xf8) + g.sim.below(7);
-    nest.life[x][y] = ants.type[g.ant_index];
+    life_destination(g, nest.life[x][y]) = ants.type[g.ant_index];
     if (g.sim.rand16() == 0) {
-        nest.life[x][y] = ants.status[g.ant_index];
+        life_destination(g, nest.life[x][y]) = ants.status[g.ant_index];
         ants.type[g.ant_index] = nest.life[x][y];
         if ((ants.type[g.ant_index] & 0x78) == 0x60)
             make_new_tail_b(g, g.ant_index);
@@ -279,11 +289,13 @@ i16 check_nest_fight_b(Simulation& g, i16 x, i16 y, i16 attacker, StepInput acti
         return 1;
     }
     if (ant > 0x87 && ant < 0xe8 && (index = find_nest_ant(nest, x, y, ant)) >= 0) {
-        winner = get_winner(g, ant, attacker);
+        bool first;
+        winner = choose_winner(g, ant, attacker, &first);
         ants.status[index] = winner;
         ants.type[index] = (winner & 0x80) + 0x70;
-        nest.life[x][y] = ants.type[index];
+        life_destination(g, nest.life[x][y]) = ants.type[index];
         ants.mode[index] = 10;
+        identity::fight(g, identity::black, g.ant_index, index, first, true);
         return 1;
     }
     return 0;
@@ -313,6 +325,7 @@ i16 drop_food_b(Simulation& g, i16 x, i16 y) {
 
 // recon: SimEggB (src/simulation/black_nest.c)
 void sim_egg_b(Simulation& g, i16 x, i16 y) {
+    identity::Watch record{g, identity::black, g.ant_index, Cause::development};
     auto& nest = g.black.nest;
     auto& ants = nest.ants;
     i16 attr;
@@ -344,13 +357,14 @@ void sim_egg_b(Simulation& g, i16 x, i16 y) {
     }
     if (g.controls.silly != 0 && mode < 0)
         g.speech(Speech::egg, x, y, 2);
-    nest.life[x][y] = attr;
+    life_destination(g, nest.life[x][y]) = attr;
     ants.type[g.ant_index] = attr;
     ants.status[g.ant_index] = 0;
 }
 
 // recon: SimQueenB (src/simulation/black_nest.c)
 void sim_queen_b(Simulation& g, i16 x, i16 y, i16 caste, i16 attr, StepInput action) {
+    identity::Watch record{g, identity::black, g.ant_index, Cause::none};
     auto& nest = g.black.nest;
     auto& ants = nest.ants;
     i16 t;
@@ -361,7 +375,7 @@ void sim_queen_b(Simulation& g, i16 x, i16 y, i16 caste, i16 attr, StepInput act
         if (g.sim.rand64() == 0) {
             if (g.black.health == 0) {
                 ants.type[g.ant_index] = 0;
-                nest_life_byte(g, Side::black, x, y) = ants.type[g.ant_index];
+                life_destination(g, nest_life_byte(g, Side::black, x, y)) = ants.type[g.ant_index];
                 g.on_forced_picture(10015);
                 return;
             }
@@ -373,16 +387,16 @@ void sim_queen_b(Simulation& g, i16 x, i16 y, i16 caste, i16 attr, StepInput act
             ants.type[g.ant_index] = 0;
             g.black.queens--;
         }
-        nest_life_byte(g, Side::black, x, y) = t;
+        life_destination(g, nest_life_byte(g, Side::black, x, y)) = t;
         if (g.controls.silly != 0)
             g.speech(Speech::queen, x, y, 2);
     } else if (caste == 13) {
         t = ants.type[g.ant_index];
-        nest_life_byte(g, Side::black, x, y) = t;
+        life_destination(g, nest_life_byte(g, Side::black, x, y)) = t;
         if (g.black.queens > 0 && lost_head_b(g, x, y, t) != 0) {
             g.black.queens--;
             ants.type[g.ant_index] = 0;
-            nest_life_byte(g, Side::black, x, y) = ants.type[g.ant_index];
+            life_destination(g, nest_life_byte(g, Side::black, x, y)) = ants.type[g.ant_index];
             return;
         }
         nx = g.tables.dx[(attr ^ 4) & 7] + x;
@@ -453,13 +467,14 @@ i16 queen_move_b(Simulation& g, i16 x, i16 y, i16 dir_hint, StepInput action) {
         opp = (dir_hint ^ 0xfc) & 7;
         new_col = x + g.tables.dx[opp];
         new_row = y + g.tables.dy[opp];
-        nest_life_byte(g, Side::black, new_col, new_row) = 0;
+        life_destination(g, nest_life_byte(g, Side::black, new_col, new_row)) = 0;
         index = find_nest_ant(nest, new_col, new_row, (dir_hint & 7) + 0x68);
         if (index >= 0 && ants.type[index] != 0) {
+            identity::link(g, identity::black, g.ant_index, index);
             ants.x[index] = x;
             ants.y[index] = y;
             ants.type[index] = dir + 0x68;
-            nest_life_byte(g, Side::black, x, y) = ants.type[index];
+            life_destination(g, nest_life_byte(g, Side::black, x, y)) = ants.type[index];
         }
         return 1;
     }
@@ -480,14 +495,17 @@ void make_new_tail_b(Simulation& g, i16 index) {
     direction ^= 4;
     life = ants.x[index] + g.tables.dx[direction];
     column = ants.y[index] + g.tables.dy[direction];
-    add_nest_ant(nest, life, column, type + 8, 9, 0);
+    const auto tail = ants.end;
+    add_nest_ant(g, nest, life, column, type + 8, 9, 0);
+    identity::link(g, identity::black, index, tail);
 }
 
 // recon: KillTailB (src/simulation/black_nest.c)
 void kill_tail_b(Simulation& g, i16 index) {
+    identity::remove(g, identity::black, index, Cause::combat);
     auto& nest = g.black.nest;
     auto& ants = nest.ants;
-    nest_life_byte(g, Side::black, ants.x[index], ants.y[index]) = ants.type[index] = 0;
+    life_destination(g, nest_life_byte(g, Side::black, ants.x[index], ants.y[index])) = ants.type[index] = 0;
 }
 
 // recon: LostHeadB (src/simulation/black_nest.c)
@@ -532,6 +550,7 @@ i16 lost_tail_b(const Simulation& g, i16 x, i16 y, i16 attr) {
 
 // recon: TryMoveDirB (src/simulation/black_nest.c)
 i16 try_move_dir_b(Simulation& g, i16 x, i16 y, i16 dir, StepInput action) {
+    identity::Watch record{g, identity::black, g.ant_index, Cause::none};
     auto& nest = g.black.nest;
     auto& ants = nest.ants;
     i16 dy;
@@ -547,11 +566,11 @@ i16 try_move_dir_b(Simulation& g, i16 x, i16 y, i16 dir, StepInput action) {
         return get_out_b(g, x, action);
     if (nest.terrain[dx][dy] >= 0x1c) return 0;
     if (nest.life[dx][dy] == 0xff && g.player.wants_food && ants.x[g.ant_index] < 0x80) {
-        nest_life_byte(g, Side::black, x, y) = (ants.type[g.ant_index] & 0xf8) | u8(dir);
+        life_destination(g, nest_life_byte(g, Side::black, x, y)) = (ants.type[g.ant_index] & 0xf8) | u8(dir);
         do_troph(g, x, y, dir, action);
     }
-    nest.life[dx][dy] = (ants.type[g.ant_index] & 0xf8) | u8(dir);
-    nest_life_byte(g, Side::black, x, y) = 0;
+    life_destination(g, nest.life[dx][dy]) = (ants.type[g.ant_index] & 0xf8) | u8(dir);
+    life_destination(g, nest_life_byte(g, Side::black, x, y)) = 0;
     ants.x[g.ant_index] = u8(dx);
     ants.y[g.ant_index] = u8(dy);
     ants.type[g.ant_index] = nest.life[dx][dy];
@@ -560,6 +579,7 @@ i16 try_move_dir_b(Simulation& g, i16 x, i16 y, i16 dir, StepInput action) {
 
 // recon: DoNestingB (src/simulation/black_nest.c)
 void do_nesting_b(Simulation& g, i16 x, i16 y, i16 attr, i16 caste, StepInput action) {
+    identity::Watch record{g, identity::black, g.ant_index, Cause::none};
     auto& nest = g.black.nest;
     auto& ants = nest.ants;
     i16 dir;
@@ -582,8 +602,10 @@ void do_nesting_b(Simulation& g, i16 x, i16 y, i16 attr, i16 caste, StepInput ac
         }
         if (cell == 0 || cell > 8) {
             ants.type[g.ant_index] += 8;
+            identity::drop(g, identity::black, g.ant_index);
             place_egg(g, Side::black, x, y, load);
-            nest.life[x][y] = ants.type[g.ant_index];
+            identity::cancel(g, Cause::capacity);
+            life_destination(g, nest.life[x][y]) = ants.type[g.ant_index];
             ants.status[g.ant_index] = 8;
             ants.mode[g.ant_index] = get_new_mode_b(g, caste);
         }
@@ -604,6 +626,7 @@ void do_nesting_b(Simulation& g, i16 x, i16 y, i16 attr, i16 caste, StepInput ac
         }
         if (cell != 0 && cell < 8) {
             if ((index = find_nest_ant(nest, x, y, cell)) >= 0) {
+                identity::pickup(g, identity::black, index, identity::black, g.ant_index);
                 ants.type[index] = 0;
                 ants.type[g.ant_index] -= 8;
                 ants.status[g.ant_index] = cell;
@@ -698,7 +721,7 @@ void do_food_in_b(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
 
     if ((dir = get_enter_dir(g, nest, x, y, attr & 7)) >= 0 && g.sim.rand16() != 0) {
         newattr = (attr & 0xf8) | dir;
-        ants.type[g.ant_index] = nest.life[x][y] = newattr;
+        ants.type[g.ant_index] = life_destination(g, nest.life[x][y]) = newattr;
         nx = g.tables.dx[dir] + x;
         ny = g.tables.dy[dir] + y;
         if (nx > 0x3f || nx < 0 || ny > 0x3f) return;
@@ -707,14 +730,14 @@ void do_food_in_b(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
             return;
         }
         if (nest.terrain[nx][ny] >= 0x30) return;
-        nest.life[x][y] = 0;
+        life_destination(g, nest.life[x][y]) = 0;
         if ((nest.life[nx][ny] & 0x80)
             && (!is_yellow_ant(nest.life[nx][ny]) || g.player.color != 0)
             && check_nest_fight_b(g, nx, ny, newattr, action))
             return;
         newattr = (ants.type[g.ant_index] & 0xf8) | dir;
         ants.type[g.ant_index] = newattr;
-        nest.life[nx][ny] = newattr;
+        life_destination(g, nest.life[nx][ny]) = newattr;
         ants.x[g.ant_index] = nx;
         ants.y[g.ant_index] = ny;
         return;
@@ -727,6 +750,7 @@ void do_food_in_b(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
 
 // recon: DoDigInB (src/simulation/black_nest.c)
 void do_dig_in_b(Simulation& g, i16 x, i16 y, i16 attr, i16 caste, StepInput action) {
+    identity::Watch record{g, identity::black, g.ant_index, Cause::none};
     auto& nest = g.black.nest;
     auto& ants = nest.ants;
     i16 dir;
@@ -742,7 +766,7 @@ void do_dig_in_b(Simulation& g, i16 x, i16 y, i16 attr, i16 caste, StepInput act
     if ((dir = get_enter_dir(g, nest, x, y, attr & 7)) < 0)
         dir = g.sim.rand8();
     newattr = (attr & 0xf8) | dir;
-    ants.type[g.ant_index] = nest.life[x][y] = newattr;
+    ants.type[g.ant_index] = life_destination(g, nest.life[x][y]) = newattr;
     if (y == 0x3f) {
         ants.mode[g.ant_index] = get_new_mode_b(g, caste);
         return;
@@ -766,14 +790,14 @@ void do_dig_in_b(Simulation& g, i16 x, i16 y, i16 attr, i16 caste, StepInput act
             return;
         }
     }
-    nest.life[x][y] = 0;
+    life_destination(g, nest.life[x][y]) = 0;
     if ((nest.life[nx][ny] & 0x80)
         && (!is_yellow_ant(nest.life[nx][ny]) || g.player.color != 0)
         && check_nest_fight_b(g, nx, ny, newattr, action))
         return;
     newattr = (ants.type[g.ant_index] & 0xf8) | dir;
     ants.type[g.ant_index] = newattr;
-    nest.life[nx][ny] = newattr;
+    life_destination(g, nest.life[nx][ny]) = newattr;
     ants.x[g.ant_index] = nx;
     ants.y[g.ant_index] = ny;
     if (g.sim.rand64() > g.black.health)
@@ -797,7 +821,7 @@ void do_dig_out_b(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
     else
         dir = rand_turn(g, attr & 7);
     newattr = (attr & 0xf8) | dir;
-    ants.type[g.ant_index] = nest.life[x][y] = newattr;
+    ants.type[g.ant_index] = life_destination(g, nest.life[x][y]) = newattr;
     nx = g.tables.dx[dir] + x;
     ny = g.tables.dy[dir] + y;
     if (nx < 0 || nx > 0x3f || ny > 0x3f) return;
@@ -817,12 +841,12 @@ void do_dig_out_b(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
         return;
     }
     if (is_dirt(nest.terrain[nx][ny])) return;
-    nest.life[x][y] = 0;
+    life_destination(g, nest.life[x][y]) = 0;
     if ((nest.life[nx][ny] & 0x80)
         && (!is_yellow_ant(nest.life[nx][ny]) || g.player.color != 0)
         && check_nest_fight_b(g, nx, ny, newattr, action))
         return;
-    ants.type[g.ant_index] = nest.life[nx][ny] = (ants.type[g.ant_index] & 0xf8) | dir;
+    ants.type[g.ant_index] = life_destination(g, nest.life[nx][ny]) = (ants.type[g.ant_index] & 0xf8) | dir;
     ants.x[g.ant_index] = nx;
     ants.y[g.ant_index] = ny;
     if (g.sim.rand64() > g.black.health)
@@ -831,6 +855,7 @@ void do_dig_out_b(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
 
 // recon: LeaveNestB (src/simulation/black_nest.c)
 i16 leave_nest_b(Simulation& g, i16 x, i16 y) {
+    identity::Watch record{g, identity::black, g.ant_index, Cause::none};
     auto& nest = g.black.nest;
     auto& ants = nest.ants;
     i16 dir;
@@ -839,9 +864,9 @@ i16 leave_nest_b(Simulation& g, i16 x, i16 y) {
     ants.type[g.ant_index] = 0;
     if (nest.holes[x] == 0)
         make_new_hole(g, Side::black, x);
-    if (exit_hole(g, nest.holes[x], x, g.sim.rand8() + (dir & 0xf8),
-                    ants.mode[g.ant_index], ants.status[g.ant_index])) {
-        nest.life[x][y] = 0;
+    if (exit_from_nest(g, nest.holes[x], x, g.sim.rand8() + (dir & 0xf8),
+                    ants.mode[g.ant_index], ants.status[g.ant_index], identity::black)) {
+        life_destination(g, nest.life[x][y]) = 0;
         return 1;
     }
     ants.type[g.ant_index] = dir;
@@ -851,6 +876,7 @@ i16 leave_nest_b(Simulation& g, i16 x, i16 y) {
 
 // recon: GetOutB (src/simulation/black_nest.c)
 i16 get_out_b(Simulation& g, i16 x, StepInput action) {
+    identity::Watch record{g, identity::black, g.ant_index, Cause::none};
     auto& nest = g.black.nest;
     auto& ants = nest.ants;
     i16 raw;
@@ -860,9 +886,9 @@ i16 get_out_b(Simulation& g, i16 x, StepInput action) {
         ants.type[g.ant_index] = 0;
         if (nest.holes[x] == 0)
             make_new_hole(g, Side::black, x);
-        if (exit_hole(g, nest.holes[x], x, g.sim.rand8() + (raw & 0xf8),
-                        ants.mode[g.ant_index], ants.status[g.ant_index]) != 0) {
-            nest.life[x][1] = 0;
+        if (exit_from_nest(g, nest.holes[x], x, g.sim.rand8() + (raw & 0xf8),
+                        ants.mode[g.ant_index], ants.status[g.ant_index], identity::black) != 0) {
+            life_destination(g, nest.life[x][1]) = 0;
             return 1;
         }
         ants.type[g.ant_index] = raw;

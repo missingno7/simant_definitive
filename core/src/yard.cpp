@@ -62,6 +62,7 @@ void sim_rain(Simulation& g, YardInput& input) {
 
 // recon: SimKidOutside (src/simulation/yard.c)
 void sim_kid_outside(Simulation& g, YardInput& input) {
+    identity::Watch record{g, identity::boy, 0, Cause::none};
     auto& yard = g.yard;
     i16 v;
 
@@ -269,6 +270,7 @@ void init_grass_map(Simulation& g) {
 
 // recon: SimKidInside (src/simulation/yard.c)
 void sim_kid_inside(Simulation& g, YardInput& input) {
+    identity::Watch record{g, identity::boy, 0, Cause::none};
     auto& yard = g.yard;
     i16 x, y, frame;
     i16 i;
@@ -475,7 +477,8 @@ void sim_kid_inside(Simulation& g, YardInput& input) {
             g.ant_index = find_surface_ant(g, i, frame);
             if (g.ant_index >= 0) {
                 dead_ant_here(g, i, frame, g.surface.ants.type[g.ant_index] & 0x80);
-                g.surface.life[i][frame] = g.surface.ants.type[g.ant_index] = 0;
+                life_destination(g, g.surface.life[i][frame]) = g.surface.ants.type[g.ant_index] = 0;
+                identity::remove(g, identity::surface, g.ant_index, Cause::impact);
             }
         }
         if ((g.creatures.spider.x >> 4) == i && (g.creatures.spider.y >> 4) == frame)
@@ -486,6 +489,7 @@ void sim_kid_inside(Simulation& g, YardInput& input) {
 
 // recon: SimBird (src/simulation/yard.c)
 void sim_bird(Simulation& g) {
+    identity::Watch record{g, identity::bird, 0, Cause::none};
     auto& yard = g.yard;
     i16 d;
 
@@ -546,6 +550,7 @@ void sim_bird(Simulation& g) {
 
 // recon: SimCat (src/simulation/yard.c)
 void sim_cat(Simulation& g, YardInput& input) {
+    identity::Watch record{g, identity::cat, 0, Cause::none};
     auto& yard = g.yard;
     i16 newX;
     i16 newY;
@@ -624,6 +629,7 @@ void sim_cat(Simulation& g, YardInput& input) {
 
 // recon: SimDog (src/simulation/yard.c)
 void sim_dog(Simulation& g, YardInput& input) {
+    identity::Watch record{g, identity::dog, 0, Cause::none};
     auto& yard = g.yard;
     if (--yard.dog_turn_count < 0) {
         if (yard.cat_on != 0)
@@ -746,6 +752,7 @@ void foot_fall(Simulation& g, i16 x, i16 y, StepInput action) {
                         if (a >= 0) {
                             dead_ant_here(g, i, j, g.surface.ants.type[a] & 0x80);
                             clear_surface_slot(g.surface, a);
+                            identity::remove(g, identity::surface, a, Cause::impact);
                         }
                     } else
                         yellow_death(g, 5, action);
@@ -769,8 +776,9 @@ void mower_fall(Simulation& g, i16 /*x*/, i16 /*y*/, StepInput action) {
     while (i > 0) {
         i--;
         if (g.surface.ants.type[i] != 0 && g.sim.rand4() != 0) {
-            surface_life_byte(g, g.surface.ants.x[i], g.surface.ants.y[i]) = 0;
+            surface_destination(g, g.surface.ants.x[i], g.surface.ants.y[i]) = 0;
             clear_surface_slot(g.surface, i);
+            identity::remove(g, identity::surface, i, Cause::impact);
         }
     }
     if (g.creatures.spider.enabled != 0 && g.sim.rand4() != 0) kill_spider(g);

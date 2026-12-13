@@ -9,12 +9,6 @@ enum class MapSource { ground, life, black_home, black_trail, red_home, red_trai
 // Independent of the selected art bank and renderer. Facing uses clockwise
 // compass headings from north for ants and spiders. Phase is local to the
 // species. Activity uses the MagnifyMenu mode when available.
-enum class Species { ant, spider, cat, dog, human, bird, mower, foot, sale_sign, swarm, antlion, sowbug, caterpillar };
-enum class Caste { none, brood, worker, soldier, male, new_queen, queen, replete, fight, unknown };
-enum class Load { none, egg, food, dirt, pebble };
-enum class Activity { random, nesting, foraging, returning_food, digging_in, digging_out,
-                      recruited, attacking, egg, queen, fighting, alarm, defending, resting,
-                      preparing_flight, leaving, flying, drowning, unnamed, red_initiator };
 enum class Segment { whole, head, body, tail };
 struct Actor {
     Species species;

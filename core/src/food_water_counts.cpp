@@ -89,8 +89,8 @@ void add_water(Simulation& g, i16 y) {
     i16 v;
     i16 t;
 
-    drown_nest_list(g.black.nest, y);
-    drown_nest_list(g.red.nest, y);
+    drown_nest_list(g, g.black.nest, y);
+    drown_nest_list(g, g.red.nest, y);
     for (x = 0; x < 64; x++) {
         v = g.black.nest.terrain[x][y];
         if (v < 0x20)
@@ -241,7 +241,7 @@ void place_egg(Simulation& g, Side side, i16 x, i16 y, i16 life) {
     Nest& nest = side == Side::black ? g.black.nest : g.red.nest;
     if (nest.ants.end < ant_ids::nest_limit && in_nest_bounds(x, y)) {
         dig_tile(g, side, x, y);
-        add_nest_ant(nest, x, y, life, 8, 0);
+        add_nest_ant(g, nest, x, y, life, 8, 0);
         nest.life[x][y] = life;
     }
 }

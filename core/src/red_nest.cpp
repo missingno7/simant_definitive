@@ -21,6 +21,9 @@ void do_ant_sim_r(Simulation& g, StepInput action) {
     g.ant_index = ants.end;
     while (g.ant_index > 0) {
         --g.ant_index;
+#ifdef SIMANT_TEST_VISITS
+        identity::visit(identity::red, g.ant_index);
+#endif
         x = ants.x[g.ant_index];
         y = ants.y[g.ant_index];
         attr = ants.type[g.ant_index];
@@ -31,6 +34,7 @@ void do_ant_sim_r(Simulation& g, StepInput action) {
 
 // recon: DoNestAntR (src/simulation/red_nest.c)
 void do_nest_ant_r(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
+    identity::Watch record{g, identity::red, g.ant_index, Cause::none};
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 caste;
@@ -45,6 +49,7 @@ void do_nest_ant_r(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
         if (g.sim.rand256() == 0 && t != 9 && g.sim.rand32() > g.red.health) {
             ants.type[g.ant_index] = 0;
             nest.life[x][y] = 0;
+            identity::remove(g, identity::red, g.ant_index, Cause::starvation);
             g.red.expired++;
             return;
         }
@@ -124,12 +129,15 @@ void do_nest_ant_r(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
                 ants.type[g.ant_index] |= 8;
                 nest.life[x][y] = ants.type[g.ant_index];
                 ants.type[i] = 0;
+                identity::remove(g, identity::red, i, Cause::predation);
             } else {
-                t = get_winner(g, ants.type[i], attr);
+                bool first;
+                t = choose_winner(g, ants.type[i], attr, &first);
                 ants.type[g.ant_index] = 0;
                 ants.status[i] = t;
                 nest.life[x][y] = ants.type[i] = (t & 0x80) + 0x70;
                 ants.mode[i] = 10;
+                identity::fight(g, identity::red, g.ant_index, i, first, false);
             }
             return;
         }
@@ -231,6 +239,7 @@ void do_rest_r(Simulation& g, i16 x, i16 y, i16 attacker, StepInput action) {
 
 // recon: DoDrownR (src/simulation/red_nest.c)
 void do_drown_r(Simulation& g, i16 x, i16 y, i16 attr) {
+    identity::Watch record{g, identity::red, g.ant_index, Cause::drowning};
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     if (nest.terrain[x][y] < 0x14) {
@@ -261,6 +270,7 @@ void do_rand_r(Simulation& g, i16 x, i16 y, i16 attr, i16 mode_arg, StepInput ac
 
 // recon: DoNestFightR (src/simulation/red_nest.c)
 void do_nest_fight_r(Simulation& g, i16 x, i16 y) {
+    identity::Watch record{g, identity::red, g.ant_index, Cause::combat};
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     ants.type[g.ant_index] = (ants.type[g.ant_index] & 0xf8) + g.sim.below(7);
@@ -289,11 +299,13 @@ i16 check_nest_fight_r(Simulation& g, i16 x, i16 y, i16 attacker, StepInput acti
     if (ant > 7 && ant < 0x68) {
         index = find_nest_ant(nest, x, y, ant);
         if (index >= 0) {
-            winner = get_winner(g, ant, attacker);
+            bool first;
+            winner = choose_winner(g, ant, attacker, &first);
             ants.status[index] = winner;
             ants.type[index] = (winner & 0x80) + 0x70;
             nest.life[x][y] = (winner & 0x80) + 0x70;
             ants.mode[index] = 10;
+            identity::fight(g, identity::red, g.ant_index, index, first, true);
             return 1;
         }
     } else if (is_yellow_ant(ant) && g.player.color == 0) {
@@ -327,6 +339,7 @@ i16 drop_food_r(Simulation& g, i16 x, i16 y) {
 
 // recon: SimEggR (src/simulation/red_nest.c)
 void sim_egg_r(Simulation& g, i16 x, i16 y) {
+    identity::Watch record{g, identity::red, g.ant_index, Cause::development};
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 attr;
@@ -357,11 +370,15 @@ void sim_egg_r(Simulation& g, i16 x, i16 y) {
 // recon: SimQueenR (src/simulation/red_nest.c)
 static void stamp_queen_r(Simulation& g, i16 x, i16 y, u8 type) {
     nest_life_byte(g, Side::red, x, y) = type;
-    if (x >= 64) track_queen_stamp(g.surface, x, y, type);
+    if (x >= 64) {
+        track_queen_stamp(g.surface, x, y, type);
+        identity::refresh(g, identity::surface, 64 * (x - 64) + y, Cause::stale_record);
+    }
 }
 
 // recon: SimQueenR (src/simulation/red_nest.c)
 void sim_queen_r(Simulation& g, i16 x, i16 y, i16 caste, i16 attr) {
+    identity::Watch record{g, identity::red, g.ant_index, Cause::none};
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 type;
@@ -430,6 +447,7 @@ i16 queen_move_r(Simulation& g, i16 x, i16 y, i16 dir_hint) {
         stamp_queen_r(g, new_col, new_row, 0);
         index = find_nest_ant(nest, new_col, new_row, (dir_hint & 7) + 0xe8);
         if (index >= 0 && ants.type[index] != 0) {
+            identity::link(g, identity::red, g.ant_index, index);
             ants.x[index] = x;
             ants.y[index] = y;
             ants.type[index] = dir - 0x18;
@@ -454,11 +472,14 @@ void make_new_tail_r(Simulation& g, i16 index) {
     direction ^= 4;
     life = ants.x[index] + g.tables.dx[direction];
     column = ants.y[index] + g.tables.dy[direction];
-    add_nest_ant(nest, life, column, type + 8, 9, 0);
+    const auto tail = ants.end;
+    add_nest_ant(g, nest, life, column, type + 8, 9, 0);
+    identity::link(g, identity::red, index, tail);
 }
 
 // recon: KillTailR (src/simulation/red_nest.c)
 void kill_tail_r(Simulation& g, i16 index) {
+    identity::remove(g, identity::red, index, Cause::combat);
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     ants.type[index] = 0;
@@ -507,6 +528,7 @@ i16 lost_tail_r(const Simulation& g, i16 x, i16 y, i16 attr) {
 
 // recon: TryMoveDirR (src/simulation/red_nest.c)
 i16 try_move_dir_r(Simulation& g, i16 x, i16 y, i16 dir) {
+    identity::Watch record{g, identity::red, g.ant_index, Cause::none};
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 dx;
@@ -531,6 +553,7 @@ i16 try_move_dir_r(Simulation& g, i16 x, i16 y, i16 dir) {
 
 // recon: DoNestingR (src/simulation/red_nest.c)
 void do_nesting_r(Simulation& g, i16 x, i16 y, i16 attr, i16 caste) {
+    identity::Watch record{g, identity::red, g.ant_index, Cause::none};
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 dir;
@@ -542,7 +565,9 @@ void do_nesting_r(Simulation& g, i16 x, i16 y, i16 attr, i16 caste) {
         if (g.sim.rand4() == 0 && nest.terrain[x][y] < 0x10) {
             ants.type[g.ant_index] += 8;
             nest.life[x][y] = ants.type[g.ant_index];
+            identity::drop(g, identity::red, g.ant_index);
             place_egg(g, Side::red, x, y, 0x82);
+            identity::cancel(g, Cause::capacity);
             ants.status[g.ant_index] = 0;
             ants.mode[g.ant_index] = get_new_mode_r(g, caste);
             return;
@@ -554,6 +579,7 @@ void do_nesting_r(Simulation& g, i16 x, i16 y, i16 attr, i16 caste) {
             ant = nest.life[x][y];
             if (ant != 0 && (ant & 0x7f) < 8) {
                 if ((index = find_nest_ant(nest, x, y, ant)) >= 0) {
+                    identity::pickup(g, identity::red, index, identity::red, g.ant_index);
                     ants.type[index] = 0;
                     ants.type[g.ant_index] -= 8;
                     return;
@@ -673,6 +699,7 @@ void do_food_in_r(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
 
 // recon: DoDigInR (src/simulation/red_nest.c)
 void do_dig_in_r(Simulation& g, i16 x, i16 y, i16 attr, i16 caste, StepInput action) {
+    identity::Watch record{g, identity::red, g.ant_index, Cause::none};
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 dir;
@@ -725,10 +752,14 @@ void do_dig_in_r(Simulation& g, i16 x, i16 y, i16 attr, i16 caste, StepInput act
     if (g.sim.rand4() == 0)
         fix_exit_map(g, nest, nx, ny);
     if (nest.terrain[nx][ny] == 0x14) {
+        identity::refresh(g, identity::red, g.ant_index);
+        identity::prepare(g, identity::take(g, identity::red, g.ant_index), Cause::arrival);
         nest.life[nx][ny] = ants.type[g.ant_index] = 0;
         newattr = 0x30 > (newattr & 0x7f) ? g.sim.rand8() + 0x90 : g.sim.rand8() + 0xb0;
-        add_nest_ant(g.black.nest, nx, ny, newattr, 3, 0);
+        add_nest_ant(g, g.black.nest, nx, ny, newattr, 3, 0);
+        identity::overwrite(g, identity::black, nx, ny);
         g.black.nest.life[nx][ny] = newattr;
+        identity::transfer_tile(g, nx, ny, newattr);
     }
 }
 
@@ -781,6 +812,7 @@ void do_dig_out_r(Simulation& g, i16 x, i16 y, i16 attr, StepInput action) {
 
 // recon: GetOutR (src/simulation/red_nest.c)
 i16 get_out_r(Simulation& g, i16 x) {
+    identity::Watch record{g, identity::red, g.ant_index, Cause::none};
     auto& nest = g.red.nest;
     auto& ants = nest.ants;
     i16 raw;
@@ -790,8 +822,8 @@ i16 get_out_r(Simulation& g, i16 x) {
         ants.type[g.ant_index] = 0;
         if (nest.holes[x] == 0)
             make_new_hole(g, Side::red, x);
-        if (exit_hole(g, nest.holes[x], x, g.sim.rand8() + (raw & 0xf8),
-                        ants.mode[g.ant_index], ants.status[g.ant_index]) != 0) {
+        if (exit_from_nest(g, nest.holes[x], x, g.sim.rand8() + (raw & 0xf8),
+                        ants.mode[g.ant_index], ants.status[g.ant_index], identity::red) != 0) {
             nest.life[x][1] = 0;
             return 1;
         }

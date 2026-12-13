@@ -7,6 +7,7 @@ add_library(simant_core STATIC
     src/experiment.cpp
     src/food_water_counts.cpp
     src/game.cpp
+    src/identity.cpp
     src/lessons.cpp
     src/life_tiles.cpp
     src/map_patches.cpp
