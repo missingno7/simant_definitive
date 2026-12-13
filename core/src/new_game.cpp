@@ -121,7 +121,7 @@ void set_view_plane(Game& g, i16 plane, EditInput& input) {
     effect(g, "InvalEuMap", {0, 0, view.edit_columns, view.edit_rows});
     center();
     update();
-    effect(g, "edit_post_update_noop");
+    effect(g, "DrawEdit");
     select_mode();
     effect(g, "clip_SetWin", {0});
     effect(g, "win_MakeObjSelected", {view.plane + 7});

@@ -289,7 +289,9 @@ struct Effects : EffectSink {
             const auto& api = entry.at("callee").str();
             if (api != "myBeginSound" && api != "myBeginSoundReverse" && api != "myBeginSong" &&
                 api != "StopSong" && api != "mySoundIsDone" && api != "mySongIsDone" &&
-                api != "TryAntTheme" && api != "MakeBark" && !api.starts_with("snd_")) continue;
+                api != "TryAntTheme" && api != "MakeBark" && api != "myServiceSong" &&
+                api != "myBeginSoundSection" && api != "myBeginSoundList" && api != "MusicInit" &&
+                !api.starts_with("snd_")) continue;
             const auto& args = entry.at("arguments").array();
             if (audio == requests.size() || requests[audio].api != api ||
                 requests[audio].count != args.size()) return "audio dispatch mismatch for " + api;

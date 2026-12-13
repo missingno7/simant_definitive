@@ -39,7 +39,7 @@ void intro(Game& g, const SessionSeeds& seeds) {
 // recon: ShowIntro (src/ui/intro_credits.c)
 void show_intro(Game& g) {
     auto& clock = g.schedule.clock;
-    trace_audio(g, "snd_init_driver_once");
+    trace_audio(g, "snd_Install");
     effect(g, "myBeginSong", {10001, 0x7e});
     clock.wait_dialog(40, &g);
     // ShowIntro polls win_Events even on dismissal. The registration

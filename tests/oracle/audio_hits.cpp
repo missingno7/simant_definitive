@@ -47,7 +47,8 @@ int main() try {
             const auto api = probe.substr(3);
             if (api.starts_with("snd_") || api.starts_with("myBeginSound") ||
                 api == "myBeginSong" || api == "StopSong" || api == "mySoundIsDone" ||
-                api == "mySongIsDone" || api == "TryAntTheme" || api == "MakeBark")
+                api == "mySongIsDone" || api == "TryAntTheme" || api == "MakeBark" ||
+                api == "myServiceSong" || api == "MusicInit")
                 expected.emplace(api, step);
         }
         if (!log.eof()) throw Fault("invalid logical-hits.log for " + name);

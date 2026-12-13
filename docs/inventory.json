@@ -13163,7 +13163,7 @@
         "fn:StopSong",
         "fn:snd_start_configured_effect",
         "fn:snd_start_effect_one_if_music",
-        "fn:snd_init_driver_once"
+        "fn:snd_Install"
       ],
       "here": [
         "core/src/presentation.cpp#effect",
@@ -13466,7 +13466,7 @@
         "fn:snd_stop_and_release_samples",
         "fn:snd_reset_channel_tables",
         "fn:snd_log_beep",
-        "fn:snd_log_music_init"
+        "fn:MusicInit"
       ],
       "here": [
         "audio/mixer.cpp"
@@ -13550,12 +13550,12 @@
         "fn:ui_startup_query_empty_hook",
         "fn:app_exit_hook_noop",
         "fn:app_iteration_hook_noop",
-        "fn:edit_post_update_noop",
-        "fn:snd_antlion_effect_noop",
-        "fn:snd_cheat_request_noop",
+        "fn:DrawEdit",
+        "fn:myBeginSoundSection",
+        "fn:myBeginSoundList",
         "fn:snd_program_change_noop",
         "fn:snd_song_finished_noop",
-        "fn:snd_yellow_ant_hook_noop"
+        "fn:myServiceSong"
       ],
       "here": [],
       "state": "not-applicable",

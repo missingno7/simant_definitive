@@ -313,7 +313,7 @@ class Original(b.Machine):
             argv = [0, 0x9200]
         if name == "CheatKeys":
             # Last key of each recognized sequence, read from the locked code table.
-            code = self.read(address("cheat_code_table") + args[0]*4, 4)
+            code = self.read(address("Cheats") + args[0]*4, 4)
             self.cpu.mem_write(address("cheat_key_prefix"), code[:3] + bytes(1))
             self.cpu.mem_write(address("cheat_key_count"), b.words(3))
             argv = [code[3] ^ 255]
@@ -456,7 +456,7 @@ class Original(b.Machine):
             clip_SubExclude=b.Callback(2, lambda *_: 0),
             win_DrawBitMap=b.Callback(0, lambda vm, _: self.overlays.append(vm.reg("bx"))),
             myBeginSound=b.Callback(3, lambda vm, args: self.sounds.append(args[0])))
-        neutral = b.symbol(function_name("snd_yellow_ant_hook_noop"))
+        neutral = b.symbol(function_name("myServiceSong"))
         for off in (0x62e4, 0x62e8, 0x62f4, 0x62e0):
             self.cpu.mem_write(dg + off, b.words(neutral["off"], neutral["seg"]))
         hook = b.symbol("win_DrawEditWindow")
@@ -724,8 +724,8 @@ class Compare:
                     "SpX", "SpY", "SeatX", "SeatY", "TurnTab", "Dx9", "Dy9", "OptionStates",
                     "MusicAndEffectsOptions", "TutorCnt", "UnCarryCaste", "absSearchDirs", "food_walk_dx", "food_walk_dy",
                     "fd_3D57_0798", "MeFoodInType", "AdviceFeedbackEnabled", "PictureDialogsEnabled",
-                    "SillySoundsOptionStorage", "spider_message_variant", "gfx_display_mode",
-                    "YellowEatPnt", "tileWidth", "tileHeight", "edit_message_dirty", "ExpSubStates"):
+                    "SillySoundsOptionStorage", "spider_message_variant", "displayType",
+                    "YellowEatPnt", "tileWidth", "tileHeight", "editForce", "ExpSubStates"):
             data = self.fresh[key]
             assert self.vm.read(address(key), len(data)) == data, key
         state = self.world(0xba61)
@@ -1183,10 +1183,10 @@ def nest_actions(run):
 
 def redraw(run):
     kwargs = dict(opened=True, MapPlane=1, MapPnt=b.words(0, 0), edit_view_columns_tiles=8,
-                  edit_view_rows_tiles=6, SpidOn=0, editMessage=5, edit_message_deadline=999)
+                  edit_view_rows_tiles=6, SpidOn=0, editMessage=5, editMessageRemoveTime=999)
     fn = "DoEditAndMapUpdateDraw"
     run(fn, **kwargs)
-    run(fn, **(kwargs | dict(edit_message_deadline=1000)))
+    run(fn, **(kwargs | dict(editMessageRemoveTime=1000)))
     for mode in (0, 2, 5):
         run(fn, **(kwargs | dict(SpidOn=1, SpidX=64, SpidY=76, SMode=mode, SpidDir=2)))
     kwargs.update(SillySoundsOptionStorage=b.words(1, 0), ELayerMode=-1,
@@ -1198,7 +1198,7 @@ def redraw(run):
         run(fn, simulation_lfsr_state=seed, **kwargs)
     for changes in (dict(SMode=4), dict(SMode=5), dict(GamePaused=1, WantBFightBalloon=1),
                     dict(GamePaused=1, LastSMode=0), dict(ELayerMode=0), dict(SpidX=129),
-                    dict(SpidX=128, gfx_display_mode=2, tileWidth=12, tileHeight=12),
+                    dict(SpidX=128, displayType=2, tileWidth=12, tileHeight=12),
                     dict(simulation_lfsr_state=0, BFightBalloonIndex=7, RFightBalloonIndex=7,
                          egg_message_index=14, QueenBalloonIndex=7, RestBalloonIndex=7,
                          spider_message_variant=4)):
@@ -1223,7 +1223,7 @@ def tutorial(run):
                   dict(MeMode=1, HealthB=10), dict(TilesDugB=0, BpopT=1, MeNestStarted=0),
                   dict(TilesDugB=0, BpopT=1, MeNestStarted=1), dict(TilesDugB=1, BpopT=2),
                   dict(TilesDugB=0, BpopT=1, MeMode=1), dict(GamePaused=1, CurGameTool=-1),
-                  dict(editMessage=5, edit_message_deadline=1001), dict(MeHealth=30)):
+                  dict(editMessage=5, editMessageRemoveTime=1001), dict(MeHealth=30)):
         run("Feedback", **(dict(MeMode=0, MeHealth=100, HealthB=100, BpopT=0) | extra))
     for lesson in range(58):
         run("GiveLesson", lesson, LessonTemp=0, MeHealth=98, TilesDugB=32767,
@@ -1411,7 +1411,7 @@ def lifecycle(run):
         for opened, map_open, clip in ((0, 0, 0), (1, 0, 0), (1, 1, 1), (0, 1, 0)):
             run("DoLaserFire", 53, 78, 340, 140, opened=opened, map_open=map_open, front=clip,
                 MapPlane=plane, editTileRect=rect, MapPnt=b.words(124, 61),
-                edit_message_dirty=0, map_yard_redraw_pending=0, gfx_display_mode=2 if opened else -1)
+                editForce=0, mapForce=0, displayType=2 if opened else -1)
     for kind, front, music, complete in ((0, 0, 0, 0), (1, 0, 1, 0), (2, 0, 0, 0),
                                          (2, 1, 1, 3), (2, 1, 0, 0), (1, 1, 1, 64),
                                          (10, 0, 0, 0), (10, 1, 1, 0)):
@@ -1420,7 +1420,7 @@ def lifecycle(run):
     for mode in (0, 2):
         run("AnimYellowFight", 1, 20, 20, 2, 112, 0, **(p | dict(opened=True,
             SpidX=320, SpidY=320, SpidOn=1, SMode=mode, MapPnt=b.words(14, 16),
-            editMessage=5, edit_message_deadline=1005)))
+            editMessage=5, editMessageRemoveTime=1005)))
     # The first wandering goal is blocked, east, the origin, or north.
     for front, seed, tile in ((1, 0, 0x54), (0, 0, 0), (0, 47, 0), (1, 38, 0)):
         run("AnimYellowInsane", 1, 20, 20, 2, 16, front=front, runtime_lcg=seed,
@@ -1442,7 +1442,7 @@ def lifecycle(run):
     run("YellowDeath", 5, **(p | dict(MeType=24, MapA=bytes([96])*8192)))
     run("YellowDeath", 4, **(p | dict(CurGameType=2, ColonyTotalBlack=1)))
     visible = p | dict(opened=True, SpidX=320, SpidY=320, SpidOn=1, SMode=2,
-                       MapPnt=b.words(14, 16), editMessage=5, edit_message_deadline=1005)
+                       MapPnt=b.words(14, 16), editMessage=5, editMessageRemoveTime=1005)
     run("YellowBirth", 1, 18, 20, 16, 0, **visible)
     run("YellowDeath", 1, **(visible | dict(PictureDialogsEnabled=b.words(1))))
     run("AnimYellowInsane", 1, 20, 20, 2, 16, **visible)
@@ -1528,7 +1528,7 @@ def player(run):
     # food post takes its two clock samples after both movement redraws.
     move(MeCmd=4, MeTargLifePlane=1, MeTargIndex=0, MeTargLife=16, ListIndexA=1,
          AlistT={0: 19}, AlistX={0: 21}, AlistY={0: 20}, opened=True, SpidOn=0,
-         editMessage=5, edit_message_deadline=999, AdviceFeedbackEnabled=1)
+         editMessage=5, editMessageRemoveTime=999, AdviceFeedbackEnabled=1)
 
 
 
@@ -1557,7 +1557,7 @@ def spider(run):
         # Fill a 25 x 25 grid with listed targets to exercise both laser outcomes.
         coords = list(itertools.product(range(8, 33), repeat=2))
         run("SpiderScan", SpidX=320, SpidY=320, SpidDir=2, MapPlane=1 if seed else 2,
-            map_open=bool(seed), map_yard_redraw_pending=0,
+            map_open=bool(seed), mapForce=0,
             simulation_lfsr_state=seed, LifeA=bytes([144])*8192, ListIndexA=len(coords),
             AlistX={i: x for i, (x, y) in enumerate(coords)},
             AlistY={i: y for i, (x, y) in enumerate(coords)}, AlistT=bytes([144])*1001)
@@ -2377,7 +2377,7 @@ def colony_cases(run):
     run("SimColonies", map_open=True, **(victory | dict(MapPlane=1, MapMode=b.words(1, 0), YardMode=1)))
     run("SimColonies", **(victory | dict(MapPlane=1, MapMode=b.words(1, 0), YardMode=2,
         BoyHere=1, BoyFrame=0, BoyMessOn=1, BoyMsgCnt=12, mapMessage=1234,
-        map_message_deadline=999, SwarmCntB=40, QueenStorageB=35)))
+        mapMessageRemoveTime=999, SwarmCntB=40, QueenStorageB=35)))
     run("SimColonies", **(victory | dict(ForSaleState=0, YMapPopB=bytes([7]) * 192,
         MapPlane=2, MapMode=b.words(2, 0), RainOn=0, LastColonyPopR=0)))
 
@@ -2387,7 +2387,7 @@ def colony_cases(run):
     # SimRain posts a boy message before the payoff draws the ribbon.
     # Its TickCount read must advance the same clock used by DrawYard.
     run("DoSimYard", **(victory | dict(YardCycle=31, TERRAINset=0, RainOn=0, GlobalKey=168,
-        NodeNum=1, mapMessage=1234, map_message_deadline=1000)))
+        NodeNum=1, mapMessage=1234, mapMessageRemoveTime=1000)))
 
 
 def transfers(run):
@@ -2402,7 +2402,7 @@ def transfers(run):
         run("XferPatch", **(patch | changes))
     for hidden in (0, 1):
         run("XferPatch", map_open=True, **(patch | dict(MapPlane=1, MapMode=b.words(1, 0), FootHere=1,
-            mapMessage=1234, map_message_deadline=999, YMapPopB={36: 7}) |
+            mapMessage=1234, mapMessageRemoveTime=999, YMapPopB={36: 7}) |
             {"src/ui/map_window.c::g_2994": hidden}))
 
 
@@ -2487,7 +2487,7 @@ def player_commands(run):
                                     edit_view_rows_tiles=8)))
     for name in ("DoHealthSetY", "DoWarnSetB"):
         for percent in (-1, 0, 30, 100, 101):
-            run(name, percent, opened=True, editMessage=5, edit_message_deadline=999,
+            run(name, percent, opened=True, editMessage=5, editMessageRemoveTime=999,
                 MapPlane=1, SpidOn=0)
 
 
@@ -2632,7 +2632,7 @@ def experiment_commands(run):
     for front in (1, 2):
         for phase in (0, 1, 4):
             run("ReDrawMapEdit", phase, front=front, opened=True, map_open=True,
-                editMessage=3, mapMessage=3, edit_message_deadline=999, map_message_deadline=999, **p)
+                editMessage=3, mapMessage=3, editMessageRemoveTime=999, mapMessageRemoveTime=999, **p)
         for tool in (1, 2, 4, 5, 6):
             run("processExp", 7, 9, 7, 9, 9, 11, 9, 11, -1, -1, front=front,
                 opened=True, map_open=True, main_cycle_phase=32767, CurExpTool=tool,
@@ -2877,7 +2877,7 @@ def edge_cases(run):
     # LoadGame.surface-slot-1000. SaveRec supplies identical first 1000 slots.
     tail = (25, 31, 2, 19, 120)
     for count, values in ((1000, (0, 0, 0, 0, 0)), (1000, tail), (999, tail)):
-        run("LoadGame", CurGameType=3, ListIndexA=count, gfx_display_mode=8,
+        run("LoadGame", CurGameType=3, ListIndexA=count, displayType=8,
             editTileRect=b.words(0, 0, 320, 192), **{
                 "Alist" + name: bytes(1000) + bytes([value]) for name, value in zip("XYMTS", values)})
 

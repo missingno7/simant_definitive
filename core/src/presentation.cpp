@@ -18,9 +18,9 @@ void trace_audio(Game& g, std::string_view callee, std::initializer_list<EffectA
     if (!g.audio_trace) return;
     constexpr std::string_view names[] = {
         "myBeginSound", "myBeginSoundReverse", "myBeginSong", "StopSong",
-        "mySongIsDone", "mySoundIsDone", "snd_service_pending", "snd_init_driver_once",
+        "mySongIsDone", "mySoundIsDone", "snd_service_pending", "snd_Install",
         "snd_start_effect_one_if_music",
-        "snd_yellow_ant_hook_noop", "snd_antlion_effect_noop", "snd_cheat_request_noop",
+        "myServiceSong", "myBeginSoundSection", "myBeginSoundList",
         "TryAntTheme", "MakeBark"
     };
     for (auto name : names) {
@@ -55,7 +55,7 @@ void effect(Game& g, std::string_view callee, std::initializer_list<EffectArg> a
     // DoAntLions pushes six unused arguments. The vector records the stub's
     // declared parameter list (void), while the session retains the call site.
     // sink: dispatch
-    if (g.effects && callee == "snd_antlion_effect_noop") {
+    if (g.effects && callee == "myBeginSoundSection") {
         trace_audio(g, callee);
         g.effects->call(callee, {});
         return;

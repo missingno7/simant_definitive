@@ -534,7 +534,7 @@ void anim_yellow_fight(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, i16 
             if (input.edit.clock) input.edit.clock->advance();
         } // myDelay(1)
         t = mac_tick(input.edit) + 6;
-        effect(g, "snd_yellow_ant_hook_noop");
+        effect(g, "myServiceSong");
         // effect: artifact yellow-fight-animation
         if (!kind && g.sim.rand2()) effect(g, "myBeginSound", {37, 0x32c8, 0x7e});
         if (kind == 10) {
@@ -587,7 +587,7 @@ void anim_yellow_insane(Game& g, i16 plane, i16 x, i16 y, i16 dir, i16 type, Act
             if (input.edit.clock) input.edit.clock->advance();
         } // myDelay(1)
         t = mac_tick(input.edit) + 3;
-        effect(g, "snd_yellow_ant_hook_noop");
+        effect(g, "myServiceSong");
         i16 d;
         if (i16(get_dis(x, y, sx, sy)) == 0 && count - i - 1 != 0) {
             // effect: artifact yellow-insane-animation

@@ -363,7 +363,7 @@ def startup(c, original, messages, leaders):
                         services["kbd_poll_bios_key"] = b.Callback(
                             0, lambda *_: next(key, 0) if self.order[0] in (0x1a00, 0x1e00) else 0)
                         services["kbd_read_key_code"] = b.Callback(0, lambda *_: 13)
-                    code = self.read(address("cheat_code_table") + int(params[0])*4, 4)
+                    code = self.read(address("Cheats") + int(params[0])*4, 4)
                     self.cpu.mem_write(address("cheat_key_prefix"), code[:3] + bytes(1))
                     self.cpu.mem_write(address("cheat_key_count"), b.words(3))
                     argv = [code[3] ^ 255]

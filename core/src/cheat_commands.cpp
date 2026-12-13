@@ -70,7 +70,7 @@ void picture(Game& g, i16 id, u16 elapsed, ActionInput& a) {
 void riddles(Game& g, const Command& c, ActionInput& a) {
     picture(g, 0x2726, c.elapsed, a);
     if (c.cheat == Cheat::riddle_messages) redraw_windows(g);
-    effect(g, "snd_cheat_request_noop", {c.cheat == Cheat::riddle_messages ? 0 : 1});
+    effect(g, "myBeginSoundList", {c.cheat == Cheat::riddle_messages ? 0 : 1});
     picture(g, 0x2728, c.second_elapsed, a);
 }
 
@@ -96,7 +96,7 @@ void mystery(Game& g, const Command& c, ActionInput& a) {
         effect(g, "myBeginSoundReverse", {32, 0, 0x7e});
         subtract_food(g);
         break;
-    case 7: effect(g, "snd_cheat_request_noop", {0}); break;
+    case 7: effect(g, "myBeginSoundList", {0}); break;
     case 8: case 9:
         for (i16 i = 0; i < 32; ++i) make_new_hole(g, r == 8 ? Side::red : Side::black, i * 2);
         break;

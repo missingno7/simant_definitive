@@ -265,7 +265,7 @@ void Screen::draw(const Game& g, const Renderer& r, int w, int h, Window help) {
             if (help == Window::yard) art.picture(c,6);
         } else {
             // map_render_immediate (src/ui/map_window.c) fills both
-            // map_side_margin_pixels strips with ConvColor(15) in nests.
+            // just strips with ConvColor(15) in nests.
             const int mx = view.x+(view.w-world*4)/2;
             if (mx > view.x) c.fill(view.x,view.y,view.w,view.h,r.colour(15));
             map_x = mx*zoom;

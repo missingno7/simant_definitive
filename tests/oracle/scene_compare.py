@@ -141,7 +141,7 @@ class Edit(Video):
         self.cb["_fmemcpy"] = b.Callback(5, self.stage)
         self.cpu.mem_write(self.ds + 0x19d0, b.words(1))
         self.cpu.mem_write(self.ds + 0x1a2e, b.words(-1))
-        self.cpu.mem_write(address("gfx_display_mode"), bytes([8]))
+        self.cpu.mem_write(address("displayType"), bytes([8]))
         self.cpu.mem_write(address("ems_page_frame_pointer"), b.words(0, 0x8400))
         self.call("LoadTiles")
         self.call("edit_load_terrain_tiles", 1, preserve=True)
@@ -172,7 +172,7 @@ class Edit(Video):
         self.cpu.mem_write(address("edit_cached_life_tiles"), b"\xff" * 2400)
         self.ignore("edit_set_viewport_clip GPutPic ems_save_handle_map ems_restore_handle_map "
                     "gfx_buffer_line_target")
-        self.hook("gfx_scratch_to_buffer_hook", "edit_post_update_noop")
+        self.hook("gfx_scratch_to_buffer_hook", "DrawEdit")
         self.hook("gfx_buffer_intersection_hook", "DoMapUpdateDraw")
         self.hook("gfx_mask_to_buffer_hook", "SetSimCursor")
         self.hook("gfx_set_attributes_hook", "SetMapTitle", 1,
@@ -257,14 +257,14 @@ class Map(Video):
         self.prepare(state)
         self.ignore("win_MapChanged")
         self.cpu.mem_write(self.ds + 0x2992, b.words(-1))  # force uncached terrain
-        self.cpu.mem_write(address("map_yard_redraw_pending"), b.words(1))
-        self.cpu.mem_write(address("map_generated_buffer_handle"), b.words(0, 0x8200))
+        self.cpu.mem_write(address("mapForce"), b.words(1))
+        self.cpu.mem_write(address("lastMapMapBuf"), b.words(0, 0x8200))
         for key in ("mapXsize", "mapYsize"):
             self.cpu.mem_write(address(key), b.words(4))
         segments = iter((0x8100, 0x8400))
         self.cb["mem_Alloc"] = b.Callback(0, lambda: (0, next(segments)))
         self.cb["mem_Lock"] = b.Callback(2, lambda lo, hi: (lo, hi))
-        self.hook("gfx_fill_rect_hook", "edit_post_update_noop")
+        self.hook("gfx_fill_rect_hook", "DrawEdit")
         self.hook("gfx_put_picture_hook", "DoMapUpdateDraw", 6, self.scanline)
         self.cb["map_dispatch_scaled_bitmap"] = b.Callback(5, self.convert)
         self.cb["win_DrawBitMap"] = b.Callback(0, self.icon)
@@ -275,7 +275,7 @@ class Map(Video):
 
     def ribbon(self, lo, hi, a, b, top):
         x, y, right, _ = struct.unpack("<4h", self.read(pointer(a, b), 8))
-        margin = self.word(address("map_side_margin_pixels"))
+        margin = self.word(address("just"))
         self.ribbons.append(text(6, ((right - x) // 2 - margin) // 4, (top - y) // 4, 0, 0, lo, hi))
 
     def convert(self, off, seg, dst, ds, y):
@@ -538,8 +538,8 @@ def edit_cases(c):
     c.check("edit", **spider, SillySoundsOptionStorage=1, SMode=3, LastSMode=2, GamePaused=0)
     for tool, i in [(-1, 2), (10, 3), (11, 17)]:
         c.check("edit", **spider, CurGameTool=tool, GamePaused=1, editMessage=0x93000000 + i,
-                edit_message_deadline=1000)
-    c.check("edit", **spider, editMessage=0x93700005, edit_message_deadline=999)
+                editMessageRemoveTime=1000)
+    c.check("edit", **spider, editMessage=0x93700005, editMessageRemoveTime=999)
     for channel in ("BFight", "RFight", "Egg", "Queen", "Rest"):
         target = "Fight" if channel.endswith("Fight") else channel
         c.check("edit", **spider, SillySoundsOptionStorage=1, GamePaused=1,
@@ -600,9 +600,9 @@ def ribbons(c):
     token = (messages["AdviceStrs"][0] << 16 | 5) - 2**32
     for deadline in (999, 2000):
         for mode in range(4):
-            c.check("yard", YardMode=mode, MapMode=0, mapMessage=token, map_message_deadline=deadline)
+            c.check("yard", YardMode=mode, MapMode=0, mapMessage=token, mapMessageRemoveTime=deadline)
         for mode in range(1, 4):
-            c.check("map", MapMode=mode, MapPlane=mode, mapMessage=token, map_message_deadline=deadline)
+            c.check("map", MapMode=mode, MapPlane=mode, mapMessage=token, mapMessageRemoveTime=deadline)
 
 
 def cases(c):

@@ -25,7 +25,7 @@ Last update: 2026-12-13.
 | Whole games against the original's captures (`oracle/compare.py` in `tools/check.py`, the 83 scenarios of the pinned package) | all 43,427 steps identical, including the three live queen cases and a Full Game won without cheats in 8,385 steps (red eliminated, 25 house colonies, payoff, score 3,712,990, chooser), the player's transfer to another colony when the queen dies, spider control, the Experimental submenus, Yard queen placement, weights, health warnings and all 28 cheats; also Tutorial, Quick, Full and Experimental games, rain, mower, spider, ant lions, caterpillar, raids, mating flight, founding, the house, colony loss, death and rebirth, victory and the end-of-game chooser, ten cases that save and reload; a changed swarm limit is reported at step 2,154 of the Full House game, and a house eviction threshold lowered by one at step 8,097 of the Full Game victory |
 | Recorded original calls (`test_vectors`, package 1.1) | all 2,593 calls of all 361 functions pass; three one-constant mutations detected |
 
-The verification package is pinned in `recon.lock.json` (reconstruction revision `533ee404`: 14 export topics, 2,593 function vectors, 83 scenarios with 43,427 steps):
+The verification package is pinned in `recon.lock.json` (reconstruction revision `c7c0c211`: 14 export topics, 2,593 function vectors, 83 scenarios with 43,427 steps):
 `python tools/check.py` refuses a package that is not the pinned one. It is built and
 verified in `simant_recon` with `python tools/handoff.py`.
 
