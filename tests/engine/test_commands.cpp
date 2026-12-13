@@ -1,0 +1,225 @@
+#include "access.hpp"
+#include "check.hpp"
+#include "simant/ant_lists.hpp"
+#include "simant/life_tiles.hpp"
+#include "simant/yellow_ant.hpp"
+
+using namespace simant;
+
+namespace {
+constexpr EngineSeeds seeds{2, 12345, 305419896};
+using A = Admission;
+
+void issue(Engine& game, const Command& command) {
+    CHECK(game.can(command) == A::allowed);
+    CHECK(game.apply(command) == A::allowed);
+}
+
+void refuse(Engine& game, const Command& command, Admission reason) {
+    const auto hash = game.state_hash();
+    auto copy = game;
+    CHECK(game.can(command) == reason);
+    CHECK(game.apply(command) == reason);
+    CHECK(game.state_hash() == hash);
+    CHECK(copy.take_events() == game.take_events());
+    CHECK(copy.take_audio() == game.take_audio());
+    CHECK(copy.take_transitions() == game.take_transitions());
+}
+
+// processEdit, DoAntMoveY, TryMyDropOrLift. Orders bind now, effects occur at arrival.
+void orders() {
+    Engine game(GameType::quick, seeds, {});
+    auto& g = EngineTestAccess::state(game);
+    auto& p = g.player;
+    issue(game, Pause{true});
+    CHECK(g.clocks.paused && !game.step());
+    issue(game, Walk{{Plane::surface, 73, 1}});
+    CHECK(p.move && !p.command && p.goal_x == 73);
+    issue(game, Stop{});
+    CHECK(!p.move);
+    issue(game, Dig{{Plane::black_nest, 17, 47}});
+    CHECK(p.command == 2 && p.goal_plane == 2);
+    move_player_life(g, 1, 10, 10, 16, 2);
+    reset_yellow_vars(g, 1, 10, 10);
+    g.surface.life[11][10] = 0;
+    g.surface.terrain[11][10] = 0x48;
+    set_player_health(g, 90);
+    const Location target{Plane::surface, 11, 10};
+    issue(game, PickUp{target});
+    CHECK(p.command == 1 && p.type == 16);
+    do_ant_move_y(g);
+    CHECK(p.type == 24);
+    refuse(game, PickUp{target}, A::already_carrying);
+    issue(game, Drop{target});
+    do_ant_move_y(g);
+    CHECK(p.type == 16 && g.surface.terrain[11][10] == 0x48);
+    issue(game, SetAlarm{true});
+    CHECK(p.drop_alarm && std::holds_alternative<Alarm>(game.take_events().back().data));
+    add_surface_ant(g, 11, 10, 0x10, 2, 0);
+    const auto donor = subject(g, 1, g.surface.ants.end - 1);
+    refuse(game, Attack{donor}, A::ineligible_individual);
+    issue(game, RequestFood{donor});
+    CHECK(p.command == 4);
+    do_ant_move_y(g);
+    CHECK(p.health == 100);
+    add_surface_ant(g, 14, 14, 0x90, 2, 0);
+    const auto enemy = subject(g, 1, g.surface.ants.end - 1);
+    refuse(game, RequestFood{enemy}, A::ineligible_individual);
+    refuse(game, Exchange{enemy}, A::ineligible_individual);
+    issue(game, Attack{enemy});
+    CHECK(p.command == 3 && p.target_x == 14);
+    issue(game, SelectTarget{Selection::body});
+    CHECK(g.controls.tool == game_tool::life_transfer);
+    issue(game, Exchange{donor});
+    CHECK(subject(g, identity::player) == donor && p.command == 3 && g.clocks.paused);
+    refuse(game, Exchange{donor}, A::ineligible_individual);
+    // A black egg carrier and the empty marker have equal high nibbles.
+    add_surface_ant(g, 12, 10, 8, 1, 0);
+    const auto slot = g.surface.ants.end - 1;
+    const auto carrier = subject(g, 1, slot);
+    issue(game, RequestFood{carrier});
+    set_player_health(g, 33);
+    set_ant_index(g, 1, slot, 12, 10, 0, 0, 0);
+    do_ant_move_y(g);
+    CHECK(!p.move && p.health == 33);
+    for (Command cmd : {Command{Exchange{carrier}}, Command{Attack{carrier}},
+                        Command{RequestFood{carrier}}, Command{TargetPrey{carrier}}})
+        refuse(game, cmd, A::missing_individual);
+}
+
+// TargetAnt, processSpider, YellowCommand. Explicit targeting also sets the hunt command.
+void spider() {
+    Engine game(GameType::quick, seeds, {});
+    auto& g = EngineTestAccess::state(game);
+    auto& s = g.creatures.spider;
+    g.surface.life[64][32] = 0;
+    const auto id = subject(g, identity::spider);
+    const auto end = g.black.nest.ants.end;
+    g.black.nest.ants.end = ant_ids::nest_limit;
+    refuse(game, Exchange{id}, A::no_room);
+    g.black.nest.ants.end = end;
+    issue(game, Exchange{id});
+    CHECK(g.player.mode == 1 && !g.clocks.paused);
+    issue(game, SpiderWalk{{Plane::surface, 5, 6}});
+    CHECK(s.user_x == 5 && s.user_y == 6 && !g.player.command);
+    issue(game, SpiderWalk{{Plane::surface, 7, 8}, true});
+    CHECK(s.user_x == 7 && s.user_y == 8 && g.player.command == 1);
+    issue(game, ToggleSpider{SpiderAbility::hunt});
+    issue(game, Exchange{id});
+    CHECK(s.command == 7);
+    issue(game, ToggleSpider{SpiderAbility::laser});
+    CHECK(s.command == 8);
+    add_surface_ant(g, 10, 10, 0x10, 2, 0);
+    const auto prey = subject(g, 1, g.surface.ants.end - 1);
+    issue(game, TargetPrey{prey});
+    CHECK(s.mode == 2 && s.command == 8);
+    issue(game, SelectTarget{Selection::prey});
+    CHECK(g.clocks.paused);
+    issue(game, TargetPrey{prey});
+    CHECK(s.target == g.surface.ants.end - 1 && s.command == 6 && !g.clocks.paused);
+}
+
+// YellowCommand, PlaceQueenInYard, XferPatch, ProcYardEvent.
+void founding() {
+    Engine game(GameType::full, seeds, {});
+    auto& g = EngineTestAccess::state(game);
+    issue(game, QueenDropOrLift{});
+    CHECK(g.player.plane == 2);
+    move_player_life(g, 2, 32, 5, 0x40, 4);
+    issue(game, FoundNest{});
+    CHECK(g.player.nest_started && g.player.type == 16 && g.black.castes[5] == 1);
+    issue(game, SetDispersal{false});
+    CHECK(!g.controls.lay_down_queen);
+    issue(game, Special{Cheat::black_queen_stock});
+    CHECK(g.black.stored_queens == 10);
+    refuse(game, PlaceQueen{{0, 0}}, A::beyond_range);
+    issue(game, PlaceQueen{{8, 6}});
+    CHECK(g.black.stored_queens == 9 && g.yard.black[8][6] == 1);
+    g.black.castes[3] = 1;
+    issue(game, MatingFlight{});
+    CHECK(g.black.fly_away == 200);
+    g.yard.black_colonies = 2;
+    refuse(game, Transfer{{3, 5}}, A::no_black_colony);
+    const auto old = subject(g, identity::player);
+    issue(game, Transfer{{8, 6}});
+    CHECK(g.yard.patch[0] == 8 && g.yard.patch[1] == 6 && !game.individual(old));
+    refuse(game, Exchange{old}, A::missing_individual);
+}
+
+// Recruit, UnRecruit, colony_controls.c and LessonDone.
+void controls() {
+    Engine game(GameType::quick, seeds, {});
+    auto& g = EngineTestAccess::state(game);
+    add_surface_ant(g, 15, 15, 0x30, 2, 0);
+    const auto slot = g.surface.ants.end - 1;
+    issue(game, Recruit{RecruitCount::five});
+    CHECK(g.surface.ants.mode[slot] == 6);
+    issue(game, Release{ReleaseCount::all});
+    CHECK(!g.surface.ants.mode[slot]);
+    issue(game, SetNotification{Notification::chatter, true});
+    CHECK(g.controls.silly);
+    issue(game, SetWarning{HealthSubject::player, 56});
+    CHECK(g.player.warn_health == 56);
+    issue(game, SetPreset{AllocationKind::behavior, 1});
+    CHECK(!g.controls.activity.automatic && g.controls.activity.levels[0] == u16{65535});
+    issue(game, SetBehavior{0, 20000, 45535});
+    CHECK(g.controls.activity.presets[1][1] == 20000);
+    issue(game, SetCaste{0, 65535, 0});
+    CHECK(!g.controls.caste.automatic && g.controls.ideal_caste[0] == 100);
+    issue(game, SetAutomatic{AllocationKind::caste, true});
+    CHECK(g.controls.caste.automatic);
+    issue(game, SetNotification{Notification::pictures, true});
+    game.take_events();
+    game.take_audio();
+    issue(game, Special{Cheat::riddle_messages});
+    const auto messages = game.take_events();
+    CHECK(messages.size() == 2 && game.take_audio().empty());
+    CHECK(std::get<Picture>(messages.at(0).data).text == TextKey::glen_campbell_riddle);
+    CHECK(std::get<Picture>(messages.at(1).data).text == TextKey::elvis_minus_two);
+    issue(game, NewGame{GameType::tutorial, seeds});
+    auto& tutorial = EngineTestAccess::state(game);
+    CHECK((game.state_hash() == Engine(GameType::tutorial, seeds, {}).state_hash()));
+    tutorial.lesson = 10;
+    tutorial.lesson_given = 1;
+    issue(game, LessonAction{LessonGoal::focus_map});
+    for (int i = 0; i < 8; ++i) CHECK(game.step());
+    CHECK(tutorial.lesson == 11);
+}
+
+// processExp / DoTool. A rejected path cannot paint its prefix.
+void experiment_tools() {
+    Engine game(GameType::quick, seeds, {});
+    auto& g = EngineTestAccess::state(game);
+    issue(game, EnterExperiment{});
+    CHECK(g.type == game_type::experimental && g.player.mode == 2);
+    const Stroke surface{{Plane::surface, 12, 8}};
+    const Stroke nest{{Plane::red_nest, 15, 34}};
+    g.surface.terrain[12][8] = g.surface.life[12][8] = 0;
+    refuse(game, PaintWall{{surface.front(), {Plane::surface, 128, 0}}, Barrier::wall}, A::outside_world);
+    issue(game, PaintWall{surface, Barrier::wall});
+    CHECK(g.surface.terrain[12][8] >= 0x60);
+    issue(game, PaintWall{surface, Barrier::erase});
+    CHECK(g.surface.terrain[12][8] < 16);
+    issue(game, PaintFood{surface, false, false});
+    CHECK(g.surface.terrain[12][8] == 0x48);
+    issue(game, PaintScent{surface, Scent::alarm, false});
+    CHECK(g.surface.alarm[6][4] > 0);
+    issue(game, Excavate{nest, false});
+    CHECK(g.red.nest.terrain[15][34] < 0x1c);
+    issue(game, PlaceAnt{nest, Side::black});
+    CHECK(g.red.nest.life[15][34] && g.red.nest.ants.mode[g.red.nest.ants.end - 1] == 7);
+    issue(game, Kill{nest, false});
+    CHECK(!g.red.nest.life[15][34]);
+    issue(game, LeaveExperiment{});
+    CHECK(g.type == game_type::quick && !g.player.mode);
+}
+}  // namespace
+
+int main() {
+    orders();
+    spider();
+    founding();
+    controls();
+    experiment_tools();
+    return simant_test::result();
+}

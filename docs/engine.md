@@ -1,36 +1,94 @@
 # Game engine
 
 [Engine](../engine/include/simant/engine.hpp) owns one game. Its operations
-run synchronously. A client supplies decoded assets, seeds, orders and
+run synchronously. A client supplies decoded assets, seeds, commands and
 elapsed time. The simulation owns both random streams and all clocks.
 
 ## Starting and driving a game
 
-Construct `Engine(type, seeds, sine)` with a `game_type`, an `EngineSeeds`
-and 64 signed words from SHARED object 1000, kind 9. Use
-[decode_sine](../resources/include/simant/decode_content.hpp) to decode them.
-Generation uses the 32-bit generation input for both seed samples. After
-building the world the engine installs the supplied 16-bit simulation
-state S and 32-bit runtime state R. This fixes both streams before the
-first command.
+Construct `Engine(GameType::quick, seeds, sine)` with three independent
+[seed inputs](../engine/include/simant/game.hpp) and the signed 64-sample
+table from [decode_sine](../resources/include/simant/decode_content.hpp).
+Generation uses the generation input for both samples. Play starts with
+the supplied simulation and runtime streams before any command.
+`NewGame` replaces the game, including outputs, credit, decisions and
+identity namespace. Discard old selections and decision IDs at that point.
 
-* `order(cell, interact)` sends a walk or the contextual action to the
-  surface or either nest. A true return asks the caller to center on the
-  controlled body. A walk can be underway after a false return.
-  Out-of-range cells and commands during a decision leave the game alone.
-  The simulation resolves the target and executes a deferred action when
-  the player reaches it.
-* `step(lesson)` admits at most one step. The optional `LessonInput`
-  supplies a lesson action and navigation. A completed step returns true,
-  including the last step. False can mean a pause, a finished game or
-  interrupted work. Inspect `pending()`, `over()` and `black_won()`.
-* `advance(elapsed, interval)` accepts integer logical Mac ticks and
-  returns the number of steps completed by the call. Split time at
-  commands. Use 9 ticks for Normal, 21 for Slow, and a positive shorter
-  interval for faster play. Changing pace changes admission only.
-  Remainders carry between calls. An idle pause admits no time. A paused
-  player with a movement order and tool below 10 advances the whole
-  world until movement ends, then loses excess credit.
+```cpp
+using namespace simant;
+Engine game(GameType::full, {2, 12345, 305419896}, sine);
+Command action = QueenDropOrLift{};
+if (game.can(action) == Admission::allowed) game.apply(action);
+game.step();
+```
+
+Issue [commands](../engine/include/simant/commands.hpp) synchronously
+between steps. `can` is a pure query. `apply` repeats it and returns the
+same typed refusal without consuming draws, posting outputs or modifying
+state. An accepted order can still fail when the body arrives. To replay,
+retain the starting inputs and commands in issue order at each logical
+step, including answers to interrupted steps.
+
+* `Walk`, `PickUp`, `Drop` and `Dig` use the controlled ant. `Stop`
+  cancels movement of the ant or a destination set for the spider.
+  A surface pickup is an attempt, including eating when hungry. A dig at
+  the founding queen's feet can open a nest. `QueenDropOrLift` acts
+  immediately. `FoundNest` requires the black nest at row 3 or deeper.
+* `Attack`, `RequestFood`, `Exchange` and `TargetPrey` require a current
+  ID. The body must match the target the simulation can select there.
+  Exchange admits eligible black bodies or the spider. It needs room to
+  release the old body, including both parts of a queen. An ant order
+  remembers its original plane, position in the list and high type nibble.
+  Movement cancels on an empty or out-of-count slot or a changed nibble.
+  A qualifying replacement in that slot can become the target. Spider
+  pursuit keeps its own storage and nibble test. Neither follows an ID
+  through compaction. Brood pickup resolves the cell at arrival.
+* `Recruit` chooses five, ten or the full quota of 1000. `Release` uses
+  half the recruitment count or that count plus 100 for all. `SetAlarm`
+  starts deposition on the surface. `SpiderWalk` supports fast movement
+  on a clear target. `ToggleSpider` controls hunting and laser use.
+  `SelectTarget` saves pause for body or prey selection. Cancel restores
+  it. Direct prey selection starts pursuit, while selecting prey during
+  explicit targeting also changes the spider command and ends selection.
+* `SetAutomatic`, `SetPreset`, `SetBehavior` and `SetCaste` manage black
+  allocations. Manual triples sum to 65535. `SetWarning` sets health
+  thresholds. `SetNotification` controls pictures, advice, chatter,
+  music and effects without changing the schedule.
+* `Transfer` switches patches in Full. `MatingFlight` needs available
+  reproductives. `SetDispersal` controls automatic release. `PlaceQueen`
+  spends one stored queen within three patches on each axis and turns
+  automatic release off. A series is a sequence of placements.
+* `EnterExperiment` converts Quick. `LeaveExperiment` returns to Quick.
+  `PaintWall`, `Excavate`, `PlaceAnt`, `PaintFood`, `PaintScent` and
+  `Kill` each take a nonempty ordered stroke on one plane. Wall and scent
+  require the surface. After the first sample, a changed cell triggers
+  the tool once. Scent and kill also run once per subsequent sample,
+  including duplicates. `Special` exposes the shipped cheats by name.
+* `LessonAction` reports a requested exercise such as inspecting
+  population, navigating or using map help. Input remains available
+  through the next tutorial poll. Movement, health, recruitment, exchange
+  and other simulation goals use the actual game state.
+* `step()` admits at most one step. A completed step returns true,
+  including the last step. False can mean pause, an outcome or an
+  interruption. Inspect `pending()`, `over()` and `black_won()`.
+  `Pause` affects admission and target selection. A paused ant with a
+  movement order advances the whole world until movement ends unless
+  selecting a target. Idle pause admits no time. Resuming ends selection.
+* Speed belongs to the caller. `advance(elapsed, interval)` accepts
+  logical ticks and returns completed steps. Use 9 ticks for Normal, 21
+  for Slow and a positive shorter interval for faster play. Split time
+  at commands. Credit carries between calls and excess credit is lost
+  when pause walking ends.
+
+Camera tracking, centering, map and patch cursors, bookmarks, zoom,
+windows, tool icons, button holds, key sequences, graph selections,
+overlay visibility and percentage display are client choices. They have
+no simulation operation. Inspection reads state. Help, file choosers,
+quit and confirmation UI belong to clients. Save import and native disk
+persistence remain separate work. The uncalled migration helpers, system
+diagnostics and Windows network and DDE facilities have no commands.
+Neither source establishes a player action that writes `GlobalKey` for
+the rain or cat branches in `SimRain` and `SimCat`.
 
 ## Clock and operation order
 
@@ -56,11 +114,28 @@ when a handler moves a body to a different list.
 
 ## Events and decisions
 
-Read [events](../core/include/simant/events.hpp) with `take_events()`.
-Each records its kind, subject when known, place, game time and the
-operation's message, cause or other numeric details. Equal timestamps
+Drain [events](../engine/include/simant/events.hpp) with `take_events()`.
+Each event records its step, subject when known, place and a typed
+payload. For example, `std::get_if<Death>(&event.data)` gives the cause.
+A fight involving the player includes the opponent at the time of the
+encounter, even if it is gone by the end of the step. Equal timestamps
 retain emission order. `take_audio()` drains ordered sound and song
 requests. Drain each queue independently, including after construction.
+
+`TextKey` and `PictureKey` identify decoded text blocks and illustrations,
+including lesson resources. `PictureKey::none` means text only.
+Use the following decoded string lists. Index from zero.
+
+| Value | List | Index |
+| --- | --- | --- |
+| `PromptKey` | 1010 | Key |
+| `PlayerNotice` | 1010 | 23 plus key |
+| `AdviceKey` | 1020 | Key, except `clear` which ends advice |
+| `SpeechKey` | 1200 | Key |
+| `Statistics::rating_index` | 1900 | Rating index |
+
+A predator event identifies the encounter. Choosing a presentation
+variant consumes no game draws.
 
 `pending()` returns a copy of the outstanding decision. Supply its ID
 when answering. Stale answers, invalid patches and answers of the wrong
@@ -68,7 +143,7 @@ kind leave the wait intact. While waiting, elapsed input is ignored and
 the interrupted step has already spent its interval. Resolving a wait
 can produce another decision. Check again before advancing.
 
-* For relocation, call `choose_patch(id, x, y)` with a populated black
+* For relocation, call `apply(Relocate{id, {x, y}})` with a populated black
   patch in the 12 by 16 yard. The lost patch has already been cleared.
   The transfer event describes the accepted change. The engine resumes
   the interrupted operation on the replacement patch. It retains the
@@ -76,7 +151,7 @@ can produce another decision. Check again before advancing.
   as needed. For example, an antlion finishes the original slot even
   if that slot lies outside the new active prefix. Earlier phases and
   clock increments never repeat.
-* `acknowledge(id)` resumes after a payoff. A result belongs to a
+* `apply(Acknowledge{id})` resumes after a payoff. A result belongs to a
   completed terminal step. Acknowledging it clears the decision and
   leaves the game over.
 
@@ -95,6 +170,50 @@ and immutable localized content do not affect future steps and are
 excluded. Compare output queues separately when testing delivery.
 There is no native disk checkpoint format yet.
 
+## Observation and inspection
+
+[State queries](../engine/include/simant/state.hpp) return independent
+values. They describe the current boundary until the next accepted
+command or step. Keep copies for comparison or interpolation. Reading
+them neither advances play nor consumes output. No camera, clipping,
+visibility or display settings enter these queries.
+
+* `state()` includes the current patch, step, pause, outcome and pending
+  decision. Follow `player.body` with `individual(id)` for the controlled
+  ant or spider. Zero indicates no body. Player data includes health,
+  warning levels, hunger, followers, alarm, destination and current
+  target. The two follower counts distinguish live recruits from the
+  last tally used by the tutorial.
+* `black` and `red` report the census by caste and job, health, stores,
+  dug space, reproduction, colonies and losses. Brood stages are live
+  counts. The combined brood census can lag them. Settings include
+  automatic modes, manual presets, shares, counts, notifications and
+  dispersal. When present, `tutorial` gives the card, objective, waits
+  and applicable digging threshold or deadline.
+* `inspect(location)` samples the surface (128 by 64) or a nest (64 by
+  64). Coordinates start at zero. Other locations return no value.
+  Read terrain, food units, pebbles, remains, traversal and digging
+  rules, live electrical outlets, flooding, passages and nest exit
+  strengths independently.
+  An entrance links the nest column to the surface row. A missing
+  return coordinate means the nest must make an exit. The four colony
+  scents and alarm are unscaled intensities shared by each two by two
+  block on the surface.
+* A cell can report both an ant and a creature. Ant data includes
+  colony, caste, load, part, activity, heading and brood phase where
+  represented. A queen tail can point to the head's ID. A marker can
+  lack a live owner. Use `individuals()` to find overlapping bodies,
+  carried brood and actors independent of occupancy. Spider position
+  uses sixteenths of a surface cell. Environment data includes rain,
+  water table, the human footprint, mower, speech and bird destination.
+* `yard()[x][y]` samples one of 12 by 16 patches with independent black
+  and red strengths, house and eviction rules, grass, features and
+  actors. Yard motion coordinates on individuals are distinct from
+  these patch indices.
+* `statistics()` gives the ten recorded series together in chronological
+  order, up to 63 samples, and the egg totals, score, component
+  percentages and rating index. No graph selection is needed.
+
 ## Identity
 
 Use `Engine::individuals()` for a value snapshot, `individual(id)` for a
@@ -105,7 +224,7 @@ time at the operation, so commands between steps can share a timestamp
 with the preceding step. Preserve emission order, including repeated
 dispatch of the same individual. Draining has no effect on continuation.
 
-[IndividualId](../core/include/simant/individual.hpp) is opaque and local to
+[IndividualId](../engine/include/simant/individual.hpp) is opaque and local to
 a game. Zero means no subject. Allocation increases monotonically, even
 across a patch change or an import. A copy of the running engine keeps
 the allocator and all tags. Tracking starts before generation.
@@ -127,7 +246,8 @@ The keys below refer to `operations` in
 `simant_recon/evidence/semantic/ant-model/lifecycle.json`. Its
 `references` section governs targeting. The original slot, position,
 type and search order still determine which record an operation affects.
-Tags follow that result. Neither movement nor selection consults them.
+At issue, an ID must match the selected body. Once admitted, the
+simulation follows its own reference rules. Tags record the result.
 
 | Operation | Registry source | Identity outcome | Facts |
 | --- | --- | --- | --- |
@@ -166,6 +286,14 @@ as a no-op. Both builds run two seeds per mode for up to 4096 steps.
 
 ## Verification
 
+The [public client](../tests/engine/client.cpp) builds with only the
+engine include directory. It compares Quick and Full runs with zero,
+one and two observers by hash and all three output queues. It exercises
+refusals for every command and verifies that queries and rejected
+commands leave the game and outputs intact. [Command
+tests](../tests/engine/test_commands.cpp) check source operations,
+including delayed execution, target loss, tool strokes and new games.
+
 [Rule tests](../tests/engine/test_rules.cpp) cover the gameplay contracts
 and their interactions. [Decision tests](../tests/engine/test_decisions.cpp)
 exercise interruption, resumption and checkpoint copies. The
@@ -183,15 +311,6 @@ changes to a worker and periodically seeks food or walks between nest
 rows. A separate paired run compares every list visit, step hash without
 identity ownership, and aggregate outcome with tracking enabled and
 disabled.
-
-## Scope of the interface
-
-The engine exposes local orders, timing, outcomes, individuals, events
-and decisions. Colony controls, Experimental tools, further player
-commands and detailed observations still operate on core state inside
-the implementation. Completing the public command and observation
-surface, native persistence and isolated DOS save import remain separate
-work under [D18, D19 and D23](decisions.md).
 
 ## Player-observable differences
 
@@ -239,4 +358,5 @@ S(n) a remainder. The evidence column includes the names used in the
 | D15 `clip_footprint` | FootFall 1059 / 1065, both admit rows through 127 | Clip occupancy to rows 0–63. (127,63) misses LifeB[0][0], avoiding false death song. 1/0 to 0/0. Spider hit remains. | `footprint` |
 | D15 `bound_lion_probes` | DoAntLions 205 / 205, unchecked neighbors | At (10,0) use empty outside for prey and encirclement. Ignore [9][63]. Different target, 2/0 each. | `lion` |
 | D15 `bound_player_probe` | IsItYellow 1426 / 1465, both can read past a nest | Surface order (64,1) from either nest ignores an aliased yellow marker. Move becomes pending. 0/0. | `cross_plane` |
+| D15 Empty ant target | DoAntMoveY and GetAntIndex, a cleared slot and a black egg carrier share a high nibble | Cancel attack or food exchange when the slot is empty or outside the live count. No food transfer or extra draw. | [Command tests](../tests/engine/test_commands.cpp) |
 | D15 `allow_empty_experiment` | YellowDeath 526 / 607, missing replacement leaves an unset life byte | Experimental death cause 3 without replacement stays mode 2, resets movement and leaves [0][0] empty instead of creating type 40. 0/0. | `empty_experiment` |

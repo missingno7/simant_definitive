@@ -8,7 +8,9 @@ The knowledge about the original game lives in the sibling repository `simant_re
 (`D:/Prog/simant_recon` on the development machine): reconstructed source in `src/`,
 semantic registries in `evidence/semantic/`, the oracle in `oracle/`, the generated
 semantic export (`python tools/export.py`) and the documents its README lists. That
-repository is read-only from here.
+repository and the Windows reconstruction in `D:/Prog/simantw_recon` are read-only
+from here. The DOS comparison is reproducible at the `dos-anchor` tag. The active
+build excludes `archive/` (D23).
 
 ## What we are building (owner, 2026-12-12)
 
@@ -20,14 +22,15 @@ application in a window, not reconstructed legacy dialogs.
 * **The simulation is the foundation and is preserved exactly.** Everything in "Rules"
   below applies to it without exception.
 * **The original interface is historical reference, not a specification.** Every item of
-  the original is one of four classes (`docs/inventory.md`): (1) essential simulation
-  behaviour and (2) semantic player-facing functionality are preserved; (3)
-  presentation-only behaviour is redesigned freely; (4) historical platform limitations
-  and implementation artifacts are removed where that does not change meaningful game
+  the original belongs to a class in the [inventory](archive/docs/inventory.md).
+  Preserve (1) simulation behaviour and (2) semantic player-facing functionality.
+  Redesign (3) presentation freely. Remove (4) historical platform limitations
+  and implementation artifacts where that does not change meaningful game
   behaviour. A class 4 removal that does change game behaviour is an owner decision.
-* **The game does not know its frontend.** `core/` exposes semantic commands with their
-  availability, read-only state and inspection, world visualization data, statistics,
-  progression, tutorial content, notifications and decisions, and persistence. No frontend
+* **The game does not know its frontend.** [The engine](docs/engine.md) exposes commands,
+  availability, read-only observations, statistics, tutorial objectives, notifications
+  and decisions through `engine/include/simant/`. Keep the simulation private to the
+  engine. Checkpoints are in-memory copies. Disk persistence is future work. No frontend
   needs DOS windows, UI object indices, bitmap coordinates or dialog geometry. The same
   semantic inputs and logical schedule give identical results for any frontend, frame
   cadence, resolution or layout; tests establish it.
@@ -47,8 +50,7 @@ application in a window, not reconstructed legacy dialogs.
    iteration order, sentinels and RNG draw order are kept as the architecture page
    requires. Do not substitute a different algorithm.
 4. **Trace every function.** A simulation function starts with
-   `// recon: NAME (path in simant_recon)`. State is bound to canonical names only in the
-   binding table.
+   `// recon: NAME (path in simant_recon)`. Use game domain names in public headers.
 5. **Core stays pure.** `core/` uses only the C++ standard library, does no I/O, reads no
    clock and has no global, static or thread-local state. Rendering and audio never
    change game state.
@@ -57,9 +59,11 @@ application in a window, not reconstructed legacy dialogs.
    replace them with built-in integers to make something compile; a `Fault` or a compile
    error there is information about the original.
 6. **Tests come with the code.** A subsystem is not done until the strongest available
-   comparison with the original passes. Never feed the original's outputs or random
-   outcomes into the code under test. Never weaken a comparator, skip a failing case or
-   hard-code an expected gameplay value to make a test pass.
+   comparison with the original passes. Keep directed rule tests and regression hashes
+   under D22 through D24. Record approved differences in `docs/engine.md`. Never feed
+   the original's outputs or random outcomes into the code under test. Never weaken
+   a comparator, skip a failing case or hard-code an expected gameplay value to make
+   a test pass.
 7. **No silent fallbacks.** A missing resource, an unbound name or an unsupported case is
    an error with a message that says what is missing.
 8. **Game files are not ours.** Original resources and anything containing them stay out

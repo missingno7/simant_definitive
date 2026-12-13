@@ -70,6 +70,7 @@ Individual ant(const Simulation& g, Location place, i16 type, std::optional<i16>
     a.kind = Species::ant;
     a.cell = place;
     a.caste = view.caste;
+    if (view.caste == Caste::brood && view.phase) a.brood_phase = view.phase.raw();
     a.colony = me ? view.colony : std::optional<Side>((type & 128) ? Side::red : Side::black);
     a.load = view.load;
     a.form = form;

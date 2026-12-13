@@ -247,7 +247,7 @@ void do_rest_r(Simulation& g, i16 x, i16 y, i16 attacker) {
         return;
     }
     if (g.controls.silly != 0)
-        notify(g, Event::Kind::rest, subject(g, 3, g.ant_index), cell_at(3, x, y));
+        notify(g, Resting{}, subject(g, 3, g.ant_index), cell_at(3, x, y));
 }
 
 // recon: DoDrownR (src/simulation/red_nest.c)
@@ -297,7 +297,7 @@ void do_nest_fight_r(Simulation& g, i16 x, i16 y) {
         else
             ants.mode[g.ant_index] = g.tables.nest_fight_mode[(ants.type[g.ant_index] & 0x78) >> 3];
     } else if (g.controls.silly != 0)
-        notify(g, Event::Kind::fight, subject(g, 3, g.ant_index), cell_at(3, x, y));
+        notify(g, Fight{}, subject(g, 3, g.ant_index), cell_at(3, x, y));
 }
 
 // recon: CheckNestFightR (src/simulation/red_nest.c)
@@ -374,7 +374,7 @@ void sim_egg_r(Simulation& g, i16 x, i16 y) {
         }
     }
     if (g.controls.silly != 0 && mode < 0)
-        notify(g, Event::Kind::egg, subject(g, 3, g.ant_index), cell_at(3, x, y));
+        notify(g, EggChatter{}, subject(g, 3, g.ant_index), cell_at(3, x, y));
     nest.life[x][y] = attr;
     ants.type[g.ant_index] = attr;
     ants.status[g.ant_index] = 0;
@@ -402,8 +402,7 @@ void sim_queen_r(Simulation& g, i16 x, i16 y, i16 caste, i16 attr) {
         if (g.sim.rand64() == 0) {
             if (g.red.health == 0) {
                 stamp_queen_r(g, x, y, ants.type[g.ant_index] = 0);
-                notify(g, Event::Kind::picture, subject(g, identity::red, g.ant_index),
-                       cell_at(3, x, y), 0, 10016, 1);
+                notify(g, Picture{TextKey::red_queen_starved, PictureKey::none, true}, subject(g, identity::red, g.ant_index), cell_at(3, x, y));
                 return;
             }
             if (queen_move_r(g, x, y, attr)) return;
@@ -416,7 +415,7 @@ void sim_queen_r(Simulation& g, i16 x, i16 y, i16 caste, i16 attr) {
         }
         stamp_queen_r(g, x, y, type);
         if (g.controls.silly != 0)
-            notify(g, Event::Kind::queen, subject(g, 3, g.ant_index), cell_at(3, x, y));
+            notify(g, QueenChatter{}, subject(g, 3, g.ant_index), cell_at(3, x, y));
     } else if (caste == 13) {
         type = ants.type[g.ant_index];
         stamp_queen_r(g, x, y, type);

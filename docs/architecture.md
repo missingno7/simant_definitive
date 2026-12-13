@@ -8,7 +8,7 @@ tools live in [archive](../archive/README.md) outside the target graph.
 | Library | Responsibility | Direct library dependencies |
 |---|---|---|
 | `simant_core` | Simulation state, rules, commands, observations, identity and step operations | None |
-| `simant_engine` | Owns one game, admits logical steps and resolves decisions | core |
+| `simant_engine` | Owns one game, validates commands, admits steps, reports state and resolves decisions | core |
 | `simant_resources` | Reads databases, decodes graphics, sound data, text, sine words and Windows Help | core |
 | `simant_render` | Drawing primitives, scaling, text and palette operations | resources |
 | `simant_audio` | Sample bank, voices, sequencing and mixing | core, resources |
@@ -16,17 +16,20 @@ tools live in [archive](../archive/README.md) outside the target graph.
 ## Ownership
 
 [Engine](../engine/include/simant/engine.hpp) owns its
-[Simulation](../core/include/simant/simulation.hpp) and unspent elapsed
-time by value. Clients send orders and consume snapshots and ordered
-outputs. A game has no global state, device callbacks, wall clock or
-filesystem dependency. Separate games can advance independently.
+[Simulation](../core/include/simant/simulation.hpp) privately. Copying an
+engine copies the entire game and unspent time. Clients send commands
+and consume snapshots and ordered outputs through
+[public headers](../engine/include/simant). The core uses the same
+domain types. Linking the engine exposes only its own include directory.
+A game has no global state, device callbacks, wall clock or filesystem
+dependency. Separate games can advance independently.
 Only the [test accessor](../tests/engine/access.hpp) gives fixtures
 mutable access to the game inside an engine.
 
 Core operations take the game by reference. Mutation and observations
 are separate. The step computes deadlines from its admitted iteration
 and accepts lesson input explicitly. Operations report typed
-[events and decisions](../core/include/simant/events.hpp) at the point
+[events and decisions](../engine/include/simant/events.hpp) at the point
 where they occur. An interrupted operation records the phase and the
 locals required to continue. [Engine behaviour](engine.md) specifies
 the clocks, checkpoint semantics and answers to pending decisions.

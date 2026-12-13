@@ -87,7 +87,7 @@ void Playback::play(i16 id) {
 void Playback::dispatch(const AudioRequest& request) {
     if (!data) throw Fault("missing SOUND bank");
     using Kind = AudioRequest::Kind;
-    const auto id = request.id;
+    const auto id = i16::wrap(request.id);
     switch (request.kind) {
     case Kind::effect:
         if (id < 0 || id > 55) throw Fault("unknown configured effect " + std::to_string(id.raw()));

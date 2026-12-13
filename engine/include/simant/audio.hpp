@@ -1,6 +1,6 @@
 #pragma once
 
-#include "simant/num.hpp"
+#include <cstdint>
 
 namespace simant {
 
@@ -9,8 +9,8 @@ namespace simant {
 struct AudioRequest {
     enum class Kind { effect, music, stop_music };
     Kind kind;
-    i16 id;
-    u32 tick;
+    std::int16_t id;
+    std::uint32_t tick;
 
     friend bool operator==(const AudioRequest&, const AudioRequest&) = default;
 };

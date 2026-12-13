@@ -221,7 +221,7 @@ void do_rest_b(Simulation& g, i16 x, i16 y, i16 attacker) {
         return;
     }
     if (g.controls.silly == 1)
-        notify(g, Event::Kind::rest, subject(g, 2, g.ant_index), cell_at(2, x, y));
+        notify(g, Resting{}, subject(g, 2, g.ant_index), cell_at(2, x, y));
 }
 
 // recon: DoDrownB (src/simulation/black_nest.c)
@@ -285,7 +285,7 @@ void do_nest_fight_b(Simulation& g, i16 x, i16 y) {
             ants.mode[g.ant_index] =
                 get_new_mode(g, (ants.type[g.ant_index] & 0x78) >> 3, ants.type[g.ant_index]);
     } else if (g.controls.silly == 1)
-        notify(g, Event::Kind::fight, subject(g, 2, g.ant_index), cell_at(2, x, y));
+        notify(g, Fight{}, subject(g, 2, g.ant_index), cell_at(2, x, y));
 }
 
 // recon: CheckNestFightB (src/simulation/black_nest.c)
@@ -369,7 +369,7 @@ void sim_egg_b(Simulation& g, i16 x, i16 y) {
         }
     }
     if (g.controls.silly != 0 && mode < 0)
-        notify(g, Event::Kind::egg, subject(g, 2, g.ant_index), cell_at(2, x, y));
+        notify(g, EggChatter{}, subject(g, 2, g.ant_index), cell_at(2, x, y));
     life_destination(g, nest.life[x][y]) = attr;
     ants.type[g.ant_index] = attr;
     ants.status[g.ant_index] = 0;
@@ -389,8 +389,7 @@ void sim_queen_b(Simulation& g, i16 x, i16 y, i16 caste, i16 attr) {
             if (g.black.health == 0) {
                 ants.type[g.ant_index] = 0;
                 life_destination(g, nest_life_byte(g, Side::black, x, y)) = ants.type[g.ant_index];
-                notify(g, Event::Kind::picture, subject(g, identity::black, g.ant_index),
-                       cell_at(2, x, y), 0, 10015, 1);
+                notify(g, Picture{TextKey::black_queen_starved, PictureKey::none, true}, subject(g, identity::black, g.ant_index), cell_at(2, x, y));
                 return;
             }
             if (queen_move_b(g, x, y, attr) != 0) return;
@@ -403,7 +402,7 @@ void sim_queen_b(Simulation& g, i16 x, i16 y, i16 caste, i16 attr) {
         }
         life_destination(g, nest_life_byte(g, Side::black, x, y)) = t;
         if (g.controls.silly != 0)
-            notify(g, Event::Kind::queen, subject(g, 2, g.ant_index), cell_at(2, x, y));
+            notify(g, QueenChatter{}, subject(g, 2, g.ant_index), cell_at(2, x, y));
     } else if (caste == 13) {
         t = ants.type[g.ant_index];
         life_destination(g, nest_life_byte(g, Side::black, x, y)) = t;

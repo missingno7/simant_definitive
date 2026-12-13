@@ -1,46 +1,53 @@
 #pragma once
 
-#include <utility>
-
-#include "simant/step.hpp"
+#include <memory>
+#include "simant/audio.hpp"
+#include "simant/state.hpp"
 
 namespace simant {
 
-struct EngineSeeds {
-    u32 generation;
-    u16 simulation;
-    u32 runtime;
-};
+struct Simulation;
+struct Pending;
 
 class Engine {
   public:
-    Engine(i16 type, EngineSeeds seeds, const Array<i16, 64>& sine);
+    Engine(GameType, EngineSeeds, const SineTable&);
+    ~Engine();
+    Engine(const Engine&);
+    Engine& operator=(const Engine&);
+    Engine(Engine&&) noexcept;
+    Engine& operator=(Engine&&) noexcept;
 
-    // Walk or perform the contextual action at a local cell.
-    // Returns true only for the request to center on the player.
-    bool order(Location cell, bool interact);
-    bool step(LessonInput lesson = {});
-    std::vector<Event> take_events() { return std::exchange(game_.events, {}); }
-    std::vector<AudioRequest> take_audio() { return std::exchange(game_.audio, {}); }
-    std::optional<Decision> pending() const;
-    bool choose_patch(std::uint64_t id, int x, int y);
-    bool acknowledge(std::uint64_t id);
-    bool over() const { return game_.over != 0; }
-    bool black_won() const { return game_.black_won != 0; }
-    // Elapsed logical Mac ticks. A shorter interval runs the same steps faster.
+    // Synchronous commands between steps. Refusal changes neither state nor outputs.
+    Admission can(const Command&) const;
+    Admission apply(const Command&);
+    bool step();
+    // Logical ticks per step. A shorter interval runs the same steps faster.
     static constexpr std::uint32_t normal = 9;
     std::uint64_t advance(std::uint32_t elapsed, std::uint32_t interval = normal);
     std::uint64_t state_hash() const;
-    std::vector<Individual> individuals() const { return identity::individuals(game_); }
+
+    // Independent values describing the same boundary until the next command or step.
+    GameState state() const;
+    Statistics statistics() const;
+    YardMap yard() const;
+    std::optional<CellInfo> inspect(Location) const;
+    std::optional<Decision> pending() const;
+    bool over() const;
+    bool black_won() const;
+    std::vector<Individual> individuals() const;
     std::optional<Individual> individual(IndividualId id) const;
-    std::vector<Transition> take_transitions() { return identity::drain(game_); }
+    std::vector<Event> take_events();
+    std::vector<AudioRequest> take_audio();
+    std::vector<Transition> take_transitions();
 
   private:
     friend struct EngineTestAccess;
-    Simulation game_;
+    std::unique_ptr<Simulation> game_;
     std::uint64_t remainder_{};
-    bool finish_step(LessonInput, const Pending*);
+    bool finish_step(const Pending*);
     bool running() const;
+    void answer(const Patch*);
 };
 
 }  // namespace simant

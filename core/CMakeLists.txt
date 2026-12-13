@@ -29,4 +29,4 @@ add_library(simant_core STATIC
 )
 target_compile_definitions(simant_core PRIVATE SIMANT_BUILDING_CORE)
 simant_warnings(simant_core PUBLIC)
-target_include_directories(simant_core PUBLIC include)
+target_include_directories(simant_core PUBLIC include ../engine/include)

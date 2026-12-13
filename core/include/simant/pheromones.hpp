@@ -11,7 +11,6 @@ void decay_red_trail(Simulation& g);
 void smooth_alarm(Simulation& g);
 void alarm_here(Simulation& g, i16 x, i16 y, i16 level);
 void alarm_here2(Simulation& g, i16 x, i16 y, i16 level);
-enum class Scent { alarm, black_home, black_trail, red_home, red_trail };
 u8 scent_at(Simulation& g, Scent field, i16 x, i16 y);
 void jam_scent(Simulation& g, Scent field, i16 x, i16 y, i16 scent);
 void dec_trail(Simulation& g, i16 x, i16 y, i16 red);

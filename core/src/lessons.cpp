@@ -10,8 +10,7 @@ void feedback(Simulation& g, StepInput input) {
     if (g.type == game_type::tutorial) run_tutor(g, input);
     if (!g.controls.messages) return;
     auto advice = [&](i16 n, i16 mode) {
-        notify(g, Event::Kind::advice, n < 2 ? subject(g, identity::player) : IndividualId{},
-               n < 2 ? player_at(g) : patch_at(g), n, mode);
+        notify(g, Advice{static_cast<AdviceKey>(n.raw()), mode != 0}, n < 2 ? subject(g, identity::player) : IndividualId{}, n < 2 ? player_at(g) : patch_at(g));
     };
     const auto& p = g.player;
     if (!p.mode && (p.warn_health > p.health || p.health < 10)) {
@@ -27,7 +26,7 @@ void feedback(Simulation& g, StepInput input) {
         else
             advice(4, 0);
     } else {
-        notify(g, Event::Kind::advice, {}, patch_at(g), -1, 0);
+        notify(g, Advice{AdviceKey::clear, false}, {}, patch_at(g));
     }
 }
 
@@ -36,6 +35,7 @@ void run_tutor(Simulation& g, StepInput input) {
     if (++g.tutor_count > 1024) g.tutor_count = 0;
     if (g.tutor_count & 7) return;
     g.lesson_wait++;
+    g.exercise = {};
     if (!g.lesson_given) {
         give_lesson(g, g.lesson, input);
         g.lesson_given = 1;
@@ -65,7 +65,9 @@ void give_lesson(Simulation& g, i16 lesson, StepInput input) {
     // All 56 cards force PictStrnDialog. On 55 LessonTemp selects only the text.
     if (lesson < 1 || lesson > 56) return;
     if (lesson == 23) add_ants(g, Side::black, 10);
-    notify(g, Event::Kind::lesson, {}, patch_at(g), lesson);
+    const auto card = lesson_content(g, lesson);
+    notify(g, LessonGiven{lesson.raw(), static_cast<TextKey>(card.text.raw()),
+                          static_cast<PictureKey>(card.picture.raw())}, {}, patch_at(g));
     const auto& levels = g.controls.activity.levels;
     switch (lesson.raw()) {
     case 3:

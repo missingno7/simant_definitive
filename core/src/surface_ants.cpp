@@ -76,14 +76,15 @@ void do_ant_sim(Simulation& g, StepInput action, const Pending* resume) {
         if (waiting(Phase::movement)) return;
         [[fallthrough]];
     case Phase::movement:
-        if (start == Phase::movement && resume->decision.cause == 0) {
+        if (start == Phase::movement && resume->decision.cause == DeathCause::combat) {
             g.player.started_fight = 0;
             reset_yellow_vars(g, g.player.plane, g.player.x, g.player.y);
         }
         feedback(g, action);
         if (g.over) {
-            notify(g, Event::Kind::result, {}, patch_at(g), g.black_won);
-            g.pending = Pending{{Decision::Kind::result, ++g.decisions, {}, patch_at(g), g.black_won}};
+            const Side winner = g.black_won ? Side::black : Side::red;
+            notify(g, Result{winner}, {}, patch_at(g));
+            g.pending = Pending{{Decision::Kind::result, ++g.decisions, {}, patch_at(g), {}, winner}};
         }
         g.dirty = 1;
         break;
@@ -360,7 +361,7 @@ void do_rest_ant(Simulation& g, i16 index) {
     else if (g.sim.rand4() == 0)
         ants.mode[index] = ant_ids::forage_mode;
     else if (g.controls.silly == 1)
-        notify(g, Event::Kind::rest, subject(g, 1, index), cell_at(1, x, y));
+        notify(g, Resting{}, subject(g, 1, index), cell_at(1, x, y));
 }
 
 // recon: DoRepoLoit (src/simulation/surface_ants.c)
@@ -1071,7 +1072,7 @@ void do_fight_a(Simulation& g, i16 index) {
         ants.status[index] = 0;
         dead_ant_here(g, x, y, ants.type[index] & 0x80);
     } else if (g.controls.silly == 1)
-        notify(g, Event::Kind::fight, subject(g, 1, index), cell_at(1, x, y));
+        notify(g, Fight{}, subject(g, 1, index), cell_at(1, x, y));
 }
 
 // recon: DeadAntHere (src/simulation/surface_ants.c)

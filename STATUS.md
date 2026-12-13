@@ -17,7 +17,7 @@ the engine equals DOS step for step is the tag `dos-anchor`.
 
 The product is `core/` (simulation), `engine/` (step clock, commands, events, decisions,
 identities), `resources/`, `render/`, `audio/`. `python tools/check.py` builds with
-warnings as errors and runs 25 tests; GCC and MSVC both pass.
+warnings as errors and runs 27 tests; GCC and MSVC both pass.
 
 ## Convergence (D23)
 
@@ -30,9 +30,14 @@ warnings as errors and runs 25 tests; GCC and MSVC both pass.
 | Public mutable simulation state | whole `Simulation`, `Engine::simulation()` | none through `Engine`; tests use `tests/engine/access.hpp` | none |
 | Layers a gameplay command passes through | client, reference handler, operation | client, engine command | same |
 
-Still showing historical structure, to be judged at the API step and the review: original
-integer types in `Engine`'s constructor; `Event` carries three untyped number fields; a
-single `order` command; `Simulation` is one large struct of packed lists.
+The public interface is seven headers in `engine/include/simant/`: 41 commands with one
+validation shared by `can` and `apply` (31 typed reasons), 24 typed events, pending
+decisions, read-only state, statistics, yard map and cell inspection, individuals and
+transitions. No original integer type appears in it.
+
+Still showing historical structure, for the review: `SelectTarget` (arming a selection
+pauses play), the name `Cheat` for experimental actions, world observation per cell only
+(no bulk layer snapshot), `Simulation` internally one large struct of packed lists.
 
 ## What protects behaviour
 
@@ -52,8 +57,8 @@ R researched, D documented, I implemented, V verified, C complete.
 | Layer | State | Open before closure |
 |---|---|---|
 | Simulation and rules | R D I V | Robust outcome instead of the remaining faults on states only an imported save can hold; fidelity review (D24) |
-| Lifecycle, commands and decisions | R D; I partial (order, step, relocation, acknowledgements) | Full command set by subject with shared validation and reasons, in domain types |
-| Identities and semantic observation | Identities and transitions R D I V | Layered world observation (terrain, scent intensities, populations, statistics) |
+| Lifecycle, commands and decisions | R D I; V by a client on the public headers only (every command, every refusal reason, stale identities) | Relocation continuation beyond six fixtures; review |
+| Identities and semantic observation | R D I V; observation per cell | Bulk layer access if the five clients need it |
 | Persistence | R D for the original format; reader archived | Native format with exact continuation; isolated import of original saves; malformed-save tests |
 | Asset decoding and semantic artwork | Decoding I V; catalogue in the reconstruction | Catalogue consumed here; fifteen unassigned pictures resolved |
 | Rendering, animation, cameras | Evaluated ([docs/rendering.md](docs/rendering.md)); software drawing kept | Deferred until the engine contract is complete (D16) |
@@ -65,9 +70,9 @@ R researched, D documented, I implemented, V verified, C complete.
 
 | # | Step | State |
 |---|---|---|
-| 1 | Public API: commands by subject with shared query and execution, reasons on refusal, typed events, domain types throughout, no original integer types in `Engine` | Next |
-| 2 | Semantic world observation in layers, at a common step | With 1 |
-| 3 | Native persistence with exact continuation, verified at diverse boundaries; isolated import of original saves producing valid engine state | After 1 |
+| 1 | Public API: commands by subject with shared query and execution, reasons on refusal, typed events, domain types throughout | Done |
+| 2 | Semantic world observation at a common step | Done per cell; bulk layers open |
+| 3 | Native persistence with exact continuation, verified at diverse boundaries; isolated import of original saves producing valid engine state | Next |
 | 4 | Five small clients on the public API only (D19) | After 2 |
 | 5 | Quality gate: sanitizers, malformed saves, invalid commands, long runs | Alongside 3 and 4 |
 | 6 | Consolidation and maintainability review; report removals | After each step, and before 7 |

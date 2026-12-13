@@ -3,11 +3,8 @@
 
 namespace simant::resources {
 
-Array<i16, 64> decode_sine(const Database& shared) {
-    const auto& words = std::get<Sine>(shared.at(9, 1000).value).q15;
-    Array<i16, 64> sine;
-    for (std::size_t i = 0; i < sine.size(); ++i) sine[i] = i16::wrap(words[i]);
-    return sine;
+std::array<std::int16_t, 64> decode_sine(const Database& shared) {
+    return std::get<Sine>(shared.at(9, 1000).value).q15;
 }
 
 std::shared_ptr<const Content> decode_content(const Database& shared, const Database& graphics) {

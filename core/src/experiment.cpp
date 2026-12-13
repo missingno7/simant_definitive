@@ -161,7 +161,7 @@ void dig(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, bool reverse) {
             if (!fill && dig_my_new_hole(g, x, y)) play_sound(g, 0x13);
             else {
                 play_sound(g, 1);
-                notify(g, Event::Kind::dig_refused, {}, cell_at(plane, x, y), fill);
+                notify(g, DigRefused{fill != 0}, {}, cell_at(plane, x, y));
             }
         } else if (plane == 2 || plane == 3) {
             const Side side = plane == 2 ? Side::black : Side::red;
@@ -357,13 +357,6 @@ void kill(Simulation& g, i16 plane, i16 x, i16 y) {
 void do_tool(Simulation& g, i16 plane, i16 x, i16 y, bool reverse) {
     const auto& last = g.controls.experiment_last;
     switch (g.controls.experimental_tool.raw()) {
-    case 0:
-        if (const auto life = get_life(g, plane, x, y)) {
-            const auto id = is_yellow_ant(life) ? subject(g, identity::player)
-                                                : subject(g, plane, find_ant_index(g, plane, x, y, life));
-            notify(g, Event::Kind::inspect, id, cell_at(plane, x, y), life);
-        }
-        break;
     case 1:
         if (plane == 1) wall(g, last[0], last[1], x, y, reverse);
         break;

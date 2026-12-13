@@ -104,7 +104,7 @@ void move_spider(Simulation& g) {
         if (r > 8) {
             kill_spider(g);
             if (p.mode != 1) {
-                notify(g, Event::Kind::picture, subject(g, identity::spider), cell_at(1, x, y), 0, 10046);
+                notify(g, Picture{TextKey::spider_killed, PictureKey::none, false}, subject(g, identity::spider), cell_at(1, x, y));
                 if (spider.revenge < 5) spider.revenge++;
                 if (spider.revenge < 3) return;
                 if (spider.revenge >= 5)
@@ -332,10 +332,10 @@ void move_spider(Simulation& g) {
 // recon: MoveSpider (src/simulation/spider.c)
 void finish_spider(Simulation& g, const Pending& wait) {
     // Crowding returns immediately. The other paths finish on the new patch.
-    if (wait.decision.cause == 3) return;
+    if (wait.decision.cause == DeathCause::spider_overwhelmed) return;
     identity::Watch record{g, identity::spider};
     auto& spider = g.creatures.spider;
-    if (wait.decision.cause == 1) {
+    if (wait.decision.cause == DeathCause::spider) {
         spider.corpse_base = 0;
         spider.target = -2;
         spider.eat_count = 50;
@@ -440,7 +440,7 @@ i16 spider_scan(Simulation& g) {
             y = i16(frac_sin(g, a) * i32(r) / i32{32767}) + sy;
             if (x >= 0 && x <= 127 && y >= 0 && y <= 63 && (life = g.surface.life[x][y]) != 0 &&
                 (found = find_ant_index(g, 1, x, y, life)) >= 0) {
-                notify(g, Event::Kind::laser, subject(g, identity::surface, found), cell_at(1, x, y));
+                notify(g, LaserHit{}, subject(g, identity::surface, found), cell_at(1, x, y));
                 if (g.sim.rand4()) {
                     life_destination(g, g.surface.life[x][y]) = 0;
                     clear_surface_slot(g.surface, found);

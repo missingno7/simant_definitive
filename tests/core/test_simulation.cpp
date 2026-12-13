@@ -64,10 +64,10 @@ void quick_game() {
         input.mac = i * 9;
         do_ant_sim(g, input);
         for (const auto& event : g.events) {
-            if (event.kind == Event::Kind::meal) ++seen.meals;
-            if (event.kind == Event::Kind::death) ++seen.deaths;
-            if (event.kind == Event::Kind::birth && !event.detail) ++seen.births;
-            if (event.kind == Event::Kind::result) ++seen.outcomes;
+            if (std::holds_alternative<Meal>(event.data)) ++seen.meals;
+            if (std::holds_alternative<Death>(event.data)) ++seen.deaths;
+            if (std::holds_alternative<Birth>(event.data) && !std::get<Birth>(event.data).founded_nest) ++seen.births;
+            if (std::holds_alternative<Result>(event.data)) ++seen.outcomes;
         }
         g.events.clear();
         // Observe an actual loss by the controlled body in combat.

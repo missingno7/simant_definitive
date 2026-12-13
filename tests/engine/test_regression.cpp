@@ -65,9 +65,9 @@ constexpr std::uint64_t expected[][std::size(checkpoints)] = {
 };
 
 void replay(i16 type, unsigned index, const std::uint64_t (&hashes)[std::size(checkpoints)],
-            const Array<i16, 64>& sine) {
+            const SineTable& sine) {
     const auto seed = u32::wrap(2654435761u * index);
-    Engine engine(type, {seed, u16(seed), seed}, sine);
+    Engine engine(static_cast<GameType>(type.raw()), {seed.raw(), u16(seed).raw(), seed.raw()}, sine);
     auto& g = EngineTestAccess::state(engine);
     unsigned n = 0;
     for (std::size_t column = 0; column < std::size(checkpoints); ++column) {

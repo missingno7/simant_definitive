@@ -19,7 +19,7 @@ void do_sim_yard(Simulation& g, StepInput input, const Pending* resume) {
     if (resume) {
         const auto& foot = resume->foot;
         if (foot.scan) finish_footprint(g, foot, resume->x, resume->y);
-        if (resume->decision.cause == 5) {
+        if (resume->decision.cause == DeathCause::foot) {
             // The local branch was selected before the patch changed.
             if (foot.inside) spray(g);
             else if (yard.mowing) mower_fall(g);
@@ -47,7 +47,7 @@ void send_boy_msg(Simulation& g, StepInput input, i16 message) {
         yard.boy_message_count = input.mac + i32{300};
         yard.boy_message = 1;
         yard.boy_message_offset = message;
-        notify(g, Event::Kind::human_message, subject(g, identity::boy), cell_at(0, yard.boy_x, yard.boy_y), message);
+        notify(g, HumanMessage{static_cast<SpeechKey>(message.raw())}, subject(g, identity::boy), cell_at(0, yard.boy_x, yard.boy_y));
     }
 }
 
@@ -902,8 +902,8 @@ void sim_colonies(Simulation& g) {
     if (g.type != game_type::full) return;
     if (yard.red_colonies == 0 && g.red.previous_colonies != 0) {
         play_song(g, 0x4e22);
-        notify(g, Event::Kind::picture, {}, patch_at(g), 0, 10052, 1);
-        if (!yard.for_sale) notify(g, Event::Kind::picture, {}, patch_at(g), 0, 10055, 1);
+        notify(g, Picture{TextKey::reds_eliminated_from_yard, PictureKey::none, true}, {}, patch_at(g));
+        if (!yard.for_sale) notify(g, Picture{TextKey::take_house_to_win, PictureKey::none, true}, {}, patch_at(g));
     }
     g.black.previous_colonies = yard.black_colonies;
     g.red.previous_colonies = yard.red_colonies;
@@ -913,16 +913,16 @@ void sim_colonies(Simulation& g) {
         yard.boy_here = 0;
         yard.boy_frame = -1;
         play_song(g, 0x4e23);
-        notify(g, Event::Kind::picture, {}, patch_at(g), 0, 10054, 1);
-        if (yard.red_colonies) notify(g, Event::Kind::picture, {}, patch_at(g), 0, 10053, 1);
+        notify(g, Picture{TextKey::humans_driven_out, PictureKey::none, true}, {}, patch_at(g));
+        if (yard.red_colonies) notify(g, Picture{TextKey::eliminate_reds_to_win, PictureKey::none, true}, {}, patch_at(g));
     }
     if (yard.for_sale != 0 && yard.red_colonies == 0) {
         play_song(g, 0x4e25);
-        notify(g, Event::Kind::picture, {}, patch_at(g), 0, 10057, 1);
+        notify(g, Picture{TextKey::full_game_won, PictureKey::none, true}, {}, patch_at(g));
         g.over = 1;
         g.black_won = 1;
-        notify(g, Event::Kind::payoff, {}, patch_at(g));
-        g.pending = Pending{{Decision::Kind::payoff, ++g.decisions, {}, patch_at(g), 0},
+        notify(g, Payoff{}, {}, patch_at(g));
+        g.pending = Pending{{Decision::Kind::payoff, ++g.decisions, {}, patch_at(g)},
                             Pending::Resume::water};
         return;
     }
@@ -930,7 +930,7 @@ void sim_colonies(Simulation& g) {
         g.black.castes[3] == 0 && g.black.castes[4] == 0) {
         g.over = 1;
         g.black_won = 0;
-        notify(g, Event::Kind::picture, {}, patch_at(g), 0, 10056, 1);
+        notify(g, Picture{TextKey::no_black_breeders, PictureKey::none, true}, {}, patch_at(g));
     }
 }
 
@@ -1025,19 +1025,19 @@ void transfer_patch(Simulation& g, i16 x, i16 y) {
     auto& yard = g.yard;
     if (!select_patch(g, x, y)) return;
     if (x == yard.patch[0] && yard.patch[1] == y) return;
-    auto reject = [&](i16 text) {
+    auto reject = [&](TextKey text) {
         play_sound(g, 1);
-        notify(g, Event::Kind::picture, {}, cell_at(0, x, y), 0, text, 1);
+        notify(g, Picture{text, PictureKey::none, true}, {}, cell_at(0, x, y));
     };
-    if (g.type != game_type::full) return reject(0x2710);
-    if (yard.black_colonies <= 1 && g.black.adults <= 1) return reject(0x2712);
+    if (g.type != game_type::full) return reject(TextKey::transfer_full_game_only);
+    if (yard.black_colonies <= 1 && g.black.adults <= 1) return reject(TextKey::transfer_population_too_low);
     if (yard.black[x][y] < 1 && (g.player.type != 0x40 || g.player.nest_started != 0))
-        return reject(0x2714);
+        return reject(TextKey::no_black_colony);
 
     play_song(g, 0x2afa);
     yard.patch[0] = x;
     yard.patch[1] = y;
-    notify(g, Event::Kind::transfer, {}, patch_at(g));
+    notify(g, Transferred{}, {}, patch_at(g));
     g.just_transferred = 1;
     g.black.stored_queens = 0;
     g.red.stored_queens = 0;
@@ -1046,7 +1046,7 @@ void transfer_patch(Simulation& g, i16 x, i16 y) {
     g.player.nest_started = 1;
     rand_world(g, yard.seeds[y][x], yard.black[x][y], yard.red[x][y], x, y);
     if (yard.red[x][y] == 0) g.red.health = 0;
-    notify(g, Event::Kind::picture, {}, cell_at(0, x, y), 0, (x << 4) + y > 0x24 ? i16{0x2716} : i16{0x2717}, 0);
+    notify(g, Picture{(x << 4) + y > 0x24 ? TextKey::transfer_to_yard : TextKey::transfer_to_house, PictureKey::none, false}, {}, cell_at(0, x, y));
 }
 
 // recon: ProcYardEvent (src/ui/yard_window.c)
@@ -1103,7 +1103,7 @@ bool place_queen(Simulation& g, i16 x, i16 y) {
 void begin_relocation(Simulation& g) {
     const auto& patch = g.yard.patch;
     g.yard.black[patch[0]][patch[1]] = 0;
-    notify(g, Event::Kind::patch_lost, {}, patch_at(g));
+    notify(g, PatchLost{}, {}, patch_at(g));
     g.yard.colony_update = 1;
 }
 

@@ -703,14 +703,14 @@ i16 find_egg_at(const Simulation& g, i16& index, i16 plane, i16 x, i16 y) {
 // recon: EatMyFood (src/simulation/life_tiles.c)
 void eat_player_food(Simulation& g, i16 kind) {
     auto message = [&](i16 index, i16 duration) {
-        notify(g, Event::Kind::prompt, subject(g, identity::player), player_at(g), index, duration);
+        notify(g, Prompt{static_cast<PromptKey>(index.raw()), duration.raw()}, subject(g, identity::player), player_at(g));
     };
     switch (kind.raw()) {
     case 0:
         play_sound(g, 44);
         break;
     case 1:
-        notify(g, Event::Kind::meal, subject(g, identity::player), player_at(g));
+        notify(g, Meal{}, subject(g, identity::player), player_at(g));
         message(11, 120);
         break;
     case 2:

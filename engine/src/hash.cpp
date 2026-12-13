@@ -171,16 +171,19 @@ std::uint64_t detail::continuation_hash(const Simulation& game, std::uint64_t re
         if (game.pending) {
             const auto& p = *game.pending;
             const auto& d = p.decision;
-            digest.fields(d.kind, d.id, d.subject, d.place, d.cause, p.resume,
+            const auto value = d.cause ? static_cast<int>(*d.cause) : int(d.winner == Side::black);
+            digest.fields(d.kind, d.id, d.subject, d.place, i16::wrap(value), p.resume,
                           p.lesson.action, p.lesson.navigation, p.slot, p.role, p.x, p.y,
                           p.foot.left, p.foot.top, p.foot.right, p.foot.bottom, p.foot.inside, p.foot.scan);
         }
     }
+    if (game.exercise.action != LessonGoal::none || game.exercise.navigation)
+        digest.fields(game.exercise.action, game.exercise.navigation);
     return digest.value;
 }
 
 std::uint64_t Engine::state_hash() const {
-    return detail::continuation_hash(game_, remainder_);
+    return detail::continuation_hash(*game_, remainder_);
 }
 
 }  // namespace simant

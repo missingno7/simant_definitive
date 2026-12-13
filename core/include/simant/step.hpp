@@ -13,8 +13,7 @@ IndividualId subject(const Simulation&, i16 row, i16 index = 0);
 Location cell_at(i16 plane, i16 x, i16 y);
 Location patch_at(const Simulation&);
 Location player_at(const Simulation&);
-void notify(Simulation&, Event::Kind, IndividualId, Location, i16 number = 0,
-            i16 detail = 0, i16 mode = 0);
+void notify(Simulation&, EventData, IndividualId, Location);
 void try_theme(Simulation&);
 
 void play_sound(Simulation&, i16 id);

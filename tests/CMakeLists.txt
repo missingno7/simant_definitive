@@ -16,7 +16,7 @@ add_test(NAME test_core_dependencies COMMAND "${CMAKE_COMMAND}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/core/dependencies.cmake")
 
 simant_test(test_engine engine/test_engine.cpp)
-target_link_libraries(test_engine PRIVATE simant_engine)
+target_link_libraries(test_engine PRIVATE simant_engine simant_core)
 
 simant_test(test_regression engine/test_regression.cpp)
 target_link_libraries(test_regression PRIVATE simant_engine simant_resources)
@@ -24,10 +24,10 @@ target_compile_definitions(test_regression PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CR
 set_tests_properties(test_regression PROPERTIES SKIP_RETURN_CODE 77)
 
 simant_test(test_identity engine/test_identity.cpp)
-target_link_libraries(test_identity PRIVATE simant_engine)
+target_link_libraries(test_identity PRIVATE simant_engine simant_core)
 
 simant_test(test_engine_rules engine/test_rules.cpp)
-target_link_libraries(test_engine_rules PRIVATE simant_engine)
+target_link_libraries(test_engine_rules PRIVATE simant_engine simant_core)
 
 add_executable(engine_soak engine/soak.cpp)
 target_link_libraries(engine_soak PRIVATE simant_engine simant_resources)
@@ -76,11 +76,19 @@ endforeach()
 target_include_directories(test_world_generation PRIVATE ../engine/src)
 target_link_libraries(test_world_generation PRIVATE simant_engine)
 
+simant_test(test_commands engine/test_commands.cpp)
+target_link_libraries(test_commands PRIVATE simant_engine simant_core)
+
 simant_test(test_decisions engine/test_decisions.cpp)
-target_link_libraries(test_decisions PRIVATE simant_engine)
+target_link_libraries(test_decisions PRIVATE simant_engine simant_core)
 
 simant_test(test_audio_logic playback.cpp)
 target_link_libraries(test_audio_logic PRIVATE simant_audio)
 
 simant_test(test_render render.cpp)
 target_link_libraries(test_render PRIVATE simant_render)
+
+# Production consumers get only the engine include directory.
+add_executable(test_public_api engine/client.cpp)
+target_link_libraries(test_public_api PRIVATE simant_engine)
+add_test(NAME test_public_api COMMAND test_public_api)

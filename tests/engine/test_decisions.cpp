@@ -12,9 +12,9 @@ namespace {
 static_assert(!std::is_polymorphic_v<Simulation>);
 
 Engine full() {
-    Array<i16, 64> sine;
-    for (i16 i = 0; i < 64; ++i) sine[i] = i * 512;
-    Engine engine(game_type::full, {2, 12345, 305419896}, sine);
+    SineTable sine;
+    for (unsigned i = 0; i < 64; ++i) sine[i] = static_cast<std::int16_t>(i * 512);
+    Engine engine(GameType::full, {2, 12345, 305419896}, sine);
     auto& g = EngineTestAccess::state(engine);
     g.yard.black_colonies = 2;
     g.yard.black[8][6] = 3;
@@ -44,7 +44,7 @@ void lion() {
     const auto wait = engine.pending();
     CHECK(wait.has_value());
     if (!wait) return;
-    CHECK(wait->kind == Decision::Kind::relocation && wait->cause == 2 && wait->subject == id);
+    CHECK(wait->kind == Decision::Kind::relocation && wait->cause == DeathCause::antlion && wait->subject == id);
     CHECK(wait->place == patch_at(g) && !g.yard.black[11][8]);
     CHECK(g.pending->slot == 1 && g.pending->resume == Pending::Resume::lion);
     CHECK(g.clocks.iteration == 1 && g.clocks.game_time == 1);
@@ -57,28 +57,28 @@ void lion() {
     CHECK(checkpoint.state_hash() == hash);
     const auto events = engine.take_events();
     CHECK(checkpoint.take_events() == events);
-    CHECK(std::ranges::count(events, Event::Kind::patch_lost, &Event::kind) == 1);
+    CHECK(std::ranges::count_if(events, [](const Event& e) { return std::holds_alternative<PatchLost>(e.data); }) == 1);
     CHECK(std::ranges::any_of(events, [id](auto e) {
-        return e.kind == Event::Kind::death && e.subject == id && e.number == 2;
+        return std::holds_alternative<Death>(e.data) && e.subject == id && std::get<Death>(e.data).cause == DeathCause::antlion;
     }));
-    CHECK(!engine.order({Plane::surface, 7, 9}, true));
+    CHECK(engine.apply(PickUp{{Plane::surface, 7, 9}}) == Admission::decision_pending);
     CHECK(!engine.step() && !engine.advance(300));
-    CHECK(!engine.acknowledge(wait->id));
-    CHECK(!engine.choose_patch(wait->id + 1, 8, 6));
-    CHECK(!engine.choose_patch(wait->id, 11, 8));
-    CHECK(!engine.choose_patch(wait->id, -1, 8));
-    CHECK(!engine.choose_patch(wait->id, 8, 16));
+    CHECK(engine.apply(Acknowledge{wait->id}) == Admission::wrong_decision);
+    CHECK(engine.apply(Relocate{wait->id + 1, {8, 6}}) == Admission::stale_decision);
+    CHECK(engine.apply(Relocate{wait->id, {11, 8}}) == Admission::no_black_colony);
+    CHECK(engine.apply(Relocate{wait->id, {-1, 8}}) == Admission::outside_world);
+    CHECK(engine.apply(Relocate{wait->id, {8, 16}}) == Admission::outside_world);
     CHECK(engine.take_events().empty() && engine.state_hash() == hash);
-    CHECK(engine.choose_patch(wait->id, 8, 6));
-    CHECK(!engine.choose_patch(wait->id, 8, 6));
+    CHECK(engine.apply(Relocate{wait->id, {8, 6}}) == Admission::allowed);
+    CHECK(engine.apply(Relocate{wait->id, {8, 6}}) != Admission::allowed);
     CHECK(!engine.pending() && g.yard.patch[0] == 8 && g.yard.patch[1] == 6);
     CHECK(!g.just_transferred && !g.clocks.cycle && g.clocks.game_time == 1);
     CHECK(pits.hold[1] == 50 && pits.mode[1] == 1 && pits.frame[1] == 1);
     CHECK(g.surface.terrain[pits.x[1]][pits.y[1]] == 57);
     CHECK(g.player.health == 99 && g.creatures.spider.cycle2 == 1);
     CHECK(std::ranges::count(engine.take_transitions(), Change::regenerated, &Transition::change) == 1);
-    CHECK(std::ranges::count(engine.take_events(), Event::Kind::transfer, &Event::kind) == 1);
-    CHECK(checkpoint.choose_patch(wait->id, 8, 6));
+    CHECK(std::ranges::count_if(engine.take_events(), [](const Event& e) { return std::holds_alternative<Transferred>(e.data); }) == 1);
+    CHECK(checkpoint.apply(Relocate{wait->id, {8, 6}}) == Admission::allowed);
     CHECK(checkpoint.state_hash() == engine.state_hash());
     CHECK(engine.advance(0) == 1 && g.clocks.game_time == 2);
     CHECK(engine.advance(6) == 1 && g.clocks.game_time == 3);
@@ -91,9 +91,9 @@ void exhausted() {
     g.player.health_countdown = 99;
     CHECK(!engine.step());
     const auto wait = engine.pending();
-    CHECK(wait && wait->cause == 8);
+    CHECK(wait && wait->cause == DeathCause::starvation);
     if (!wait) return;
-    CHECK(engine.choose_patch(wait->id, 8, 6));
+    CHECK(engine.apply(Relocate{wait->id, {8, 6}}) == Admission::allowed);
     // The health phase and creature dispatch have already run.
     CHECK(g.player.health == 100 && !g.creatures.spider.cycle2 && g.clocks.game_time == 1);
 }
@@ -113,11 +113,11 @@ void footprint() {
     move_player_life(g, 1, 62, 36, 0x10, 2);
     CHECK(!engine.step());
     const auto wait = engine.pending();
-    CHECK(wait && wait->cause == 5);
+    CHECK(wait && wait->cause == DeathCause::foot);
     if (!wait) return;
     CHECK(g.pending->foot.scan && !g.pending->foot.inside);
     CHECK(g.pending->x == 62 && g.pending->y == 37);
-    CHECK(engine.choose_patch(wait->id, 8, 6));
+    CHECK(engine.apply(Relocate{wait->id, {8, 6}}) == Admission::allowed);
     CHECK(g.clocks.yard_cycle == 1 && g.clocks.game_time == 1);
     CHECK(g.creatures.spider.cycle2 == 1 && g.player.health == 99);
 }
@@ -134,10 +134,10 @@ void feeding() {
     g.creatures.lions.end = g.creatures.lions.initial = 0;
     CHECK(!engine.step());
     const auto wait = engine.pending();
-    CHECK(wait && wait->cause == 1);
+    CHECK(wait && wait->cause == DeathCause::spider);
     if (!wait) return;
     CHECK(g.pending->x == 45 && g.pending->y == 31);
-    CHECK(engine.choose_patch(wait->id, 8, 6));
+    CHECK(engine.apply(Relocate{wait->id, {8, 6}}) == Admission::allowed);
     CHECK(spider.target == -2 && spider.eat_count == 49 && !spider.mode);
     CHECK(!spider.cycle2 && !spider.corpse_base);
     CHECK(g.player.health == 99);
@@ -153,19 +153,19 @@ void player_attack() {
     const i16 x = p.x + 1, y = p.y;
     g.surface.terrain[x][y] = 0;
     add_surface_ant(g, x, y, 0xb0, 13, 0);
-    engine.order(cell_at(1, x, y), true);
+    CHECK(engine.apply(Attack{subject(g, identity::surface, g.surface.ants.end - 1)}) == Admission::allowed);
     CHECK(p.command == 3 && p.move);
     CHECK(!engine.step());
     const auto wait = engine.pending();
-    CHECK(wait && wait->cause == 0 && wait->subject == id);
+    CHECK(wait && wait->cause == DeathCause::combat && wait->subject == id);
     if (!wait) return;
     CHECK(g.pending->resume == Pending::Resume::movement && p.started_fight);
-    CHECK(engine.choose_patch(wait->id, 8, 6));
+    CHECK(engine.apply(Relocate{wait->id, {8, 6}}) == Admission::allowed);
     CHECK(!p.started_fight && !p.move && !p.command && p.plane == 2);
     CHECK(p.health == 100 && g.clocks.game_time == 1 && !engine.pending());
     const auto events = engine.take_events();
-    CHECK(std::ranges::count(events, Event::Kind::fight, &Event::kind) == 1);
-    CHECK(std::ranges::count(events, Event::Kind::death, &Event::kind) == 1);
+    CHECK(std::ranges::count_if(events, [](const Event& e) { return std::holds_alternative<Fight>(e.data); }) == 1);
+    CHECK(std::ranges::count_if(events, [](const Event& e) { return std::holds_alternative<Death>(e.data); }) == 1);
 }
 
 void victory() {
@@ -179,16 +179,16 @@ void victory() {
     auto wait = engine.pending();
     CHECK(wait && wait->kind == Decision::Kind::payoff);
     if (!wait) return;
-    CHECK(!engine.choose_patch(wait->id, 8, 6));
-    CHECK(engine.acknowledge(wait->id));
-    CHECK(!engine.acknowledge(wait->id));
+    CHECK(engine.apply(Relocate{wait->id, {8, 6}}) != Admission::allowed);
+    CHECK(engine.apply(Acknowledge{wait->id}) == Admission::allowed);
+    CHECK(engine.apply(Acknowledge{wait->id}) != Admission::allowed);
     wait = engine.pending();
     CHECK(wait && wait->kind == Decision::Kind::result);
     CHECK(engine.over() && engine.black_won() && g.clocks.game_time == 1);
     const auto events = engine.take_events();
-    CHECK(std::ranges::count(events, Event::Kind::result, &Event::kind) == 1);
-    CHECK(std::ranges::count(events, Event::Kind::payoff, &Event::kind) == 1);
-    CHECK(wait && engine.acknowledge(wait->id));
+    CHECK(std::ranges::count_if(events, [](const Event& e) { return std::holds_alternative<Result>(e.data); }) == 1);
+    CHECK(std::ranges::count_if(events, [](const Event& e) { return std::holds_alternative<Payoff>(e.data); }) == 1);
+    CHECK(wait && engine.apply(Acknowledge{wait->id}) == Admission::allowed);
     CHECK(!engine.pending() && !engine.step());
 }
 }  // namespace

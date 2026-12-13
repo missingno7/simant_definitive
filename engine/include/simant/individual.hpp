@@ -39,6 +39,8 @@ struct Individual {
     Form form{};
     IndividualId carrier{};
     bool controlled{};
+    // 1..2 egg, 3..5 larva, 6..7 pupa when the phase is known.
+    std::optional<int> brood_phase{};
     friend bool operator==(const Individual&, const Individual&) = default;
 };
 

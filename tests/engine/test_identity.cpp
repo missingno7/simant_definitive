@@ -430,7 +430,7 @@ void visitors() {
 // XferPatch:469-506 regenerates the local world. Yard actors survive.
 // A native checkpoint copy keeps IDs. Unpaired LoadGame cannot recover them.
 void regeneration() {
-    Engine engine(game_type::full, {123, 12345, 424242}, {});
+    Engine engine(GameType::full, {123, 12345, 424242}, {});
     auto& g = EngineTestAccess::state(engine);
     auto snapshot = engine.individuals();
     const auto before = engine.state_hash();

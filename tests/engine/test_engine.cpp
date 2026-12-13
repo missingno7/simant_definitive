@@ -4,6 +4,8 @@
 
 #include "check.hpp"
 #include "simant/engine.hpp"
+#include "simant/ant_lists.hpp"
+#include "simant/food_water_counts.hpp"
 #include "simant/life_tiles.hpp"
 #include "simant/observations.hpp"
 #include "simant/orders.hpp"
@@ -13,9 +15,9 @@ using namespace simant;
 
 namespace {
 Engine start() {
-    Array<i16, 64> sine;
-    for (i16 i = 0; i < 64; ++i) sine[i] = i * 512;
-    return Engine(game_type::quick, {123, 12345, 424242}, sine);
+    SineTable sine;
+    for (unsigned i = 0; i < 64; ++i) sine[i] = static_cast<std::int16_t>(i * 512);
+    return Engine(GameType::quick, {123, 12345, 424242}, sine);
 }
 
 std::vector<std::uint64_t> replay(unsigned chunk, unsigned interval, bool observe) {
@@ -23,7 +25,7 @@ std::vector<std::uint64_t> replay(unsigned chunk, unsigned interval, bool observ
     auto& g = EngineTestAccess::state(engine);
     std::vector<std::uint64_t> log;
     for (unsigned n = 0; n < 840; n += 120) {
-        if (observe) engine.order({Plane::black_nest, 32, n % 240 ? 5 : 8}, false);
+        if (observe) engine.apply(Walk{{Plane::black_nest, 32, n % 240 ? 5 : 8}});
         else order_player(g, 2, 32, n % 240 ? i16{5} : i16{8}, false);
         if (n == 240) order_recruit(g, 5);
         if (n == 480) order_release(g, 1);
@@ -103,6 +105,69 @@ void theme_and_bark() {
     }
 }
 
+// MagnifyMenu uses the visible marker and the last surface position match.
+// The two can differ, and neither replaces the individual lookup.
+void layers() {
+    auto engine = start();
+    auto& g = EngineTestAccess::state(engine);
+    add_surface_ant(g, 14, 8, 0x10, 2, 0);
+    const auto worker = subject(g, 1, g.surface.ants.end - 1);
+    add_surface_ant(g, 14, 8, 0x83, 8, 0);
+    const auto brood = subject(g, 1, g.surface.ants.end - 1);
+    g.surface.terrain[14][8] = 0x4b;
+    g.surface.alarm[7][4] = 231;
+    g.black.home_scent[7][4] = 255;
+    g.red.trail_scent[7][4] = 17;
+    g.black.nest.terrain[12][47] = 0;
+    g.black.nest.terrain[13][47] = 0x2e;
+    add_water(g, 47);
+    g.black.nest.terrain[15][0] = 0x18;
+    g.black.nest.holes[15] = 23;
+    const auto before = engine.state_hash();
+    const auto cell = engine.inspect({Plane::surface, 14, 8}).value();
+    CHECK(cell.food == 4 && cell.occupant->id == brood && cell.occupant->brood_phase == 3);
+    CHECK(engine.individual(worker)->activity == Activity::foraging);
+    CHECK(engine.individual(brood)->brood_phase == 3);
+    CHECK(cell.scent->alarm == 231 && cell.scent->black_home == 255);
+    CHECK(engine.inspect({Plane::surface, 15, 9})->scent->red_trail == 17);
+    CHECK(engine.inspect({Plane::black_nest, 12, 47})->terrain == Terrain::flooded_tunnel);
+    CHECK(engine.inspect({Plane::black_nest, 13, 47})->terrain == Terrain::flooded_soil);
+    CHECK(engine.inspect({Plane::black_nest, 15, 0})->entrance->surface_x == 23);
+    CHECK(!engine.inspect({Plane::black_nest, 64, 0}) && !engine.inspect({Plane::yard, 0, 0}));
+    CHECK(engine.state().red.larvae == 1);
+    CHECK(before == engine.state_hash());
+
+    // DoAntMoveY checks the terrain set before either electrical contact.
+    const Location contact{Plane::surface, 7, 5};
+    g.surface.terrain[7][5] = 0x76;
+    CHECK(engine.inspect(contact)->terrain == Terrain::rain);
+    g.surface.terrain_set = 1;
+    CHECK(engine.inspect(contact)->terrain == Terrain::live_outlet);
+    g.surface.terrain[7][5] = 0x78;
+    CHECK(engine.inspect(contact)->terrain == Terrain::live_outlet);
+    g.surface.terrain[7][5] = 0x77;
+    CHECK(engine.inspect(contact)->terrain == Terrain::house_obstacle);
+}
+
+// HistUpdate caps at 63 samples. The oldest of 70 observations is number 8.
+void statistics() {
+    auto engine = start();
+    auto& g = EngineTestAccess::state(engine);
+    for (i16 i = 1; i <= 70; ++i) {
+        g.black.adults = i;
+        g.black.eaten = i * 2;
+        g.black.expired = i * 3;
+        history_update(g);
+    }
+    const auto before = engine.state_hash();
+    const auto stats = engine.statistics();
+    CHECK(stats.history.size() == 63 && stats.history.front().black_population == 8);
+    CHECK(stats.history.back().black_eaten == 140 && stats.history.back().black_expired == 210);
+    CHECK(stats.score == score_dialog(g).total.raw());
+    CHECK(engine.state().black.adults == 70 && engine.yard()[11][8].current);
+    CHECK(before == engine.state_hash());
+}
+
 void pause_walk() {
     auto engine = start();
     auto& g = EngineTestAccess::state(engine);
@@ -135,6 +200,8 @@ int main() {
     CHECK(expected == replay(60, 1, false));
     clock_and_hash();
     theme_and_bark();
+    layers();
+    statistics();
     pause_walk();
     return simant_test::result();
 }

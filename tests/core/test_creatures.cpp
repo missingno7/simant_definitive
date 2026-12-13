@@ -61,7 +61,7 @@ static void rebirth() {
     CHECK(p.health == 100 && !p.health_countdown);
     i16 frame = 2;
     for (const auto& event : g.events)
-        if (event.kind == Event::Kind::birth_frame) CHECK(event.number == frame++);
+        if (auto* brood = std::get_if<BroodDevelopment>(&event.data)) CHECK(brood->phase == (frame++).raw());
     CHECK(frame == 8);
     CHECK(p.plane == 2 && p.x == 15 && p.y == 5 && p.egg == 7 && p.direction == 2);
     CHECK(!p.mode && !p.command && !p.move && p.crazy_count == -2 && p.nest_started);
@@ -72,7 +72,9 @@ static void eating() {
     Simulation g;
     eat_player_food(g, 1);
     CHECK(g.player.health == 100);
-    CHECK(!g.events.empty() && g.events.back().kind == Event::Kind::prompt && g.events.back().number == 11 && g.events.back().detail == 120);
+    CHECK(!g.events.empty());
+    const auto* prompt = std::get_if<Prompt>(&g.events.back().data);
+    CHECK(prompt && prompt->message == PromptKey::fed && prompt->duration_ticks == 120);
 }
 
 // ant-model/fields.json MeCrazyCnt, MeCrazyDir, MeCrazyRot. No random

@@ -8,15 +8,15 @@ namespace simant {
 // recon: myBeginSound, myBeginSoundReverse, myBeginSong (src/sound/game_interface.c)
 // Effects use the sample's native pitch and gain in both directions.
 void play_sound(Simulation& g, i16 id) {
-    if (g.controls.effects) g.audio.push_back({AudioRequest::Kind::effect, id, g.audio_tick()});
+    if (g.controls.effects) g.audio.push_back({AudioRequest::Kind::effect, id.raw(), g.audio_tick().raw()});
 }
 
 void play_song(Simulation& g, i16 id) {
-    if (g.controls.music) g.audio.push_back({AudioRequest::Kind::music, id, g.audio_tick()});
+    if (g.controls.music) g.audio.push_back({AudioRequest::Kind::music, id.raw(), g.audio_tick().raw()});
 }
 
 void stop_music(Simulation& g) {
-    g.audio.push_back({AudioRequest::Kind::stop_music, 0, g.audio_tick()});
+    g.audio.push_back({AudioRequest::Kind::stop_music, 0, g.audio_tick().raw()});
 }
 
 // recon: ABS (src/ui/view_dialog_helpers.c)
@@ -138,9 +138,8 @@ Location player_at(const Simulation& g) {
     return cell_at(g.player.plane, g.player.x, g.player.y);
 }
 
-void notify(Simulation& g, Event::Kind kind, IndividualId id, Location place,
-            i16 number, i16 detail, i16 mode) {
-    g.events.push_back({kind, id, place, number, detail, mode, g.clocks.game_time});
+void notify(Simulation& g, EventData data, IndividualId id, Location place) {
+    g.events.push_back({u32(g.clocks.game_time).raw(), id, place, data});
 }
 
 // recon: TryAntTheme (src/simulation/food_water_counts.c)

@@ -1,3 +1,4 @@
+#include "simant/world.hpp"
 #include "simant/yard.hpp"
 #include "simant/yellow_ant.hpp"
 #include "simant/strategy.hpp"
@@ -32,7 +33,7 @@ void do_ant_move_y(Simulation& g) {
     result = 0;
     // The target matches on the high nibble, including colony, only.
     if (p.command >= 3) {
-        if (get_ant_index(g, p.target_plane, p.target_index, tx, ty, tattr, tstate, tdir) == 0 ||
+        if (get_ant_index(g, p.target_plane, p.target_index, tx, ty, tattr, tstate, tdir) == 0 || !tattr ||
             ((p.target_life ^ tattr) & 0xf0) != 0) {
             result = -2;
             goto done;
@@ -123,7 +124,7 @@ void do_ant_move_y(Simulation& g) {
     set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0xff);
     play_sound(g, 1);
     if (p.plane == 3) {
-        notify(g, Event::Kind::prompt, subject(g, identity::player), player_at(g), 4, 360);
+        notify(g, Prompt{PromptKey::entered_red_nest, 360}, subject(g, identity::player), player_at(g));
     }
 moved:
     result = -1;
@@ -476,7 +477,11 @@ void yellow_fight(Simulation& g, i16 list, i16 index) {
         const auto& y = ants.y[index];
         auto& life = ants.type[index];
         clear_life(g, list, x, y, life);
-        notify(g, Event::Kind::fight, subject(g, identity::player), player_at(g), life);
+        const auto rival = scene::ant(g, life & 0x7f, {});
+        Opponent opponent{subject(g, list, index), (life & 0x80) ? Side::red : Side::black,
+                          rival.caste, rival.load, {}};
+        if (rival.facing >= 0) opponent.heading = static_cast<Heading>(rival.facing.raw());
+        notify(g, Fight{opponent}, subject(g, identity::player), player_at(g));
         const i16 type = get_winner(g, p.type, life);
         // The winner alone determines occupancy. Fight frames never write tiles.
         if (p.type == type) {
@@ -572,13 +577,13 @@ void set_alarm_drop_state(Simulation& g, i16 state, i16 quiet) {
     if (!quiet && g.reject_yellow_command()) return;
     if (state) {
         if (g.player.plane == 1 && g.player.mode == 0) {
-            notify(g, Event::Kind::alarm, subject(g, identity::player), player_at(g), state);
+            notify(g, Alarm{true}, subject(g, identity::player), player_at(g));
             g.player.drop_alarm = 1;
             if (!quiet) play_sound(g, 15);
         } else if (!quiet) play_sound(g, 1);
     } else {
         g.player.drop_alarm = 0;
-        notify(g, Event::Kind::alarm, subject(g, identity::player), player_at(g), 0);
+        notify(g, Alarm{false}, subject(g, identity::player), player_at(g));
         if (!quiet) play_sound(g, 15);
     }
 }
@@ -601,7 +606,7 @@ void yellow_birth(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 mode) {
     }
     if (mode) {
         play_song(g, 0x4e20);
-        notify(g, Event::Kind::birth_song, subject(g, identity::player), player_at(g), 0);
+        notify(g, BirthSong{BirthStage::founding}, subject(g, identity::player), player_at(g));
         set_life(g, plane, x, y, 1);
         child = identity::found(g, plane, x, y);
     }
@@ -618,17 +623,16 @@ void yellow_birth(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 mode) {
         } else {
             set_life(g, p.plane, x, y, i);
         }
-        notify(g, Event::Kind::birth_frame, mode ? child.body.id : subject(g, identity::player),
-               cell_at(plane, x, y), i);
+        notify(g, BroodDevelopment{i.raw()}, mode ? child.body.id : subject(g, identity::player), cell_at(plane, x, y));
     }
-    if (mode) notify(g, Event::Kind::birth_song, child.body.id, cell_at(plane, x, y), 1);
+    if (mode) notify(g, BirthSong{BirthStage::hatching}, child.body.id, cell_at(plane, x, y));
     play_sound(g, 49);
     finish_birth(g, x, y, type, mode);
     if (mode) identity::control(g, child, Cause::development);
     else identity::refresh(g, identity::player, 0, Cause::development);
     play_song(g, i16::wrap(mode ? 0x4e21 : 0x2afd));
-    notify(g, Event::Kind::birth, subject(g, identity::player), player_at(g), type, mode);
-    notify(g, Event::Kind::player_notice, subject(g, identity::player), player_at(g), 9101, mode + 1);
+    notify(g, Birth{scene::ant(g, type, {}).caste, mode != 0}, subject(g, identity::player), player_at(g));
+    notify(g, Notice{mode ? PlayerNotice::founding : PlayerNotice::replacement, PictureKey::yellow_birth_dialog}, subject(g, identity::player), player_at(g));
 }
 
 // recon: YellowDeath (src/ui/yellow_commands.c)
@@ -652,17 +656,17 @@ void yellow_death(Simulation& g, i16 cause) {
     identity::refresh(g, identity::spider);
     // The death animation leaves terrain and bystanders alone.
     auto song = [&] { play_song(g, g.sim.below(5) + 0x4e27); };
-    auto dialog = [&](i16 picture, i16 text) {
-        if (g.controls.picture_dialogs) notify(g, Event::Kind::picture, victim, place, picture, text, 1);
+    auto dialog = [&](PictureKey picture, TextKey text) {
+        if (g.controls.picture_dialogs) notify(g, Picture{text, picture, true}, victim, place);
     };
     switch (cause.raw()) {
     case 0:
         song();
-        dialog(9156, p.started_fight ? i16{10030} : i16{10032});
+        dialog(PictureKey::death_fight_or_electrocution, p.started_fight ? TextKey::death_attack_failed : TextKey::death_enemy_attack);
         break;
     case 1:
     case 2:
-        if (g.controls.picture_dialogs) notify(g, Event::Kind::predator, victim, place, cause);
+        if (g.controls.picture_dialogs) notify(g, Predator{static_cast<DeathCause>(cause.raw())}, victim, place);
         ++g.black.eaten;
         song();
         // Predation leaves the underlying tile intact.
@@ -670,42 +674,42 @@ void yellow_death(Simulation& g, i16 cause) {
     case 3:
     case 4:
         play_sound(g, 1);
-        dialog(0, cause == 3 ? i16{10026} : i16{10028});
+        dialog(PictureKey::none, cause == 3 ? TextKey::death_ants : TextKey::death_madness);
         ++g.black.killed;
         break;
     case 5:
         song();
-        dialog(9155, 10034);
+        dialog(PictureKey::death_foot, TextKey::death_foot);
         ++g.black.killed;
         break;
     case 6:
         song();
-        dialog(9152, 10036);
+        dialog(PictureKey::death_mower, TextKey::death_mower);
         ++g.black.killed;
         break;
     case 7:
         song();
-        dialog(9150, 10038);
+        dialog(PictureKey::death_drowned, TextKey::death_drowned);
         ++g.black.killed;
         break;
     case 8:
         song();
-        dialog(9154, 10040);
+        dialog(PictureKey::death_starved, TextKey::death_starved);
         ++g.black.expired;
         break;
     case 9:
         song();
-        dialog(9151, 10042);
+        dialog(PictureKey::death_insecticide, TextKey::death_insecticide);
         ++g.black.killed;
         break;
     case 10:
         ++g.black.killed;
         // The final fight has no terrain effects.
-        dialog(9156, 10045);
+        dialog(PictureKey::death_fight_or_electrocution, TextKey::death_electrocuted);
         break;
     }
-    if (cause >= 1 && cause <= 2) notify(g, Event::Kind::player_notice, victim, place, 9100, 0);
-    notify(g, Event::Kind::death, victim, place, cause);
+    if (cause >= 1 && cause <= 2) notify(g, Notice{PlayerNotice::predation, PictureKey::yellow_death_dialog}, victim, place);
+    notify(g, Death{static_cast<DeathCause>(cause.raw())}, victim, place);
     if (!p.mode) clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
     unrecruit(g, 1);
     if (p.drop_alarm) set_alarm_drop_state(g, 0, 1);
@@ -721,11 +725,11 @@ void yellow_death(Simulation& g, i16 cause) {
             if (g.yard.black_colonies < 2) {
                 g.over = 1;
                 g.black_won = 0;
-                notify(g, Event::Kind::picture, victim, place, 0, 10056, 1);
+                notify(g, Picture{TextKey::no_black_breeders, PictureKey::none, true}, victim, place);
             } else {
-                notify(g, Event::Kind::picture, victim, place, 0, 10058, 1);
+                notify(g, Picture{TextKey::select_another_colony, PictureKey::none, true}, victim, place);
                 begin_relocation(g);
-                g.pending = Pending{{Decision::Kind::relocation, ++g.decisions, victim, patch_at(g), cause}};
+                g.pending = Pending{{Decision::Kind::relocation, ++g.decisions, victim, patch_at(g), static_cast<DeathCause>(cause.raw())}};
             }
             return;
         }
@@ -745,7 +749,7 @@ void yellow_death(Simulation& g, i16 cause) {
         reset_yellow_vars(g, p.plane, p.reborn_x, p.reborn_y);
         identity::replacement(g);
         set_player_health(g, 100);
-        notify(g, Event::Kind::picture, victim, place, 0, 10059, 1);
+        notify(g, Picture{TextKey::transferred_to_existing_ant, PictureKey::none, true}, victim, place);
     }
 }
 }  // namespace simant

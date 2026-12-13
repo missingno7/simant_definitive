@@ -186,14 +186,6 @@ Overview overview(const Simulation& g) {
     return result;
 }
 
-// recon: MagnifyMenu (src/ui/editor_menus.c)
-InspectionText describe(const Simulation& g, i16 list, i16 index, std::optional<i16> mode, i16 load) {
-    InspectionText result{content_text(g, list == 1100 ? Topic::brood : Topic::caste, list, index),
-                          content_text(g, Topic::load, 1103, load), {}};
-    if (mode) result.activity = content_text(g, Topic::activity, 1102, *mode);
-    return result;
-}
-
 // recon: MagnifyMenu (src/ui/editor_menus.c), IsLiftable (src/simulation/life_tiles.c)
 Cell cell_state(const Simulation& g, i16 plane, i16 x, i16 y) {
     if (plane < 0 || plane > 3 || !valid_location(plane, x, y))
@@ -226,17 +218,6 @@ Cell cell_state(const Simulation& g, i16 plane, i16 x, i16 y) {
     return c;
 }
 
-// recon: MagnifyMenu (src/ui/editor_menus.c)
-Cell inspect_cell(const Simulation& g, i16 plane, i16 x, i16 y) {
-    Cell c = cell_state(g, plane, x, y);
-    if (c.occupant) {
-        const auto [life, mode] = experiment::inspect(g, x, y, plane);
-        const i16 caste = (life & 0x78) >> 3;
-        c.description = describe(g, caste ? i16{1101} : i16{1100}, caste ? caste : life & 7, mode, caste);
-    }
-    return c;
-}
-
 // recon: DoExpMenu (src/ui/experiment_menu.c)
 // recon: ProcYardEvent (src/ui/yard_window.c)
 ToolStatus tools(const Simulation& g) {
@@ -244,25 +225,6 @@ ToolStatus tools(const Simulation& g) {
     return {g.type == game_type::experimental, a.tool == game_tool::life_transfer,
             a.tool == game_tool::spider_target, a.experimental_tool, a.experiment_subtypes, a.experiment_last,
             a.lay_down_queen == 1};
-}
-
-// recon: GiveLesson (src/simulation/tutorial.c)
-std::optional<Lesson> tutorial(const Simulation& g) {
-    if (g.type != game_type::tutorial || g.lesson < 1 || g.lesson > 56) return {};
-    return tutorial_card(g, g.lesson);
-}
-
-// recon: GiveLesson (src/simulation/tutorial.c)
-Lesson tutorial_card(const Simulation& g, i16 number) {
-    const auto [picture, list] = lesson_content(g, number);
-    Lesson state{number, 0, false, content_block(g, Topic::lesson, list),
-                 {Topic::illustration, u32(picture)}, lesson_goal(number)};
-    if (g.type != game_type::tutorial || g.lesson != number) return state;
-    state.waits = g.lesson_wait;
-    state.given = g.lesson_given != 0;
-    if (state.given && (state.goal == LessonGoal::dig_and_stop || state.goal == LessonGoal::move_and_wait ||
-                        state.goal == LessonGoal::scroll_or_wait)) state.threshold = g.lesson_threshold;
-    return state;
 }
 
 // recon: win_PrintStyleTextInRect, ProcInfoEvent (src/ui/info_cards.c)

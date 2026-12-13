@@ -6,7 +6,7 @@
 
 #include "simant/array.hpp"
 #include "simant/audio.hpp"
-#include "simant/events.hpp"
+#include "simant/pending.hpp"
 #include "simant/identity.hpp"
 #include "simant/rng.hpp"
 
@@ -292,6 +292,7 @@ struct Simulation {
     std::vector<AudioRequest> audio;
     Clocks clocks;
     i16 type, just_transferred, dirty, over, black_won, forced_attacks;
+    LessonInput exercise{};
     i16 lesson{1}, lesson_given;
     i32 lesson_threshold;
     i16 lesson_temp, tutor_count, lesson_wait;

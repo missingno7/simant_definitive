@@ -109,11 +109,6 @@ struct PatchStatus {
 using Overview = Array<Array<PatchStatus, 16>, 12>;
 Overview overview(const Simulation&);
 
-struct InspectionText {
-    Text identity, load;
-    std::optional<Text> activity;
-};
-InspectionText describe(const Simulation&, i16 list, i16 index, std::optional<i16> mode, i16 load);
 struct Passage {
     Side nest;
     i16 column; // nest column and surface row
@@ -125,13 +120,10 @@ struct Cell {
     bool diggable, liftable;
     u8 alarm{}, black_home{}, black_trail{}, red_home{}, red_trail{};
     std::optional<scene::Actor> creature{}, occupant{};
-    std::optional<InspectionText> description{};
     bool tutorial_food_target{}; // broader than edible food
     std::optional<Passage> passage{}; // on surface entrances and nest exits
 };
-// Raw observations need no content. inspect_cell also resolves the occupant text.
 Cell cell_state(const Simulation&, i16 plane, i16 x, i16 y);
-Cell inspect_cell(const Simulation&, i16 plane, i16 x, i16 y);
 
 struct ToolStatus {
     bool experimental, exchanging, targeting;
@@ -141,21 +133,6 @@ struct ToolStatus {
     bool automatic_queen_release;
 };
 ToolStatus tools(const Simulation&);
-
-struct Lesson {
-    i16 number, waits;
-    bool given;
-    Text content;
-    ContentRef illustration;
-    LessonGoal goal;
-    // Strict lower bound for digging or Mac tick deadline for movement/scroll.
-    // The lesson initializes it when given.
-    std::optional<i32> threshold{};
-};
-std::optional<Lesson> tutorial(const Simulation&);
-// Browse lessons without giving them or evaluating their completion effects.
-// Only the current lesson has live waits, given and threshold values.
-Lesson tutorial_card(const Simulation&, i16 number);
 
 struct ArticleTarget {
     enum class Kind { back, article, definition } kind;
@@ -172,8 +149,7 @@ struct ArticleText {
 std::optional<i16> glossary_id(std::string word);
 ArticleText information_card(const Simulation&, i16 id);
 
-enum class CellVerb { walk, enter_nest, pick_up, drop, eat, dig, attack, request_food,
-                      inspect, exchange, spider_walk, spider_target };
+enum class CellVerb { pick_up, drop, eat, dig, attack, request_food };
 std::optional<CellVerb> interaction_at(const Simulation&, i16 plane, i16 x, i16 y);
 
 }  // namespace simant

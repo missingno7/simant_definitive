@@ -6,7 +6,7 @@
 #include "simant/yard.hpp"
 
 namespace simant {
-inline Array<i16, 64> read_sine(const char* assets) {
+inline SineTable read_sine(const char* assets) {
     const auto shared = resources::read_database(assets, "SHARED");
     return resources::decode_sine(shared);
 }

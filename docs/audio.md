@@ -1,6 +1,6 @@
 # Audio
 
-The simulation emits [AudioRequest](../core/include/simant/audio.hpp)
+The simulation emits [AudioRequest](../engine/include/simant/audio.hpp)
 values for effects, music and stopping music. Each request carries the
 audio tick. Drain the queue with `Engine::take_audio()` and preserve
 order within a tick. Music and effects have separate gates. Changing the

@@ -231,7 +231,7 @@ void do_ant_lions(Simulation& g, i16 interrupted) {
                 if (prey(lions.x[i] + g.tables.dx[dir], lions.y[i] + g.tables.dy[dir]) != 0)
                     count++;
             if (count >= 7) {
-                notify(g, Event::Kind::picture, subject(g, identity::pit, i), cell_at(1, lions.x[i], lions.y[i]), 0, 10050);
+                notify(g, Picture{TextKey::ant_lion_killed, PictureKey::none, false}, subject(g, identity::pit, i), cell_at(1, lions.x[i], lions.y[i]));
                 kill_ant_lion(g, i);
                 continue;
             }

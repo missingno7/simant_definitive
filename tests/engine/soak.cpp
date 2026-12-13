@@ -168,11 +168,11 @@ int main(int argc, char** argv) {
         std::cout << (type == 1 ? "Quick" : "Full") << " seed | result\n";
         for (unsigned id = 1; id <= games; ++id) {
             const u32 seed = u32::wrap(2654435761u * (id + offset));
-            const EngineSeeds seeds{seed, u16(seed), seed};
+            const EngineSeeds seeds{seed.raw(), u16(seed).raw(), seed.raw()};
             std::cout << seed.raw() << " | ";
             unsigned n = 0;
             try {
-                Engine engine(type, seeds, sine);
+                Engine engine(static_cast<GameType>(type.raw()), seeds, sine);
                 run(engine, product, limit, n);
             } catch (const Fault& e) {
                 ++product.faults;
