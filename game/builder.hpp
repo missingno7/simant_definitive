@@ -45,8 +45,9 @@ struct Builder {
                 bool on=false, bool enabled=true, Icon symbol=Icon::none, bool flat=false) {
         const auto color=!enabled ? dim : on ? night : bone;
         const bool hover=enabled && b.contains(view.mouse_x,view.mouse_y+(scrolling ? view.scroll : 0));
-        auto& item=box(b,on ? bone : hover ? rgb(0x453c31) : flat ? clear : night,
-                       flat || on ? clear : rule,4);
+        auto& item=box(b,!enabled ? rgb(0x25221e) : on ? bone : hover ? rgb(0x453c31) : flat ? clear : night,
+                       !enabled || flat || on ? clear : rule,4);
+        if (const auto* c=std::get_if<Command>(&action)) item.topic=guide_topic(*c);
         if (enabled) {
             item.action=action;
             item.key=std::move(key);
@@ -59,11 +60,30 @@ struct Builder {
         }
         if (!s.empty()) label(b,s,color,14,on ? Face::bold : Face::medium);
     }
+    void keycap(Box b,std::string_view key) {
+        box(b,night,rule,3);
+        label(b,key,muted,13,Face::bold);
+    }
+    void keyed(Box b,const std::string& s,Action action,const std::string& key,bool on=false) {
+        button(b,"",action,key,on);
+        const std::string display=key=="Return" ? "Enter" : key=="Escape" ? "Esc" : key;
+        const int w=type.width({px(13),Face::bold},display)+px(12);
+        keycap({b.right()-w-px(6),b.cy()-px(10),w,px(20)},display);
+        label({b.x,b.y,b.w-w-px(8),b.h},s,on ? night : bone,14,on ? Face::bold : Face::medium);
+    }
+    void interruption(const simant::Request&);
+    void ambient();
+    void tutorial_dock();
+    int lesson_page(Box);
+    bool introduced(int n) const { return !out.lesson || out.lesson>=n; }
+    void property();
+    int property_page(Box);
     void title_screen();
     void result_screen();
     void chart(Box,const std::vector<simant::HistorySeries>&,bool health,int cross);
     int credits(Box);
     int settings(Box);
+    int keys(Box);
     void top();
     void strip(const simant::PlayerStatus&);
     void colony(int left);

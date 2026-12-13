@@ -24,7 +24,9 @@ struct Assets {
 class Session final : private simant::SessionInput {
     std::unique_ptr<Game> storage;
     std::optional<simant::SessionSeeds> startup;
-    std::optional<simant::Request> conclusion;
+    std::optional<simant::Request> conclusion, bulletin;
+    simant::u32 posted_at{};
+    simant::u16 animation(const simant::Request&,const Progress&) override;
     bool end_chooser=false;
     std::optional<simant::Notification> advice;
     std::vector<simant::Notification> log;
@@ -37,10 +39,14 @@ class Session final : private simant::SessionInput {
     Command relocate(const Game&, const simant::Request&) override;
     void posted(const simant::Notification&) override;
 public:
+    // A synchronous wait returns only a command and elapsed logical polls.
+    std::function<Command(const simant::Request&,const Progress&)> respond;
     Session(const Assets&, int mode, unsigned seed);
     Session(const Session&) = delete;
     bool choosing() const { return startup.has_value() || end_chooser; }
     bool ended() const { return conclusion.has_value() && !end_chooser; }
+    const simant::Request* ambient() const;
+    simant::Answer ask_to_save(bool quitting);
     const auto& outcome() const { return conclusion.value(); }
     const Game& game() const { return *storage; }
     std::optional<simant::Notification> warning() const;
@@ -54,7 +60,7 @@ public:
     const auto& renderer() const { return art.renderer; }
     Archive archive;
     void save_as(std::string name,int index=-1);
-    void replace_game(int index,bool load_file);
+    void replace_game(int index,bool load_file,bool answered=false);
     void issue(Command);
     bool pass();
     std::vector<simant::AudioRequest> audio();
@@ -65,10 +71,10 @@ bool in_yard(const Game&);
 int mode_number(std::string_view);
 void script(Session&, int passes);
 
-enum class Local { none, zoom_in, zoom_out, sound, fold_previews, fold_map, choose_scent, find, cycle_scent, close_inspection, again, choose, quit };
-enum class Panel { closed, colony, records, messages, guide, pause, load, settings, credits };
+enum class Local { none, help, zoom_in, zoom_out, sound, fold_previews, fold_map, choose_scent, find, cycle_scent, close_inspection, again, choose, quit };
+enum class Panel { closed, colony, records, messages, guide, pause, load, settings, credits, property, lessons };
 struct Select {
-    enum Kind { scroll, series, article, definition, previous, message, show, filter, clear_log, scent, locate } kind;
+    enum Kind { lesson, scroll, series, article, definition, previous, message, show, filter, clear_log, scent, locate } kind;
     int value;
 };
 struct FileAction {
@@ -76,7 +82,7 @@ struct FileAction {
     int index=-1;
 };
 using Action = std::variant<Local, Command, Panel, Select, FileAction>;
-enum class Icon { none, menu, messages, records, pause, guide, sound, brackets, triangle, mouse, sprite };
+enum class Icon { none, menu, messages, records, pause, guide, sound, brackets, up, down, left, right, plus, minus, close, check, chevron, silent, triangle, mouse, sprite };
 struct Target {
     std::string name;
     struct Verb { std::string label, key; Command command; };
@@ -104,13 +110,16 @@ struct View {
     int marker=-1;
     int interface_scale{};
     FileAction pending{};
+    std::filesystem::path load_after_save{};
     std::string name{}, feedback{};
     int article=139, definition{};
     std::vector<int> previous{};
     std::array<std::optional<bool>,6> options{};
-    bool quit=false;
+    bool quit=false, help=false, pinned=false, quit_after_save=false;
+    const simant::Request* prompt=nullptr;
+    std::string help_message{};
     bool warnings=false;
-    int selected=-1;
+    int selected=-1, lesson=0;
     std::optional<simant::Anchor> location{};
     std::optional<Inspection> inspection{};
     std::optional<Command> preview{};
@@ -127,17 +136,22 @@ struct Item {
     int ax{}, ay{};
     std::optional<Image> picture{};
     int magnification=1;
+    std::optional<int> topic{};
 };
 struct Layout {
     Box screen, top, world, strip;
     int scale, zoom, left, top_pixel;
-    bool yard, title;
-    Box portrait{}, menu{}, pointed{};
+    bool yard, title, modal;
+    Box portrait{}, menu{}, pointed{}, yard_art{};
+    int yard_scale{}, lesson{};
+    Box lesson_bar{}, notice{};
+    std::optional<Command> map_choice{};
+    std::optional<simant::Point> patch(int x,int y) const;
     std::vector<Item> items{}, body{};
     Box dock{}, viewport{}, rail{}, thumb{};
     int offset{}, limit{};
     std::array<Box,2> triangles{}, charts{};
-    std::string hint{};
+    std::string hint{}, hint_key{};
     Pixel danger=clear;
     int samples{}, scent{};
     std::optional<Field> field{};
@@ -152,6 +166,12 @@ struct Layout {
     Action shortcut(std::string_view) const;
 };
 Layout layout(Type&, const Session&, const View&);
+// Zero is a reviewed gap in the original cards. An unclassified command is an error.
+int guide_topic(const Command&);
+int guide_topic(Panel);
+int guide_topic(const simant::scene::Actor&);
+void toggle_help(View&);
+void explain(Session&,View&,const Layout&,int x,int y);
 void apply_file(Session&,View&,FileAction);
 void apply_action(Session&, View&, const Layout&, const Action&);
 Layers draw(const Assets&, const Session&, const Layout&);

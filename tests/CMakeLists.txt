@@ -135,7 +135,7 @@ set_tests_properties(test_render_original PROPERTIES SKIP_RETURN_CODE 77)
 
 if(TARGET play_screen)
     simant_test(test_game game.cpp)
-    target_link_libraries(test_game PRIVATE play_screen simant_oracle)
+    target_link_libraries(test_game PRIVATE play_screen simant_oracle simant_audio)
     target_compile_definitions(test_game PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
     set_tests_properties(test_game PROPERTIES SKIP_RETURN_CODE 77)
     if(TARGET simant_game)

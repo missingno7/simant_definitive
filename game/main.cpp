@@ -1,5 +1,5 @@
 #include "play.hpp"
-#include "simant/mixer.hpp"
+#include "sound.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -13,6 +13,8 @@ using namespace play;
 void check(bool success) {
     if (!success) throw simant::Fault(std::string("SDL3: ")+SDL_GetError());
 }
+
+struct Close {};
 
 class Texture {
     std::unique_ptr<SDL_Texture,decltype(&SDL_DestroyTexture)> texture{nullptr,SDL_DestroyTexture};
@@ -34,41 +36,32 @@ public:
 };
 
 struct Audio {
-    simant::audio::Mixer mixer;
     std::unique_ptr<SDL_AudioStream,decltype(&SDL_DestroyAudioStream)> stream{nullptr,SDL_DestroyAudioStream};
-    simant::u32 tick{};
+    std::optional<simant::audio::Bank> bank;
+    std::optional<Sound> output;
 
-    explicit Audio(const simant::audio::Bank& bank) : mixer(bank) {
+    explicit Audio(const std::filesystem::path& dir) {
         const SDL_AudioSpec format{SDL_AUDIO_U8,1,(14318180+6*214)/(12*214)};
-        stream.reset(SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&format,nullptr,nullptr));
-        check(stream && SDL_ResumeAudioStreamDevice(stream.get()));
+        if (SDL_InitSubSystem(SDL_INIT_AUDIO))
+            stream.reset(SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&format,nullptr,nullptr));
+        if (stream && SDL_ResumeAudioStreamDevice(stream.get()))
+            bank.emplace(simant::resources::read_database(dir,"SOUND"));
+        else std::cerr << "Audio unavailable: " << SDL_GetError() << '\n';
+        output.emplace(bank ? &*bank : nullptr);
     }
 
     void flush(Session& session,bool startup=false) {
-        const auto requests=session.audio();
-        if (startup && !requests.empty()) tick=requests.front().tick;
-        auto advance=[&](simant::u32 now) {
-            while (tick!=now) {
-                const auto pcm=mixer.render_tick();
-                ++tick;
-                if (!startup) check(SDL_PutAudioStreamData(stream.get(),pcm.data(),static_cast<int>(pcm.size())));
-            }
-        };
-        for (const auto& request:requests) {
-            advance(request.tick);
-            mixer.dispatch(request);
-        }
-        advance(simant::progress(session.game()).logical_ticks);
-        mixer.finish_pass();
+        output->flush(session,[&](auto pcm) {
+            check(SDL_PutAudioStreamData(stream.get(),pcm.data(),static_cast<int>(pcm.size())));
+        },startup);
     }
 };
 
 void run(const std::filesystem::path& dir,int mode,unsigned seed,int frames) {
     const Assets assets(dir);
     Type type;
-    const simant::audio::Bank bank(simant::resources::read_database(dir,"SOUND"));
     Session session(assets,mode,seed);
-    Audio audio(bank);
+    Audio audio(dir);
     if (!session.choosing()) audio.flush(session,true);
     if (frames<0) {
         std::unique_ptr<char,decltype(&SDL_free)> path(SDL_GetPrefPath("SimAnt Definitive","Saves"),SDL_free);
@@ -86,13 +79,86 @@ void run(const std::filesystem::path& dir,int mode,unsigned seed,int frames) {
     check(renderer!=nullptr);
     Texture world,overlay;
     View v{1280,720};
-    bool pinned=false, writing=false;
+    bool& pinned=v.pinned;
+    bool writing=false;
     std::optional<Command> stroke;
     std::vector<simant::Point> visited;
     int triangle=-1, scroll_grip=-1;
     double credit=0;
     auto last=SDL_GetTicksNS();
     const auto& g=session.game();
+    auto present=[&](const Layout& l) {
+        auto frame=draw(assets,session,l);
+        const auto area=frame.area;
+        const SDL_Rect clip{area.x,area.y,area.w,area.h};
+        check(SDL_RenderClear(renderer.get()));
+        check(SDL_SetRenderClipRect(renderer.get(),&clip));
+        world.paint(renderer.get(),frame.world,frame.x,frame.y,frame.zoom,false);
+        check(SDL_SetRenderClipRect(renderer.get(),nullptr));
+        overlay.paint(renderer.get(),frame.overlay,0,0,1,true);
+        check(SDL_RenderPresent(renderer.get()));
+    };
+    if (frames<0) session.respond=[&](const simant::Request& r,const simant::SessionInput::Progress& advance) {
+        using R=simant::RequestKind;
+        using A=simant::Answer;
+        pinned=false;
+        if (r.kind==R::death || r.kind==R::rebirth || r.kind==R::relocate) {
+            v.location.reset();
+            v.panel=Panel::closed;
+            v.help=false;
+        }
+        audio.flush(session);
+        const auto start=SDL_GetTicksNS();
+        auto modal=v;
+        modal.prompt=&r;
+        auto l=layout(type,session,modal);
+        present(l);
+        simant::u16 completed{};
+        const int timeout=r.kind==R::lesson ? r.ticks.raw() : std::min<int>(r.ticks.raw(),90);
+        for (;;) {
+            const auto polls=static_cast<int>(static_cast<double>(SDL_GetTicksNS()-start)*14318180.0/(12*65536*1e9));
+            const auto elapsed=simant::u16::wrap(std::min(timeout,polls));
+            if (advance && elapsed>completed) {
+                advance(elapsed);
+                audio.flush(session);
+                completed=elapsed;
+            }
+            auto reply=[&](Command command) {
+                command.elapsed=elapsed;
+                // The caller subtracts the full logical interval. Credit
+                // only the time already spent in this synchronous wait.
+                credit+=elapsed.raw();
+                last=SDL_GetTicksNS();
+                return command;
+            };
+            if (timeout && polls>=timeout) return reply(r.choice(A::proceed).command);
+            SDL_Event event;
+            if (!SDL_WaitEventTimeout(&event,32)) continue;
+            if (event.type==SDL_EVENT_QUIT || event.type==SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+                if (r.kind==R::save_changes) return reply(r.choice(A::cancel).command);
+                throw Close{};
+            }
+            if (event.type==SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || event.type==SDL_EVENT_WINDOW_EXPOSED) {
+                check(SDL_GetWindowSizeInPixels(window.get(),&modal.width,&modal.height));
+                modal.display_scale=SDL_GetWindowDisplayScale(window.get());
+                l=layout(type,session,modal);
+                present(l);
+            }
+            Action action{};
+            if (event.type==SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button==SDL_BUTTON_LEFT) {
+                int w,h;
+                check(SDL_GetWindowSize(window.get(),&w,&h));
+                action=l.click(static_cast<int>(event.button.x*float(modal.width)/float(std::max(1,w))),
+                               static_cast<int>(event.button.y*float(modal.height)/float(std::max(1,h))));
+            }
+            if (event.type==SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                action=l.shortcut(SDL_GetKeyName(event.key.key));
+                if (timeout && (event.key.key==SDLK_ESCAPE || event.key.key==SDLK_SPACE))
+                    return reply(r.choice(A::proceed).command);
+            }
+            if (auto* answer=std::get_if<Command>(&action)) return reply(*answer);
+        }
+    };
     while (frames!=0) {
         const bool at_title=session.choosing() || session.ended();
         const auto before=simant::progress(g).logical_ticks;
@@ -133,7 +199,17 @@ void run(const std::filesystem::path& dir,int mode,unsigned seed,int frames) {
         };
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
-            if (event.type==SDL_EVENT_QUIT || event.type==SDL_EVENT_WINDOW_CLOSE_REQUESTED) return;
+            if (event.type==SDL_EVENT_QUIT || event.type==SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+                if (at_title || !session.respond) return;
+                const auto choice=session.ask_to_save(true);
+                if (choice==simant::Answer::discard) return;
+                if (choice==simant::Answer::save) {
+                    if (v.panel!=Panel::pause) apply(layout(type,session,v),Panel::pause);
+                    apply_file(session,v,{FileAction::name});
+                    v.quit_after_save=true;
+                }
+                continue;
+            }
             if (event.type==SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || event.type==SDL_EVENT_WINDOW_FOCUS_LOST) {
                 pinned=false;
                 cancel_drag();
@@ -152,7 +228,7 @@ void run(const std::filesystem::path& dir,int mode,unsigned seed,int frames) {
                             point_on_path[1]=cell.y;
                         }
                     }
-                } else if (v.panel!=Panel::closed) move(layout(type,session,v));
+                } else if (v.panel!=Panel::closed || scroll_grip>=0) move(layout(type,session,v));
             }
             if (event.type==SDL_EVENT_WINDOW_MOUSE_LEAVE && !pinned) v.mouse_x=-1;
             if (event.type==SDL_EVENT_MOUSE_WHEEL && event.wheel.y!=0 && triangle<0) {
@@ -177,10 +253,16 @@ void run(const std::filesystem::path& dir,int mode,unsigned seed,int frames) {
                 const auto anchor=v;
                 point(event.button.x,event.button.y);
                 if (event.button.button==SDL_BUTTON_RIGHT) {
-                    pinned=!pinned && layout(type,session,v).menu.w>0;
+                    const auto l=layout(type,session,v);
+                    if (pinned && !v.help) pinned=false;
+                    else if (!v.help && l.menu.w) pinned=true;
+                    else if (!l.title) { cancel_drag(); toggle_help(v); }
                 } else if (event.button.button==SDL_BUTTON_LEFT) {
                     const auto l=layout(type,session,pinned ? anchor : v);
-                    if (l.rail.contains(v.mouse_x,v.mouse_y)) {
+                    if (v.help) {
+                        cancel_drag();
+                        explain(session,v,l,v.mouse_x,v.mouse_y);
+                    } else if (l.rail.contains(v.mouse_x,v.mouse_y)) {
                         scroll_grip=l.thumb.contains(v.mouse_x,v.mouse_y) ? v.mouse_y-l.thumb.y : l.thumb.h/2;
                         move(l);
                     } else if (!pinned || l.menu.contains(v.mouse_x,v.mouse_y)) {
@@ -198,6 +280,12 @@ void run(const std::filesystem::path& dir,int mode,unsigned seed,int frames) {
                     }
                     pinned=false;
                 }
+            }
+            if (event.type==SDL_EVENT_KEY_DOWN && !event.key.repeat && !session.choosing() && !session.ended() &&
+                ((event.key.key==SDLK_F1 && (event.key.mod&SDL_KMOD_SHIFT)) || (event.key.key==SDLK_ESCAPE && v.help))) {
+                cancel_drag();
+                toggle_help(v);
+                continue;
             }
             if (v.panel==Panel::pause && v.pending.kind==FileAction::name) {
                 if (event.type==SDL_EVENT_TEXT_INPUT) {
@@ -230,6 +318,7 @@ void run(const std::filesystem::path& dir,int mode,unsigned seed,int frames) {
                 else if (v.definition) v.definition=0;
                 else if (v.panel!=Panel::closed) apply(layout(type,session,v),Panel::closed);
                 else if (session.choosing()) return;
+                else if (!session.ended() && in_yard(g)) apply(layout(type,session,v),Command{K::return_patch});
                 else if (session.ended()) apply(layout(type,session,v),Local::choose);
                 else if (simant::tools(g).exchanging) session.issue({K::exchange_begin_or_cancel});
             } else if (key==SDLK_LEFT || key==SDLK_RIGHT || key==SDLK_UP || key==SDLK_DOWN) {
@@ -265,8 +354,10 @@ void run(const std::filesystem::path& dir,int mode,unsigned seed,int frames) {
                     cancel_drag();
                     break;
                 }
-                std::cout << "Play stopped at a session decision: " << simant::pending_request(g)->content.text << '\n';
-                return;
+                const auto request=simant::pending_request(g);
+                if (!request || !session.respond) throw simant::Fault("Unhandled session request");
+                const auto answer=session.respond(*request,{});
+                session.issue(answer);
             }
             credit-=(simant::progress(g).logical_ticks-tick).raw();
             audio.flush(session);
@@ -274,15 +365,7 @@ void run(const std::filesystem::path& dir,int mode,unsigned seed,int frames) {
         if (!session.choosing()) audio.flush(session);
         if (!(SDL_GetWindowFlags(window.get())&SDL_WINDOW_MINIMIZED)) {
             const auto l=layout(type,session,v);
-            auto frame=draw(assets,session,l);
-            const auto area=frame.area;
-            const SDL_Rect clip{area.x,area.y,area.w,area.h};
-            check(SDL_RenderClear(renderer.get()));
-            check(SDL_SetRenderClipRect(renderer.get(),&clip));
-            world.paint(renderer.get(),frame.world,frame.x,frame.y,frame.zoom,false);
-            check(SDL_SetRenderClipRect(renderer.get(),nullptr));
-            overlay.paint(renderer.get(),frame.overlay,0,0,1,true);
-            check(SDL_RenderPresent(renderer.get()));
+            present(l);
         }
         if (frames>0) --frames;
         SDL_Delay(8);
@@ -292,9 +375,12 @@ void run(const std::filesystem::path& dir,int mode,unsigned seed,int frames) {
 
 int main(int argc,char** argv) try {
     if (argc<2 || argc>5) throw simant::Fault("simant_game ASSETS [quick|tutorial|full|experimental] [SEED] [FRAMES]");
-    check(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO));
+    check(SDL_Init(SDL_INIT_VIDEO));
     run(argv[1],argc>2 ? mode_number(argv[2]) : -1,argc>3 ? static_cast<unsigned>(std::stoul(argv[3])) : 12345u,
         argc>4 ? std::stoi(argv[4]) : -1);
+    SDL_Quit();
+    return 0;
+} catch (const Close&) {
     SDL_Quit();
     return 0;
 } catch (const std::exception& e) {

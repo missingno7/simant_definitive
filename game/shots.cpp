@@ -46,6 +46,44 @@ struct Review {
         }
     }
 
+    void relocation() {
+        // Inputs from the full-relocation scenario. The core offers the
+        // destination at death. No recorded outcomes enter this driver.
+        session.respond=[&](const Request& r,const auto&) {
+            play::View modal{1280,720};
+            modal.prompt=&r;
+            if (r.kind==RequestKind::death) capture("death",modal);
+            if (r.kind==RequestKind::relocate) capture("relocation",modal);
+            if (r.kind==RequestKind::save_changes) {
+                capture("decision",modal);
+                return r.choice(Answer::cancel).command;
+            }
+            auto reply=r.choices.front().command;
+            reply.elapsed=r.ticks;
+            return reply;
+        };
+        session.issue({K::speed,3});
+        session.pass();
+        session.issue({.kind=K::cheat,.cheat=Cheat::black_queen_stock});
+        session.issue({K::yard_mode,2});
+        session.issue({K::yard_queen_placement_mode,0});
+        session.issue({K::yard_select_patch,8,6});
+        capture("queen",play::View{1280,720});
+        session.issue({K::yard_place_queen,8,6});
+        session.issue({K::return_patch});
+        for (int pass=1;pass<70;++pass) {
+            if (pass==1 || pass==18 || pass==36) {
+                session.issue({K::focus_player});
+                Command walk{K::walk,i16::wrap(pass==1 ? 39 : pass==18 ? 48 : 56),i16::wrap(pass==36 ? 29 : 32)};
+                walk.plane=i16{1};
+                session.issue(walk);
+            }
+            if (!session.pass()) throw Fault("Unexpected decision on the way to relocation");
+        }
+        session.ask_to_save(true);
+        session.respond={};
+    }
+
     void pages() {
         play::View v{1280,720};
         auto open=[&](std::string_view key) {
@@ -69,6 +107,9 @@ struct Review {
             break;
         }
         capture("guide",v);
+        apply_action(session,v,layout(type,session,v),Local::help);
+        capture("help",v);
+        apply_action(session,v,layout(type,session,v),Local::help);
         if (filter.empty() || filter=="saves" || filter=="menu") {
             session.archive.directory=directory/"saves";
             open("P");
@@ -159,6 +200,28 @@ int main(int argc,char** argv) try {
     script(session,passes);
     Review review{type,assets,session,argv[2],argc==7 ? argv[6] : ""};
     review.capture(argv[3],play::View{1280,720});
+    if (std::string_view(argv[3])=="full") {
+        play::View v{1280,720};
+        session.issue({K::yard_mode});
+        const auto yard=simant::overview(session.game());
+        for (const auto& col:yard) for (const auto& p:col) if (p.current)
+            session.issue({K::yard_select_patch,p.x,p.y});
+        const char* names[]={"yard","house","strategic","colonies"};
+        for (int i=0;i<4;++i) {
+            session.issue({K::yard_mode,simant::i16::wrap(i),0,simant::Window::yard});
+            review.capture(names[i],v);
+        }
+    }
+    if (std::string_view(argv[3])=="full" && seed==12345) {
+        Session second(assets,mode_number("full"),seed);
+        Review{type,assets,second,review.directory,review.filter}.relocation();
+    }
+    if (std::string_view(argv[3])=="tutorial") {
+        play::View v{1280,720};
+        v.panel=Panel::lessons;
+        v.lesson=2;
+        review.capture("lessons",v);
+    }
     if (std::string_view(argv[3])=="experimental") {
         play::View v{1280,720};
         session.issue({K::plane,1});

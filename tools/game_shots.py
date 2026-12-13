@@ -9,7 +9,9 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 MODES = ("quick", "full", "tutorial", "experimental")
-PAGES = ("victory", "defeat", "menu", "colony", "history", "log", "guide", "saves")
+MOVE = ("queen", "death", "decision", "relocation")
+PROPERTY = ("yard", "house", "strategic", "colonies")
+PAGES = ("victory", "defeat", "menu", "colony", "history", "log", "guide", "help", "saves")
 TRIP = ("forage", "folded", "scent", "danger", "raid", "busy", "home")
 SIZES = ((1280, 720), (1920, 1080), (2560, 1440), (3440, 1440), (3840, 2160))
 
@@ -21,10 +23,17 @@ def main():
     parser.add_argument("--seed", type=int, default=12345)
     parser.add_argument("--passes", type=int, help="override Quick's 1580 passes and other modes' 48")
     parser.add_argument("--mode", choices=MODES)
-    parser.add_argument("--view", choices=PAGES + TRIP + ("experiment",), help="one review view")
+    parser.add_argument("--view", choices=MOVE + ("lessons",) + PROPERTY + PAGES + TRIP + ("experiment",), help="one review view")
     args = parser.parse_args()
     if args.view:
-        args.mode = "experimental" if args.view == "experiment" else "quick"
+        if args.view in MOVE and args.seed != 12345:
+            parser.error("The relocation script uses the default seed")
+        if args.view in PROPERTY + MOVE:
+            args.mode = "full"
+        elif args.view == "lessons":
+            args.mode = "tutorial"
+        else:
+            args.mode = "experimental" if args.view == "experiment" else "quick"
         if args.view in TRIP and (args.seed != 12345 or args.passes not in (None, 1580)):
             parser.error("The expedition uses the default seed and passes")
     if args.passes is not None and args.passes < 1:
@@ -44,6 +53,12 @@ def main():
             command = [exe, args.assets, tmp, mode, str(args.seed), str(passes)]
             subprocess.run(command + ([args.view] if args.view else []), env=env, check=True)
             views = [mode]
+            if mode == "full":
+                views.extend(PROPERTY)
+                if args.seed == 12345:
+                    views.extend(MOVE)
+            if mode == "tutorial":
+                views.append("lessons")
             if mode == "experimental":
                 views.append("experiment")
             if mode == "quick":

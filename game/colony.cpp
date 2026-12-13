@@ -83,39 +83,28 @@ void Builder::allocation_card(Box card,AllocationKind kind) {
     const std::string names[]={"Forage","Dig","Nurse","Breeders","Workers","Soldiers"};
     const auto* words=names+(jobs ? 0 : 3);
     const auto mode=jobs ? K::behavior_automatic : K::caste_automatic;
-    box(card,rgb(0x231e18),status.automatic ? rule : amber,6);
+    box(card,rgb(0x231e18),status.automatic ? rule : amber,6).topic=jobs ? 146 : 139;
     const Box inner=card.inset(px(10));
     label({inner.x,inner.y,px(96),px(24)},jobs ? "BEHAVIOR" : "CASTE",bone,15,Face::bold,true);
     button({inner.right()-px(116),inner.y,px(50),px(24)},"Auto",Command{mode,1},{},status.automatic);
     button({inner.right()-px(66),inner.y,px(66),px(24)},"Manual",Command{mode,0},{},!status.automatic);
     label({inner.x,inner.y+px(27),inner.w,px(18)},jobs ? "What your ants do with their day." :
           "What the queen's eggs grow into.",muted,14,Face::regular,true);
-    if (!jobs) label({inner.x,inner.y+px(45),inner.w,px(18)},"Breeders are needed for new queens.",muted,14,Face::regular,true);
 
     const int w=px(tight ? 148 : 166), h=px(tight ? 128 : 144);
-    Box tri{inner.cx()-w/2,inner.y+px(69),w,h};
+    Box tri{inner.cx()-w/2,inner.y+px(94),w,h};
     out.triangles[jobs ? 0 : 1]=tri;
     auto& plot=box(tri.inset(-px(12)));
     plot.picture=triangle(tri,colors,set,now,out.scale);
     for (unsigned i=0;i<3;++i) {
-        const int x=i==1 ? inner.x : inner.cx()+px(6);
-        const int y=i==0 ? tri.y : tri.bottom()+px(6);
         const auto pc=std::to_string(percent(set,i))+"%";
         const std::string actual=sum(now) ? "now "+std::to_string(percent(now,i))+"%" : "No ants yet";
-        if (tight) {
-            const int left=i==0 ? inner.x : x;
-            const int span=inner.w/2-px(6);
-            label({left,y,span,px(18)},words[i]+" "+pc,colors[i],14,Face::bold,true);
-            label({left,y+px(18),span,px(17)},actual,muted,13,Face::regular,true);
-        } else {
-            const int left=i==1 ? tri.x-px(158) : i==0 ? tri.cx()+px(62) : tri.right()+px(16);
-            const int top=i==0 ? tri.y-px(5) : tri.bottom()-px(70);
-            const int rows[]={3,5,1,8,2,6};
-            sprite({left,top,px(32),px(32)},rows[i+(jobs ? 0 : 3)],jobs,false);
-            label({left+px(38),top,px(102),px(32)},words[i],colors[i],16,Face::bold,true);
-            label({left,top+px(33),px(132),px(25)},pc,bone,24,Face::bold,true);
-            label({left,top+px(58),px(144),px(17)},sum(now) ? actual+"  /  "+std::to_string(now[i])+" ants" : actual,muted,13,Face::regular,true);
-        }
+        const int center=i==0 ? tri.cx() : i==1 ? tri.x : tri.right();
+        const int y=i==0 ? tri.y-px(45) : tri.bottom()+px(8);
+        const int label_width=px(tight ? 124 : 150);
+        const int x=center-label_width/2;
+        label({x,y,label_width,px(19)},words[i]+" "+pc,colors[i],tight ? 14 : 16,Face::bold);
+        label({x,y+px(19),label_width,px(17)},actual,muted,13,Face::regular);
         const auto v=values(details.presets[i]);
         const auto best=static_cast<unsigned>(std::max_element(v.begin(),v.end())-v.begin());
         std::string name=words[best];
@@ -127,7 +116,7 @@ void Builder::allocation_card(Box card,AllocationKind kind) {
         const bool current=!status.automatic && status.preset.raw()==static_cast<int>(i);
         box(preset,preset.contains(view.mouse_x,view.mouse_y) ? raised : night,current ? amber : rule,4).action=
             Command{jobs ? K::behavior_preset : K::caste_preset,i16::wrap(i)};
-        if (tight && type.width({px(13),Face::bold},name)>span-px(4)) {
+        if (tight) {
             const auto space=name.find(' ');
             label({preset.x,preset.y+px(3),span,px(18)},name.substr(0,space),bone,13,Face::bold);
             label({preset.x,preset.y+px(20),span,px(18)},name.substr(space+1),bone,13,Face::bold);
@@ -146,17 +135,17 @@ int Builder::colony_page(Box page) {
     const int x=page.x, w=page.w;
     int y=page.y;
     box({x,y+px(5),px(12),px(12)},amber,night,6);
-    label({x+px(18),y,px(145),px(22)},"Set point  /  drag it",bone,14,Face::medium,true);
+    label({x+px(18),y,px(145),px(22)},"Drag the set point",bone,14,Face::medium,true);
     box({x+px(166),y+px(5),px(12),px(12)},night,bone,6);
     label({x+px(184),y,px(250),px(22)},"What the ants are doing now",bone,14,Face::medium,true);
     y+=px(32);
-    const int span=tight ? (w-px(10))/2 : w, h=px(tight ? 330 : 285);
+    const int span=tight ? (w-px(10))/2 : w, h=px(tight ? 350 : 358);
     allocation_card({x,y,span,h},AllocationKind::behavior);
     if (!tight) y+=h+px(10);
     allocation_card({x+w-span,y,span,h},AllocationKind::caste);
     y+=h+px(9);
     const auto black=colony_status(g,Side::black), other=colony_status(g,Side::red);
-    label({x,y,px(245),px(28)},"CENSUS  /  IN THIS PATCH",muted,14,Face::bold,true);
+    label({x,y,px(245),px(28)},"PATCH CENSUS",muted,14,Face::bold,true);
     label({x+w-px(198),y,px(105),px(28)},"Black  "+std::to_string(black.adults.raw()),bone,15,Face::bold);
     label({x+w-px(93),y,px(93),px(28)},"Red  "+std::to_string(other.adults.raw()),red,15,Face::bold);
     y+=px(30);
@@ -168,7 +157,9 @@ int Builder::colony_page(Box page) {
     const int peak=std::max({1,*std::max_element(left.begin(),left.end()-1),*std::max_element(right.begin(),right.end()-1)});
     const char* names[]={"Brood","Workers","Soldiers","Males","New queens","Queens","Health, of 100"};
     const int rows[]={0,2,6,4,8,12};
+    const int topics[]={164,140,141,143,144,145,162};
     for (unsigned i=0;i<7;++i) {
+        box({x,y,w,px(32)}).topic=topics[i];
         label({page.cx()-px(56),y,px(112),px(32)},names[i],left[i] || right[i] ? bone : dim);
         for (bool enemy : {false,true}) {
             if (i<6) sprite({enemy ? page.right()-px(32) : x,y,px(32),px(32)},rows[i],i==0 || i==5,enemy);

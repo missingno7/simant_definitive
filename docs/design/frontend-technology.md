@@ -68,8 +68,10 @@ Neither trial dependency is part of the application.
 The `simant_game` target takes an assets directory, an optional game type
 (`quick`, `full`, `tutorial`, `experimental`), a seed and an optional frame
 limit. With just the assets directory, it opens the game chooser. Passing a
-game type starts that game directly. It requires SDL3, the SOUND bank, and the same FreeType and fonts
-as the screenshot target. Use `python tools/game_shots.py` for review.
+game type starts that game directly. It requires SDL3 and the same
+FreeType and fonts as the screenshot target. Playback uses the SOUND bank
+when SDL opens an audio device. With no device the host reports the error
+and drains the same requests without rendering PCM. Use `python tools/game_shots.py` for review.
 This only runs `game_shots`, which has no SDL dependency. It writes five
 PNGs per view in `build/game-shots`. Select a different build with
 `--build-dir`, a script with `--mode`, one named capture with `--view`,
@@ -116,7 +118,42 @@ The original-format `.ANT` file can be used on its own. A companion
 and open the Pause panel to refresh the list. Continue uses the most
 recently modified file. File times are displayed in UTC.
 
-The Yard tab requires Full Game. The Property controls and lesson dock
-are still pending. Timed notices expire on their logical schedule.
-The result screen offers replay and game selection. Other blocking
-requests still stop play, including mandatory relocation.
+Auto takes the largest supported scale up to the greater of the display
+scale and the resolution preference. The resolution steps are 100%, 125%
+from 1000 pixels high, 150% from 1350 and 200% from 2000. All scales must
+leave 1280 by 720 interface pixels. Text runs share a font baseline aligned
+by the face's cap height. IBM Plex Sans replaces the italic display face
+below 16 physical pixels. Opening a side panel folds the preview and map
+cards until the panel closes.
+
+In play, choose **What is this?** in the Guide or press Shift+F1, as in
+the Windows edition. Right-click does the same wherever there is no
+pointer menu to pin or dismiss. The next left click looks up the control,
+readout or object and ends help mode. Esc cancels it. To ask about one
+verb, pin the menu before pressing Shift+F1. Subjects use the shipped
+information cards, including the caste of the controlled ant. A banner
+identifies a selection with no entry. The reviewed gaps are checked
+against the command catalogue and panel list in `test_game`.
+
+F4 opens Property in a Full Game and from lesson 33 of the tutorial.
+Choose Yard, House or one of the two maps. Click a patch or roster row
+to select it, then use the panel to move, release a queen or start a
+mating flight when allowed. In a forced relocation only the destinations
+offered by the session are active. The gold patches and their buttons
+send the same choice. The default Full Game review includes the queen
+stock command from the full-relocation scenario, placement, death,
+relocation and a save decision.
+
+The tutorial dock follows all 56 lessons. The list can be opened at
+any time to review instructions and pictures. Lesson 11 uses a map
+of the live patch because picture 17014 is absent from the game files.
+The lesson actions submit logical view and inspection commands where
+the core observes them. Only the core marks a step complete. The welcome
+and farewell interrupt play. Other lesson instructions remain in the
+dock, with reading time for automatic steps.
+
+Picture notices appear in the world and message log. Death, rebirth,
+the final payoff and decisions interrupt play. Save before load or quit
+offers Save, Discard and Cancel. Saving before loading preserves the
+requested filename across the list refresh. The result screen offers
+replay and game selection.

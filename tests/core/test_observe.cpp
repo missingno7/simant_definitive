@@ -41,6 +41,13 @@ int main() {
     CHECK(progress(g).name.text == start->label && !pending_request(g));
     CHECK(logical_view(g).columns == 22 && logical_view(g).rows == 21);
     CHECK(!confirm_changes(g, false));
+    for (i16 n = 1; n <= 56; ++n) {
+        const auto lesson = tutorial_card(g, n);
+        CHECK(lesson.number == n && !lesson.content.text.empty() && lesson.goal == lesson_goal(n));
+        CHECK(!lesson.given && !lesson.threshold);
+    }
+    CHECK_FAULT(tutorial_card(g, 0));
+    CHECK_FAULT(tutorial_card(g, 57));
     CHECK(!tutorial(g) && !tools(g).experimental && !standing(g).rating.text.empty());
     CHECK(!information(g, true).links.empty());
     const auto cards = information_cards(g);

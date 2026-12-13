@@ -7,7 +7,7 @@ namespace play {
 using namespace simant;
 namespace {
 int scale_for(const View& v) {
-    const auto resolution=v.height>=2000 ? 200 : v.height>=1700 ? 150 : v.height>=1300 ? 125 : 100;
+    const auto resolution=v.height>=2000 ? 200 : v.height>=1350 ? 150 : v.height>=1000 ? 125 : 100;
     const auto preferred=v.interface_scale ? v.interface_scale : std::max(resolution,static_cast<int>(std::lround(100*v.display_scale)));
     for (int n : {200,150,125})
         if (n<=preferred && v.width*100>=1280*n && v.height*100>=720*n) return n;
@@ -21,7 +21,8 @@ std::string goal(const Game& g, const Progress& state) {
         const auto lesson=tutorial(g);
         return lesson ? "Lesson "+std::to_string(lesson->number.raw())+" of 56" : "Learn to play";
     }
-    return "House colonies  "+std::to_string(state.house_colonies.raw())+" / "+
+    if (state.evicted) return "Red colonies left   "+std::to_string(state.red_colonies.raw());
+    return "Eviction  "+std::to_string(state.house_colonies.raw())+" of "+
            std::to_string(state.eviction_threshold.raw());
 }
 
@@ -60,22 +61,23 @@ void Builder::top() {
     const auto v=logical_view(g);
     const int mid=out.top.cy();
     auto row=[&](int x,int w) { return Box{x,mid-px(14),px(w),px(28)}; };
-    const int menu=tight ? 68 : 84;
-    button(row(0,menu),"Menu",Panel::pause,{},view.panel==Panel::pause,true,Icon::menu,true);
+    const bool icons=view.width<px(1500);
+    const int menu=icons ? 40 : 84;
+    button(row(0,menu),icons ? "" : "Menu",Panel::pause,{},view.panel==Panel::pause,true,Icon::menu,true);
     box({px(menu),0,1,out.top.h},rule);
     int left=px(menu+10);
     label({left,mid-px(17),px(169),px(18)},state.name.text,bone,15,Face::bold,true);
     label({left,mid+px(1),px(169),px(17)},goal(g,state),muted,14,Face::regular,true);
-    left+=px(tight ? 160 : 184);
+    left+=px(icons ? 160 : 184);
     int right=view.width-px(7);
     auto take=[&](int width) {
         right-=px(width);
         return row(right,width);
     };
     const bool audible=v.sound_effects || v.music;
-    button(take(tight ? 76 : 102),audible ? "Sound on" : "Sound off",
-           Local::sound,"M",false,true,tight ? Icon::none : Icon::sound,true);
-    button(take(tight ? 52 : 80),"Guide",Panel::guide,"G",view.panel==Panel::guide,true,tight ? Icon::none : Icon::guide,true);
+    button(take(icons ? 36 : 102),icons ? "" : audible ? "Sound on" : "Sound off",
+           Local::sound,"M",false,true,audible ? Icon::sound : Icon::silent,true);
+    button(take(icons ? 36 : 80),icons ? "" : "Guide",Panel::guide,"G",view.panel==Panel::guide,true,Icon::guide,true);
     right-=px(6);
     const char* speeds[]={"Slow","Normal","Fast","Ultra"};
     for (int n=3; n>=0; --n)
@@ -84,16 +86,38 @@ void Builder::top() {
     button(take(32),"",Command{K::pause},"P",state.paused,true,Icon::pause);
     if (!tight) label(take(66),"SPEED",muted,13,Face::bold);
     right-=px(tight ? 6 : 12);
-    button(take(tight ? 46 : 62),"Yard",Command{K::yard_mode},"F4",out.yard,state.mode==game_type::full);
+    if (introduced(33)) button(take(tight ? 46 : 62),"Yard",Command{K::yard_mode},"F4",out.yard,state.mode==game_type::full || state.mode==game_type::tutorial);
     const char* names[]={"Surface","Black nest","Red nest"};
     for (int i=3;i>0;--i) {
+        if ((i==3 && !introduced(51)) || (i==2 && !introduced(3))) continue;
         const int width=i==1 ? 69 : i==2 ? 85 : 76;
         button(take(width+(tight ? 0 : 14)),names[i-1],Command{K::plane,i16::wrap(i)},
                "F"+std::to_string(i),!out.yard && v.plane.raw()==i);
     }
     right-=px(12);
-    button(take(tight ? 68 : 93),"Records",Panel::records,"R",view.panel==Panel::records,true,tight ? Icon::none : Icon::records,true);
-    button(take(tight ? 80 : 109),"Messages",Panel::messages,"L",view.panel==Panel::messages,true,tight ? Icon::none : Icon::messages,true);
+    button(take(icons ? 36 : 93),icons ? "" : "Records",Panel::records,"R",view.panel==Panel::records,true,Icon::records,true);
+    if (introduced(13)) button(take(icons ? 36 : 109),icons ? "" : "Messages",Panel::messages,"L",view.panel==Panel::messages,true,Icon::messages,true);
+    for (const auto& item:out.items) {
+        if (!item.box.contains(view.mouse_x,view.mouse_y)) continue;
+        if (const auto* p=std::get_if<Panel>(&item.action)) {
+            out.hint=*p==Panel::messages ? "Messages" : *p==Panel::records ? "Records" :
+                     *p==Panel::guide ? "Field guide" : "Pause and open the menu";
+        } else if (const auto* a=std::get_if<Local>(&item.action); a && *a==Local::sound)
+            out.hint=audible ? "Mute music and effects" : "Enable music and effects";
+        else if (const auto* c=std::get_if<Command>(&item.action); c && c->kind==K::pause)
+            out.hint=state.paused ? "Resume" : "Pause";
+        else continue;
+        out.hint_key=item.key;
+    }
+    if (view.help || !view.help_message.empty()) {
+        const Box banner{left,mid-px(15),right-left-px(6),px(30)};
+        box(banner,amber,clear,6);
+        if (view.help) {
+            label({left,banner.y,banner.w-px(47),banner.h},"What is this?   Click to learn",night,14,Face::bold);
+            keycap({banner.right()-px(41),mid-px(10),px(35),px(20)},"Esc");
+        } else label(banner,view.help_message,night,14,Face::bold);
+        return;
+    }
     const auto warning=session.warning();
     const int width=right-left-px(6);
     if (!warning) {
@@ -106,24 +130,7 @@ void Builder::top() {
     left+=(width-w)/2;
     box({left,mid-px(18),w,px(36)},raised,amber,16);
     const int space=w-px(88);
-    auto message=[&](std::string_view part, int y) {
-        label({left+px(8),y,space,px(17)},part,amber,15,Face::voice);
-    };
-    if (type.width({px(15),Face::voice},text)<=space) message(text,mid-px(8));
-    else {
-        std::size_t split=std::string::npos;
-        int best=type.width({px(15),Face::voice},text);
-        for (auto k=text.find(' ');k!=std::string::npos;k=text.find(' ',k+1)) {
-            const int longer=std::max(type.width({px(15),Face::voice},text.substr(0,k)),
-                                      type.width({px(15),Face::voice},text.substr(k+1)));
-            if (longer<best) { best=longer; split=k; }
-        }
-        if (split==std::string::npos) message(text,mid-px(8));
-        else {
-            message(text.substr(0,split),mid-px(17));
-            message(text.substr(split+1),mid);
-        }
-    }
+    label({left+px(12),mid-px(12),space,px(24)},fit(type,{px(16),Face::voice},text,space),amber,16,Face::voice);
     K focus=K::focus_player;
     const auto kind=warning->anchor.kind;
     if (kind==Anchor::Kind::black_colony) focus=K::focus_black_queen;
@@ -135,11 +142,14 @@ void Builder::top() {
 void Builder::colony(int left) {
     const int right=view.width-px(10), y=out.strip.cy();
     const bool wide=right-left>=px(510);
-    const int w=std::min(right-left,px(wide ? 592 : 316));
+    const int w=std::min(right-left,px(wide ? 592 : 374));
     int x=right-w;
     const Box summary{x,y-px(22),w,px(44)};
     box(summary,raised,rule,6).action=Panel::colony;
-    if (summary.contains(view.mouse_x,view.mouse_y)) out.hint="Tab    Change behavior and caste targets or compare both colonies.";
+    if (summary.contains(view.mouse_x,view.mouse_y)) {
+        out.hint_key="Tab";
+        out.hint="Change behavior and caste targets or compare both colonies.";
+    }
     x+=px(10);
     for (auto side : {Side::black,Side::red}) {
         const bool black=side==Side::black;
@@ -152,7 +162,7 @@ void Builder::colony(int left) {
         if (wide) x+=px(95);
     }
     if (!wide) x+=px(94);
-    const int end=right-px(wide ? 92 : 67);
+    const int end=right-px(wide ? 92 : 64);
     const int section=wide ? (end-x)/2 : end-x;
     for (auto kind : {AllocationKind::behavior,AllocationKind::caste}) {
         const auto a=allocation(g,kind);
@@ -162,20 +172,21 @@ void Builder::colony(int left) {
         int best=0;
         for (int i=1;i<3;++i) if (a.shares[i16::wrap(i)]>a.shares[i16::wrap(best)]) best=i;
         const int pc=(a.shares[i16::wrap(best)].raw()*100+32767)/65535;
-        const auto desc=std::string(activity ? jobs[best] : castes[best])+" "+std::to_string(pc)+"%";
+        const auto desc=std::string(wide ? "" : activity ? "Behavior   " : "Caste   ")+(activity ? jobs[best] : castes[best])+" "+std::to_string(pc)+"%";
         int tx=x;
         if (wide) {
             auto& tri=box({x,y-px(13),px(30),px(26)});
             tri.icon=Icon::triangle;
+            tri.topic=activity ? 146 : 139;
             tri.ink=bone;
             tri.ax=(a.shares[0].raw()/2+a.shares[2].raw())*tri.box.w/65535;
             tri.ay=(65535-a.shares[0].raw())*tri.box.h/65535;
             tx+=px(39);
-            const auto title=std::string(activity ? "Behavior" : "Caste")+(a.automatic ? " / auto" : "");
-            label({tx,y-px(17),section-(tx-x),px(17)},title,muted,14,Face::regular,true);
+            const auto title=std::string(activity ? "Behavior" : "Caste")+(a.automatic ? " auto" : "");
+            label({tx,y-px(17),section-(tx-x),px(17)},title,muted,14,Face::regular,true).topic=activity ? 146 : 139;
         }
         label({tx,y+(wide ? 0 : activity ? -px(17) : 0),section-(tx-x),px(17)},desc,
-              activity ? green : bone,14,Face::bold,true);
+              activity ? green : bone,14,Face::bold,true).topic=activity ? 146 : 139;
         if (wide) x+=section;
     }
     button({end,y-px(15),right-end-px(3),px(30)},"Colony",Panel::colony,"Tab",view.panel==Panel::colony);
@@ -200,14 +211,18 @@ void Builder::strip(const PlayerStatus& p) {
     auto& home=box({0,out.strip.y,px(card),out.strip.h},critical || p.health<p.warning ? rgb(0x451a13) : danger ? rgb(0x49310a) : rgb(0x26211a));
     home.action=Command{K::focus_player};
     home.key="Home";
-    if (home.box.contains(view.mouse_x,view.mouse_y)) out.hint="Home    Find your ant and follow its position.";
+    home.topic=173;
+    if (home.box.contains(view.mouse_x,view.mouse_y)) {
+        out.hint_key="Home";
+        out.hint="Find your ant and follow its position.";
+    }
     if (danger && p.control==PlayerStatus::Control::ant) {
         out.danger=accent;
     }
     box({0,out.strip.y,px(card),px(3)},accent);
     x+=px(10);
     out.portrait=take(tight ? 40 : 46,tight ? 40 : 46);
-    box(out.portrait,night,accent,24);
+    box(out.portrait,night,accent,24).topic=guide_topic(p.body);
     x+=px(6);
     const auto health=take(tight ? 48 : 56,32,-7);
     label(health,std::to_string(p.health.raw()),accent,28,Face::bold);
@@ -216,7 +231,7 @@ void Builder::strip(const PlayerStatus& p) {
     const int span=px(card-12)-x;
     const auto title=caste(p.body);
     const int tw=type.width({px(15),Face::bold},title);
-    label({x,mid-px(24),tw,px(18)},title,bone,15,Face::bold);
+    label({x,mid-px(24),tw,px(18)},title,bone,15,Face::bold).topic=guide_topic(p.body);
     auto carrying=load(p.body.load);
     const int available=span-tw-px(7);
     if (type.width({px(13),Face::regular},carrying)>available)
@@ -229,12 +244,23 @@ void Builder::strip(const PlayerStatus& p) {
     if (fill.w) box(fill,accent,clear,1);
     const int threshold=x+span*p.warning.raw()/100;
     box({threshold-1,bar.y-px(3),px(2),bar.h+px(6)},bone);
-    const auto note=critical ? std::string("Critical   /   Eat now") : p.hungry ? std::string("Eats food on pickup") :
+    const auto note=critical ? std::string("Critical. Eat now") : p.hungry ? std::string("Eats food on pickup") :
         "Eats at "+std::to_string(std::max(p.warning.raw(),(p.critical_warning-1).raw()))+" or less";
     label({x,mid+px(9),span,px(17)},note,danger ? accent : muted,14,Face::regular);
     x=px(card+(tight ? 8 : 14));
+    if (!introduced(24)) return;
+    if (availability(g,{K::queen_drop_or_lift}).allowed()) {
+        button(take(152,30),"Drop or lift here",Command{K::queen_drop_or_lift},{},false,p.plane==1);
+        x+=px(6);
+        const auto start=availability(g,{K::queen_become_worker});
+        button(take(152,30),"Become a worker",Command{K::queen_become_worker},{},false,start.allowed());
+        x+=px(10);
+        label(take(262,38),start.allowed() ? "Ready to start your colony" : "Dig into the black nest to found a colony.",muted,14);
+        colony(x+px(6));
+        return;
+    }
     const auto fol=take(tight ? 110 : 130,28);
-    box(fol,p.followers ? amber : clear,rule,14);
+    box(fol,p.followers ? amber : clear,rule,14).topic=175;
     if (fol.contains(view.mouse_x,view.mouse_y)) out.hint="Recruits following your ant across the surface and both nests.";
     const auto fc=p.followers ? night : muted;
     icon({fol.x+px(4),fol.y,px(22),fol.h},Icon::brackets,fc);
@@ -245,7 +271,8 @@ void Builder::strip(const PlayerStatus& p) {
         const bool enabled=enable && admission.allowed();
         auto b=take(w+(tight ? 0 : 12),26,-8);
         const bool hover=enabled && b.contains(view.mouse_x,view.mouse_y);
-        auto& item=box(b,on ? amber : !enabled ? clear : hover ? rgb(0x493f31) : raised,rule,4);
+        auto& item=box(b,!enabled ? rgb(0x25221e) : on ? amber : hover ? rgb(0x493f31) : raised,enabled ? rule : clear,4);
+        item.topic=guide_topic(cmd);
         if (enabled) { item.action=cmd; item.key=key; }
         label(b,title_,!enabled ? dim : on ? night : bone,14,Face::bold);
         const int kw=std::max(px(18),type.width({px(12)},key)+px(7));
@@ -260,9 +287,9 @@ void Builder::strip(const PlayerStatus& p) {
                 out.hint=cmd.value ? "Send all your followers back to work." : "Send half your followers back to work.";
             else if (cmd.kind==K::alarm_toggle) out.hint=on ? "Stop laying alarm scent." : "Lay an alarm trail as you walk.";
             else out.hint=on ? "Cancel the exchange." : "Choose another ant to exchange lives with.";
-            out.hint=key+"    "+out.hint;
+            out.hint_key=key;
         }
-        box(cap,night,rule,3);
+        box(cap,night,rule,3).topic=guide_topic(cmd);
         label(cap,key,enabled ? muted : dim,12);
         x+=px(tight ? 4 : 6);
     };
@@ -276,13 +303,14 @@ void Builder::strip(const PlayerStatus& p) {
     x+=px(5);
     box(take(1,28),rule);
     x+=px(8);
-    order(tight ? 56 : 95,tight ? "Alarm" : "Alarm scent","A",{K::alarm_toggle},p.dropping_alarm,p.plane==1);
-    order(78,"Exchange","X",{K::exchange_begin_or_cancel},simant::tools(g).exchanging);
-    colony(x+px(6));
+    if (introduced(27)) order(tight ? 56 : 95,tight ? "Alarm" : "Alarm scent","A",{K::alarm_toggle},p.dropping_alarm,p.plane==1);
+    if (introduced(29)) order(78,"Exchange","X",{K::exchange_begin_or_cancel},simant::tools(g).exchanging);
+    if (introduced(39)) colony(x+px(6));
 }
 
 void Builder::pointer() {
     if (out.yard || !out.world.contains(view.mouse_x,view.mouse_y) || out.dock.contains(view.mouse_x,view.mouse_y)) return;
+    if (out.notice.contains(view.mouse_x,view.mouse_y)) return;
     if (out.variants.contains(view.mouse_x,view.mouse_y) || out.inspection.contains(view.mouse_x,view.mouse_y)) return;
     if (out.previews.contains(view.mouse_x,view.mouse_y) || out.overview.contains(view.mouse_x,view.mouse_y)) return;
     for (const auto& item:out.items)
@@ -337,6 +365,12 @@ Box Layout::cell(int x,int y) const {
 }
 
 Action Layout::click(int x,int y) const {
+    if (modal && map.contains(x,y)) {
+        auto cmd=map_choice.value();
+        cmd.value=i16::wrap((x-map.x)/4);
+        cmd.y=i16::wrap((y-map.y)/4);
+        return cmd;
+    }
     auto hit=[&](const std::vector<Item>& list)->Action {
         for (auto it=list.rbegin();it!=list.rend();++it) {
             const auto* local=std::get_if<Local>(&it->action);
@@ -354,13 +388,20 @@ Action Layout::click(int x,int y) const {
     const auto* local=std::get_if<Local>(&a);
     if (!local || *local!=Local::none || dock.contains(x,y)) return a;
     if (inspection.contains(x,y) || variants.contains(x,y)) return {};
+    if (modal) return {};
+    if (auto at=patch(x,y)) return Command{K::yard_select_patch,(*at)[0],(*at)[1]};
     if (map.contains(x,y)) return Select{Select::locate,(x-map.x)*128/map.w+((y-map.y)*64/map.h)*128};
     if (world.contains(x,y) && !verbs.empty() && !menu.contains(x,y)) return verbs.front().command;
     return {};
 }
 
 Action Layout::shortcut(std::string_view key) const {
-    if (key=="S" && !yard && !title) return Local::cycle_scent;
+    if (modal) {
+        for (const auto& i:items) if (!i.key.empty() && key==i.key) return i.action;
+        return {};
+    }
+    if (key=="Shift F1" && !title) return Local::help;
+    if (key=="S" && (!lesson || lesson>=27) && !yard && !title) return Local::cycle_scent;
     if (key=="0" && !title) return Select{Select::article,139};
     for (const auto& v:verbs) if (key==v.key) return v.command;
     for (const auto& i:items) if (!i.key.empty() && key==i.key) return i.action;
@@ -373,6 +414,14 @@ Layout layout(Type& type,const Session& session,const View& view) {
     l.screen={0,0,view.width,view.height};
     l.scale=scale_for(view);
     const bool tight=view.width<l.px(1680) || view.height<l.px(800);
+    if (view.prompt) {
+        l.modal=true;
+        l.world=l.screen;
+        l.zoom=1;
+        Builder builder{type,session,g,view,l,tight};
+        builder.interruption(*view.prompt);
+        return l;
+    }
     if (session.choosing() || session.ended()) {
         l.title=true;
         l.world=l.screen;
@@ -387,11 +436,23 @@ Layout layout(Type& type,const Session& session,const View& view) {
     l.top={0,0,view.width,l.px(tight ? 40 : 44)};
     l.strip={0,view.height-l.px(tight ? 56 : 64),view.width,l.px(tight ? 56 : 64)};
     l.world={0,l.top.h,view.width,l.strip.y-l.top.h};
+    if (progress(g).mode==game_type::tutorial) {
+        const auto lesson=tutorial(g);
+        l.lesson=lesson ? lesson->number.raw() : 57;
+        if (l.lesson<24) {
+            l.strip={0,view.height-l.px(94),view.width,l.px(94)};
+            const int start=l.px(tight ? 312 : 356);
+            l.lesson_bar={start,l.strip.y,view.width-start,l.strip.h};
+        } else {
+            l.lesson_bar={0,l.strip.y-l.px(91),view.width,l.px(91)};
+        }
+        l.world.h=l.lesson_bar.y-l.world.y;
+    }
     l.yard=in_yard(g);
     l.scent=view.scent;
     if (view.scent && !l.yard) l.field.emplace(g,view.scent);
-    if (view.panel!=Panel::closed) {
-        const int dock_width=l.px(tight ? 590 : 652);
+    if (l.yard || view.panel!=Panel::closed) {
+        const int dock_width=l.px(l.yard && view.panel==Panel::closed ? 406 : tight ? 590 : 652);
         l.dock={view.width-dock_width,l.world.y,dock_width,l.world.h};
     }
     const int width=v.plane==1 ? 128 : 64;
@@ -413,13 +474,15 @@ Layout layout(Type& type,const Session& session,const View& view) {
     b.box(l.strip,panel);
     b.top();
     b.strip(p);
-    if (!l.yard) {
+    if (l.lesson) b.tutorial_dock();
+    if (l.yard) b.property();
+    else {
         const int x=l.px(14), y=l.world.bottom()-l.px(42);
         Box zoom{x,y,l.px(92),l.px(28)};
         b.box(zoom,panel,rule,5);
-        b.button({x,y,l.px(28),zoom.h},"-",Local::zoom_out,{},false,l.zoom>min_zoom,Icon::none,true);
+        b.button({x,y,l.px(28),zoom.h},"",Local::zoom_out,{},false,l.zoom>min_zoom,Icon::minus,true);
         b.label({x+l.px(28),y,l.px(36),zoom.h},std::to_string(l.zoom)+"x");
-        b.button({zoom.right()-l.px(28),y,l.px(28),zoom.h},"+",Local::zoom_in,{},false,l.zoom<10,Icon::none,true);
+        b.button({zoom.right()-l.px(28),y,l.px(28),zoom.h},"",Local::zoom_in,{},false,l.zoom<10,Icon::plus,true);
         Box back;
         if (p.control!=PlayerStatus::Control::experimental) {
             const auto cell=l.cell(p.x.raw(),p.y.raw());
@@ -428,24 +491,33 @@ Layout layout(Type& type,const Session& session,const View& view) {
                 const int w=l.px(48), h=l.px(21);
                 const int top=cell.y-h-l.px(4);
                 Box tag{std::clamp(cell.cx()-w/2,1,view.width-w-1),top>=l.world.y ? top : cell.bottom()+l.px(4),w,h};
-                b.box(tag,amber,night,5).shadow=l.px(4);
+                auto& you=b.box(tag,amber,night,5);
+                you.shadow=l.px(4);
+                you.topic=guide_topic(p.body);
                 b.label(tag,"YOU",night,14,Face::bold);
             } else {
                 back={zoom.right()+l.px(8),y,l.px(168),zoom.h};
-                b.button(back,"Back to my ant   Home",Command{K::focus_player});
+                b.keyed(back,"Back to my ant",Command{K::focus_player},"Home");
             }
         }
         b.cards();
+        b.ambient();
         if (view.inspection) b.inspect_card();
-        if (!zoom.contains(view.mouse_x,view.mouse_y) && !back.contains(view.mouse_x,view.mouse_y)) b.pointer();
+        if ((!view.help || view.pinned) && !zoom.contains(view.mouse_x,view.mouse_y) && !back.contains(view.mouse_x,view.mouse_y)) b.pointer();
     }
     if (!l.hint.empty()) {
         const int room=l.right_edge()-l.px(20)-(l.overview.w ? l.overview.w+l.px(12) : 0);
-        const int w=std::min(room,type.width({l.px(15)},l.hint)+l.px(26));
+        const int key=l.hint_key.empty() ? 0 : type.width({l.px(13),Face::bold},l.hint_key)+l.px(20);
+        const int w=std::min(room,type.width({l.px(15)},l.hint)+key+l.px(26));
         const int left=std::clamp(view.mouse_x-w/2,l.px(10),room-w+l.px(10));
         const Box tip{left,l.world.bottom()-l.px(84),w,l.px(34)};
         b.box(tip,bone,night,6).shadow=l.px(6);
-        b.label(tip.inset(l.px(5)),l.hint,night,15);
+        if (key) b.keycap({left+l.px(8),tip.cy()-l.px(11),key-l.px(6),l.px(22)},l.hint_key);
+        b.label({left+key,tip.y,w-key,tip.h},fit(type,{l.px(15)},l.hint,w-key-l.px(10)),night,15);
+    }
+    if (l.lesson>=24) {
+        l.strip.y=l.lesson_bar.y;
+        l.strip.h+=l.lesson_bar.h;
     }
     if (l.dock.w) b.panel_view();
     return l;

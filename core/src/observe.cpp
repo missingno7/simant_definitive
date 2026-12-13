@@ -267,9 +267,17 @@ ToolStatus tools(const Game& g) {
 // recon: GiveLesson (src/simulation/tutorial.c)
 std::optional<Lesson> tutorial(const Game& g) {
     if (g.type != game_type::tutorial || g.lesson < 1 || g.lesson > 56) return {};
-    const auto [picture, list] = lesson_content(g, g.lesson);
-    Lesson state{g.lesson, g.lesson_wait, g.lesson_given != 0, content_block(g, Topic::lesson, list),
-                 {Topic::illustration, u32(picture)}, lesson_goal(g.lesson)};
+    return tutorial_card(g, g.lesson);
+}
+
+// recon: GiveLesson (src/simulation/tutorial.c)
+Lesson tutorial_card(const Game& g, i16 number) {
+    const auto [picture, list] = lesson_content(g, number);
+    Lesson state{number, 0, false, content_block(g, Topic::lesson, list),
+                 {Topic::illustration, u32(picture)}, lesson_goal(number)};
+    if (g.type != game_type::tutorial || g.lesson != number) return state;
+    state.waits = g.lesson_wait;
+    state.given = g.lesson_given != 0;
     if (state.given && (state.goal == LessonGoal::dig_and_stop || state.goal == LessonGoal::move_and_wait ||
                         state.goal == LessonGoal::scroll_or_wait)) state.threshold = g.view.time_temp;
     return state;

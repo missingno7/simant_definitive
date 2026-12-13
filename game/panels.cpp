@@ -17,21 +17,25 @@ void Builder::sprite(Box slot,int row,bool nest,bool enemy) {
 }
 
 void Builder::panel_view() {
+    const auto page_id=out.yard && view.panel==Panel::closed ? Panel::property : view.panel;
     const Box dock=out.dock;
     const int x=dock.x+px(14), w=dock.w-px(32);
     const int head=px(44);
     box(dock,panel,rule).shadow=px(8);
     box({dock.x,dock.y+head,dock.w,px(1)},rule);
-    const char* title=view.panel==Panel::colony ? "Colony" : view.panel==Panel::records ? "Records" :
+    const char* title=page_id==Panel::lessons ? "Lessons" : page_id==Panel::property ? "Property" : view.panel==Panel::colony ? "Colony" : view.panel==Panel::records ? "Records" :
                       view.panel==Panel::load ? "Load a game" : view.panel==Panel::settings ? "Settings" :
                       view.panel==Panel::credits ? "Credits" : view.panel==Panel::guide ? "Field guide" : view.panel==Panel::pause ? "Game paused" : "Messages";
     label({x,dock.y,px(164),head},title,bone,18,Face::bold,true);
-    if (view.panel==Panel::pause)
-        button({dock.right()-px(128),dock.y+px(8),px(116),px(28)},"Resume    P",Panel::closed,"Escape",true);
-    else button({dock.right()-px(112),dock.y+px(8),px(100),px(28)},"Close   Esc",Panel::closed,"Escape");
+    if (page_id==Panel::property)
+        keyed({dock.right()-px(144),dock.y+px(8),px(132),px(28)},"Back to patch",Command{K::return_patch},"Escape");
+    else if (view.panel==Panel::pause)
+        keyed({dock.right()-px(128),dock.y+px(8),px(116),px(28)},"Resume",Panel::closed,"Escape",true);
+    else keyed({dock.right()-px(112),dock.y+px(8),px(100),px(28)},"Close",Panel::closed,"Escape");
     out.viewport={dock.x+1,dock.y+head+1,dock.w-px(14),dock.h-head-2};
     if (view.panel==Panel::guide) {
         const int right=dock.right()-px(120);
+        if (!out.title) button({right-px(363),dock.y+px(8),px(107),px(28)},"What is this?",Local::help);
         button({right-px(252),dock.y+px(8),px(72),px(28)},"Back",Select{Select::previous,0},{},false,!view.previous.empty());
         button({right-px(176),dock.y+px(8),px(86),px(28)},"Contents",Select{Select::article,128},{},view.article==128);
         button({right-px(86),dock.y+px(8),px(86),px(28)},"Glossary",Select{Select::article,0},{},!view.article);
@@ -45,13 +49,15 @@ void Builder::panel_view() {
         button({right-px(125),dock.y+px(8),px(125),px(28)},"Warnings "+std::to_string(warnings),Select{Select::filter,1},{},view.warnings);
         out.viewport.h-=px(48);
         const int y=out.viewport.bottom()+px(10);
-        button({x,y,px(218),px(28)},logical_view(g).messages ? "Colony advice   /   On" : "Colony advice   /   Off",Command{K::option_toggle,4},{},logical_view(g).messages);
+        button({x,y,px(218),px(28)},logical_view(g).messages ? "Colony advice on" : "Colony advice off",Command{K::option_toggle,4},{},logical_view(g).messages);
         button({x+w-px(130),y,px(130),px(28)},"Clear the list",Select{Select::clear_log,0},{},false,!log.empty());
     }
     const Box page{x,out.viewport.y+px(12),w,out.viewport.h};
     scrolling=true;
     int end=page.y;
-    switch (view.panel) {
+    switch (page_id) {
+    case Panel::property: end=property_page(page); break;
+    case Panel::lessons: end=lesson_page(page); break;
     case Panel::closed: return;
     case Panel::colony: end=colony_page(page); break;
     case Panel::records: end=records_page(page); break;
@@ -79,7 +85,7 @@ void Builder::panel_view() {
     box(out.thumb,muted,clear,4);
     if (out.offset<out.limit) {
         const Box more{dock.cx()-px(80),vp.bottom()+px(5),px(160),px(24)};
-        button(more,"More below   /   scroll",Select{Select::scroll,out.offset+vp.h-px(60)},"PageDown",true);
+        button(more,"More below",Select{Select::scroll,out.offset+vp.h-px(60)},"PageDown",true);
     }
 }
 
@@ -101,6 +107,7 @@ std::optional<Command> Layout::drag(int index,int x,int y) const {
 }
 
 void apply_action(Session& session,View& v,const Layout& l,const Action& action) {
+    v.help_message.clear();
     if (const auto* file=std::get_if<FileAction>(&action)) {
         apply_file(session,v,*file);
     } else if (const auto* c=std::get_if<Command>(&action)) {
@@ -116,7 +123,22 @@ void apply_action(Session& session,View& v,const Layout& l,const Action& action)
         }
         v.chooser=Local::none;
         session.issue(*c);
+        if (c->kind==K::yard_mode || c->kind==K::yard_select_patch || c->kind==K::return_patch ||
+            c->kind==K::yard_transfer_patch) {
+            v.panel=Panel::closed;
+            v.scroll=0;
+            v.location.reset();
+        }
         v.inspection.reset();
+        if (l.lesson) {
+            if (c->kind==K::open_view) {
+                v.panel=(c->window==Window::behavior || c->window==Window::caste) ? Panel::colony : Panel::closed;
+                if (c->window==Window::map) v.overview=true;
+                v.scroll=0;
+            } else if (c->kind==K::population) { v.panel=Panel::colony; v.scroll=l.px(390); }
+            else if (c->kind==K::help) { v.panel=Panel::guide; v.article=174; v.scroll=0; }
+            else if (c->kind==K::plane) { v.panel=Panel::closed; v.scroll=0; }
+        }
         if (c->kind==K::experiment_inspect) {
             if (auto info=last_inspection(session.game())) {
                 Image tile(16,16);
@@ -145,11 +167,14 @@ void apply_action(Session& session,View& v,const Layout& l,const Action& action)
             session.issue({K::pause});
         }
         v.pending={};
+        v.quit_after_save=false;
+        v.load_after_save.clear();
         v.panel=next;
         v.scroll=0;
     } else if (const auto* select=std::get_if<Select>(&action)) {
         const auto value=select->value;
         switch (select->kind) {
+        case Select::lesson: v.lesson=v.lesson==value ? 0 : value; return;
         case Select::scent: v.scent=value; v.chooser=Local::none; return;
         case Select::locate: {
             const auto plane=i16::wrap(std::max(1,value/8192));
@@ -195,6 +220,7 @@ void apply_action(Session& session,View& v,const Layout& l,const Action& action)
                 break;
             }
             v.panel=Panel::closed;
+            v.scroll=0;
             return;
         }
         case Select::scroll: case Select::series: break;
@@ -216,6 +242,10 @@ void apply_action(Session& session,View& v,const Layout& l,const Action& action)
             }
         }
     } else switch (std::get<Local>(action)) {
+    case Local::help:
+        toggle_help(v);
+        if (v.help && v.panel==Panel::guide) { v.panel=Panel::closed; v.definition=v.scroll=0; }
+        break;
     case Local::close_inspection: v.inspection.reset(); break;
     case Local::choose: case Local::again: {
         const auto mode=progress(session.game()).mode.raw();

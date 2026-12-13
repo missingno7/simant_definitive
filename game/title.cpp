@@ -38,12 +38,12 @@ void Builder::title_screen() {
     renderer.picture(art.canvas(),-1,-1,2000);
     renderer.picture(art.canvas(),-1,171,2001);
     const int links=start+372*k+px(26);
-    button({center-px(187),links,px(182),px(36)},"Load a game     L",Panel::load,"L",view.panel==Panel::load);
-    button({center+px(5),links,px(182),px(36)},"Field guide     G",Panel::guide,"G",view.panel==Panel::guide);
-    button({center-px(187),links+px(44),px(118),px(36)},"Settings   S",Panel::settings,"S",view.panel==Panel::settings);
-    button({center-px(59),links+px(44),px(118),px(36)},"Credits",Panel::credits,"C",view.panel==Panel::credits);
-    button({center+px(69),links+px(44),px(118),px(36)},"Quit   Esc",Local::quit);
-    label({0,links+px(98),split,px(22)},"By Justin McCormick & Will Wright   /   IBM version by Daniel Goldman",muted,13);
+    keyed({center-px(187),links,px(182),px(36)},"Load a game",Panel::load,"L",view.panel==Panel::load);
+    keyed({center+px(5),links,px(182),px(36)},"Field guide",Panel::guide,"G",view.panel==Panel::guide);
+    keyed({center-px(187),links+px(44),px(118),px(36)},"Settings",Panel::settings,"S",view.panel==Panel::settings);
+    keyed({center-px(59),links+px(44),px(118),px(36)},"Credits",Panel::credits,"C",view.panel==Panel::credits);
+    keyed({center+px(69),links+px(44),px(118),px(36)},"Quit",Local::quit,"Escape");
+    label({0,links+px(98),split,px(22)},"By Justin McCormick & Will Wright    IBM version by Daniel Goldman",muted,13);
 
     // A terrain texture, independent of the simulation or any future opening position.
     const int zoom=std::max(3,px(3));
@@ -71,8 +71,9 @@ void Builder::title_screen() {
     const int w=(area-px(10))/2;
     const int m=std::max(1,std::min(w/250,px(2)));
     const int h=std::max(63*m+px(22),px(94));
-    const int bottom=screen.h-px(42);
-    const int y=bottom-2*h-px(10);
+    const int height=px(170);
+    const int above=files.empty() ? 0 : height+px(66);
+    const int y=screen.cy()-h+(above+px(24))/2;
     auto section=[&](int top,std::string_view s) {
         label({x,top-px(32),area,px(24)},s,bone,15,Face::bold,true);
     };
@@ -104,8 +105,7 @@ void Builder::title_screen() {
     }
     if (files.empty()) return;
     const auto& entry=files.front();
-    const int height=std::min(y-px(140),std::max(px(180),h*2));
-    const Box card{x,y-px(74)-height,area,height};
+    const Box card{x,y-px(66)-height,area,height};
     section(card.y,"CONTINUE");
     box(card,panel,rule,7);
     const int scale=std::min(area/365,(height-px(24))/64);
@@ -120,6 +120,6 @@ void Builder::title_screen() {
     label({left,card.cy()-px(30),span,px(24)},fit(type,{px(15)},entry.description,span),bone,15,Face::medium,true);
     label({left,card.cy()-px(4),span,px(24)},entry.date,muted,14,Face::regular,true);
     label({left,card.cy()+px(30),span,px(30)},entry.score,bone,17,Face::voice,true);
-    button({card.right()-px(170),card.cy()-px(23),px(150),px(46)},"Continue    Enter",FileAction{FileAction::load,0},"Return",true);
+    keyed({card.right()-px(170),card.cy()-px(23),px(150),px(46)},"Continue",FileAction{FileAction::load,0},"Return",true);
 }
 } // namespace play

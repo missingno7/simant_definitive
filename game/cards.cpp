@@ -57,7 +57,7 @@ void Builder::preview(int plane,Box b,int food) {
         label(tag,stat,bone,13,Face::bold);
     } else label({b.x+px(92),b.y,b.w-px(128),b.h},stat,muted,13);
     label({b.x+px(8),b.bottom()-cap,px(86),cap},name,bone,14,Face::bold,true);
-    label({b.right()-px(34),b.bottom()-cap,px(32),cap},"F"+std::to_string(plane),muted,13);
+    keycap({b.right()-px(34),b.bottom()-cap+px(3),px(30),px(20)},"F"+std::to_string(plane));
 }
 
 void Builder::overview_card(Box b,const scene::DrawList& surface,int food) {
@@ -72,11 +72,12 @@ void Builder::overview_card(Box b,const scene::DrawList& surface,int food) {
     } else if (view.chooser==Local::find) {
         label({x,field.y,w,row},"FIND",muted,14,Face::bold);
         const K kinds[]={K::focus_player,K::focus_black_queen,K::focus_red_queen,K::focus_spider};
-        const char* names[]={"My ant    Home","Black queen","Red queen","Spider"};
+        const char* names[]={"My ant","Black queen","Red queen","Spider"};
         const auto state=progress(g);
         for (int i=0;i<4;++i) {
             const bool enabled=availability(g,{kinds[i]}).allowed() && (i!=1 || state.black_queen) && (i!=2 || state.red_queen);
-            button({x,field.y+(i+1)*row,w,row-px(1)},names[i],Command{kinds[i]},{},false,enabled);
+            if (!i && enabled) keyed({x,field.y+row,w,row-px(1)},names[i],Command{kinds[i]},"Home");
+            else button({x,field.y+(i+1)*row,w,row-px(1)},names[i],Command{kinds[i]},{},false,enabled);
         }
     } else {
         out.map=field;
@@ -132,9 +133,9 @@ void Builder::overview_card(Box b,const scene::DrawList& surface,int food) {
         legend(85,y,red,"Red ants",60);
         legend(164,y,green,"Food "+std::to_string(food),79);
     }
-    button({x,bottom,px(148),row},std::string("Scent   ")+scents[view.scent],Local::choose_scent,{},view.chooser==Local::choose_scent);
-    button({x+px(152),bottom,px(65),row},"Find",Local::find,{},view.chooser==Local::find);
-    button({x+w-px(32),bottom,px(32),row},"-",Local::fold_map);
+    if (introduced(27)) button({x,bottom,px(148),row},std::string("Scent   ")+scents[view.scent],Local::choose_scent,{},view.chooser==Local::choose_scent);
+    button({x+px(152),bottom,px(65),row},"Find",Local::find,{},view.chooser==Local::find,true,Icon::chevron);
+    button({x+w-px(32),bottom,px(32),row},"",Local::fold_map,{},false,true,Icon::minus);
 }
 
 void Builder::markers(const scene::DrawList& surface) {
@@ -173,7 +174,9 @@ void Builder::markers(const scene::DrawList& surface) {
         if (overlaps(you,target) || overlaps(out.overview,target) || overlaps(out.previews,target) ||
             overlaps(last,target) || overlaps(out.menu,target)) return;
         box(target,rgb(0x14110e,238),rule,6).action=action;
-        label(target,(horizontal ? dx<0 ? "<   " : ">   " : dy<0 ? "^   " : "v   ")+text,color,14,Face::bold);
+        icon({target.x,target.y,px(26),target.h},horizontal ? dx<0 ? Icon::left : Icon::right :
+             dy<0 ? Icon::up : Icon::down,color);
+        label({target.x+px(26),target.y,target.w-px(26),target.h},text,color,14,Face::bold);
         last=target;
     };
     if (plane==1) {
@@ -184,7 +187,7 @@ void Builder::markers(const scene::DrawList& surface) {
             const int d=std::abs(e.at.x.raw()-from_x)+std::abs(e.at.y.raw()-from_y);
             if (d<closest) { closest=d; nest=&e; }
         }
-        if (nest) pointer(nest->at.x.raw(),nest->at.y.raw(),"Red nest",red,
+        if (nest && introduced(51)) pointer(nest->at.x.raw(),nest->at.y.raw(),"Red nest",red,
                           Select{Select::locate,nest->at.y.raw()*128+nest->at.x.raw()});
         for (const auto& e:surface)
             if (e.actor && e.actor->species==scene::Species::spider)
@@ -241,21 +244,25 @@ void Builder::cards() {
     const int height=cap+(view.previews ? 16*zoom*(px(tight ? 80 : 112)/(16*zoom))+2 : 0);
     int y=out.world.y+px(12);
     const int top=y;
+    if (!introduced(10)) return;
     const auto& surface=session.plane_scene(1);
-    if (out.dock.w && tight) { markers(surface); return; }
+    if (out.dock.w) { markers(surface); return; }
     const int food=static_cast<int>(std::ranges::count_if(surface,[](const auto& e){ return e.ground && e.ground->food; }));
-    for (int plane=1;plane<=3;++plane) {
-        if (plane==logical_view(g).plane.raw()) continue;
-        preview(plane,{edge-width,y,width,height},food);
-        y+=height+gap;
+    if (introduced(20)) {
+        for (int plane=1;plane<=3;++plane) {
+            if (plane==3 && !introduced(51)) continue;
+            if (plane==logical_view(g).plane.raw()) continue;
+            preview(plane,{edge-width,y,width,height},food);
+            y+=height+gap;
+        }
+        button({edge-width,y,width,cap},"Previews",Local::fold_previews,{},false,true,view.previews ? Icon::minus : Icon::plus);
+        out.previews={edge-width,top,width,y+cap-top};
     }
-    button({edge-width,y,width,cap},view.previews ? "-   Previews" : "+   Previews",Local::fold_previews);
-    out.previews={edge-width,top,width,y+cap-top};
     const int w=view.overview ? px(268) : px(152);
     const int h=view.overview ? px(214) : px(28);
     out.overview={edge-w,out.world.bottom()-px(12)-h,w,h};
     if (view.overview) overview_card(out.overview,surface,food);
-    else button(out.overview,"+   Overview map",Local::fold_map);
+    else button(out.overview,"Overview map",Local::fold_map,{},false,true,Icon::plus);
     markers(surface);
 }
 } // namespace play

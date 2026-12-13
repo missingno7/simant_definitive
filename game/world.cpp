@@ -29,7 +29,31 @@ void icon(Draw& d, const Item& i, const Layout& l) {
     auto bar=[&](int a,int t,int w,int h,int stroke=0) {
         d.rect({x+px(a),y+px(t),px(w),px(h)},ink,0,px(stroke));
     };
+    auto line=[&](int a,int t,int u,int v) {
+        const int steps=std::max(std::abs(px(u-a)),std::abs(px(v-t)));
+        const int pen=px(2);
+        for (int j=0;j<=steps;++j)
+            d.rect({x+px(a)+(px(u)-px(a))*j/steps-pen/2,
+                    y+px(t)+(px(v)-px(t))*j/steps-pen/2,pen,pen},ink);
+    };
     switch (i.icon) {
+    case Icon::check: line(3,8,7,12); line(7,12,14,4); break;
+    case Icon::close: line(3,3,13,13); line(13,3,3,13); break;
+    case Icon::plus: bar(7,2,2,12); [[fallthrough]];
+    case Icon::minus: bar(2,7,12,2); break;
+    case Icon::chevron: line(3,6,8,11); line(8,11,13,6); break;
+    case Icon::left: case Icon::right: {
+        const int end=i.icon==Icon::left ? 2 : 14;
+        bar(2,7,12,2);
+        line(8,2,end,8); line(8,14,end,8);
+        break;
+    }
+    case Icon::up: case Icon::down: {
+        const int end=i.icon==Icon::up ? 2 : 14;
+        bar(7,2,2,12);
+        line(2,8,8,end); line(14,8,8,end);
+        break;
+    }
     case Icon::sprite: case Icon::none: break;
     case Icon::brackets:
         if (l.world.contains(b)) brackets(d,b,px(3),ink,true);
@@ -40,10 +64,12 @@ void icon(Draw& d, const Item& i, const Layout& l) {
     case Icon::records: bar(1,8,3,7); bar(6,5,3,10); bar(11,1,3,14); break;
     case Icon::messages: bar(1,1,14,11,1); bar(4,4,8,1); bar(4,7,6,1); bar(3,12,2,3); break;
     case Icon::guide: bar(0,2,8,12,1); bar(7,2,8,12,1); break;
-    case Icon::sound:
+    case Icon::silent: case Icon::sound:
         bar(0,6,4,5);
         for (int k=0;k<5;++k) bar(3+k,6-k,1,5+2*k);
-        bar(10,6,2,5); bar(14,4,1,9); break;
+        if (i.icon==Icon::silent) { line(10,6,15,11); line(15,6,10,11); }
+        else { bar(10,6,2,5); bar(14,4,1,9); }
+        break;
     case Icon::mouse:
         d.rect({x+px(2),y-px(1),px(13),px(18)},ink,px(6),px(1));
         bar(3,6,11,1);
@@ -75,15 +101,15 @@ scene::DrawList local(const Game& g, i16 plane, int x, int y, int w, int h) {
 void landscape(Layers& frame, const Layout& l, const Game& g, const render::Renderer& renderer, Draw& hud) {
     const auto v=logical_view(g);
     if (l.yard) {
-        const int k=std::max(1,l.world.h/226);
-        const int w=std::max(513,(l.world.w+k-1)/k), h=(l.world.h+k-1)/k;
-        frame.zoom=k;
-        frame.world=Image(w,h,rgb(0x2a2210));
-        frame.x=(l.world.w-w*k)/2;
-        frame.y=l.world.y;
-        auto yard=scene::yard_overview(g,v.yard_mode);
+        frame.zoom=l.yard_scale;
+        frame.world=Image(513,226,rgb(0x14110e));
+        frame.x=l.yard_art.x;
+        frame.y=l.yard_art.y;
+        auto mode=v.yard_mode;
+        if (l.modal) mode=0;
+        auto yard=scene::yard_overview(g,mode);
         std::erase_if(yard.entries,[](const scene::Entry& e) { return e.layer==scene::Layer::ribbon || e.layer==scene::Layer::balloon; });
-        renderer.draw(frame.world.canvas(),yard.entries,{render::Space::yard,(w-513)/2,(h-226)/2});
+        renderer.draw(frame.world.canvas(),yard.entries,{render::Space::yard});
         return;
     }
     const int size=16*l.zoom;
@@ -125,17 +151,25 @@ Layers draw(const Assets& assets, const Session& session, const Layout& l) {
     Layers frame{Image(1,1),Image(l.screen.w,l.screen.h),l.world,0,0,l.zoom};
     Draw d(frame.overlay.canvas());
     auto hud=d.clipped(l.world);
+    if (l.yard) {
+        const auto a=l.yard_art;
+        const auto bg=rgb(0x14110e);
+        hud.rect({0,l.world.y,l.world.w,a.y-l.world.y},bg);
+        hud.rect({0,a.bottom(),l.world.w,l.world.bottom()-a.bottom()},bg);
+        hud.rect({0,a.y,a.x,a.h},bg);
+        hud.rect({a.right(),a.y,l.world.right()-a.right(),a.h},bg);
+    }
     if (!l.title) landscape(frame,l,session.game(),assets.renderer,hud);
     const int fade=l.px(16);
     hud.gradient({0,l.world.y,l.world.w,fade},rgb(0,75),clear);
     hud.gradient({0,l.world.bottom()-fade,l.world.w,fade},clear,rgb(0,75));
     if (l.danger.a) {
         auto color=l.danger;
-        color.a=122;
+        color.a=205;
         auto edge=l.world;
         edge.w=l.right_edge();
-        hud.rect(edge,color,0,l.px(4));
-        color.a=82;
+        hud.rect(edge,color,0,l.px(6));
+        color.a=112;
         hud.gradient({0,edge.y,edge.w,l.px(38)},color,clear);
         hud.gradient({0,edge.bottom()-l.px(38),edge.w,l.px(38)},clear,color);
     }
@@ -162,6 +196,13 @@ Layers draw(const Assets& assets, const Session& session, const Layout& l) {
     for (const auto& item:l.items) paint(d,item);
     auto clipped=d.clipped(l.viewport);
     for (const auto& item:l.body) paint(clipped,item);
+    if (l.limit) {
+        const int h=l.px(22);
+        const auto vp=l.viewport;
+        const auto shade=rgb(0x1f1b16);
+        if (l.offset) clipped.gradient({vp.x,vp.y,vp.w,h},shade,clear);
+        if (l.offset<l.limit) clipped.gradient({vp.x,vp.bottom()-h,vp.w,h},clear,shade);
+    }
     portrait(d,l,session.game(),assets.renderer);
     return frame;
 }

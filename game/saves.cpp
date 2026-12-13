@@ -144,10 +144,10 @@ void Session::save_as(std::string name,int index) {
     entry.name=std::move(name);
     const auto& g=game();
     const auto state=progress(g);
-    entry.description=state.name.text+"   /   Black "+std::to_string(colony_status(g,Side::black).adults.raw())+
+    entry.description=state.name.text+"    Black "+std::to_string(colony_status(g,Side::black).adults.raw())+
                       "   Red "+std::to_string(colony_status(g,Side::red).adults.raw());
     const auto rating=standing(g);
-    entry.score=rating.show_score ? rating.rating.text+"   /   "+std::to_string(rating.score.total.raw()) : "No score";
+    entry.score=rating.show_score ? rating.rating.text+"    "+std::to_string(rating.score.total.raw()) : "No score";
     auto& thumb=entry.thumbnail.emplace(96,64);
     const auto player=player_status(g);
     const auto v=logical_view(g);
@@ -170,7 +170,7 @@ void Session::save_as(std::string name,int index) {
     planes={};
 }
 
-void Session::replace_game(int index,bool load_file) {
+void Session::replace_game(int index,bool load_file,bool answered) {
     // LoadGame can modify its recipient before detecting a short file.
     // Keep the live game and its notifications intact on failure.
     auto next=std::make_unique<Game>(game());
@@ -184,6 +184,7 @@ void Session::replace_game(int index,bool load_file) {
             buffer=archive.read(index);
             cmd=Command{K::load};
             cmd.file_select=true;
+            cmd.prompt_answered=answered;
             cmd.buffer=&buffer;
         }
         cmd.startup=startup;
@@ -191,6 +192,7 @@ void Session::replace_game(int index,bool load_file) {
         if (end_chooser) finish_pass(*next);
         end_chooser=false;
         conclusion.reset();
+        bulletin.reset();
         readings.clear();
         startup.reset();
         *storage=std::move(*next);

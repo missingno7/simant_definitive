@@ -8,6 +8,20 @@ using namespace simant;
 void apply_file(Session& session,View& v,FileAction action) {
     using F=FileAction;
     v.feedback.clear();
+    if (action.kind!=F::save && action.kind!=F::scale && action.kind!=F::zoom) {
+        v.load_after_save.clear();
+        v.quit_after_save=false;
+    }
+    auto replace=[&](FileAction target,bool answered) {
+        session.replace_game(target.index,target.kind==F::load,answered);
+        const auto current=option_flags(session.game());
+        for (std::size_t i=0;i<current.size();++i)
+            if (v.options[i] && *v.options[i]!=current[i]) session.issue({K::option_toggle,i16::wrap(static_cast<int>(i))});
+        const auto scale=v.interface_scale;
+        v=View{v.width,v.height,v.display_scale,v.zoom};
+        v.interface_scale=scale;
+        if (progress(session.game()).paused) v.panel=Panel::pause;
+    };
     try {
         switch (action.kind) {
         case F::name:
@@ -21,6 +35,15 @@ void apply_file(Session& session,View& v,FileAction action) {
                 apply_file(session,v,{F::confirm});
                 return;
             }
+            if (action.kind==F::load && session.respond && progress(session.game()).dirty) {
+                const auto decision=session.ask_to_save(false);
+                v.pending={};
+                if (decision==Answer::save) {
+                    apply_file(session,v,{F::name});
+                    v.load_after_save=session.archive.entries.at(static_cast<std::size_t>(action.index)).file;
+                } else if (decision==Answer::discard) replace(action,true);
+                return;
+            }
             [[fallthrough]];
         case F::replace: case F::choose_mode:
             v.pending=action;
@@ -31,21 +54,23 @@ void apply_file(Session& session,View& v,FileAction action) {
         case F::save:
             session.save_as(v.name);
             v.feedback="Saved "+v.name;
+            v.quit=v.quit_after_save;
+            v.pending={};
+            if (!v.load_after_save.empty()) {
+                // A new save can reorder the list. Retain the requested path.
+                const auto& files=session.archive.entries;
+                const auto file=std::ranges::find(files,v.load_after_save,&SaveEntry::file);
+                v.load_after_save.clear();
+                if (file==files.end()) throw Fault("The game selected for loading has disappeared");
+                replace({F::load,static_cast<int>(file-files.begin())},true);
+            }
             break;
         case F::confirm:
             if (v.pending.kind==F::replace) {
                 session.save_as({},v.pending.index);
                 v.feedback="Save replaced";
             } else if (v.pending.kind==F::start || v.pending.kind==F::load) {
-                session.replace_game(v.pending.index,v.pending.kind==F::load);
-                const auto current=option_flags(session.game());
-                for (std::size_t i=0;i<current.size();++i)
-                    if (v.options[i] && *v.options[i]!=current[i]) session.issue({K::option_toggle,i16::wrap(static_cast<int>(i))});
-                const auto scale=v.interface_scale;
-                const auto zoom=v.zoom;
-                v=View{v.width,v.height,v.display_scale,zoom};
-                v.interface_scale=scale;
-                if (progress(session.game()).paused) v.panel=Panel::pause;
+                replace(v.pending,false);
             }
             break;
         case F::cancel: break;
@@ -116,7 +141,8 @@ int Builder::pause_page(Box page) {
         } else {
             const Box row{x,y,w,px(48)};
             box(row,raised,rule,5).action=F{F::name};
-            label({x+px(16),y,w-px(126),px(48)},"+    Save as a new game",bone,16,Face::bold,true);
+            icon({x+px(10),y,px(24),px(48)},Icon::plus,bone);
+            label({x+px(40),y,w-px(150),px(48)},"Save as a new game",bone,16,Face::bold,true);
             button({right-px(98),y+px(9),px(86),px(30)},"Save",F{F::name});
         }
         y+=px(56);
@@ -194,20 +220,27 @@ int Builder::settings(Box page) {
     }
     y+=px(12);
     heading("KEYS");
-    const char* keys[][2]={{"Left click","Use the highlighted action"},{"Right click","Pin the pointer menu"},
+    return keys({x,y,w,0});
+}
+
+int Builder::keys(Box area) {
+    const char* bindings[][2]={{"Left click","Use the first action"},{"Right click","Pin the pointer menu"},
+        {"Shift F1","What is this?"},{"Esc","Close or cancel"},
         {"Home","Find your ant"},{"Arrows","Scroll the world"},{"Wheel","Scroll a panel or zoom"},
-        {"F1 / F2 / F3","Surface / black / red nest"},{"F4","Yard in a Full Game"},{"1 / 2","Recruit 5 or 10 ants"},
-        {"Shift 2","Recruit all"},{"3 / 4","Release half or all"},{"A","Toggle alarm scent"},{"X","Exchange lives"},
-        {"Tab","Colony"},{"R","Records"},{"L","Messages"},{"G / 0","Guide / castes"},{"M","Sound"},
-        {"P","Pause or resume"},{"Esc","Close or cancel"},{"F11","Fullscreen"}};
+        {"F1","Surface"},{"F2","Black nest"},{"F3","Red nest"},{"F4","Yard in a Full Game"},
+        {"1","Recruit five ants"},{"2","Recruit ten ants"},{"Shift 2","Recruit all"},
+        {"3","Release half"},{"4","Release all"},{"A","Toggle alarm scent"},{"X","Exchange lives"},
+        {"Tab","Colony"},{"R","Records"},{"L","Messages"},{"G","Guide"},{"0","Castes"},{"M","Sound"},
+        {"P","Pause or resume"},{"S","Cycle scent layers"},{"F11","Fullscreen"}};
+    const int span=(area.w-px(12))/2;
     int j=0;
-    for (const auto& row:keys) {
-        const int left=x+j%2*(span+px(12)), top=y+j/2*px(30);
-        box({left,top,px(82),px(24)},night,rule,4);
-        label({left,top,px(82),px(24)},row[0],muted,13,Face::bold);
-        label({left+px(90),top,span-px(90),px(24)},row[1],bone,14,Face::regular,true);
+    for (const auto& row:bindings) {
+        const int left=area.x+j%2*(span+px(12)), top=area.y+j/2*px(30);
+        keycap({left,top,px(80),px(24)},row[0]);
+        label({left+px(88),top,span-px(88),px(24)},row[1],bone,14,Face::regular,true);
         ++j;
     }
-    return y+px(300);
+    return paragraph({area.x,area.y+(j+1)/2*px(30)+px(8),area.w,0},
+        "Outside the pointer menu, right-click to turn on What is this? Then click a control or an object to look it up in the Guide.",15);
 }
 } // namespace play

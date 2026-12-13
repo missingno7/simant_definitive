@@ -117,7 +117,7 @@ int Builder::guide_page(Box page) {
         try {
             art=&std::get<resources::Picture>(renderer.ui(2,id));
         } catch (const resources::Error& error) {
-            label({x,y,w,px(24)},std::string("Missing illustration  /  ")+error.what(),muted,13,Face::regular,true);
+            label({x,y,w,px(24)},std::string("Missing illustration   ")+error.what(),muted,13,Face::regular,true);
             y+=px(28);
             continue;
         }
@@ -138,10 +138,7 @@ int Builder::guide_page(Box page) {
         y+=h+px(13);
     }
     if (view.article==174) {
-        y=paragraph({x,y,w,0},"Home finds your ant. F1, F2 and F3 switch planes. F4 opens the Yard in a Full Game. "
-            "Use the arrow keys to scroll and the wheel to zoom. Right-click to keep the pointer menu open. "
-            "Press 1 or 2 to recruit five or ten ants, Shift 2 for all. Press 3 or 4 to release half or all. "
-            "A toggles alarm scent. X exchanges lives. Tab opens Colony, R Records, L Messages and G the Guide. P pauses.",16)+px(12);
+        y=keys({x,y,w,0})+px(12);
     } else for (const auto& p:card.paragraphs)
         y=paragraph({x,y,w,0},p.text,16,&card)+px(12);
     if (!out.title && (view.article==139 || view.article==146)) {
@@ -170,7 +167,7 @@ int Builder::guide_page(Box page) {
             })) entries.push_back({term(link.definition->text),{Select::definition,id}});
     }
     if (!entries.empty()) {
-        label({x,y,w,px(24)},"READ NEXT  /  DEFINITIONS",muted,14,Face::bold,true);
+        label({x,y,w,px(24)},"RELATED READING AND DEFINITIONS",muted,14,Face::bold,true);
         y+=px(30);
         links(entries,2);
     }

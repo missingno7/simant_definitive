@@ -9,10 +9,15 @@
 
 #include <ft2build.h>
 #include FT_FREETYPE_H
+#include FT_TRUETYPE_TABLES_H
 #include FT_MULTIPLE_MASTERS_H
 
 namespace play {
 namespace {
+Font readable(Font font) {
+    if (font.face==Face::voice && font.pixels<16) font.face=Face::medium;
+    return font;
+}
 struct Glyph {
     int left, top, advance, width, height;
     std::vector<unsigned char> ink;
@@ -108,13 +113,19 @@ Type::Type() : impl(std::make_unique<Impl>()) {
 Type::~Type() = default;
 
 int Type::width(Font font, std::string_view text) {
-    auto line = impl->shape(font,text);
+    auto line = impl->shape(readable(font),text);
     return line.right-line.left;
 }
 
 Mask Type::raster(Font font, std::string_view text) {
+    font=readable(font);
     const auto line = impl->shape(font,text);
-    Mask mask{line.right-line.left,line.top+line.bottom,{}};
+    const auto face=impl->faces.at(static_cast<unsigned>(font.face));
+    const auto* table=static_cast<const TT_OS2*>(FT_Get_Sfnt_Table(face,ft_sfnt_os2));
+    if (!table || table->version<2 || table->sCapHeight<=0)
+        throw std::runtime_error("Missing font cap height");
+    const int cap=(table->sCapHeight*font.pixels+face->units_per_EM/2)/face->units_per_EM;
+    Mask mask{line.right-line.left,line.top+line.bottom,line.top,cap,{}};
     mask.alpha.resize(static_cast<std::size_t>(mask.width*mask.height));
     for (auto [x,g] : line.glyphs) {
         auto src = g->ink.begin();

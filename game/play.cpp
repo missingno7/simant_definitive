@@ -54,12 +54,75 @@ Session::Session(const Assets& assets, int mode, unsigned seed)
 }
 
 u16 Session::notice(const Request& r) {
-    if (r.kind==RequestKind::victory || r.kind==RequestKind::defeat) conclusion=r;
-    return r.ticks;
+    return animation(r,{});
 }
-Command Session::relocate(const Game&, const Request&) {
-    throw Fault("Mandatory relocation requires the Property panel");
+
+u16 Session::animation(const Request& r,const Progress& advance) {
+    using R=RequestKind;
+    const auto now=simant::progress(game()).logical_ticks;
+    if (r.kind==R::victory || r.kind==R::defeat) {
+        conclusion=r;
+        if (respond) return 0;
+        return r.ticks;
+    }
+    const auto lesson=tutorial(game());
+    if (r.kind==R::lesson && lesson && lesson->number!=1 && lesson->number!=56) {
+        // On live input, leave time to read an automatic step. Action
+        // instructions stay in the dock until the core advances the lesson.
+        if (!respond) return r.ticks;
+        if (lesson->goal==LessonGoal::advance) return std::min(r.ticks,u16{72});
+        return 0;
+    }
+    if (r.kind==R::lesson || r.kind==R::death || r.kind==R::rebirth || r.kind==R::payoff) {
+        if (!respond) return r.ticks;
+        const auto answer=respond(r,advance);
+        if (r.meaning(answer)!=Answer::proceed) throw Fault("Expected a picture dismissal");
+        return std::min(answer.elapsed,r.ticks);
+    }
+    if (r.kind!=R::relocation_required) {
+        const auto p=player_status(game());
+        bulletin=r;
+        posted_at=now;
+        if (bulletin->content.text.empty()) {
+            switch (r.kind) {
+            case R::eating: bulletin->content.text="Your ant is eating."; break;
+            case R::antlion: bulletin->content.text="Ant lion encounter"; break;
+            case R::spider: bulletin->content.text="Spider encounter"; break;
+            default: throw Fault("Missing picture notice text");
+            }
+        }
+        if (r.kind!=R::eating || log.empty() || log.back().content.text!=bulletin->content.text ||
+            now-log.back().tick>30) {
+            const bool yard=r.kind==R::red_eliminated || r.kind==R::eviction || !p.plane;
+            log.push_back({bulletin->content,{yard ? Anchor::Kind::yard : Anchor::Kind::cell,p.plane,p.x,p.y},now});
+        }
+    }
+    if (!respond) return r.ticks;
+    return 0;
 }
+
+const Request* Session::ambient() const {
+    if (!bulletin || simant::progress(game()).logical_ticks-posted_at>=90) return nullptr;
+    return &*bulletin;
+}
+
+Command Session::relocate(const Game&, const Request& r) {
+    if (!respond) throw Fault("Relocation requires a black colony selection");
+    const auto answer=respond(r,{});
+    if (r.meaning(answer)!=Answer::patch) throw Fault("Expected a black colony selection");
+    return answer;
+}
+
+Answer Session::ask_to_save(bool quitting) {
+    if (!respond) throw Fault("Save decision requires a response");
+    const auto request=confirm_changes(*storage,quitting);
+    if (!request) return Answer::discard;
+    const auto answer=respond(*request,{});
+    const auto meaning=request->meaning(answer);
+    issue(answer);
+    return meaning;
+}
+
 void Session::posted(const Notification& n) {
     if (n.content.ref.topic==Topic::advice) advice=n;
     // A warning may be refreshed every simulation pass while it remains
@@ -97,6 +160,11 @@ void Session::issue(Command c) {
         end_chooser=true;
         return;
     }
+    if (c.kind==K::return_patch) {
+        submit(g,c);
+        submit(g,{K::open_view,0,0,Window::edit});
+        return;
+    }
     if (c.kind>=K::behavior_automatic && c.kind<=K::caste_display_toggle) {
         const auto window=c.kind<K::caste_automatic ? Window::behavior : Window::caste;
         const auto open=logical_view(g).open_views;
@@ -114,7 +182,7 @@ void Session::issue(Command c) {
         const auto open=logical_view(g).open_views;
         if (open.empty() || open.front()!=Window::edit) submit(g,{K::open_view,0,0,Window::edit});
     }
-    if (c.plane) {
+    if (c.plane && c.kind!=K::center_tile) {
         auto allowed=availability(g,c,TargetView::after_scroll);
         if (!allowed.allowed()) throw Fault(std::string(allowed.reason));
         const auto v=logical_view(g);

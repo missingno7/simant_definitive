@@ -73,7 +73,7 @@ void Draw::shadow(Box b, int radius, int spread) {
 }
 
 void Draw::text(Box b, const Mask& mask, Pixel ink) {
-    const int left=b.cx()-mask.width/2, top=b.cy()-mask.height/2;
+    const int left=b.cx()-mask.width/2, top=mask.top(b.cy());
     auto src = mask.alpha.begin();
     for (int y=top; y<top+mask.height; ++y)
         for (int x=left; x<left+mask.width; ++x,++src)

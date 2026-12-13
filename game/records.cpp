@@ -72,7 +72,7 @@ int Builder::records_page(Box page) {
     std::vector<HistorySeries> selected;
     const int n=history_series(g,Series::black_population).count.raw();
     out.samples=n;
-    label({x,y,w,px(22)},n ? "HISTORY  /  LAST "+std::to_string(n)+" READINGS" : "HISTORY",muted,14,Face::bold,true);
+    label({x,y,w,px(22)},n ? "HISTORY    LAST "+std::to_string(n)+" READINGS" : "HISTORY",muted,14,Face::bold,true);
     auto swatch=[&](int left,int top,int i) {
         const int run=px(dash[i] ? dash[i] : 20);
         for (int j=0;j<px(20);j+=run+px(3))
@@ -88,7 +88,7 @@ int Builder::records_page(Box page) {
         const auto color=active(i) ? bone : muted;
         box(chip,chip.contains(view.mouse_x,view.mouse_y+view.scroll) ? rgb(0x453c31) : active(i) ? raised : panel,rule,4).action=Select{Select::series,i};
         box({left+px(6),y+px(6),px(14),px(14)},active(i) ? bone : night,muted,2);
-        if (active(i)) label({left+px(6),y+px(4),px(14),px(18)},"x",night,13,Face::bold);
+        if (active(i)) icon({left+px(6),y+px(4),px(14),px(18)},Icon::check,night);
         swatch(left+px(26),chip.cy(),i);
         label({left+px(51),y,span-px(54),chip.h},names[static_cast<int>(line.series)],color,14,Face::medium,true);
         if (active(i)) selected.push_back(std::move(line));
@@ -177,8 +177,8 @@ void Builder::result_screen() {
     const auto picture=static_cast<resources::SignedWord>(victory ? 16200 : 9100);
     const auto& source=std::get<resources::Picture>(renderer.ui(2,picture)).image;
     const auto screen=out.screen;
-    const int width=std::min(screen.w-px(68),px(1680));
-    const int height=std::min(screen.h-px(50),px(870));
+    const int width=std::min(screen.w-px(68),px(1472));
+    const int height=std::min(screen.h-px(50),px(664));
     const Box card{screen.cx()-width/2,screen.cy()-height/2,width,height};
     box(screen,night);
     box(card,panel,rule,10);
@@ -198,7 +198,7 @@ void Builder::result_screen() {
     }
     paragraph({left.x+px(28),illustration.box.bottom()+px(18),left.w-px(56),0},session.outcome().content.text,17);
     int y=card.cy()-px(300);
-    label({x,y,w,px(25)},state.name.text+(victory ? "   /   VICTORY" : "   /   DEFEAT"),
+    label({x,y,w,px(25)},state.name.text+(victory ? "    VICTORY" : "    DEFEAT"),
           victory ? amber : red,18,Face::bold,true);
     y=score_block({x,y+px(43),w,0})+px(22);
     const std::vector<HistorySeries> lines{
@@ -207,7 +207,7 @@ void Builder::result_screen() {
         history_series(g,Series::black_eaten)};
     const int n=lines.front().count.raw();
     if (n) {
-        label({x,y,w,px(22)},"HISTORY  /  LAST "+std::to_string(n)+" READINGS",muted,14,Face::bold,true);
+        label({x,y,w,px(22)},"HISTORY    LAST "+std::to_string(n)+" READINGS",muted,14,Face::bold,true);
         chart({x+px(48),y+px(37),w-px(56),px(100)},lines,false,n-1);
         for (int i=0;i<3;++i) {
             const int id=static_cast<int>(lines[static_cast<std::size_t>(i)].series);
@@ -219,7 +219,7 @@ void Builder::result_screen() {
         }
     } else label({x,y,w,px(40)},"No history readings in this patch.",muted,16,Face::voice,true);
     y=card.cy()+px(254);
-    button({x,y,px(192),px(42)},"Play again    Enter",Local::again,"Return",true);
-    button({x+px(204),y,px(236),px(42)},"Choose another game",Local::choose,"Escape");
+    keyed({x,y,px(192),px(42)},"Play again",Local::again,"Return",true);
+    keyed({x+px(204),y,px(236),px(42)},"Choose another game",Local::choose,"Escape");
 }
 } // namespace play

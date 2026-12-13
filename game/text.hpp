@@ -11,7 +11,9 @@ struct Font {
     Face face = Face::medium;
 };
 struct Mask {
-    int width{}, height{};
+    int width{}, height{}, ascent{}, cap_height{};
+    int baseline(int center) const { return center+cap_height/2; }
+    int top(int center) const { return baseline(center)-ascent; }
     std::vector<unsigned char> alpha;
 };
 

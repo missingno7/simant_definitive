@@ -27,7 +27,7 @@ int Builder::messages_page(Box page) {
     const int n=b.count.raw();
     Box plot{};
     if (n>1) {
-        label({x,y,w,px(22)},"POPULATION  /  LAST "+std::to_string(n)+" READINGS",muted,14,Face::bold,true);
+        label({x,y,w,px(22)},"POPULATION    LAST "+std::to_string(n)+" READINGS",muted,14,Face::bold,true);
         label({page.right()-px(164),y,px(80),px(22)},"Black",bone,14,Face::bold);
         label({page.right()-px(80),y,px(80),px(22)},"Red",red,14,Face::bold);
         y+=px(28);
@@ -94,7 +94,7 @@ int Builder::messages_page(Box page) {
         box({x+px(45),y+header/2-px(5),px(10),px(10)},colony ? night : accent,accent,5);
         label({x+px(62),y,px(62),header},who,accent,14,Face::bold,true);
         label({x+px(126),y,span,split==text.npos ? header : px(36)},text.substr(0,split),accent,16,Face::voice,true);
-        if (split!=text.npos) label({x+px(126),y+px(24),span,px(28)},text.substr(split+1),accent,16,Face::voice,true);
+        if (split!=text.npos) label({x+px(126),y+px(24),span,px(28)},fit(type,{px(16),Face::voice},text.substr(split+1),span),accent,16,Face::voice,true);
         label({page.right()-px(64),y,px(62),header},since(tick,message.tick),muted,13);
         if (selected) {
             const int top=y+header;

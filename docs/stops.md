@@ -63,10 +63,10 @@ Includes malformed state, missing resources or call inputs, and commands outside
 | [core/src/new_game.cpp:178](../core/src/new_game.cpp#L178) | `edit_changed` | `"win_EditChanged: missing Edit object extent"` |
 | [core/src/new_game.cpp:207](../core/src/new_game.cpp#L207) | `prepare_new_game` | `"NewGame: unsupported scenario"` |
 | [core/src/observe.cpp:166](../core/src/observe.cpp#L166) | `inspect_cell` | `"Cell outside the requested world plane"` |
-| [core/src/observe.cpp:300](../core/src/observe.cpp#L300) | `information_card` | `"Missing encyclopedia content"` |
-| [core/src/observe.cpp:305](../core/src/observe.cpp#L305) | `information_card::card` | `"Missing encyclopedia card " + std::to_string(id.raw())` |
-| [core/src/observe.cpp:311](../core/src/observe.cpp#L311) | `information_card::paragraph` | `"Missing encyclopedia text " + std::to_string(id.raw())` |
-| [core/src/observe.cpp:354](../core/src/observe.cpp#L354) | `information_cards` | `"Missing encyclopedia content"` |
+| [core/src/observe.cpp:308](../core/src/observe.cpp#L308) | `information_card` | `"Missing encyclopedia content"` |
+| [core/src/observe.cpp:313](../core/src/observe.cpp#L313) | `information_card::card` | `"Missing encyclopedia card " + std::to_string(id.raw())` |
+| [core/src/observe.cpp:319](../core/src/observe.cpp#L319) | `information_card::paragraph` | `"Missing encyclopedia text " + std::to_string(id.raw())` |
+| [core/src/observe.cpp:362](../core/src/observe.cpp#L362) | `information_cards` | `"Missing encyclopedia content"` |
 | [core/src/persistence.cpp:112](../core/src/persistence.cpp#L112) | `width` | `"SaveRec: unknown binding type"` |
 | [core/src/persistence.cpp:157](../core/src/persistence.cpp#L157) | `rebuild` | `std::string("DoLoadInitializations: ListIndex") + list` |
 | [core/src/persistence.cpp:166](../core/src/persistence.cpp#L166) | `rebuild` | `std::string("DoLoadInitializations: ") + list + (bad_x ? "listX[" : "listY[") + std::to_string(i.raw()) + "]"` |

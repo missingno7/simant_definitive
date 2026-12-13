@@ -1,5 +1,6 @@
 #include "check.hpp"
 #include "play.hpp"
+#include "sound.hpp"
 #include "simant/catalogue.hpp"
 #include "simant/oracle/snapshot.hpp"
 
@@ -29,7 +30,7 @@ void bounds(const Layout& l) {
         CHECK(l.screen.contains(i.box));
         CHECK(i.box.w>0 && i.box.h>0);
         if (!i.label.width) continue;
-        const Box ink{i.box.cx()-i.label.width/2,i.box.cy()-i.label.height/2,i.label.width,i.label.height};
+        const Box ink{i.box.cx()-i.label.width/2,i.label.top(i.box.cy()),i.label.width,i.label.height};
         CHECK(i.box.contains(ink));
         if (l.world.contains(ink)) continue;
         CHECK(l.top.contains(ink) || l.strip.contains(ink));
@@ -37,6 +38,287 @@ void bounds(const Layout& l) {
         text.push_back(ink);
     }
     if (l.menu.w) CHECK(l.world.contains(l.menu));
+}
+
+void sound(const Assets& assets,const std::filesystem::path& dir) {
+    using namespace simant;
+    const audio::Bank bank(resources::read_database(dir,"SOUND"));
+    Session live(assets,1,12345),silent(assets,1,12345),reference(assets,1,12345),muted(assets,1,12345);
+    Sound output(&bank),absent(nullptr);
+    auto controls=sizes[0];
+    audio::Mixer mixer(bank);
+    u32 tick{};
+    bool heard=false,effect=false,music=false;
+    for (unsigned pass=0;pass<72;++pass) {
+        for (auto* s:{&live,&silent,&reference,&muted}) {
+            if (pass==1) s->issue({K::speed,3});
+            if (pass==2 || pass==20) s->issue({K::option_toggle,1});
+            if (pass==3 || pass==18) s->issue({K::option_toggle,2});
+            if (pass==4 || pass==22) s->issue({K::focus_player,1});
+            // Exercise the actual play-screen mute across entire passes.
+            // Restore the saved option words before comparing snapshots.
+            const bool mute=s==&muted && pass>=24;
+            if (mute) apply_action(*s,controls,Layout{},Local::sound);
+            if (pass) CHECK(s->pass());
+            if (mute) apply_action(*s,controls,Layout{},Local::sound);
+        }
+        resources::Bytes actual,expected;
+        output.flush(live,[&](auto pcm){ actual.insert(actual.end(),pcm.begin(),pcm.end()); },!pass);
+        absent.flush(silent);
+        CHECK(live.audio().empty() && silent.audio().empty());
+        auto requests=reference.audio();
+        if (!pass && !requests.empty()) tick=requests.front().tick;
+        auto advance=[&](u32 now) {
+            while (tick!=now) {
+                const auto pcm=mixer.render_tick();
+                if (pass) expected.insert(expected.end(),pcm.begin(),pcm.end());
+                ++tick;
+            }
+        };
+        for (auto request:requests) {
+            advance(request.tick);
+            mixer.dispatch(request);
+            if (request.kind==AudioRequest::Kind::effect) effect=true;
+            if (request.kind==AudioRequest::Kind::music) music=true;
+        }
+        advance(progress(reference.game()).logical_ticks);
+        mixer.finish_pass();
+        CHECK(actual==expected);
+        if (std::ranges::any_of(actual,[](auto sample){return sample!=128;})) heard=true;
+        absent.flush(muted);
+        const auto snapshot=oracle::snapshot(live.game(),pass);
+        CHECK(snapshot==oracle::snapshot(silent.game(),pass));
+        CHECK(snapshot==oracle::snapshot(muted.game(),pass));
+        CHECK(progress(live.game()).logical_ticks==progress(silent.game()).logical_ticks);
+    }
+    CHECK(heard && effect && music);
+}
+
+void help(const Assets& assets,Type& type) {
+    Session s(assets,1,12345);
+    const auto& g=s.game();
+    const auto state=simant::oracle::snapshot(g,0);
+    for (const auto& mapping:simant::command_catalogue()) {
+        const auto id=guide_topic(mapping.command);
+        const auto group=mapping.purpose();
+        const bool gap=group=="cheat" || group=="dialog" || group=="spider" || group=="window" ||
+            mapping.id=="session.load" || mapping.id=="session.save" || mapping.id=="session.cancel_new_game" ||
+            mapping.id=="view.about" || mapping.id=="view.focus_spider" || mapping.id=="view.map_traces_toggle" ||
+            mapping.id=="options.toggle";
+        CHECK((id==0)==gap);
+        if (id) CHECK(s.cards().contains(simant::i16::wrap(id)));
+    }
+    for (int i=0;i<=static_cast<int>(Panel::lessons);++i) {
+        const auto p=static_cast<Panel>(i);
+        const auto id=guide_topic(p);
+        CHECK((id==0)==(p==Panel::credits || p==Panel::load));
+        if (id) CHECK(s.cards().contains(simant::i16::wrap(id)));
+    }
+    for (auto v:sizes) {
+        auto l=layout(type,s,v);
+        apply_action(s,v,l,l.shortcut("Shift F1"));
+        CHECK(v.help);
+        l=layout(type,s,v);
+        const auto p=player_status(g);
+        const auto ant=l.cell(p.x.raw(),p.y.raw());
+        explain(s,v,l,ant.cx(),ant.cy());
+        CHECK(!v.help && v.panel==Panel::guide && v.article==140);
+        l=layout(type,s,v);
+        const auto toggle=std::ranges::find_if(l.items,[](const Item& item) {
+            auto a=std::get_if<Local>(&item.action);
+            return a && *a==Local::help;
+        });
+        CHECK(toggle!=l.items.end());
+        if (toggle==l.items.end()) continue;
+        apply_action(s,v,l,l.click(toggle->box.cx(),toggle->box.cy()));
+        CHECK(v.help && v.panel==Panel::closed);
+        l=layout(type,s,v);
+        const auto sound_button=std::ranges::find_if(l.items,[](const Item& item) {
+            auto a=std::get_if<Local>(&item.action);
+            return a && *a==Local::sound;
+        });
+        CHECK(sound_button!=l.items.end());
+        if (sound_button==l.items.end()) continue;
+        explain(s,v,l,sound_button->box.cx(),sound_button->box.cy());
+        CHECK(!v.help && !v.help_message.empty() && v.panel==Panel::closed);
+        apply_action(s,v,l,Panel::colony);
+        apply_action(s,v,l,Local::help);
+        l=layout(type,s,v);
+        const auto tri=l.triangles[1];
+        explain(s,v,l,tri.cx(),tri.cy());
+        CHECK(!v.help && v.article==139 && v.panel==Panel::guide);
+        apply_action(s,v,l,Local::help);
+        apply_action(s,v,l,Local::help);
+        CHECK(!v.help);
+        CHECK(simant::oracle::snapshot(g,0)==state);
+    }
+}
+
+void lessons(const Assets& assets,Type& type) {
+    Session s(assets,0,12345);
+    s.issue({K::speed,1});
+    auto view=sizes[0];
+    const auto& g=s.game();
+    int interruptions=0;
+    s.respond=[&](const simant::Request& r,const auto&) {
+        CHECK(r.kind==simant::RequestKind::lesson);
+        auto v=sizes[0];
+        v.prompt=&r;
+        const auto l=layout(type,s,v);
+        CHECK(l.modal);
+        ++interruptions;
+        return std::get<Command>(l.shortcut("Return"));
+    };
+    // Play a tutorial with ordinary inputs. Every 30 passes, repeat the
+    // current task if necessary. Only LessonDone determines progression.
+    int seen=0,start=0;
+    for (int pass=0;pass<1500 && tutorial(g);++pass) {
+        CHECK(s.pass());
+        const auto step=tutorial(g);
+        if (!step || !step->given) continue;
+        const int n=step->number.raw();
+        if (n!=seen) {
+            CHECK(n==seen+1);
+            start=pass;
+            seen=n;
+        }
+        if ((pass-start)%30) continue;
+        const auto l=layout(type,s,view);
+        CHECK(l.lesson==n && l.lesson_bar.w);
+        auto click=[&](const Action& a) { apply_action(s,view,l,a); };
+        for (const auto& item:l.items)
+            if (l.lesson_bar.contains(item.box) && std::holds_alternative<Command>(item.action))
+                click(l.click(item.box.cx(),item.box.cy()));
+        auto order=[&](K kind,int x,int y) {
+            const auto menu=target(g,x,y);
+            const auto it=std::ranges::find_if(menu.verbs,[&](const auto& verb){return verb.command.kind==kind;});
+            CHECK(it!=menu.verbs.end());
+            if (it!=menu.verbs.end()) click(it->command);
+        };
+        const auto p=player_status(g);
+        switch (n) {
+        case 3: order(K::dig,29,10); break;
+        case 4: order(K::dig,43,15); break;
+        case 5: order(K::dig,32,0); break;
+        case 7: case 26: case 27:
+            if (n==27 && !p.dropping_alarm) click(l.shortcut("A"));
+            if (!p.moving) order(K::walk,p.x.raw()+2,p.y.raw());
+            break;
+        case 9: click(Command{K::scroll,1,0}); break;
+        case 13: order(K::walk,58,14); break;
+        case 14: order(K::pick_up,58,14); break;
+        case 16: order(K::pick_up,58,13); break;
+        case 18: order(K::walk,20,32); break;
+        case 19: case 22: order(K::drop,p.x.raw(),p.y.raw()); break;
+        case 20: order(K::walk,32,0); break;
+        case 21: order(K::pick_up,22,36); break;
+        case 24: case 52: click(l.shortcut("Shift 2")); break;
+        case 30: click(l.shortcut("X")); order(K::exchange,29,35); break;
+        case 41:
+            for (const auto& item:l.body)
+                if (auto* c=std::get_if<Command>(&item.action); c && c->kind==K::behavior_preset && c->value==1)
+                    click(l.click(item.box.cx(),item.box.cy()));
+            break;
+        case 54: order(K::walk,121,32); break;
+        }
+    }
+    CHECK(seen==56 && interruptions==2 && !tutorial(g));
+    for (auto v:sizes) {
+        auto l=layout(type,s,v);
+        CHECK(l.lesson==57 && l.lesson_bar.w);
+        apply_action(s,v,l,Panel::lessons);
+        for (int i=1;i<=56;++i) {
+            v.lesson=i;
+            const auto card=layout(type,s,v);
+            CHECK(card.limit>0 && card.thumb.h>0);
+            CHECK(std::ranges::count_if(card.body,[](const auto& item) {
+                const auto* id=std::get_if<Select>(&item.action);
+                return id && id->kind==Select::lesson;
+            })==56);
+        }
+    }
+}
+
+void ambient(const Assets& assets,Type& type) {
+    Session s(assets,1,12345);
+    s.respond=[](const simant::Request& r,const auto&) {
+        CHECK(false); // a picture message must not block the simulation
+        return r.choices.front().command;
+    };
+    s.issue({K::open_view,0,0,simant::Window::map});
+    s.issue({.kind=K::cheat,.cheat=simant::Cheat::money_message});
+    CHECK(s.ambient() && s.ambient()->kind==simant::RequestKind::cheat);
+    for (auto v:sizes) {
+        const auto l=layout(type,s,v);
+        CHECK(l.notice.w && l.world.contains(l.notice));
+        CHECK(std::holds_alternative<Select>(l.click(l.notice.cx(),l.notice.cy())));
+    }
+    CHECK(!s.messages().empty() && s.pass());
+}
+
+void property(const Assets& assets,Type& type) {
+    Session s(assets,2,12345);
+    const auto& g=s.game();
+    bool death=false,moved=false;
+    s.respond=[&](const simant::Request& r,const auto&) {
+        using R=simant::RequestKind;
+        for (auto v:sizes) {
+            v.prompt=&r;
+            const auto l=layout(type,s,v);
+            CHECK(l.modal);
+            if (r.kind==R::relocate) {
+                CHECK(std::holds_alternative<Local>(l.shortcut("Escape")));
+                for (const auto& choice:r.choices) {
+                    const auto cmd=choice.command;
+                    const int x=l.yard_art.x+(177+28*cmd.value.raw()-10*cmd.y.raw())*l.yard_scale;
+                    const int y=l.yard_art.y+(70+10*cmd.y.raw())*l.yard_scale;
+                    const auto action=std::get<Command>(l.click(x,y));
+                    CHECK(action.kind==K::yard_relocate_after_death && action.value==cmd.value && action.y==cmd.y);
+                }
+                moved=true;
+            }
+            if (r.kind==R::death) death=true;
+            if (v.width==1280) CHECK(!draw(assets,s,l).flatten().pixels.empty());
+        }
+        if (r.kind==R::save_changes) return r.choice(simant::Answer::cancel).command;
+        auto reply=r.choices.front().command;
+        reply.elapsed=r.ticks;
+        return reply;
+    };
+    // Same inputs as full-relocation, starting with a queen stock and a
+    // newly founded colony. Choose from the offered responses at death.
+    s.issue({K::speed,3});
+    CHECK(s.pass());
+    s.issue({.kind=K::cheat,.cheat=simant::Cheat::black_queen_stock});
+    s.issue({K::yard_mode,2});
+    s.issue({K::yard_queen_placement_mode,0});
+    for (auto v:sizes) {
+        const auto l=layout(type,s,v);
+        bounds(l);
+        CHECK(l.yard && l.dock.w && l.yard_art.right()<=l.dock.x);
+        for (int x=0;x<12;++x) for (int y=0;y<16;++y) {
+            const auto pos=std::get<Command>(l.click(l.yard_art.x+(177+28*x-10*y)*l.yard_scale,
+                                                     l.yard_art.y+(70+10*y)*l.yard_scale));
+            CHECK(pos.kind==K::yard_select_patch && pos.value.raw()==x && pos.y.raw()==y);
+        }
+    }
+    const auto stock=colony_status(g,simant::Side::black).stored_queens;
+    s.issue({K::yard_place_queen,8,6});
+    CHECK(colony_status(g,simant::Side::black).stored_queens==stock-1);
+    CHECK(overview(g)[8][6].black);
+    s.issue({K::return_patch});
+    for (int pass=1;pass<85;++pass) {
+        if (pass==1 || pass==18 || pass==36) {
+            s.issue({K::focus_player});
+            Command walk{K::walk,simant::i16::wrap(pass==1 ? 39 : pass==18 ? 48 : 56),simant::i16::wrap(pass==36 ? 29 : 32)};
+            walk.plane=simant::i16{1};
+            s.issue(walk);
+        }
+        CHECK(s.pass());
+    }
+    CHECK(death && moved && overview(g)[8][6].current);
+    CHECK(s.ask_to_save(true)==simant::Answer::cancel);
+    CHECK(!pending_request(g) && s.pass());
 }
 
 void inspect(const Assets& assets,Type& type) {
@@ -47,7 +329,7 @@ void inspect(const Assets& assets,Type& type) {
             v.mouse_x=v.width-1;
             v.mouse_y=v.height/2;
             auto l=layout(type,s,v);
-            CHECK(l.scale==(v.height==2160 ? 200 : v.height==1440 ? 125 : 100));
+            CHECK(l.scale==(v.height==2160 ? 200 : v.height==1440 ? 150 : v.height==1080 ? 125 : 100));
             bounds(l);
             CHECK(!l.verbs.empty());
             for (const auto& verb:l.verbs)
@@ -148,7 +430,7 @@ void panels(const Assets& assets,Type& type) {
                 CHECK(item.box.x>=l.viewport.x && item.box.right()<=l.viewport.right());
                 CHECK(item.box.y>=l.viewport.y && item.box.bottom()<=l.viewport.bottom()+l.limit);
                 if (!item.label.width) continue;
-                const Box ink{item.box.cx()-item.label.width/2,item.box.cy()-item.label.height/2,
+                const Box ink{item.box.cx()-item.label.width/2,item.label.top(item.box.cy()),
                               item.label.width,item.label.height};
                 CHECK(item.box.contains(ink));
                 for (auto prev:labels) CHECK(!intersects(prev,ink));
@@ -244,7 +526,7 @@ void overlays(const Assets& assets,Type& type) {
         CHECK(v.location && v.location->x==64 && v.location->y==32);
         v.panel=Panel::colony;
         l=layout(type,s,v);
-        CHECK(v.width!=1280 || (!l.previews.w && !l.overview.w));
+        CHECK(!l.previews.w && !l.overview.w);
         CHECK(!intersects(l.dock,l.previews) && !intersects(l.dock,l.overview));
     }
     CHECK(!s.reading_times().empty());
@@ -525,6 +807,24 @@ void saves(const Assets& assets,Type& type,const std::filesystem::path& director
     CHECK(view.panel==Panel::pause);
     apply_action(s,view,layout(type,s,view),Panel::closed);
     CHECK(!progress(s.game()).paused);
+    script(s,8);
+    CHECK(progress(s.game()).dirty);
+    apply_action(s,view,layout(type,s,view),Panel::pause);
+    auto decision=simant::Answer::cancel;
+    s.respond=[&](const simant::Request& r,const auto&) {
+        CHECK(r.kind==simant::RequestKind::save_changes);
+        return r.choice(decision).command;
+    };
+    apply_file(s,view,{FileAction::load,index("Legacy")});
+    CHECK(!pending_request(s.game()) && progress(s.game()).dirty && view.load_after_save.empty());
+    decision=simant::Answer::save;
+    apply_file(s,view,{FileAction::load,index("Legacy")});
+    CHECK(view.pending.kind==FileAction::name && view.load_after_save.filename()=="Legacy.ANT");
+    view.name="Before loading";
+    apply_file(s,view,{FileAction::save});
+    CHECK(view.feedback.empty() && view.load_after_save.empty());
+    CHECK(index("Before loading")<static_cast<int>(files.entries.size()));
+    CHECK(progress(s.game()).mode==simant::game_type::quick && view.panel==Panel::pause);
     for (const auto& file:fs::directory_iterator(directory)) fs::remove(file.path());
     fs::remove(directory);
 }
@@ -570,6 +870,21 @@ int main(int,char** argv) try {
     if (!dir) return 77;
     const play::Assets assets(dir);
     play::Type type;
+    for (int pixels:{13,14,16,19,21,28,32}) {
+        for (auto face:{Face::regular,Face::bold,Face::medium,Face::voice}) {
+            const Font font{pixels,face};
+            const auto baseline=type.raster(font,"Dig").baseline(50);
+            for (auto word:{"Mostly workers","Queens","A","pupa"}) {
+                const auto mask=type.raster(font,word);
+                CHECK(mask.top(50)+mask.ascent==baseline);
+            }
+        }
+    }
+    sound(assets,dir);
+    help(assets,type);
+    lessons(assets,type);
+    ambient(assets,type);
+    property(assets,type);
     experiment(assets,type);
     title_and_results(assets,type);
     inspect(assets,type);

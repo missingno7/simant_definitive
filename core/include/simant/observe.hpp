@@ -150,6 +150,9 @@ struct Lesson {
     std::optional<i32> threshold{};
 };
 std::optional<Lesson> tutorial(const Game&);
+// Browse lessons without giving them or evaluating their completion effects.
+// Only the current lesson has live waits, given and threshold values.
+Lesson tutorial_card(const Game&, i16 number);
 
 struct ArticleLink {
     Command command;

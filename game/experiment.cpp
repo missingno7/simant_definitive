@@ -26,7 +26,7 @@ void Builder::inspect_card() {
     const int x=card.x+px(74);
     const int w=card.right()-x-px(12);
     label({x,card.y+px(8),w-px(32),px(24)},info.identity.text,bone,17,Face::bold,true);
-    button({card.right()-px(32),card.y+px(6),px(26),px(25)},"x",Local::close_inspection);
+    button({card.right()-px(32),card.y+px(6),px(26),px(25)},"",Local::close_inspection,{},false,true,Icon::close);
     auto row=[&](int dy,std::string_view key,std::string_view value) {
         label({x,card.y+px(dy),px(80),px(20)},key,muted,14,Face::regular,true);
         label({x+px(84),card.y+px(dy),w-px(84),px(20)},value,bone,14,Face::medium,true);
@@ -63,13 +63,16 @@ void Builder::experiment() {
             control.action=action;
             control.key=key;
         }
-        if (hover) out.hint=key+"    "+(available ? hints[i] : "Switch to the surface to use this tool.");
+        if (hover) {
+            out.hint_key=key;
+            out.hint=available ? hints[i] : "Switch to the surface to use this tool.";
+        }
         auto& art=box({slot.x+px(5),mid-source.height*k/2,source.width*k,source.height*k});
         art.magnification=k;
         renderer.picture(art.picture.emplace(source.width,source.height).canvas(),0,0,picture);
         const int x=slot.x+px(40), span=slot.right()-x-px(2);
         label({x,mid-px(20),span,px(21)},names[i],available ? color : dim,14,Face::bold);
-        label({x,mid+px(1),span,px(18)},key,available ? color : dim,13,Face::medium);
+        keycap({x+span/2-px(10),mid+px(1),px(20),px(18)},key);
         left+=w;
     }
     colony(left+px(8));
