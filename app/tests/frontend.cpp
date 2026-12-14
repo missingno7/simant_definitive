@@ -134,6 +134,7 @@ void exercise(Game& app) {
 void desktop(Game& app) {
     click(app, "quick");
     auto verify = [&] {
+        app.frame();
         Rect bounds{0, app.bar, app.W, app.H - app.bar};
         auto edit = app.children[0].rect;
         require(edit.x == 0 && edit.h == bounds.h, "Edit must use the full client height");
@@ -152,11 +153,48 @@ void desktop(Game& app) {
             require(!contains(app.children[i].rect, middle(edit)), "Reference covers Edit centre");
         auto m = app.children[1].rect;
         int w = m.w - 2 * app.dpi, h = m.h - app.cap - app.dpi;
-        if (app.yard)
+        auto behavior = app.children[2].rect, caste = app.children[3].rect;
+        bool stacked = caste.y != behavior.y;
+        int controls = stacked ? behavior.w : 2 * behavior.w;
+        int column = app.W - edit.w;
+        require(column == std::max(m.w, controls) && m.y == app.bar &&
+                m.x == edit.w + (column - m.w) / 2, "Map column misplaced or wasting Edit width");
+        require(behavior.x == edit.w + (column - controls) / 2 && behavior.y == m.y + m.h &&
+                caste.x == behavior.x + (stacked ? 0 : behavior.w) &&
+                caste.y == behavior.y + (stacked ? behavior.h : 0), "Misaligned controls below Map");
+
+        Rect picture{m.x + app.dpi, m.y + app.cap, w, h};
+        if (app.yard) {
             require(w % 512 == 0 && h == 255 * (w / 512), "Yard strip or picture clipped");
-        else
-            require(h % 256 == 0 && w == h * (app.world.plane == Plane::surface ? 2 : 1),
-                    "Map does not fit its raster");
+            picture.h = 226 * (w / 512);
+            require(SDL_RectsEqual(&app.garden, &picture), "Yard did not fill window");
+        } else {
+            bool surface = app.world.plane == Plane::surface;
+            require(h % 256 == 0 && w == h * (surface ? 2 : 1), "Map does not fit its raster");
+            require(SDL_RectsEqual(&app.map, &picture), "Map did not fill window");
+            require(app.pick({picture.x, picture.y}) == Location{app.world.plane, 0, 0} &&
+                    app.pick({picture.x + w - 1, picture.y + h - 1}) ==
+                        Location{app.world.plane, surface ? 127 : 63, 63}, "Map corners");
+        }
+
+        int d = app.px(15);
+        Rect view{app.dpi, app.bar + app.cap, edit.w - 2 * app.dpi - d,
+                  edit.h - app.cap - app.dpi - d};
+        Rect bottom{view.x, view.y + view.h, view.w, d};
+        Rect right{view.x + view.w, view.y, d, view.h};
+        require(SDL_RectsEqual(&view, &app.world.area) && SDL_RectsEqual(&bottom, &app.scrolls[0]) &&
+                SDL_RectsEqual(&right, &app.scrolls[1]), "Edit viewport or scroll bars detached");
+        for (int x : {view.x, view.x + view.w - 1})
+            for (int y : {view.y, view.y + view.h - 1})
+                require(app.pick({x, y}).has_value(), "Unreachable Edit corner");
+        for (int y : {m.y + m.h - 1, behavior.y, caste.y, app.H - 1}) {
+            Point p{edit.w, y};
+            require(!app.world.visible(p) && app.over(p) != 0, "Edit extends into right column");
+        }
+        if (caste.y + caste.h < app.H) {
+            Point p{app.W - 1, app.H - 1};
+            require(app.over(p) == -1 && !app.pick(p), "Desktop picks through to a child");
+        }
     };
     for (auto size : {Point{1280,720}, Point{1366,768}, Point{1600,900}, Point{1920,1080},
                       Point{2560,1440}, Point{3440,1440}, Point{3840,2160}, Point{1280,2160}}) {
@@ -172,26 +210,7 @@ void desktop(Game& app) {
     app.resize(1280, 720, 1);
     for (int view : {0x27, 0x21, 0x26}) {
         app.command(view);
-        app.frame();
         verify();
-        int covered = 0;
-        for (int i = 0; i < 4; ++i)
-            covered += app.children[i].rect.w * app.children[i].rect.h;
-        for (auto band : app.world.extra) {
-            require(band.w > 0 && band.h > 0 && app.over(middle(band)) == 0 &&
-                    app.pick(middle(band)).has_value(), "Unused desktop beside Map or controls");
-            for (int j = 1; j < 4; ++j)
-                require(!SDL_HasRectIntersection(&band, &app.children[j].rect), "Edit extension overlap");
-            covered += (band.x + band.w - app.children[0].rect.w) * band.h;
-        }
-        require(covered == app.W * (app.H - app.bar), "Untiled desktop");
-        if (!app.yard) {
-            auto m = app.map;
-            require(m.w + 2 * app.dpi == app.children[1].rect.w, "Map did not fill window");
-            require(app.pick({m.x, m.y}) == Location{app.world.plane, 0, 0} &&
-                    app.pick({m.x + m.w - 1, m.y + m.h - 1}) ==
-                        Location{app.world.plane, view == 0x27 ? 63 : 127, 63}, "Map corners");
-        }
     }
     // Keep scale constant to isolate the position clamp. At 720p the
     // complete Map and panel row only fit with the 1x ribbon.
@@ -221,8 +240,7 @@ void desktop(Game& app) {
     app.animate(1000);
     require(app.world.zoom * 1024 >= app.world.area.w, "Exposed nest margin after resizing");
     app.resize(2560, 1440, 2);
-    app.frame();
-    require(app.pick({2559, 1439}).has_value(), "High-DPI close-up stops before the desktop edge");
+    verify();
 }
 
 void cardScale(Game& app) {

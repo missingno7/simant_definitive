@@ -64,12 +64,13 @@ void Game::tile() {
   const int pw = panel(2).width * u + 2 * dpi, ph = panel(2).height * u + frame;
   const int rasterW = tiledNest ? 256 : 512;
   const int rasterH = yard ? 226 + image("property.legend").height : 256;
-  // Pack against the right edge. Stack the panels if that saves a column
-  // without reducing the Map. Keep Edit larger than any individual child.
-  int k = std::max(1, std::min((height - ph - frame) / rasterH,
-                              (W * 5 / 9 - 2 * dpi) / rasterW));
-  if (yard)
-    k = std::min(k, u);
+  // Stack only when it gives Edit more width and still leaves a complete Map.
+  bool stackPanels = height >= rasterH + frame + 2 * ph && rasterW + 2 * dpi < 2 * pw;
+  int panelsW = stackPanels ? pw : 2 * pw;
+  int panelsH = stackPanels ? 2 * ph : ph;
+  // Use the nearest whole raster to the controls' width, centred over them.
+  int k = std::max(1, std::min((height - panelsH - frame) / rasterH,
+                              (panelsW - 2 * dpi + rasterW / 2) / rasterW));
   while (k > 1 && (W - rasterW * k - 2 * dpi) * height <=
                        (rasterW * k + 2 * dpi) * (rasterH * k + frame))
     --k;
@@ -80,16 +81,13 @@ void Game::tile() {
     mw = rasterW / 4 * dotSize + 2 * dpi;
     mh = 64 * dotSize + frame;
   }
-  bool stackPanels = height >= mh + 2 * ph && mw < 2 * pw;
-  int side = std::max(mw, stackPanels ? pw : 2 * pw);
+  int side = std::max(mw, panelsW);
   int left = W - side;
   tiles[0] = {0, bar, left, height};
-  int rows = stackPanels ? 2 : 1;
-  bool mapFirst = mw == side;
-  int panelsY = bar + (mapFirst ? mh : 0);
-  tiles[1] = {W - mw, bar + (mapFirst ? 0 : rows * ph), mw, mh};
-  tiles[2] = {W - (stackPanels ? pw : 2 * pw), panelsY, pw, ph};
-  tiles[3] = {W - pw, panelsY + (rows - 1) * ph, pw, ph};
+  int panelsX = left + (side - panelsW) / 2;
+  tiles[1] = {left + (side - mw) / 2, bar, mw, mh};
+  tiles[2] = {panelsX, bar + mh, pw, ph};
+  tiles[3] = {panelsX + panelsW - pw, bar + mh + panelsH - ph, pw, ph};
   auto &im = image("panel.history");
   int hw = im.width * u + 2 * dpi;
   int iw = 320 * u + px(20) + 2 * dpi;
@@ -232,7 +230,7 @@ int Game::frontChild() const {
 }
 int Game::over(Point p) const {
   for (auto i = stack.rbegin(); i != stack.rend(); i++)
-    if (children[*i].open && (contains(children[*i].rect, p) || (*i == 0 && world.visible(p))))
+    if (children[*i].open && contains(children[*i].rect, p))
       return *i;
   return -1;
 }
@@ -248,28 +246,33 @@ void Game::raise(int i) {
     teach(LessonGoal::focus_caste);
 }
 void Game::play() {
-  fillBox({0, 0, W, H}, 0xababab);
+  constexpr Ink desktop = 0x567475;
+  fillBox({0, 0, W, H}, desktop);
   // MapToYard swaps only Map and its ribbon. MapPlane2EditTab[0] and
   // BoundEditPosition keep the Edit origin and use the surface renderer.
   if (yard && world.plane != Plane::surface)
     world.switchPlane(Plane::surface);
   if (tiledYard != yard || tiledNest != (!yard && world.plane != Plane::surface))
     tile();
+  // At small interface scales the complete column can be much shorter
+  // than the desktop. Mark the spare space with the Guide's line drawing.
+  int bottom = tiles[3].y + tiles[3].h;
+  Rect spare{tiles[0].w, bottom, W - tiles[0].w, H - bottom};
+  const auto &ant = image("info.ant");
+  int k = std::min(spare.w / (2 * ant.width), spare.h / (ant.height + 24));
+  if (k > 0) {
+    auto t = texture(ant);
+    check(SDL_SetTextureColorMod(t, Uint8(desktop >> 16), Uint8(desktop >> 8), Uint8(desktop)));
+    check(SDL_SetTextureAlphaMod(t, 48));
+    pic(ant, spare, k);
+    check(SDL_SetTextureAlphaMod(t, 255));
+    check(SDL_SetTextureColorMod(t, 255, 255, 255));
+  }
   if (!snapshot || snapshot->cells.front().at.plane != world.plane)
     snapshot = game.plane(world.plane);
   header();
   auto b = children[0].rect;
   Rect viewport{b.x + dpi, b.y + cap, b.w - 2 * dpi - px(15), b.h - cap - dpi - px(15)};
-  world.extra[0] = world.extra[1] = {};
-  if (SDL_RectsEqual(&b, &tiles[0]) && SDL_RectsEqual(&children[1].rect, &tiles[1]) &&
-      SDL_RectsEqual(&children[2].rect, &tiles[2]) && SDL_RectsEqual(&children[3].rect, &tiles[3])) {
-    auto m = tiles[1], p = tiles[2];
-    int x = viewport.x + viewport.w;
-    int y = std::max(m.y, p.y);
-    int end = std::max(m.y + m.h, tiles[3].y + tiles[3].h);
-    world.extra[0] = {x, y, std::max(m.x, p.x) - x, end - y};
-    world.extra[1] = {x, end, W - x, H - end};
-  }
   world.resize(viewport);
   for (int i : stack)
     if (children[i].open)
@@ -310,7 +313,12 @@ void Game::child(int i) {
   Rect title{b.x + buttonW, b.y, b.w - buttonsWidth - px(2), cap};
   if (title.w > 0) {
     check(SDL_SetRenderClipRect(r, &title));
-    text(title, names[i], 14, active ? pen : 0x555555, -1);
+    // A native-size Nest Map can have a 6x ribbon. Let its caption
+    // shrink below the usual interface minimum to fit the raster.
+    if (i == 1)
+      text(title, names[i], px(14), active ? pen : 0x555555, -1, false, 1);
+    else
+      text(title, names[i], 14, active ? pen : 0x555555, -1);
     check(SDL_SetRenderClipRect(r, nullptr));
   }
   auto id = to_string(i);
@@ -436,8 +444,6 @@ bool Game::pressChild(Input in, int front) {
       activate("max" + to_string(front));
       return true;
     }
-    if (front == 0 && !contains(b, p))
-      return false;
     if (!children[front].saved.w && sizable && p.x > b.x + b.w - px(16) && p.y > b.y + b.h - px(16)) {
       moving = 10 + front;
       return true;
@@ -473,9 +479,6 @@ void Game::editScroll(int axis, int cells) {
 void Game::scrollBar(int axis, bool input, bool release) {
   auto a = world.area;
   int d = px(15), span = axis ? a.h : a.w;
-  int viewport = span;
-  if (axis && world.extra[0].w)
-    span = world.extra[0].y - a.y;
   auto &b = scrolls[axis];
   b = axis ? Rect{a.x + a.w, a.y, d, span} : Rect{a.x, a.y + a.h, span, d};
   auto strip = [&](int pos, int n) {
@@ -483,10 +486,10 @@ void Game::scrollBar(int axis, bool input, bool release) {
   };
   int cells = axis || world.plane != Plane::surface ? 64 : 128;
   double unit = 16 * world.scale;
-  int pageCells = std::max(1, int(viewport / unit));
+  int pageCells = std::max(1, int(span / unit));
   int track = std::max(0, span - 2 * d);
   int size = std::clamp(track * pageCells / cells, std::min(track, px(10)), track);
-  double range = std::max(0., cells * unit - viewport);
+  double range = std::max(0., cells * unit - span);
   double value = axis ? world.top : world.left;
   int start = d + (range ? int(std::round(value / range * (track - size))) : 0);
   int pos = axis ? pointer.y - b.y : pointer.x - b.x;

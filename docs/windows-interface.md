@@ -54,7 +54,7 @@ For current implementation status see the [completion checklist](frontend-checkl
 ### Departures
 
 * Centre the intact 636 by 73 ribbon in a full-width strip so controls stay together and within reach on wide displays.
-* Pack Map and the two controls against the right edge, widest row first, and extend the playable close-up into the remaining space. Keep the full-height part of Edit for centring and the Map locator.
+* Give Edit one full-height rectangle on the left with scroll bars along its edges. Centre the complete Map above Behavior and Caste in the right column. Stack the controls when that narrows the column and leaves room for the Map. Choose the whole Map scale closest to the controls' width that fits the height and keeps Edit largest. Show the Guide's ant on the teal desktop when it fits below the controls.
 * Start Behavior, Caste and History at ribbon scale. Offer whole scales that fit the ribbon, measured captions, a control row and a complete Map raster.
 * Drag a panel border or lower corner, or use its system menu's Size command, to snap independently to whole art sizes from 1× to the largest that fits. Save the bounds relative to interface scale.
 * Scale cursor pixels, inverse masks and hotspots with the ribbon, including the experimental tools and Help pointer.
@@ -65,7 +65,7 @@ For current implementation status see the [completion checklist](frontend-checkl
 * Use measured compact captions and reserve only the buttons each child has to leave space for titles and whole map scale steps.
 * Retile untouched windows on resize and map shape changes, keeping player-adjusted bounds in the existing scale-relative Desktop.ini profile so temporary clamping loses no saved placement.
 * Window > Arrange resets sizes, positions and visibility together to recover the default desktop. Windows SHARED/6/0 has no Arrange command and wf_SetDefaultWindows only opens the default views.
-* Limit Edit zoom-out to the smallest integer that fills the centred viewport including its wider rows. Keep the last column reachable in the full-height area when panning to the edge of the world.
+* Limit Edit zoom-out to the smallest integer that fills its viewport. Use that same rectangle for centring, panning and the Map locator.
 
 ## Artwork selection
 

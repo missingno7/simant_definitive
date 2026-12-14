@@ -184,14 +184,12 @@ void Game::start(GameType type) {
   dialogs.clear();
   speed = 1;
   cursor.reset();
-  // Account for the wider terrain below the tiled windows when choosing
-  // the initial close-up (about 30 cells across the whole desktop).
+  // Keep the default magnification legible on wide displays.
   int initialZoom = children[0].rect.w / 300;
   if (!children[0].scale)
     initialZoom = std::max(initialZoom, W / (30 * 16));
   world.zoom = std::clamp(initialZoom, 2, 10);
   world.scale = world.goal = world.zoom;
-  world.extra[0] = world.extra[1] = {};
   world.resize(children[0].rect);
   resetEdit();
   mapScale = mapGoal = 1;

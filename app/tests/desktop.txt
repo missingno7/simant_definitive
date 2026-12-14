@@ -21,6 +21,11 @@ hover 0 710
 desktop left 0
 release 0 710
 key Ctrl+G
+# The vertical line arrow belongs at the bottom of Edit, below the Map.
+desktop top 42
+press 849 699
+release 849 699
+desktop top 74
 press 849 282
 release 849 282
 # Resize using the lower right grip, then restore the normal bounds.

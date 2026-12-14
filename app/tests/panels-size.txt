@@ -10,17 +10,17 @@ desktop casteScale 1
 desktop historyScale 1
 remember
 # Pull Behavior's lower left corner one art width to the left.
-press 1499 1076
-hover 1289 1076
-release 1289 1076
+press 1688 564
+hover 1478 564
+release 1478 564
 desktop behaviorScale 2
 desktop casteScale 1
 identical
 click behaviormanual
-# Well origin (1383,815), release in the last subpixel of (49,47).
-press 1493 911
-hover 1482 910
-release 1482 910
+# Well origin (1572,473), release in the last subpixel of (49,47).
+press 1682 569
+hover 1671 568
+release 1671 568
 desktop forage 50
 desktop dig 30
 desktop nurse 20

@@ -4,13 +4,7 @@
 namespace frontend {
 static int minimumZoom(const Camera &camera, Rect area) {
   int width = camera.plane == Plane::surface ? 2048 : 1024;
-  // Keep the focus in the unobstructed rectangle. A centred view must
-  // have enough terrain on its right for the wider rows below the tiles.
-  int span = area.w;
-  for (auto band : camera.extra)
-    if (band.h > 0)
-      span = std::max(span, 2 * (band.x + band.w - area.x) - area.w);
-  return std::max({1, (span + width - 1) / width, (area.h + 1023) / 1024});
+  return std::max({1, (area.w + width - 1) / width, (area.h + 1023) / 1024});
 }
 
 void Camera::clamp() {
@@ -165,24 +159,16 @@ void Camera::draw(Ui &ui, const Engine &game, std::optional<Location> cursor) {
       laser->draw(canvas, false);
     SDL_UnlockTexture(texture.get());
   }
-  // Submit only the whole texels touching each strip. The software
-  // renderer would otherwise scale the entire plane for each clip.
+  // Submit only whole texels touching the viewport so the software
+  // renderer needn't scale the entire plane.
   int x = area.x - int(std::round(left)), y = area.y - int(std::round(top));
-  for (auto band : {area, extra[0], extra[1]}) {
-    if (band.w <= 0 || band.h <= 0)
-      continue;
-    check(SDL_SetRenderClipRect(r, &band));
-    fill(r, band, night);
-    int sx = (band.x - x) / zoom, sy = (band.y - y) / zoom;
-    int right = std::min(texture->w, (band.x + band.w - x + zoom - 1) / zoom);
-    int bottom = std::min(texture->h, (band.y + band.h - y + zoom - 1) / zoom);
-    if (right <= sx || bottom <= sy)
-      continue;
-    auto src = fr({sx, sy, right - sx, bottom - sy});
-    auto dst = fr({x + sx * zoom, y + sy * zoom, (right - sx) * zoom, (bottom - sy) * zoom});
-    check(SDL_RenderTexture(r, texture.get(), &src, &dst));
-  }
   check(SDL_SetRenderClipRect(r, &area));
+  int sx = (area.x - x) / zoom, sy = (area.y - y) / zoom;
+  int right = std::min(texture->w, (area.x + area.w - x + zoom - 1) / zoom);
+  int bottom = std::min(texture->h, (area.y + area.h - y + zoom - 1) / zoom);
+  auto src = fr({sx, sy, right - sx, bottom - sy});
+  auto dst = fr({x + sx * zoom, y + sy * zoom, (right - sx) * zoom, (bottom - sy) * zoom});
+  check(SDL_RenderTexture(r, texture.get(), &src, &dst));
   if (cursor) {
     auto p = project(*cursor);
     int rad = int(8 * scale);

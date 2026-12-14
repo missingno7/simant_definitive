@@ -72,12 +72,7 @@ struct Camera {
   std::optional<render::WorldView> snapshot;
   Plane plane = Plane::surface;
   Rect area{};
-  // The full-height rectangle is the guaranteed visible area used by
-  // centring and Map. Tiling can expose more terrain along its right edge.
-  Rect extra[2]{};
-  bool visible(Point p) const {
-    return contains(area, p) || contains(extra[0], p) || contains(extra[1], p);
-  }
+  bool visible(Point p) const { return contains(area, p); }
   double left{}, top{}, scale = 3, goal = 3;
   int zoom = 3;
   Point anchor{};
