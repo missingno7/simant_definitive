@@ -569,6 +569,21 @@ use) and D28 (engine independence) stand. D6's freedom to redesign the presentat
 narrowed accordingly; the December mock-up and the baseline frame built from it are
 reference only.
 
+### D29 clarified (owner, 2026-12-14)
+
+* **The Windows edition is the single reference** for the interface, the interaction
+  model, window organisation, menus, controls, dialogs and player workflows.
+* **The DOS edition is the preferred source of artwork and colours** wherever
+  equivalent artwork exists. An element that exists only in Windows uses the Windows
+  artwork and behaviour; no DOS equivalent is forced.
+* Interaction patterns of the two editions are not mixed, and no layout or control is
+  invented where the Windows edition has a suitable one.
+* We reproduce the Windows edition's user experience, not its software architecture or
+  its technical limits: the Definitive engine, native rendering, any resolution,
+  resizing, high-DPI scaling, smooth scrolling and zooming stay.
+* The objective is a coherent, complete and playable native SimAnt. Individual aspects
+  are modernised afterwards, deliberately, from actual play.
+
 ## Owner decisions
 
 D1 (language), D6 (presentation), D7 (logical view), D8 (desktop first, chatter default), D9 (one sound-independent timeline), D10 (audio boundary) and D11 to D22 (engine-first direction, engine contract, causal verification, layer closure and source-driven method, 2026-12-13) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
