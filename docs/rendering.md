@@ -252,7 +252,7 @@ In the product client separate `game/play.hpp`’s Assets from Renderer. Replace
 
 ## Trial result (2026-12-14) and decision
 
-The trial of `trial/SPEC.md` built one screen (live world view, entity inspector,
+The UI trial built one screen (live world view, entity inspector,
 statistics) four ways on the public engine API. All four were built together and run by
 the supervisor; screenshots were scored blind by two reviewers who built none.
 
@@ -273,6 +273,4 @@ tree and input methods, at the cost of deployment size, licence obligations and 
 framework around the game. Most differences the reviewers found were decisions of the
 individual prototype, not limits of a toolkit.
 
-Decision D26: SDL3 with Clay, SDL3_ttf for text, and a small widget set. The losing
-prototypes were deleted; the Clay prototype stays under `trial/` only until the product
-frontend supersedes it.
+Decision D26: SDL3 with Clay, SDL3_ttf for text, and a small widget set. The trial sources were retired when the desktop frontend moved into `app/`.

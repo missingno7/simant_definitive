@@ -4,26 +4,35 @@ The root build adds `simant` when CMake finds SDL3 3.4 and SDL3_ttf 3.2
 with HarfBuzz. Set `CMAKE_PREFIX_PATH` to both SDK prefixes or set
 `SDL3_DIR` and `SDL3_ttf_DIR` to the directories with their package configs.
 Clay 0.14 and its licence are in [third_party/clay](../third_party/clay).
-Set `SIMANT_ASSETS` to the original SHARED and HCEGANT directory.
+Set `SIMANT_ASSETS` to the DOS data directory including SHARED, HCEGANT,
+SOUND and the fonts. Set `SIMANT_WINDOWS_ASSETS` to the Windows directory
+containing SHARED, WINGANT and SIMANT.HLP. By default the game looks for
+`simantw_recon/assets` beside the DOS checkout. Set both variables for tests.
 
-## Adding a screen
+From PowerShell run `.\play.cmd` to build and launch, or `.\play.cmd build`
+for a build without a window. The executable is `build/play/app/simant.exe`.
+The [Windows layout](windows-interface.md) records D29's design evidence.
+The [checklist](frontend-checklist.md) tracks implementation and open questions.
 
-Add a source to [app/CMakeLists.txt](../app/CMakeLists.txt) and declare an
-`App` member in [app.hpp](../app/app.hpp). Compose it inside `frame()` or
-the play area in [play.cpp](../app/play.cpp). See [screens.cpp](../app/screens.cpp)
-for a dock, a modal and a start screen. Declare a modal after the content
-it blocks and call `ui.modal()` before declaring its controls. Use the same
-command for `game.can` and `apply`. The latter refreshes observations and
-drains events, audio and transitions in one place. Camera and language
-changes only invalidate presentation.
+## Working on a view
 
-Use the [widget set](../app/ui/ui.hpp) or compose a new family with
-`ui.control`, `ui.row`, `ui.column` and `ui.text`. Give each control a unique
-ID, translated label, role and state. Declaration order is Tab order.
-Bind the returned ID in [input.cpp](../app/input.cpp). Widgets and paint
-commands live for one layout. Capture values in deferred `ui.canvas` draws.
-The text layer measures complete UTF-8 runs before declaring their Clay boxes.
-Use `paragraph` for word wrapping within a pixel budget.
+[Game](../app/game.hpp) owns presentation state. [game.cpp](../app/game.cpp)
+dispatches each frame, applies commands and refreshes observations. Use the
+same command for `game.can` and `apply`. Drain events, audio requests and
+transitions only in the refresh path. Camera, layout and focus are local.
+[assets.cpp](../app/assets.cpp) reads the Windows menu, ribbons, buttons
+and Help alongside DOS data. [sound.cpp](../app/sound.cpp) dispatches
+audio and paints speech.
+
+[desktop.cpp](../app/desktop.cpp) arranges the child frames. Each view
+draws into its client. [paint.cpp](../app/paint.cpp) provides pictures,
+text, system buttons and hit regions. Use `control` with a unique ID, label,
+callback and state. Capture callback arguments by value. Clay computes
+the widget rectangles, SDL paints the desktop directly. Declaration order
+sets Tab order. Declare a modal after the content it blocks and call
+`ui.modal()` before declaring its controls. [input.cpp](../app/input.cpp)
+routes pointer and keyboard actions. See [app/CMakeLists.txt](../app/CMakeLists.txt)
+for the source list and [app/ui](../app/ui) for the shared layer.
 
 Add each key to both UTF-8 `key=value` tables in [app/strings](../app/strings).
 CMake places them beside the executable under `strings/`. Czech awaits native
@@ -34,26 +43,29 @@ semicolons. Original messages and ratings retain their game wording.
 
 ## Playing
 
-The menu changes language and UI scale in memory. Automatic scale combines
-display scale and drawable resolution. Layout uses physical pixels, with
-`ui.px` for logical lengths. [World](../app/world.cpp) magnifies native
-16-pixel cells independently by 1–10×. Drag, Ctrl+arrows or the view edges
-pan. Scroll or +/− zoom. F1–F3 switch local planes. Home follows the player.
+Choose a game with the pointer. The current Enter default is Quick.
+Ctrl+8/9/0 show Surface, Black Nest and Red Nest. Ctrl+Y and Ctrl+5/6/7
+open Yard, House, Strategic and Graphic. Drag a caption to move a child,
+close it with X and reopen it under Window. Options sets integer artwork
+scale. The camera uses a separate zoom. Drag, Ctrl+arrows or Edit edges
+pan. The wheel or + and - keys zoom. Map centres Edit and Shift-click sends an order.
 
-Click to walk, including through an entrance. Right-click for orders.
-Arrows aim a cell and Enter opens its menu. Tab and Shift+Tab move focus,
-arrows navigate, Enter or Space activates, Esc cancels. W walks, E picks up
-or eats as the game decides, G digs, D drops, T attacks and R asks for food.
-Q digs the founding entrance and F founds the colony when deep enough.
-1, 2 and Shift+2 recruit, 3 and 4 release, A toggles alarm, X selects a
-body, 0 stops and P pauses. The game admits pause-walking. The settings
-dock suspends time. Slow, Normal, Fast and Ultra spend 21, 9, 4 and 1
-logical ticks per step at 54.63 ticks per second.
+Click to walk, double-click to act and hold for information. C opens the
+controlled body's orders. Home follows it. Arrows aim, W walks, E picks up,
+D drops, G digs, T attacks and R requests food. Use 1/2 to recruit,
+3/4 to release, X to exchange, 0 to toggle alarm and S to stop. Q and F
+control the founding queen. Tab and Shift+Tab move focus. Enter or Space
+activates and Esc cancels. F1 opens Help. The game reads native saves from
+`Saves` beside the executable. Import is separate.
+
+Shift+0 pauses or resumes. Shift+1 through Shift+4 choose Slow, Normal,
+Fast and Ultra (21, 9, 4 and 1 ticks per step at 54.63 ticks per second).
+Menus and modal layers suspend elapsed-time advancement.
 
 ## Headless review
 
 `simant --script FILE` forces dummy video and uses a software surface.
-See [play.txt](../app/tests/play.txt). Start with `display 1280 720 100 en`
+Set `SDL_AUDIO_DRIVER=dummy` for silent runs. See [play.txt](../app/tests/play.txt). Start with `display 1280 720 100 en`
 (pixel width, height, scale percent in steps of 25, en or cs).
 Script seeds are 3, 12345 and 305419896. Use one operation per line.
 
@@ -65,4 +77,7 @@ Script seeds are 3, 12345 and 305419896. Use one operation per line.
 | `aim X Y`, `cell X Y`, `context X Y` | Hover, click or open the menu at a local cell, centering the camera when detached or offscreen |
 | `step N`, `advance MS`, `wait MS` | Direct steps until blocked, simulation elapsed time, or presentation time only |
 | `report`, `expect 41 surface 55 54 food 0` | Report a hash and player state, or assert step, plane, cell, load and follower count |
+| `ctrl 1`, `shift 0` | Set modifier state for pointer actions |
+| `double X Y` | Double-click a local cell |
+| `decision`, `watch fight N`, `watch foot N` | Require a pending decision, or step up to N times and frame a subject |
 | `shot PATH` | Save the current frame to PNG in an existing directory |

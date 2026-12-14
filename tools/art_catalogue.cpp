@@ -2,7 +2,7 @@
 #include "simant/decode_content.hpp"
 #include "simant/world_art.hpp"
 #include "reader.hpp"
-#include "output.hpp"
+#include "catalogue_png.hpp"
 
 #include <iostream>
 #include <sstream>
@@ -27,7 +27,7 @@ struct Sheet {
     void save(string db, int kind, int id, string variant = "", string note = "") const {
         auto file = db + "-" + to_string(kind) + "-" + to_string(id) +
                     (variant.empty() ? "" : "-" + variant) + ".png";
-        trial::write_png(fs::path("items") / file, w, h,
+        catalogue::write_png(fs::path("items") / file, w, h,
                          {reinterpret_cast<const Byte *>(data.data()), data.size() * 4});
         std::cout << db << '\t' << kind << '\t' << id << '\t' << variant << '\t' << file << '\t' << note
                   << '\n';
@@ -292,10 +292,10 @@ void controls(const Database &g, const Renderer &r) {
         }
 }
 
-void spider(const Database &graphics) {
+void spider(const Database &graphics, const Database &shared) {
     WorldArt art(graphics);
-    trial::Session session;
-    WorldView view(session.engine(), Plane::surface);
+    Engine session(GameType::quick, {2, 12345, 305419896}, decode_sine(shared));
+    WorldView view(session, Plane::surface);
     view.plane = {};
     view.spider = SpiderState{};
     view.spider->x_sixteenths = view.spider->y_sixteenths = 0;
@@ -459,7 +459,7 @@ void dos(const fs::path &dir, const Database &art, const Database &shared) {
     scenes(r);
     cards(r, shared, art);
     controls(art, r);
-    spider(art);
+    spider(art, shared);
 }
 
 // Win16 rgb[16] (packed DIBs), XferLifeTileColor and XferLifeTileMono.

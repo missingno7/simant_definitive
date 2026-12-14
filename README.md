@@ -32,7 +32,20 @@ installation.
 The original game files are required to play and are not part of this repository.
 
 Set `SIMANT_ASSETS` to the DOS files and `SIMANT_WINDOWS_ASSETS` to the
-folder containing SIMANT.HLP to run the asset-dependent tests.
+Windows files (SHARED, WINGANT and SIMANT.HLP) for the asset-dependent tests.
+The game looks for Windows data under `simantw_recon/assets` beside
+`simant_recon` when the second variable is unset.
+
+## Play
+
+On Windows run `.\play.cmd` to build and start **simant**, or `.\play.cmd build`
+to build only. The launcher lists the default MinGW, CMake and SDL SDK paths.
+For other builds make SDL3 and SDL3_ttf discoverable through `CMAKE_PREFIX_PATH`.
+Without the SDKs the engine and non-desktop tests still build.
+
+The [desktop frontend](docs/frontend.md) in `app/` follows the Windows edition
+with DOS graphics and colours (D29). See the [layout evidence](docs/windows-interface.md)
+and [completion checklist](docs/frontend-checklist.md) for what still differs.
 
 ## Engine
 

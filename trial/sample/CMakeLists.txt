@@ -1,6 +1,0 @@
-add_executable(trial_sample main.cpp)
-target_link_libraries(trial_sample PRIVATE trial_common)
-target_compile_definitions(trial_sample PRIVATE SAMPLE_DIR="${CMAKE_CURRENT_BINARY_DIR}")
-add_executable(trial_test test.cpp)
-target_link_libraries(trial_test PRIVATE trial_common)
-add_test(NAME trial_moments COMMAND trial_test)

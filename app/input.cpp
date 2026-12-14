@@ -1,252 +1,446 @@
-#include "app.hpp"
+#include "game.hpp"
 
 namespace frontend {
-void App::activate(String id, int value) {
-    if (id == "quick" || id == "full")
-        start(id == "quick" ? GameType::quick : GameType::full);
-    else if (id == "quit")
-        quit = true;
-    else if (id == "cs" || id == "en")
-        ui.tr.czech = id == "cs";
-    else if (id == "scale")
-        setScale(value * 25);
-    else if (id == "auto")
-        setScale(0);
-    else if (id == "menu") {
-        settings = true;
-        panelTime = 0;
-        ui.focus = "resume";
+std::optional<Location> Game::pick(Point p) const {
+  if (over(p) == 1 && !yard && contains(map, p))
+    return Location{world.plane, int((p.x - map.x + mapX) / (mapScale * dot)),
+                    int((p.y - map.y + mapY) / (mapScale * dot))};
+  if (over(p) == 0)
+    return world.pick(p);
+  return {};
+}
+void Game::activate(String id) {
+  auto w = ui.find(id);
+  if (!w || !w->interactive)
+    return;
+  if (w->disabled) {
+    notify(w->tip);
+    return;
+  }
+  auto fn = buttons.at(id);
+  fn();
+}
+void Game::point(Input in) {
+  auto p = pointer = in.at;
+  int dummy{};
+  using A = Action;
+
+  int front = over(p);
+  edgePan = in.action == A::hover && front == 0 && contains(world.area, p) &&
+            !pressed && layer == Layer::none;
+  if (in.action == A::press) {
+    if (layer == Layer::none && drop < 0 && started) {
+      if (eventTime && ui.hit(p) && ui.hit(p)->id == "event") {
+        eventTime = 0;
+        return;
+      }
+      if (mini && !contains(little, p))
+        mini = false;
+    }
+    downAt = now;
+    origin = last = p;
+  }
+  if (moveChild(in))
+    return;
+  if (drop >= 0) {
+    auto w = ui.hit(p);
+    if (in.action == A::hover && w) {
+      if (w->id.starts_with("menu"))
+        drop = w->id.back() - '0';
+      highlight = -1;
+    }
+    if (in.action == A::press && !w) {
+      close();
+      return;
+    }
+  }
+  if (pressChild(in, front))
+    return;
+  if (in.action == A::context) {
+    if (layer != Layer::none) {
+      if (!state.decision)
         close();
-    } else if (id == "resume") {
-        settings = confirm = false;
-        ui.focus = "menu";
-        close();
-    } else if (id == "end" || id == "back")
-        confirm = id == "end";
-    else if (id == "return") {
-        if (state.decision) apply(Acknowledge{state.decision->id});
-        settings = started = confirm = false;
-        ui.focus.clear();
-        resize(ui.width, ui.height, float(defaultScale) / 100);
-    } else if (id == "next")
-        ++page;
-    else if (id == "prev")
-        --page;
-    else if (id.starts_with("answer"))
-        apply(answers.at(std::stoul(id.substr(6))));
-    else if (id == "surface")
-        view(Plane::surface);
-    else if (id == "blackNest")
-        view(Plane::black_nest);
-    else if (id == "redNest")
-        view(Plane::red_nest);
-    else if (id == "center" || id == "show" || id == "showAnt")
-        focusPlayer();
-    else if (id == "pause")
-        apply(Pause{!state.paused});
-    else if (id == "slow" || id == "normal" || id == "fast" || id == "ultra") {
-        speed = id;
-        if (state.paused) apply(Pause{false});
-    } else if (id == "zoomIn" || id == "zoomOut")
-        world.magnify(id == "zoomIn" ? 1 : -1, middle(world.area));
-    else if (id == "five")
-        apply(Recruit{RecruitCount::five});
-    else if (id == "ten")
-        apply(Recruit{RecruitCount::ten});
-    else if (id == "all")
-        apply(Recruit{RecruitCount::all});
-    else if (id == "half")
-        apply(Release{ReleaseCount::half});
-    else if (id == "free")
-        apply(Release{ReleaseCount::all});
-    else if (id == "alarm")
-        apply(SetAlarm{!state.player.depositing_alarm});
-    else if (id == "exchange")
-        apply(SelectTarget{state.player.selection == Selection::body ? Selection::none : Selection::body});
-    else if (id == "open")
-        apply(QueenDropOrLift{});
-    else if (id == "found")
-        apply(FoundNest{});
-    else if (id == "stop")
-        apply(Stop{});
-    else if (id.ends_with("Order")) {
-        for (auto& action : actions)
-            if (action.id + "Order" == id) {
-                Command command = action.command;
-                close();
-                apply(command);
-                return;
-            }
-        throw std::logic_error("Missing order " + id);
+      return;
+    }
+    if (auto w = ui.hit(p); w && front != 0 && front != 1) {
+      ui.hot = w->id;
+      ui.hoverMs = 600;
+      return;
+    }
+    if (!yard)
+      if (auto at = pick(p))
+        open(*at);
+    return;
+  }
+
+  bool worldInput =
+      started && drop < 0 && layer == Layer::none && (front == 0 || front == 1);
+  auto capture = ui.down;
+  auto clicked = ui.input(in, dummy);
+
+  if (worldInput && capture.empty() &&
+      (in.action == A::press || in.action == A::hover)) {
+    auto w = ui.hit(p);
+    if (!w || (!w->id.starts_with("close") && !w->id.starts_with("max") &&
+               w->id != "event" && w->id != "lesson")) {
+      ui.hot.clear();
+      ui.down.clear();
+    }
+  }
+  if (in.action == A::scroll) {
+    if (layer == Layer::load || layer == Layer::save) {
+      fileIndex = std::clamp(fileIndex - in.delta, 0,
+                             std::max(0, int(filenames.size()) - 7));
+      return;
+    }
+    if (layer == Layer::help) {
+      page = std::clamp(page - in.delta * 3, 0, helpLimit);
+      return;
+    }
+    if (!worldInput)
+      return;
+    if (front == 1 && !yard && contains(map, p)) {
+      mapGoal = std::clamp(mapGoal + in.delta, 1., 5.);
+      mapAX = p.x - map.x;
+      mapAY = p.y - map.y;
+    } else if (front == 0 && contains(world.area, p)) {
+      tracking = false;
+      world.following = false;
+      world.magnify(in.delta, p);
+      teach(LessonGoal::scroll_or_wait);
+    }
+    return;
+  }
+  if (in.action == A::press) {
+    capture = ui.down;
+    origin = last = p;
+    held = false;
+    first.reset();
+    pressed = false;
+  }
+  if (layer == Layer::none && (capture == "behavior" || capture == "caste" ||
+                               capture.starts_with("warning"))) {
+    if (capture.starts_with("warning")) {
+      int i = capture.back() - '0';
+      apply(SetWarning{
+          HealthSubject(i),
+          std::clamp((p.x - health[i].x) * 100 / health[i].w, 1, 100)});
     } else
-        throw std::logic_error("Unbound control " + id);
-}
-
-void App::shortcut(String key) {
-    if (target) {
-        for (auto& order : actions)
-            if (order.key == key) {
-                activate(order.id + "Order");
-                return;
-            }
-        close();
-    }
-    static const std::map<String, String> controls{
-        {"P", "pause"},  {"1", "five"},      {"2", "ten"},      {"Shift+2", "all"},  {"3", "half"},
-        {"4", "free"},   {"0", "stop"},      {"A", "alarm"},    {"X", "exchange"},   {"Q", "open"},
-        {"F", "found"},  {"Home", "center"}, {"F1", "surface"}, {"F2", "blackNest"}, {"F3", "redNest"},
-        {"+", "zoomIn"}, {"-", "zoomOut"}};
-    if (auto it = controls.find(key); it != controls.end()) {
-        activate(it->second);
-        return;
-    }
-    if (key.starts_with("pan")) {
-        int d = 16 * world.zoom;
-        world.pan(key == "panLeft"    ? -d
-                  : key == "panRight" ? d
-                                      : 0,
-                  key == "panUp"     ? -d
-                  : key == "panDown" ? d
-                                     : 0);
-        return;
-    }
-    auto at = cursor ? cursor : world.pick(pointer);
-    if (!at && actor) at = actor->cell;
-    if (!at) return;
-    for (auto& action : orders(*at))
-        if (action.key == key) {
-            apply(action.command);
-            return;
-        }
-    if (key == "E")
-        apply(PickUp{*at});
-    else if (key == "D")
-        apply(Drop{*at});
-    else if (key == "G")
-        apply(Dig{*at});
-    else if (key == "W")
-        apply(Walk{*at});
-    else if (key == "R" || key == "T") {
-        auto cell = game.inspect(*at);
-        auto id = cell && cell->occupant ? cell->occupant->id : IndividualId{};
-        if (key == "R") apply(RequestFood{id});
-        else apply(Attack{id});
-    }
-}
-
-void App::aim(Action action) {
-    ui.focus.clear();
-    if (!cursor)
-        cursor = actor && actor->cell.plane == world.plane ? actor->cell : world.pick(middle(world.area));
-    if (!cursor) return;
-    auto at = *cursor;
-    at.x += int(action == Action::right) - int(action == Action::left);
-    at.y += int(action == Action::down) - int(action == Action::up);
-    if (game.inspect(at)) cursor = at;
-    auto p = world.project(*cursor);
-    if (!contains(world.area, p)) world.show(*cursor);
-    ui.keyboard = true;
-}
-
-void App::point(Input in) {
-    pointer = in.at;
-    auto hit = ui.hit(pointer);
-    bool background = started && !settings && !state.decision && !target && !hit;
-    if (captured) {
-        if (in.action == Action::hover) {
-            if (std::abs(pointer.x - dragOrigin.x) + std::abs(pointer.y - dragOrigin.y) > ui.px(5))
-                dragging = true;
-            if (dragging) world.pan(lastDrag.x - pointer.x, lastDrag.y - pointer.y);
-            lastDrag = pointer;
-        }
-        if (in.action == Action::release) {
-            captured = false;
-            auto at = world.pick(pointer);
-            if (!dragging && at && background) {
-                if (state.player.selection == Selection::body)
-                    apply(orders(*at).front().command);
-                else if (actor && actor->kind == Species::spider)
-                    apply(SpiderWalk{*at});
-                else
-                    apply(Walk{*at});
-            }
-            dragging = false;
-        }
-        return;
-    }
-    if (target && !hit && (in.action == Action::press || in.action == Action::context)) {
-        close();
-        return;
-    }
-    if (background && ui.down.empty()) {
-        cursor.reset();
-        if (in.action == Action::scroll) {
-            world.magnify(in.delta, pointer);
-            return;
-        }
-        if (in.action == Action::context) {
-            ui.keyboard = false;
-            if (auto at = world.pick(pointer)) open(*at);
-            return;
-        }
-        if (in.action == Action::press) {
-            ui.focus.clear();
-            ui.keyboard = false;
-            captured = true;
-            dragging = in.delta != 0;
-            dragOrigin = lastDrag = pointer;
-            return;
-        }
-    }
-    if (in.action == Action::context) return;
-    int value{};
-    auto id = ui.input(in, value);
-    if (!id.empty()) activate(id, value);
-}
-
-void App::input(Input in) {
-    if (in.action == Action::hover && !captured && !cursor && !ui.keyboard && ui.down.empty()) {
-        auto hit = ui.hit(in.at);
-        if ((!hit && ui.hot.empty()) || (hit && hit->id == ui.hot)) {
-            pointer = in.at;
-            return;
-        }
-    }
-    dirty = true;
-    if (in.action == Action::cancel) {
-        if (state.decision) return;
-        if (target || cursor) {
-            close();
-            ui.focus.clear();
-        } else if (settings)
-            activate(confirm ? "back" : "resume");
-        else if (state.player.selection != Selection::none)
-            apply(SelectTarget{Selection::none});
-        else if (started && ui.keyboard && !ui.focus.empty()) {
-            ui.focus.clear();
-            ui.keyboard = false;
-        } else if (started)
-            activate("menu");
-        return;
-    }
-    if (in.action == Action::shortcut) {
-        if (started && !settings && !state.decision) shortcut(in.key);
-        return;
-    }
-    if (in.action == Action::press || in.action == Action::release || in.action == Action::hover ||
-        in.action == Action::context || in.action == Action::scroll) {
-        point(in);
-        return;
-    }
-    if (started && !target && !settings && !state.decision && (!ui.keyboard || !ui.find(ui.focus)) &&
-        in.action != Action::next && in.action != Action::previous) {
-        aim(in.action);
-        if (in.action == Action::activate && cursor) open(*cursor);
-        return;
-    }
+      change(capture == "caste", p);
+    return;
+  }
+  if (in.action == A::release && in.delta == 2 && clicked.starts_with("file") &&
+      clicked != "filename") {
+    activate(clicked);
+    commitFile();
+    return;
+  }
+  if (!clicked.empty()) {
+    activate(clicked);
+    return;
+  }
+  if (in.action == A::press && !capture.empty())
+    return;
+  if (drop >= 0 || !started)
+    return;
+  if (layer != Layer::none) {
+    if (in.action == A::press && !state.decision && layer != Layer::help &&
+        !contains(overlay, p))
+      close();
+    return;
+  }
+  if (yard && front == 1) {
+    yardInput(in);
+    return;
+  }
+  auto at = pick(p);
+  if (in.action == A::press && at) {
+    downAt = now;
+    pressed = true;
+    first = at;
+    drag = (in.delta & 1) != 0 && !(human() && tool && ctrl);
     cursor.reset();
-    int value{};
-    String id = ui.input(in, value);
-    if (!id.empty()) activate(id, value);
+    if (front == 1) {
+      children[0].open = true;
+      teach(LessonGoal::focus_map);
+      if (!drag) {
+        tracking = false;
+        world.show(*at);
+      } else
+        go(*at, in.delta >= 2);
+      pressed = !drag;
+      return;
+    }
+    teach(LessonGoal::focus_local);
+    if (!drag && human() && tool)
+      stroke = {*at};
+  } else if (pressed && first) {
+    if (over(origin) == 1) {
+      if (std::abs(p.x - origin.x) + std::abs(p.y - origin.y) > px(5))
+        drag = true;
+      if (mapScale > 1.01) {
+        mapX += last.x - p.x;
+        mapY += last.y - p.y;
+        last = p;
+      } else if (at && contains(map, p))
+        world.show(*at);
+      if (in.action == A::release)
+        pressed = false;
+      return;
+    }
+    if (!stroke.empty()) {
+      extendStroke(in, at);
+      return;
+    }
+    if (std::abs(p.x - origin.x) + std::abs(p.y - origin.y) > px(7))
+      drag = true;
+    if (drag) {
+      tracking = false;
+      world.pan(last.x - p.x, last.y - p.y);
+      last = p;
+      teach(LessonGoal::scroll_or_wait);
+    }
+    if (in.action == A::release) {
+      pressed = false;
+      if (!drag && !held) {
+        go(*first,
+           in.delta == 2 || (previous == *first && now - lastClick < 310));
+        previous = *first;
+        lastClick = now;
+      }
+    }
+  }
+}
+void Game::shortcut(String key) {
+  if (layer == Layer::save || layer == Layer::load) {
+    fileKey(key);
+    return;
+  }
+  if (!started || state.decision)
+    return;
+  if (layer == Layer::orders) {
+    for (auto &o : actions)
+      if (o.key == key) {
+        auto cmd = o.command;
+        close();
+        apply(cmd);
+        return;
+      }
+    close();
+  }
+  if (layer != Layer::none)
+    return;
+  if (key == "Alt") {
+    drop = drop < 0 ? 0 : -1;
+    highlight = -1;
+    return;
+  }
+  if (key == "?" || key == "F1") {
+    command(0x18);
+    return;
+  }
+  if (accelerators.contains(key)) {
+    int id = accelerators.at(key);
+    if (id < 0) {
+      drop = -id - 1;
+      highlight = -1;
+    } else
+      command(id);
+    return;
+  }
+  if (drop >= 0)
+    return;
+  if (key == "Home") {
+    yard = false;
+    raise(0);
+    focusPlayer();
+    return;
+  }
+  if (key == "C" && actor) {
+    focusPlayer();
+    raise(0);
+    open(actor->cell);
+    return;
+  }
+  if (key == "P") {
+    command(0x41);
+    return;
+  }
+  if (key == "Q") {
+    apply(QueenDropOrLift{});
+    return;
+  }
+  if (key == "F") {
+    apply(FoundNest{});
+    return;
+  }
+  if (key == "+" || key == "-") {
+    tracking = false;
+    world.magnify(key == "+" ? 1 : -1, middle(world.area));
+    return;
+  }
+  if (key.starts_with("pan")) {
+    int d = 16 * world.zoom;
+    tracking = false;
+    world.vx += key == "panLeft" ? -d : key == "panRight" ? d : 0;
+    world.vy += key == "panUp" ? -d : key == "panDown" ? d : 0;
+    return;
+  }
+  if (human())
+    return;
+  if (key == "X") {
+    apply(SelectTarget{state.player.selection == Selection::body
+                           ? Selection::none
+                           : Selection::body});
+    return;
+  }
+  if (key == "S") {
+    apply(Stop{});
+    return;
+  }
+  if (actor)
+    for (auto &o : orders(actor->cell))
+      if (o.key == key && key != "D" && key != "E") {
+        apply(o.command);
+        return;
+      }
+  auto at = cursor ? cursor : pick(pointer);
+  if (!at && actor)
+    at = actor->cell;
+  if (!at)
+    return;
+  for (auto &o : orders(*at))
+    if (o.key == key) {
+      apply(o.command);
+      return;
+    }
+  if (key == "G")
+    apply(Dig{*at});
+  else if (key == "D")
+    apply(Drop{*at});
+  else if (key == "E")
+    apply(PickUp{*at});
+}
+void Game::input(Input in) {
+  using A = Action;
+  auto action = in.action;
+  if (action == A::shortcut) {
+    shortcut(in.key);
+    return;
+  }
+
+  if (fileSelection(action))
+    return;
+  if (menuKey(action))
+    return;
+  if (action == A::activate &&
+      (!ui.keyboard || ui.focus.empty() || ui.focus == "filename")) {
+    if (layer == Layer::save || layer == Layer::load) {
+      commitFile();
+      return;
+    }
+    if (!started && layer == Layer::none) {
+      activate("quick");
+      return;
+    }
+    if (layer != Layer::none) {
+      for (auto &w : ui.widgets())
+        if (w.interactive && !w.disabled) {
+          activate(w.id);
+          return;
+        }
+    }
+  }
+  if (layer == Layer::help && (action == A::down || action == A::up)) {
+    page = std::clamp(page + (action == A::down ? 1 : -1), 0, helpLimit);
+    return;
+  }
+  if (layer == Layer::none && drop < 0 && eventTime &&
+      (action == A::activate || action == A::cancel)) {
+    eventTime = 0;
+    return;
+  }
+  if (action == A::cancel) {
+    if (drop >= 0) {
+      close();
+      return;
+    }
+    if (!started && layer == Layer::none) {
+      quit = true;
+      return;
+    }
+    if (state.decision)
+      return;
+    if (layer != Layer::none)
+      close();
+    else if (state.player.selection != Selection::none)
+      apply(SelectTarget{Selection::none});
+    else if (yard)
+      yard = false;
+    else if (!ui.focus.empty() || cursor) {
+      ui.keyboard = false;
+      ui.focus.clear();
+      cursor.reset();
+    }
+    return;
+  }
+  if (action == A::press || action == A::release || action == A::hover ||
+      action == A::scroll || action == A::context) {
+    point(in);
+    return;
+  }
+  int dx = int(action == A::right) - int(action == A::left),
+      dy = int(action == A::down) - int(action == A::up);
+  if ((dx || dy) && ui.keyboard &&
+      (ui.focus == "behavior" || ui.focus == "caste")) {
+    int i = ui.focus == "caste";
+    auto &v = i ? state.settings.caste : state.settings.behavior;
+    auto b = wells[i];
+    change(i, {b.x + int((2LL * v.shares[2] + v.shares[0]) * b.w / 131070) +
+                   dx * b.w / 20,
+               b.y + int((65535 - v.shares[0]) * b.h / 65535) + dy * b.h / 20});
+    return;
+  }
+  if (started && layer == Layer::none && !ui.keyboard && action != A::next &&
+      action != A::previous) {
+    if (yard) {
+      chosen.x = std::clamp(chosen.x + dx, 0, 11);
+      chosen.y = std::clamp(chosen.y + dy, 0, 15);
+      if (action == A::activate)
+        transfer();
+      return;
+    }
+    if (!cursor)
+      cursor = actor && actor->cell.plane == world.plane &&
+                       contains(world.area, world.project(actor->cell))
+                   ? actor->cell
+                   : *world.pick(middle(world.area));
+    cursor->x =
+        std::clamp(cursor->x + dx, 0, world.plane == Plane::surface ? 127 : 63);
+    cursor->y = std::clamp(cursor->y + dy, 0, 63);
+    if (!contains(world.area, world.project(*cursor))) {
+      tracking = false;
+      world.show(*cursor);
+    }
+    if (action == A::activate) {
+      if (human() && tool)
+        go(*cursor, true);
+      else
+        open(*cursor);
+    }
+    return;
+  }
+  int v{};
+  auto id = ui.input(in, v);
+  if (action == A::next || action == A::previous) {
+    for (size_t n = 0; n < ui.widgets().size(); n++) {
+      auto w = ui.find(ui.focus);
+      if (!w || !w->disabled)
+        break;
+      ui.input(in, v);
+    }
+  }
+  if (!id.empty())
+    activate(id);
 }
 } // namespace frontend

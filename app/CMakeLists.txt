@@ -3,9 +3,12 @@ target_include_directories(clay SYSTEM PUBLIC ../third_party/clay)
 set_target_properties(clay PROPERTIES C_STANDARD 99)
 
 add_library(simant_frontend STATIC
-    ui/text.cpp ui/layout.cpp ui/buttons.cpp ui/panels.cpp ui/input.cpp ui/paint.cpp
-    app.cpp input.cpp world.cpp play.cpp orders.cpp screens.cpp)
-target_link_libraries(simant_frontend PUBLIC clay simant_render simant_engine SDL3::SDL3 SDL3_ttf::SDL3_ttf)
+    ui/text.cpp ui/layout.cpp ui/buttons.cpp ui/input.cpp ui/paint.cpp
+    assets.cpp game.cpp input.cpp paint.cpp desktop.cpp menu.cpp ribbons.cpp
+    camera.cpp edit.cpp orders.cpp map.cpp property.cpp controls.cpp
+    statistics.cpp info.cpp dialogs.cpp files.cpp help.cpp tutorial.cpp
+    experiment.cpp sound.cpp)
+target_link_libraries(simant_frontend PUBLIC clay simant_render simant_engine simant_audio SDL3::SDL3 SDL3_ttf::SDL3_ttf)
 target_include_directories(simant_frontend PUBLIC .)
 add_executable(simant main.cpp script.cpp)
 target_link_libraries(simant PRIVATE simant_frontend)
@@ -26,6 +29,11 @@ foreach(target simant simant_frontend)
     endif()
 endforeach()
 
+# Limit the COFF debug string table for the large Command variant on MinGW.
+if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(simant_frontend PRIVATE "$<$<CONFIG:Debug>:-Og;-g1>")
+endif()
+
 if(WIN32)
     add_custom_command(TARGET simant POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:simant> $<TARGET_FILE_DIR:simant>
@@ -43,6 +51,6 @@ if(BUILD_TESTING)
     add_test(NAME frontend_timeline COMMAND test_frontend timeline)
     add_test(NAME frontend_play COMMAND simant --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/play.txt")
     set_tests_properties(frontend_layout frontend_timeline frontend_play PROPERTIES
-        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software;SDL_AUDIO_DRIVER=dummy"
         SKIP_RETURN_CODE 77)
 endif()

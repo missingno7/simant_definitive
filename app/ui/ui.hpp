@@ -91,12 +91,7 @@ public:
     void button(Widget, Axis width = fit, int height = 36, int pad = 12, String key = {});
     void icon(Widget, String symbol);
     void choices(Role, const std::vector<String>& keys, const String& selected);
-    void list(String id, String label, const std::vector<String>& items, int page, int pageSize);
     void slider(String id, String label, int value, int minimum, int maximum);
-    Box card(String id, String label, int width, Role = Role::card);
-    Box dock(String label, int width, float progress);
-    Box menu(String label, Point anchor, int width, int rows, int offset);
-    void tooltip();
     void modal();
     const Widget* find(const String& id) const;
     const Widget* hit(Point) const;
@@ -117,7 +112,6 @@ private:
     std::deque<Widget> controls;
     std::vector<Label> lines;
     int layer{};
-    Rect tipAnchor{};
     int sliderLeft{}, sliderWidth{};
     Box identify(Widget, Box, bool interactive);
     void navigate(Action);

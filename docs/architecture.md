@@ -14,8 +14,14 @@ tools live in [archive](../archive/README.md) outside the target graph.
 | `simant_resources` | Reads databases, decodes graphics, sound data, text, sine words and Windows Help | None |
 | `simant_render` | Drawing primitives, local world artwork, scaling, text and palette operations | resources, engine public headers |
 | `simant_audio` | Sample bank, voices, sequencing and mixing | core, resources |
-| `simant_frontend` | Desktop screens, camera, commands, layout, widgets and shaped text | engine, render, resources, SDL3, SDL3_ttf, Clay |
+| `simant_frontend` | Windows-edition desktop, ribbons, views, dialogs, commands, sound and shared UI | engine, render, resources, audio, SDL3, SDL3_ttf, Clay |
 | `simant` | Desktop window, input, clock and offscreen script runner | frontend |
+
+The [desktop](../app/game.hpp) uses one SDL host. Child frames, the
+interchangeable ribbons and modal surfaces live in the client. The
+[shared UI](../app/ui/ui.hpp) measures text, lays out controls and tracks
+focus and pointer input. The [script runner](../app/script.cpp) drives
+the same frontend on a software surface. See the [Windows inventory](frontend-checklist.md).
 
 ## Ownership
 

@@ -18,8 +18,6 @@ Ui::~Ui() {
 void Ui::begin() {
     Clay_SetCurrentContext(context);
     Clay_SetLayoutDimensions({float(width), float(height)});
-    auto previous = find(keyboard ? focus : hot);
-    tipAnchor = previous ? previous->rect : Rect{};
     controls.clear();
     drawings.clear();
     layer = 0;
@@ -99,5 +97,11 @@ void Ui::paragraph(const String& s, int maxWidth, int size, Color ink) {
         }
         text(run, size, ink);
     }
+}
+
+void Ui::modal() {
+    for (auto& w : controls)
+        w.interactive = false;
+    ++layer;
 }
 } // namespace ui

@@ -30,8 +30,7 @@ def native():
     subprocess.run([find("cmake", "CMake/bin/cmake.exe"), "--build", build, "--target", "simant_render", "simant_engine", "-j4"], check=True)
     exe = work / "art_catalogue.exe"
     subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-Iresources/include", "-Irender/include",
-                    "-Iengine/include", "-Iresources/src", "-Itrial/common", "tools/art_catalogue.cpp",
-                    "trial/common/output.cpp", "trial/common/scenario.cpp",
+                    "-Iengine/include", "-Iresources/src", "tools/art_catalogue.cpp",
                     *[build / name / f"libsimant_{name}.a" for name in ("render", "resources", "engine", "core")],
                     "-o", exe], check=True)
     inputs = [f"{r['kind']} {r['id']}" for r in doc["unassigned"] if r["kind"] in (4, 10)]

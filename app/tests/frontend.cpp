@@ -1,4 +1,4 @@
-#include "app.hpp"
+#include "game.hpp"
 #include <iostream>
 #include <set>
 
@@ -38,10 +38,10 @@ void layout(const Ui& ui) {
     }
 }
 
-void navigation(App& app) {
+void navigation(Game& app) {
     std::set<String> remaining;
     for (auto& w : app.ui.widgets())
-        if (w.interactive) remaining.insert(w.id);
+        if (w.interactive && !w.disabled) remaining.insert(w.id);
     require(!remaining.empty(), "No controls");
     auto count = remaining.size();
     for (size_t i = 0; i < count; ++i) {
@@ -56,111 +56,65 @@ void navigation(App& app) {
     app.frame();
 }
 
-void click(App& app, const String& id) {
+void click(Game& app, const String& id) {
     auto w = app.ui.find(id);
     require(w && w->interactive && !w->disabled, "Missing control " + id);
     Point pos = middle(w->rect);
     app.input({Action::press, pos});
     app.input({Action::release, pos});
     app.frame();
-    layout(app.ui);
 }
 
-void exercise(App& app) {
-    auto send = [&](Input in) {
-        app.input(in);
-        app.frame();
-        layout(app.ui);
-    };
-    layout(app.ui);
+// Exercise the shared Clay layout and shaped text independently of overlapping
+// child windows. The desktop paints its labels directly via Game::text.
+void exercise(Game& app) {
+    auto& ui = app.ui;
+    ui.begin();
+    CLAY (ui.column(grow, fit, 8, 12)) {
+        ui.text(ui.tr("title"));
+        ui.button({"quick", ui.tr("quick")});
+        ui.button({"experimental", ui.tr("experimental")});
+        ui.slider("scale", ui.tr("scale"), 2, 1, 4);
+    }
+    ui.end();
+    ui.paint();
+    layout(ui);
+    int value{};
+    auto slider = ui.find("scale");
+    require(slider && ui.input({Action::scroll, middle(slider->rect), -1}, value) == "scale" &&
+            value == 1, "Scale slider");
+    ui.input({Action::hover, middle(ui.find("quick")->rect)}, value);
+    require(ui.hot == "quick", "Pointer hit");
+    ui.focus.clear();
+    app.frame();
     navigation(app);
     click(app, "quick");
-    auto uploads = app.world.uploads;
-    require(!app.frame(), "Idle repaint");
+    require(ui.find("surface") && ui.find("behavior") && ui.find("caste"), "Missing desktop controls");
     navigation(app);
-    require(app.world.uploads == uploads, "Uploaded unchanged art during navigation");
-    auto alarm = app.ui.find("alarm");
-    require(alarm && alarm->disabled, "Underground alarm enabled");
-    send({Action::hover, middle(alarm->rect)});
-    app.animate(450);
-    app.frame();
-    require(app.ui.find("tip"), "Missing refusal tooltip");
-    layout(app.ui);
-    click(app, "menu");
-    navigation(app);
-    int scale = app.ui.scale;
-    int zoom = app.world.zoom;
-    auto slider = app.ui.find("scale");
-    require(slider != nullptr, "Missing scale");
-    send({Action::scroll, middle(slider->rect), -1});
-    require(app.ui.scale == scale - 25 && app.world.zoom == zoom, "Interface scale changed world zoom");
-    send({Action::scroll, middle(app.ui.find("scale")->rect), 1});
-    auto lang = app.ui.tr.czech;
-    click(app, lang ? "en" : "cs");
-    require(app.ui.tr.czech != lang, "Language switch");
-    click(app, lang ? "cs" : "en");
-    click(app, "resume");
     click(app, "surface");
-    send({Action::right});
-    send({Action::down});
-    send({Action::activate});
-    require(app.ui.find("context"), "Keyboard aim lost focus");
-    send({Action::cancel});
-    click(app, "pause");
+    require(app.world.plane == Plane::surface, "Surface switch");
+    auto zoom = app.world.goal;
+    app.input({Action::scroll, middle(app.world.area), 1});
+    app.animate(600);
+    app.frame();
+    require(app.world.goal == zoom + 1 && app.world.scale == app.world.goal, "Edit zoom");
+    app.input({Action::shortcut, {}, 0, "Ctrl+N"});
+    app.frame();
+    require(!ui.find("surface")->interactive, "Modal did not block ribbon");
     navigation(app);
-    click(app, "pause");
-    click(app, "redNest");
-    send({Action::context, app.world.project({Plane::red_nest, 32, 8})});
+    click(app, "no");
     navigation(app);
-    send({Action::cancel});
-    click(app, "surface");
-    auto menu = [&](int x, int y) {
-        app.world.show({Plane::surface, x, y});
-        send({Action::context, app.world.project({Plane::surface, x, y})});
-        navigation(app);
-    };
-    menu(55, 54);
-    click(app, "walkOrder");
-    app.step(40);
-    app.frame();
-    menu(79, 15);
-    require(app.ui.find("attackOrder"), "Missing attack order");
-    send({Action::cancel});
-    menu(55, 54);
-    click(app, "pickOrder");
-    app.step(1);
-    app.frame();
-    menu(24, 32);
-    click(app, "enterOrder");
-    app.step(31);
-    app.frame();
-    click(app, "five");
-    app.step(10000);
-    app.frame();
-    require(app.engine().pending() && app.ui.find("decision"), "Expected result");
-    layout(app.ui);
-    navigation(app);
-    click(app, "return");
     click(app, "full");
-    app.step(1);
-    app.frame();
-    layout(app.ui);
-    navigation(app);
-    click(app, "open");
+    app.input({Action::shortcut, {}, 0, "Q"});
     app.step(2);
     app.frame();
     require(app.world.plane == Plane::black_nest, "Queen crossing");
-    send({Action::context, app.world.project({Plane::black_nest, 34, 5})});
-    click(app, "digOrder");
+    app.input({Action::hover, app.world.project({Plane::black_nest, 34, 5})});
+    app.input({Action::shortcut, {}, 0, "G"});
     app.step(8);
     app.frame();
-    navigation(app);
-    click(app, "found");
+    app.input({Action::shortcut, {}, 0, "F"});
     require(app.engine().state().player.nest_started, "Colony founding");
-    click(app, "menu");
-    click(app, "end");
-    navigation(app);
-    click(app, "return");
 }
 
 struct Display {
@@ -173,14 +127,14 @@ template <class Test> auto run(const Assets& assets, Display d, bool cs, Test te
     std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer(
         SDL_CreateSoftwareRenderer(surface.get()), SDL_DestroyRenderer);
     check(bool(renderer));
-    App app(renderer.get(), assets, {3, 12345, 305419896});
+    Game app(renderer.get(), assets, {3, 12345, 305419896});
     app.resize(d.w, d.h, 1, d.scale);
     app.ui.tr.czech = cs;
     app.frame();
     return test(app);
 }
 
-auto replay(App& app, int cadence) {
+auto replay(Game& app, int cadence) {
     click(app, "quick");
     click(app, "surface");
     auto elapsed = [&](int ms) {
@@ -197,7 +151,7 @@ auto replay(App& app, int cadence) {
         app.frame();
     };
     app.world.show({Plane::surface, 55, 54});
-    app.input({Action::hover, middle(app.world.area)});
+    app.input({Action::hover, app.world.project({Plane::surface, 55, 54})});
     key("W");
     elapsed(6600);
     require(app.engine().state().step == 40, "Walk schedule");
@@ -218,8 +172,8 @@ void suite(String mode) {
             for (bool cs : {false, true})
                 run(assets, d, cs, exercise);
     } else {
-        auto a = run(assets, displays[0], false, [](App& app) { return replay(app, 17); });
-        auto b = run(assets, displays[2], true, [](App& app) { return replay(app, 221); });
+        auto a = run(assets, displays[0], false, [](Game& app) { return replay(app, 17); });
+        auto b = run(assets, displays[2], true, [](Game& app) { return replay(app, 221); });
         require(a == b, "Game or credit differs with frame cadence");
     }
 }
