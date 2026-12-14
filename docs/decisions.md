@@ -509,6 +509,50 @@ choice of D26 does not constrain the artistic direction.
   ([design/selection.md](design/selection.md)), which the owner found considerably
   better than the trial screen, are input to this work, not its conclusion.
 
+## D28. The engine stands without our frontend; SimAnt itself is the design reference (owner, 2026-12-14)
+
+**Independence and handover.** Definitive must remain valuable if our own frontend does
+not meet expectations. Others may build their own interface, replace the renderer or
+take a different artistic direction, without reconstructing the game or learning our
+history.
+
+* The SDL3 and Clay frontend is one consumer of the engine, not part of the simulation.
+  Replacing the whole frontend requires no change to the simulation.
+* The engine exposes all meaningful gameplay functionality and observable state through
+  a clean, documented interface.
+* Camera, selection, layout, overlays, interpolation and presentation state live outside
+  the simulation. No frontend-specific assumption migrates into the engine.
+* The renderer is replaceable on its own. Semantic artwork selection (which original
+  picture stands for what the engine reports) and the decoded assets are usable without
+  our drawing backend.
+* No plugin framework and no abstraction added for hypothetical extensions.
+* Before handover, concise documentation explains: how the simulation is organised and
+  how its subsystems interact; how to create a frontend on the public API; how to consume
+  commands, events, snapshots and identity transitions; how to load and use the original
+  assets; how to replace renderer, artwork or audio presentation; how to build and test
+  an engine-only application.
+* The test: another developer takes the engine and builds their own SimAnt around it
+  without our frontend.
+
+**SimAnt as the primary design reference.** Understanding the source is not the same as
+understanding the game. Before a direction is chosen, the design work studies the
+original as players and its designers saw it: the Maxis manual in full, the in-game
+tutorial, the Windows Help, cards, messages and advice, the DOS, Windows and Macintosh
+interfaces, the SNES adaptation and its manual, developer interviews, contemporary
+reviews, player guides and recorded play. It separates design intent from player
+interpretation and from technical limits of the time. The manual's terms are the starting
+point: the player is the intelligence of the colony, and SimAnt is a Software Toy. It is
+not assumed to be a conventional real-time strategy game, colony manager or dashboard.
+Modern games are references for interface quality only.
+
+**The original's visual vocabulary is used.** A visual catalogue of the original reusable
+artwork (interface bitmaps, buttons, icons, cursors, illustrations, cards, animations,
+fonts) is prepared and reviewed as images. Elements are reused, adapted, redrawn or taken
+as inspiration before generic icons and widgets are invented.
+
+These findings go into the running design round ([design/simant-identity.md](design/simant-identity.md))
+and the prototypes; they are not a separate documentation project.
+
 ## Owner decisions
 
 D1 (language), D6 (presentation), D7 (logical view), D8 (desktop first, chatter default), D9 (one sound-independent timeline), D10 (audio boundary) and D11 to D22 (engine-first direction, engine contract, causal verification, layer closure and source-driven method, 2026-12-13) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
