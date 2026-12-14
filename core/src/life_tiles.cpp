@@ -262,7 +262,6 @@ void set_ant_index(Simulation& g, i16 list, i16 index, i16 life, i16 column, i16
                    i16 direction) {
     auto slot = [&](auto& ants) {
         if (index < 0 || index >= ants.end) return;
-        if (list <= 1) g.surface.displaced[index] = {};
         ants.x[index] = life;
         ants.y[index] = column;
         ants.type[index] = attribute;
@@ -382,7 +381,7 @@ void move_player_life(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 dir)
 void target_ant(Simulation& g) {
     if (g.reject_yellow_command()) return;
     if (g.controls.tool == game_tool::spider_target) {
-        end_target_mode(g);
+        end_selection(g);
         return;
     }
     g.controls.saved_pause = g.clocks.paused;
@@ -390,8 +389,8 @@ void target_ant(Simulation& g) {
     pause_game(g, 1);
 }
 
-// recon: EndTargetMode (src/simulation/life_tiles.c)
-void end_target_mode(Simulation& g) {
+// recon: EndTargetMode, EndLifeTransferMode (src/simulation/life_tiles.c)
+void end_selection(Simulation& g) {
     g.controls.tool = game_tool::normal;
     pause_game(g, g.controls.saved_pause);
 }
@@ -400,7 +399,7 @@ void end_target_mode(Simulation& g) {
 void start_life_transfer(Simulation& g) {
     if (g.reject_yellow_command()) return;
     if (g.controls.tool == game_tool::life_transfer) {
-        end_life_transfer_mode(g);
+        end_selection(g);
         return;
     }
     g.controls.saved_pause = g.clocks.paused;
@@ -408,17 +407,11 @@ void start_life_transfer(Simulation& g) {
     pause_game(g, 1);
 }
 
-// recon: EndLifeTransferMode (src/simulation/life_tiles.c)
-void end_life_transfer_mode(Simulation& g) {
-    g.controls.tool = game_tool::normal;
-    pause_game(g, g.controls.saved_pause);
-}
-
 // recon: ExchangeLives (src/simulation/life_tiles.c)
 void exchange_lives(Simulation& g, i16 a, i16 b, i16 c) {
     record_lesson_action(g);
     if (do_life_exchange(g, a, b, c) == 1) {
-        end_life_transfer_mode(g);
+        end_selection(g);
         play_sound(g, 15);
         if (g.player.type == 0x60) {
             play_song(g, 0x2afe);
@@ -471,6 +464,7 @@ i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y) {
             t = 9;
         else
             t = 0;
+        report_order_end(g, OrderOutcome::exchange);
         identity::outgoing(g);
         if (!add_ant_to_list(g, g.player.plane, g.player.x, g.player.y, life, t, egg)) return 0;
         if (g.player.type == 0x60) {
@@ -557,7 +551,6 @@ i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y) {
         if (caste == 0xc) set_ant_index(g, plane, index2, 0, 0, 0, 0, 0);
     }
     g.player.color = life & 0x80;
-    g.player.sprite_base = 0;
     g.player.mode = 0;
     g.creatures.spider.command = 0;
     set_player_health(g, 100);

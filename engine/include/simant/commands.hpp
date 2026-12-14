@@ -37,7 +37,8 @@ enum class Notification { pictures, advice, chatter, music, effects };
 struct SetNotification { Notification channel; bool enabled; };
 struct SetAutomatic { AllocationKind group; bool enabled; };
 struct SetPreset { AllocationKind group; int preset; }; // 0..2
-// Each triple totals 65535.
+// Shares use a denominator of 65535. Caste also accepts the original
+// rounded preset (32767, 16383, 16383), which totals 65533.
 struct SetBehavior { std::uint16_t forage, dig, nurse; };
 struct SetCaste { std::uint16_t reproductive, worker, soldier; };
 
@@ -62,7 +63,7 @@ struct PlaceAnt { Stroke cells; Side colony; };
 struct PaintFood { Stroke cells; bool scatter, remove; };
 struct PaintScent { Stroke cells; Scent field; bool decrease; };
 struct Kill { Stroke cells; bool scatter; };
-struct Special { Cheat action; Side colony = Side::black; }; // colony for add/remove ants
+struct Special { SpecialAction action; Side colony = Side::black; }; // colony for add/remove ants
 
 using Command = std::variant<NewGame, Pause, Walk, Stop, PickUp, Drop, Dig, Attack, RequestFood,
     Recruit, Release, SetAlarm, QueenDropOrLift, FoundNest, SelectTarget, Exchange, SpiderWalk,

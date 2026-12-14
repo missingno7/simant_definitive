@@ -6,6 +6,10 @@ if(NOT "${engine_links}" STREQUAL "simant_core" OR NOT "${engine_interface}" STR
     message(FATAL_ERROR "simant_engine must link only simant_core. Found ${engine_links} ${engine_interface}")
 endif()
 
+if(NOT "${resources_links}${resources_interface}" STREQUAL "" OR NOT "${render_links}" STREQUAL "simant_resources")
+    message(FATAL_ERROR "Resources must stand alone and render must link only resources")
+endif()
+
 # A relative include could bypass the target's include directories.
 file(GLOB_RECURSE sources
     "${CMAKE_CURRENT_LIST_DIR}/../../resources/*.hpp"

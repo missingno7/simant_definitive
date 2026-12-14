@@ -7,24 +7,17 @@
 // recon: src/simulation/random.c; evidence/semantic/execution-model/rng.json
 #pragma once
 
+#include <functional>
 #include <string_view>
 
 #include "simant/num.hpp"
 
 namespace simant {
 
-struct Draw {
-    char stream;
-    std::string_view primitive;
-    bool masked;
-    std::int32_t parameter;
-    i16 result;
-};
-
-struct DrawSink {
-    virtual ~DrawSink() = default;
-    virtual void record(Draw draw) = 0;
-};
+// Non-owning S sampler. The sequence and the stock-at-draw tests use
+// these exact reduction points, including draws whose result is discarded.
+struct Draw { std::string_view primitive; std::int32_t parameter; };
+using DrawTrace = std::function<void(Draw)>;
 
 /// S, the simulation stream: a 16-bit left-shifting LFSR.
 ///
@@ -42,7 +35,7 @@ class SimRng {
 
     // recon: SetSRandSeed (src/simulation/random.c)
     constexpr void seed(u16 state) { state_ = state; }
-    constexpr void trace(DrawSink* sink) { sink_ = sink; }
+    constexpr void trace(const DrawTrace* sink) { sink_ = sink; }
 
     // recon: GetSRandSeed
     constexpr u16 state() const { return state_; }
@@ -51,7 +44,7 @@ class SimRng {
     // recon: SRand1
     constexpr i16 below(i16 range) {
         const i16 result = advance() % u16(range);
-        if (sink_) sink_->record({'S', "SRand1", false, u16(range).raw(), result});
+        if (sink_) (*sink_)({"SRand1", u16(range).raw()});
         return result;
     }
 
@@ -125,11 +118,11 @@ class SimRng {
 
     constexpr i16 masked(u16 mask, const char* primitive) {
         const i16 result = advance() & mask;
-        if (sink_) sink_->record({'S', primitive, true, mask.raw(), result});
+        if (sink_) (*sink_)({primitive, mask.raw()});
         return result;
     }
 
-    DrawSink* sink_ = nullptr;
+    const DrawTrace* sink_ = nullptr;
 
     u16 state_{0};
 };
@@ -146,7 +139,6 @@ class RuntimeRng {
     constexpr RuntimeRng() = default;
     constexpr explicit RuntimeRng(u32 state) : state_(state) {}
 
-    constexpr void trace(DrawSink* sink) { sink_ = sink; }
     constexpr u32 state() const { return state_; }
 
     /// Store a 16-bit seed in the low word and clear the high word.
@@ -156,18 +148,14 @@ class RuntimeRng {
     /// One raw draw in 0..32767.
     // recon: rand (MSC 6.00 runtime)
     constexpr i16 rand() {
-        const i16 result = advance();
-        if (sink_) sink_->record({'R', "_rand", true, 0x7fff, result});
-        return result;
+        return advance();
     }
 
     /// One draw reduced by signed remainder. The original also negates a negative raw
     /// draw first, which cannot occur. A zero limit is a divide error.
     // recon: RRand
     constexpr i16 below(i16 limit) {
-        const i16 result = advance() % limit;
-        if (sink_) sink_->record({'R', "RRand", false, limit.raw(), result});
-        return result;
+        return advance() % limit;
     }
 
     friend constexpr bool operator==(const RuntimeRng& a, const RuntimeRng& b) {
@@ -180,7 +168,6 @@ class RuntimeRng {
         return (state_ >> 16) & u32{0x7FFF};
     }
 
-    DrawSink* sink_ = nullptr;
     u32 state_{1};
 };
 

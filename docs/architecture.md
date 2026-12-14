@@ -10,7 +10,7 @@ tools live in [archive](../archive/README.md) outside the target graph.
 | `simant_core` | Simulation state, rules, commands, observations, identity and step operations | None |
 | `simant_engine` | Owns one game, validates commands, admits steps, reports state and resolves decisions | core |
 | `simant_import` | Converts DOS saves through the private validated construction interface | engine, core |
-| `simant_resources` | Reads databases, decodes graphics, sound data, text, sine words and Windows Help | core |
+| `simant_resources` | Reads databases, decodes graphics, sound data, text, sine words and Windows Help | None |
 | `simant_render` | Drawing primitives, scaling, text and palette operations | resources |
 | `simant_audio` | Sample bank, voices, sequencing and mixing | core, resources |
 
@@ -24,8 +24,9 @@ and consume snapshots and ordered outputs through
 domain types. Linking the engine exposes only its own include directory.
 A game has no global state, device callbacks, wall clock or filesystem
 dependency. Separate games can advance independently.
-Only the [test accessor](../tests/engine/access.hpp) gives fixtures
-mutable access to the game inside an engine.
+The [test build](../tests/CMakeLists.txt) compiles a separate engine
+with a mutable fixture accessor. The public engine and client tests use
+the production header.
 
 Core operations take the game by reference. Mutation and observations
 are separate. The step computes deadlines from its admitted iteration
@@ -60,19 +61,24 @@ still follow the simulation's list order and occupancy rules.
   that depends on shared counters, aliasing or integer conversions.
   The [decisions](decisions.md) govern intentional differences.
 
-## Checks
+## Execution map
 
-Run `python tools/check.py` with a separate build directory per compiler.
-The script checks conditional integer expressions, configures CMake,
-builds with warnings as errors and runs CTest. Set `SIMANT_ASSETS` to
-the original DOS files and `SIMANT_WINDOWS_ASSETS` to the directory
-containing SIMANT.HLP. Resource files remain outside version control.
+[Commands](../engine/src/commands.cpp) enter through `Engine::apply`.
+It calls `can` before dispatch. Cell orders store a goal for
+[ant movement](../core/src/yellow_ant.cpp). Colony controls, experiment
+strokes and patch transfers run during the command. Queries read the
+same game through [state.cpp](../engine/src/state.cpp).
 
-The tests exercise numeric semantics, generation, orders, clock and
-random-stream contracts, identity, interruption, replay, resource
-decoding, drawing and playback. A dependency check guards core isolation
-and the engine's single link. The paired soak compares visits and
-continuation hashes with tracking enabled and disabled. Regression
-constants come from causally verified product runs. See the
-[engine checks](engine.md#verification) for the distinction between the
-directed contracts and the regression suite.
+[Engine::advance](../engine/src/engine.cpp) spends an interval before
+calling `step`. Direct steps use the same admission check. An admitted
+step increments the iteration, then `finish_step` supplies the clock and
+lesson input to the scheduler. A decision answer re-enters the scheduler
+at the saved phase unless the result is final.
+
+[do_ant_sim](../core/src/step.cpp) advances the cycle and game
+time once. Feeding and scent work run at their scheduled intervals.
+Yard, water, pits, spider and the alternating caterpillar update precede
+strategy and the population reset. Surface, black and red lists run in
+order. Player health, population tally, movement, feedback and outcome
+finish the step. The shared list cursor and order of compaction matter
+when a handler moves a body to a different list.

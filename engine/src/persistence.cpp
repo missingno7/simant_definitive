@@ -135,17 +135,10 @@ struct StateFields {
             fields(g.exercise.action, g.exercise.navigation);
     }
 
-    void add(Field<Surface::Displacement> a) {
-        fields(a.x, a.y);
-    }
     void ants(auto& a) {
         fields(a.x, a.y, a.type, a.mode, a.status, a.end);
     }
-    void add(Field<TrailNeighbours> a) {
-        fields(a.header, a.shortage_format, a.descriptors, a.changed);
-    }
     void add(Field<Surface> a) {
-        if constexpr (hashing) add(a.displaced);
         fields(a.terrain, a.life);
         ants(a.ants);
         fields(a.alarm, a.reserved_scent, a.alarm_snapshot,
@@ -167,7 +160,7 @@ struct StateFields {
         fields(a.active, a.task, a.plane, a.x, a.y, a.dest_x, a.dest_y);
     }
     void add(Field<Player> a) {
-        fields(a.plane, a.x, a.y, a.direction, a.type, a.color, a.mode, a.sprite_base, a.egg_carried,
+        fields(a.plane, a.x, a.y, a.direction, a.type, a.color, a.mode, a.egg_carried,
                a.drop_alarm, a.nest_started, a.reborn_x, a.reborn_y, a.health, a.health_countdown,
                a.warn_health, a.wants_food, a.egg, a.scent, a.food_kind, a.fuzzy_x, a.fuzzy_y,
                a.goal_plane, a.goal_x, a.goal_y, a.last_x, a.last_y, a.command, a.move, a.distance,
@@ -188,7 +181,7 @@ struct StateFields {
     }
     void add(Field<Yard> a) {
         fields(a.patch, a.selected, a.seeds, a.black, a.red, a.black_colonies, a.colony_update,
-               a.rain_count, a.migrate_x, a.migrate_y, a.grass, a.last_mow_x, a.last_mow_y, a.bird_x,
+               a.rain_count, a.grass, a.last_mow_x, a.last_mow_y, a.bird_x,
                a.bird_y, a.bird_goal_x, a.bird_goal_y, a.cat_x, a.cat_y, a.cat_direction, a.dog_patch_x,
                a.dog_patch_y, a.dog_bark_delay, a.red_colonies, a.house_colonies, a.for_sale, a.rain,
                a.boy_x, a.boy_y, a.boy_direction, a.boy_turn_count, a.boy_wait, a.boy_here, a.boy_patch_x,
@@ -199,21 +192,21 @@ struct StateFields {
                a.foot_y);
     }
     void add(Field<History> a) {
-        fields(a.shown, a.black_population, a.red_population, a.black_food, a.red_food, a.black_health,
+        fields(a.black_population, a.red_population, a.black_food, a.red_food, a.black_health,
                a.red_health, a.surface_food, a.expired, a.eaten, a.killed, a.start, a.count, a.eggs_laid,
                a.eggs_died, a.score);
     }
     void add(Field<Allocation> a) {
-        fields(a.preset, a.display_percent, a.automatic, a.defaults, a.levels, a.presets);
+        fields(a.preset, a.automatic, a.defaults, a.levels, a.presets);
     }
     void add(Field<Controls> a) {
         fields(a.global_key, a.lay_down_queen, a.make_mode, a.activity, a.caste, a.ideal_caste, a.tool,
                a.experimental_tool, a.saved_pause, a.always_healthy, a.never_hungry, a.invincible,
                a.experiment_subtypes, a.experiment_last, a.experiment_repeat, a.special_actions,
-               a.autotrack, a.music, a.effects, a.messages, a.picture_dialogs, a.silly);
+               a.music, a.effects, a.messages, a.picture_dialogs, a.silly);
     }
     void add(Field<Clocks> a) {
-        fields(a.game_time, a.iteration, a.cycle, a.yard_cycle, a.speed, a.paused);
+        fields(a.game_time, a.iteration, a.cycle, a.yard_cycle, a.paused);
     }
     void add(Field<Tables> a) {
         fields(a.dx, a.dy, a.boy_dx, a.boy_dy, a.caste_modes, a.soldier_modes, a.worker_modes, a.turn,
@@ -234,12 +227,10 @@ struct StateFields {
     }
     void add(Field<Simulation> a) {
         fields(a.surface);
-        if constexpr (hashing) add(a.trail_neighbours);
         fields(a.black, a.red);
-        if constexpr (hashing) add(a.black_mode_residue);
         fields(a.ant_index,
                a.next_black_caste, a.initiator, a.census, a.water_table, a.warn_black_health, a.player,
-               a.creatures, a.yard, a.history, a.controls, a.clocks, a.type, a.just_transferred, a.dirty,
+               a.creatures, a.yard, a.history, a.controls, a.clocks, a.type, a.just_transferred,
                a.over, a.black_won, a.forced_attacks, a.lesson, a.lesson_given, a.lesson_threshold,
                a.lesson_temp, a.tutor_count, a.lesson_wait, a.sim, a.runtime);
         if constexpr (hashing) fields(a.tables, a.sine);
@@ -311,7 +302,7 @@ std::variant<Engine, LoadError> Engine::load(std::span<const std::byte> bytes, c
     try {
         file.game(*g, credit);
         if (!file.input.empty()) return LoadError::wrong_size;
-        return SaveAccess::finish(std::move(g), credit);
+        return finish_load(std::move(g), credit);
     } catch (LoadError error) {
         return error;
     } catch (const Fault&) {

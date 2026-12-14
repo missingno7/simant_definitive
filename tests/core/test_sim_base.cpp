@@ -35,7 +35,7 @@ static void lists() {
     // ExitHole writes the extra unsaved slot before checking capacity.
     a.end = ant_ids::surface_limit;
     a.type.fill(16);
-    CHECK(exit_hole(g, 10, 10, 144, 6, 33) == 1);
+    CHECK(exit_from_nest(g, 10, 10, 144, 6, 33, -1) == 1);
     CHECK(a.end == 1000 && a.type[1000] == 144 && a.status[1000] == 33);
     CHECK(a.x[1000] == 10 && a.y[1000] == 9 && g.surface.life[10][9] == 0);
     add_surface_ant(g, 3, 4, 17, 2, 23);

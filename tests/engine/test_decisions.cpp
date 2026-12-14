@@ -15,7 +15,7 @@ Engine full() {
     SineTable sine;
     for (unsigned i = 0; i < 64; ++i) sine[i] = static_cast<std::int16_t>(i * 512);
     Engine engine(GameType::full, {2, 12345, 305419896}, sine);
-    auto& g = EngineTestAccess::state(engine);
+    auto& g = engine.fixture_state();
     g.yard.black_colonies = 2;
     g.yard.black[8][6] = 3;
     g.yard.black[11][8] = 1;
@@ -28,7 +28,7 @@ Engine full() {
 // YellowDeath.SpecialXfer: interrupt the actual pit traversal at slot one.
 void lion() {
     auto engine = full();
-    auto& g = EngineTestAccess::state(engine);
+    auto& g = engine.fixture_state();
     const auto id = subject(g, identity::player);
     CHECK(id != IndividualId{});
     auto& pits = g.creatures.lions;
@@ -54,7 +54,7 @@ void lion() {
     CHECK(g.pending->slot == 1 && g.pending->resume == Pending::Resume::lion);
     CHECK(g.clocks.iteration == 1 && g.clocks.game_time == 1);
     auto checkpoint = engine;
-    auto& copy = EngineTestAccess::state(checkpoint);
+    auto& copy = checkpoint.fixture_state();
     const auto hash = engine.state_hash();
     ++copy.pending->slot;
     CHECK(checkpoint.state_hash() != hash);
@@ -89,15 +89,41 @@ void lion() {
     CHECK(engine.advance(6) == 1 && g.clocks.game_time == 3);
 }
 
+// SimColonies counts the remote colony before red neighbours extinguish it.
+void no_destination() {
+    auto engine = full();
+    auto& g = engine.fixture_state();
+    g.black.adults = 1;
+    g.yard.red[8][6] = g.yard.red[9][6] = 1;
+    sim_colonies(g);
+    CHECK(g.yard.black_colonies == 2 && !g.yard.black[8][6] && !g.over);
+    g.player.health = 0;
+    g.player.health_countdown = 99;
+    CHECK(engine.step());
+    CHECK(engine.over() && !engine.black_won());
+    CHECK(engine.pending() && engine.pending()->kind == Decision::Kind::result);
+    auto events = engine.take_events();
+    CHECK(std::ranges::count_if(events, [](const Event& e) {
+        auto* pic = std::get_if<Picture>(&e.data);
+        return pic && pic->text == TextKey::no_black_breeders && pic->mandatory;
+    }) == 1);
+    CHECK(std::ranges::none_of(events, [](const Event& e) { return std::holds_alternative<PatchLost>(e.data); }));
+}
+
 void exhausted() {
     auto engine = full();
-    auto& g = EngineTestAccess::state(engine);
+    auto& g = engine.fixture_state();
     g.player.health = 0;
     g.player.health_countdown = 99;
     CHECK(!engine.step());
     const auto wait = engine.pending();
     CHECK(wait && wait->cause == DeathCause::starvation);
     if (!wait) return;
+    auto stranded = engine;
+    stranded.fixture_state().yard.black = {};
+    persistence_test::drain(stranded);
+    auto loaded = Engine::load(stranded.save(), persistence_test::sine());
+    CHECK(std::get_if<LoadError>(&loaded) && std::get<LoadError>(loaded) == LoadError::invalid_decision);
     persistence_test::boundary("health", engine);
     CHECK(engine.apply(Relocate{wait->id, {8, 6}}) == Admission::allowed);
     // The health phase and creature dispatch have already run.
@@ -106,7 +132,7 @@ void exhausted() {
 
 void footprint() {
     auto engine = full();
-    auto& g = EngineTestAccess::state(engine);
+    auto& g = engine.fixture_state();
     auto& yard = g.yard;
     yard.node_number = 38;
     yard.boy_here = 0;
@@ -131,7 +157,7 @@ void footprint() {
 
 void feeding() {
     auto engine = full();
-    auto& g = EngineTestAccess::state(engine);
+    auto& g = engine.fixture_state();
     auto& spider = g.creatures.spider;
     spider.enabled = 1;
     spider.mode = 3;
@@ -156,7 +182,7 @@ void feeding() {
 // transfer puts the new worker in the nest before the order is cleared.
 void player_attack() {
     auto engine = full();
-    auto& g = EngineTestAccess::state(engine);
+    auto& g = engine.fixture_state();
     auto& p = g.player;
     const auto id = subject(g, identity::player);
     const i16 x = p.x + 1, y = p.y;
@@ -174,13 +200,17 @@ void player_attack() {
     CHECK(!p.started_fight && !p.move && !p.command && p.plane == 2);
     CHECK(p.health == 100 && g.clocks.game_time == 1 && !engine.pending());
     const auto events = engine.take_events();
+    CHECK(std::ranges::count_if(events, [id](const Event& e) {
+        auto* end = std::get_if<OrderEnded>(&e.data);
+        return end && e.subject == id && end->outcome == OrderOutcome::death;
+    }) == 1);
     CHECK(std::ranges::count_if(events, [](const Event& e) { return std::holds_alternative<Fight>(e.data); }) == 1);
     CHECK(std::ranges::count_if(events, [](const Event& e) { return std::holds_alternative<Death>(e.data); }) == 1);
 }
 
 void victory() {
     auto engine = full();
-    auto& g = EngineTestAccess::state(engine);
+    auto& g = engine.fixture_state();
     g.yard.for_sale = 1;
     g.red.adults = 0;
     g.yard.red = {};
@@ -207,6 +237,7 @@ void victory() {
 
 int main() try {
     lion();
+    no_destination();
     exhausted();
     footprint();
     feeding();

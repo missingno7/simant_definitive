@@ -1,4 +1,5 @@
-#include "access.hpp"
+#include "simant/engine.hpp"
+#include "simant/step.hpp"
 #include <algorithm>
 #include <vector>
 
@@ -22,7 +23,7 @@ Engine start() {
 
 std::vector<std::uint64_t> replay(unsigned chunk, unsigned interval, bool observe) {
     auto engine = start();
-    auto& g = EngineTestAccess::state(engine);
+    auto& g = engine.fixture_state();
     std::vector<std::uint64_t> log;
     for (unsigned n = 0; n < 840; n += 120) {
         if (observe) engine.apply(Walk{{Plane::black_nest, 32, n % 240 ? 5 : 8}});
@@ -37,10 +38,10 @@ std::vector<std::uint64_t> replay(unsigned chunk, unsigned interval, bool observ
                 const auto before = engine.state_hash();
                 const auto requests = g.audio.size();
                 (void)overview(g);
-                (void)player_status(g);
                 (void)colony_status(g, Side::black);
                 (void)cell_state(g, g.player.plane, g.player.x, g.player.y);
-                (void)tools(g);
+                (void)engine.state();
+                (void)engine.statistics();
                 CHECK(before == engine.state_hash() && g.audio.size() == requests);
                 g.audio.clear();
             }
@@ -52,7 +53,7 @@ std::vector<std::uint64_t> replay(unsigned chunk, unsigned interval, bool observ
 
 void clock_and_hash() {
     auto engine = start();
-    auto& g = EngineTestAccess::state(engine);
+    auto& g = engine.fixture_state();
     CHECK(g.sim.state() == 12345 && g.runtime.state() == 424242);
     CHECK(!g.clocks.iteration && !g.clocks.game_time);
     const auto initial = engine.state_hash();
@@ -76,14 +77,15 @@ void clock_and_hash() {
     CHECK(g.yard.boy_message_count == 309);
     CHECK(engine.advance(33 * 9) == 33 && g.yard.boy_message);
     CHECK(engine.step() && !g.yard.boy_message);
-    CHECK_FAULT(engine.advance(1, 0));
+    try { engine.advance(1, 0); CHECK(false); }
+    catch (const std::invalid_argument&) {}
     g.over = 1;
     CHECK(!engine.step() && !engine.advance(600));
 }
 
 void theme_and_bark() {
     auto engine = start();
-    auto& g = EngineTestAccess::state(engine);
+    auto& g = engine.fixture_state();
     // TryAntTheme threshold 0x1c20 = 7200 private ticks.
     g.clocks.iteration = 2399;
     g.audio.clear();
@@ -109,7 +111,7 @@ void theme_and_bark() {
 // The two can differ, and neither replaces the individual lookup.
 void layers() {
     auto engine = start();
-    auto& g = EngineTestAccess::state(engine);
+    auto& g = engine.fixture_state();
     add_surface_ant(g, 14, 8, 0x10, 2, 0);
     const auto worker = subject(g, 1, g.surface.ants.end - 1);
     add_surface_ant(g, 14, 8, 0x83, 8, 0);
@@ -152,9 +154,10 @@ void layers() {
 // HistUpdate caps at 63 samples. The oldest of 70 observations is number 8.
 void statistics() {
     auto engine = start();
-    auto& g = EngineTestAccess::state(engine);
+    auto& g = engine.fixture_state();
     for (i16 i = 1; i <= 70; ++i) {
         g.black.adults = i;
+        g.red.health = i;
         g.black.eaten = i * 2;
         g.black.expired = i * 3;
         history_update(g);
@@ -163,6 +166,9 @@ void statistics() {
     const auto stats = engine.statistics();
     CHECK(stats.history.size() == 63 && stats.history.front().black_population == 8);
     CHECK(stats.history.back().black_eaten == 140 && stats.history.back().black_expired == 210);
+    CHECK(stats.history.back().red_health == 70 && stats.history.back().black_population == 70);
+    CHECK(engine.state().player.health == g.player.health.raw());
+    CHECK(engine.state().type == GameType::quick && !engine.state().winner);
     CHECK(stats.score == score_dialog(g).total.raw());
     CHECK(engine.state().black.adults == 70 && engine.yard()[11][8].current);
     CHECK(before == engine.state_hash());
@@ -170,7 +176,7 @@ void statistics() {
 
 void pause_walk() {
     auto engine = start();
-    auto& g = EngineTestAccess::state(engine);
+    auto& g = engine.fixture_state();
     pause_game(g, 1);
     const auto before = engine.state_hash();
     CHECK(!engine.step() && !engine.advance(1000) && engine.state_hash() == before);
@@ -180,7 +186,7 @@ void pause_walk() {
     CHECK(g.player.move);
     start_life_transfer(g);
     CHECK(!engine.step());
-    end_life_transfer_mode(g);
+    end_selection(g);
     const auto steps = engine.advance(900);
     CHECK(steps > 0 && steps < 100 && !g.player.move && g.clocks.paused);
     CHECK(g.clocks.game_time.raw() == steps && g.clocks.yard_cycle.raw() + 1 == static_cast<int>(steps));

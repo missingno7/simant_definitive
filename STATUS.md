@@ -16,8 +16,8 @@ comparison harness and the prototype frontend were cut from the product tree on
 the engine equals DOS step for step is the tag `dos-anchor`.
 
 The product is `core/` (simulation), `engine/` (step clock, commands, events, decisions,
-identities), `resources/`, `render/`, `audio/`. `python tools/check.py` builds with
-warnings as errors and runs 36 tests; GCC and MSVC both pass.
+identities), `import/`, `resources/`, `render/`, `audio/`. `python tools/check.py` builds with
+warnings as errors and runs 37 tests. GCC and MSVC both pass.
 
 ## Convergence (D23)
 
@@ -26,18 +26,17 @@ warnings as errors and runs 36 tests; GCC and MSVC both pass.
 | Virtual hooks on the simulation | 56 (143 call sites) | 0 | 0 |
 | Compatibility switches | 23 (30 sites) | 0 | 0 |
 | Product libraries linking the reference | 3 | 0 | 0 |
-| Test targets linking reference or harness | 26 of 36 | 0 of 21 | isolated save import only |
-| Public mutable simulation state | whole `Simulation`, `Engine::simulation()` | none through `Engine`; tests use `tests/engine/access.hpp` | none |
+| Test targets linking reference or harness | 26 of 36 | 0 of 37 tests | isolated save import only |
+| Public mutable simulation state | whole `Simulation`, `Engine::simulation()` | none through `Engine`; fixtures link a separate test engine | none |
 | Layers a gameplay command passes through | client, reference handler, operation | client, engine command | same |
 
 The public interface is seven headers in `engine/include/simant/`: 41 commands with one
-validation shared by `can` and `apply` (31 typed reasons), 24 typed events, pending
-decisions, read-only state, statistics, yard map and cell inspection, individuals and
+validation shared by `can` and `apply` (31 typed reasons), 25 typed events, pending
+decisions, read-only state, statistics, yard map, plane snapshots and cell inspection, individuals and
 transitions. No original integer type appears in it.
 
-Still showing historical structure, for the review: `SelectTarget` (arming a selection
-pauses play), the name `Cheat` for experimental actions, world observation per cell only
-(no bulk layer snapshot), `Simulation` internally one large struct of packed lists.
+Arming a target selection pauses play. The simulation keeps its packed lists
+in a single internal `Simulation` object.
 
 ## What protects behaviour
 

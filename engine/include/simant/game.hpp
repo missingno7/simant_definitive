@@ -27,7 +27,7 @@ enum class LessonGoal {
     enter_either_nest
 };
 
-enum class Cheat {
+enum class SpecialAction {
     red_queen_stock, restore_player_health, reduce_player_health, money_message, riddle_messages,
     open_black_nest, open_red_nest, create_black_queen, create_red_queen, black_eggs, red_eggs,
     restore_black_health, restore_red_health, kill_red_colony, kill_black_colony, black_queen_stock,

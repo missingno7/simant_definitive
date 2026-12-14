@@ -30,11 +30,13 @@ void do_ant_move_y(Simulation& g) {
     i16 tile;
     i16 oldplane;
     if (p.move == 0) return;
+    auto outcome = OrderOutcome::completed;
     result = 0;
     // The target matches on the high nibble, including colony, only.
     if (p.command >= 3) {
         if (get_ant_index(g, p.target_plane, p.target_index, tx, ty, tattr, tstate, tdir) == 0 || !tattr ||
             ((p.target_life ^ tattr) & 0xf0) != 0) {
+            outcome = OrderOutcome::target_gone;
             result = -2;
             goto done;
         }
@@ -60,13 +62,18 @@ void do_ant_move_y(Simulation& g) {
         if (y < 0 || y > 0x3f) y = p.y;
         if (p.goal_x == x && p.goal_y == y) {
             if ((result = try_player_drop_or_lift(g, p.plane, x, y)) != 0) {
+                if (result != 1) outcome = OrderOutcome::refused;
                 result = (result == 1) ? i16{-1} : i16{-2};
                 goto done;
             }
+            // An empty entrance can still complete the crossing below.
+            outcome = OrderOutcome::target_gone;
         }
     }
     d = get_my_dir(g, p.plane, p.x, p.y, p.goal_plane, p.goal_x, p.goal_y);
     if (d < 0) {
+        if (d == -2) outcome = OrderOutcome::blocked;
+        else if (p.command == 1) outcome = OrderOutcome::target_gone;
         result = d;
         goto done;
     }
@@ -149,6 +156,7 @@ done:
         }
         eat_player_food(g, 1);
     }
+    report_order_end(g, outcome);
     reset_yellow_vars(g, p.plane, p.x, p.y);
     if (g.surface.terrain_set != 0 && p.plane == 1) {
         tile = g.surface.terrain[p.x][p.y];
@@ -424,7 +432,7 @@ i16 get_my_next_rand_dirs(Simulation& g, i16 plane, i16 x, i16 y, i16 a, i16 b) 
 }
 
 // recon: GetMyInitialRandDir (src/simulation/yellow_ant.c)
-i16 get_my_initial_rand_dir(Simulation& g, i16&, i16&, i16 plane, i16 x, i16 y, i16 a, i16 b) {
+i16 get_my_initial_rand_dir(Simulation& g, i16 plane, i16 x, i16 y, i16 a, i16 b) {
     auto& p = g.player;
     p.crazy_direction = get_dir(x, y, a, b) - 1;
     p.crazy_count = 0x10;
@@ -439,8 +447,7 @@ i16 get_my_best_dir(Simulation& g, i16 plane, i16 x, i16 y, i16 a, i16 b) {
     if (p.crazy_count < 0) {
         dir = get_my_best_dirs(g, plane, x, y, a, b);
         if (dir == -2 && p.crazy_count == -2)
-            dir =
-                get_my_initial_rand_dir(g, p.crazy_rotation, p.crazy_direction, plane, x, y, a, b);
+            dir = get_my_initial_rand_dir(g, plane, x, y, a, b);
     } else {
         dir = get_my_next_rand_dirs(g, plane, x, y, a, b);
         p.crazy_count--;
@@ -482,16 +489,17 @@ void yellow_fight(Simulation& g, i16 list, i16 index) {
                           rival.caste, rival.load, {}};
         if (rival.facing >= 0) opponent.heading = static_cast<Heading>(rival.facing.raw());
         notify(g, Fight{opponent}, subject(g, identity::player), player_at(g));
-        const i16 type = get_winner(g, p.type, life);
+        const i16 type = choose_winner(g, p.type, life, nullptr);
         // The winner alone determines occupancy. Fight frames never write tiles.
         if (p.type == type) {
             set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0xff);
             if (list <= 1) dead_ant_here(g, x, y, life & 0x80);
             life = 0;
             identity::remove(g, list <= 1 ? identity::surface : list, index, Cause::combat);
-            if (list <= 1) g.surface.displaced[index] = {};
-            if (p.command == 3 && p.plane == p.target_plane && p.target_index == index)
+            if (p.command == 3 && p.plane == p.target_plane && p.target_index == index) {
+                report_order_end(g, OrderOutcome::completed);
                 reset_yellow_vars(g, p.plane, p.x, p.y);
+            }
         } else {
             set_life(g, list, x, y, life);
             if (list <= 1) dead_ant_here(g, p.x, p.y, p.color);
@@ -534,7 +542,6 @@ i16 find_replacement(Simulation& g, i16& life) {
                 p.reborn_x = list.x[i];
                 // T < 0x68 includes a black queen head across the right edge.
                 if (plane == 1) {
-                    g.surface.displaced[i] = {};
                     surface_destination(g, p.reborn_x, p.reborn_y) = 0;
                 }
                 else life_destination(g, nest_life_byte(g, plane == 2 ? Side::black : Side::red,
@@ -592,6 +599,7 @@ void set_alarm_drop_state(Simulation& g, i16 state, i16 quiet) {
 void yellow_birth(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 mode) {
     auto& p = g.player;
     const i16 save = g.controls.effects;
+    if (mode) report_order_end(g, OrderOutcome::founding);
     const i16 old_type = p.type;
     identity::Tag child;
     g.controls.effects = 0;
@@ -641,9 +649,10 @@ void yellow_death(Simulation& g, i16 cause) {
     const auto victim = subject(g, spider ? identity::spider : identity::player);
     const auto place = spider ? cell_at(1, g.creatures.spider.x >> 4, g.creatures.spider.y >> 4)
                               : player_at(g);
+    report_order_end(g, OrderOutcome::death);
     // Cancel targeting and restore the saved pause before releasing cargo.
-    if (g.controls.tool == game_tool::life_transfer) end_life_transfer_mode(g);
-    else if (g.controls.tool == game_tool::spider_target) end_target_mode(g);
+    if (g.controls.tool == game_tool::life_transfer || g.controls.tool == game_tool::spider_target)
+        end_selection(g);
     auto& p = g.player;
     release_cargo(g);
     Cause loss = Cause::death;
@@ -722,7 +731,7 @@ void yellow_death(Simulation& g, i16 cause) {
             return;
         }
         if (g.type == game_type::full) {
-            if (g.yard.black_colonies < 2) {
+            if (g.yard.black_colonies < 2 || !can_relocate(g.yard)) {
                 g.over = 1;
                 g.black_won = 0;
                 notify(g, Picture{TextKey::no_black_breeders, PictureKey::none, true}, victim, place);

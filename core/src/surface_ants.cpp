@@ -16,83 +16,6 @@
 
 namespace simant {
 
-// recon: DoAntSim (src/simulation/surface_ants.c)
-void do_ant_sim(Simulation& g, StepInput action, const Pending* resume) {
-    using Phase = Pending::Resume;
-    if (g.pending) throw Fault("DoAntSim: resolve the outstanding decision first");
-    if (!resume) {
-        if (++g.clocks.cycle > 0x1000) g.clocks.cycle = 0;
-        g.clocks.game_time++;
-        if ((g.clocks.cycle & 0x3f) == 0) feed_ants(g);
-        if ((g.clocks.cycle & 0x1f) == 0) do_smells(g, action);
-    }
-
-    // A transfer replaces the patch, including Cycle, but never restarts the
-    // admitted step. Only the interrupted operation receives its saved locals.
-    auto waiting = [&](Phase phase) {
-        if (!g.pending) return false;
-        g.pending->resume = phase;
-        return true;
-    };
-    const auto start = resume ? resume->resume : Phase::yard;
-    switch (start) {
-    case Phase::yard:
-        do_sim_yard(g, action, resume);
-        if (g.pending) return; // footprint or payoff
-        [[fallthrough]];
-    case Phase::water:
-        do_water(g);
-        [[fallthrough]];
-    case Phase::lion:
-        if (start == Phase::lion) do_ant_lions(g, resume->slot);
-        else do_ant_lions(g);
-        if (waiting(Phase::lion)) return;
-        [[fallthrough]];
-    case Phase::spider:
-        if (start == Phase::spider) finish_spider(g, *resume);
-        else move_spider(g);
-        if (waiting(Phase::spider)) return;
-        if (g.clocks.cycle & 1) do_pillar(g);
-        get_strategy(g);
-        clear_mode_pop(g);
-        [[fallthrough]];
-    case Phase::surface:
-        do_ant_sim_a(g, start == Phase::surface ? resume : nullptr);
-        if (waiting(Phase::surface)) return;
-        [[fallthrough]];
-    case Phase::black:
-        do_ant_sim_b(g, start == Phase::black ? resume : nullptr);
-        if (waiting(Phase::black)) return;
-        [[fallthrough]];
-    case Phase::red:
-        do_ant_sim_r(g, start == Phase::red ? resume : nullptr);
-        if (waiting(Phase::red)) return;
-        do_ant_sim_y(g);
-        if (waiting(Phase::health)) return;
-        [[fallthrough]];
-    case Phase::health:
-        tally_mode_pop(g);
-        do_ant_move_y(g);
-        if (waiting(Phase::movement)) return;
-        [[fallthrough]];
-    case Phase::movement:
-        if (start == Phase::movement && resume->decision.cause == DeathCause::combat) {
-            g.player.started_fight = 0;
-            reset_yellow_vars(g, g.player.plane, g.player.x, g.player.y);
-        }
-        feedback(g, action);
-        if (g.over) {
-            const Side winner = g.black_won ? Side::black : Side::red;
-            notify(g, Result{winner}, {}, patch_at(g));
-            g.pending = Pending{{Decision::Kind::result, ++g.decisions, {}, patch_at(g), {}, winner}};
-        }
-        g.dirty = 1;
-        break;
-    case Phase::complete:
-        throw Fault("DoAntSim: completed step cannot resume");
-    }
-}
-
 // recon: DoSmells (src/simulation/surface_ants.c)
 void do_smells(Simulation& g, StepInput action) {
     switch (((g.clocks.cycle & 0x60) >> 5).raw()) {
@@ -195,9 +118,6 @@ void do_ant_sim_a(Simulation& g, const Pending* resume) {
     }
     while (g.ant_index > 0) {
         g.ant_index--;
-#ifdef SIMANT_TEST_VISITS
-        identity::visit(identity::surface, g.ant_index);
-#endif
         if (g.sim.rand256() == 0) {
             t = ants.type[g.ant_index];
             if (t) {
@@ -220,8 +140,8 @@ void do_ant_sim_a(Simulation& g, const Pending* resume) {
             continue;
         identity::Watch record{g, identity::surface, g.ant_index};
         mode = ants.mode[g.ant_index];
-        // DoAntSimA.high-mode. QEEN overwrites surface modes with its head
-        // and tail. Count the surviving ant, then fall through the switch.
+        // Only an out-of-bounds red queen placement (blocked by Special)
+        // can stamp these mode bytes in the original. Count the surviving ant, then fall through the switch.
         if (mode == 226) {
             // There is no defined red counter for this corrupt stamp.
             if (!(t & 0x80)) ++g.creatures.sow_y[2];
@@ -229,7 +149,7 @@ void do_ant_sim_a(Simulation& g, const Pending* resume) {
             if (t & 0x80) {
                 auto& bytes = g.black.swarm_x;
                 if (++bytes[0] == 0) ++bytes[1];
-            } else ++g.black_mode_residue;
+            } // The black increment hits an unowned word. Nothing reads it.
         } else if (t & 0x80)
             g.red.mode_counts[mode]++;
         else
@@ -1009,11 +929,6 @@ void start_fight_a(Simulation& g, i16 ant, i16 x, i16 y, i16 nx, i16 ny) {
         identity::fight(g, identity::surface, ant, loser, first, false);
         alarm_here2(g, nx, ny, 0x28);
     } else identity::remove(g, identity::surface, ant, Cause::combat);
-}
-
-// recon: GetWinner (src/simulation/surface_ants.c)
-i16 get_winner(Simulation& g, i16 a, i16 b) {
-    return choose_winner(g, a, b, nullptr);
 }
 
 // recon: GetWinner (src/simulation/surface_ants.c)

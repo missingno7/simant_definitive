@@ -31,7 +31,7 @@ void Canvas::line(int x, int y, int x1, int y1, Pixel colour) const {
 
 Canvas::Canvas(int w, int h, std::span<Pixel> p) : width(w), height(h), pixels(p) {
     if (w <= 0 || h <= 0 || offset(h, w, 0) != pixels.size())
-        throw Fault("render: invalid RGBA buffer dimensions");
+        throw std::logic_error("render: invalid RGBA buffer dimensions");
 }
 
 void Canvas::fill(int x, int y, int w, int h, Pixel colour) const {
@@ -42,7 +42,7 @@ void Canvas::fill(int x, int y, int w, int h, Pixel colour) const {
 }
 
 void scale(Canvas dest, Canvas source, int factor, int left, int top) {
-    if (factor < 1) throw Fault("render: scale must be positive");
+    if (factor < 1) throw std::logic_error("render: scale must be positive");
     const int x0 = std::max(0, left), x1 = std::min(dest.width, left + source.width * factor);
     if (x0 >= x1) return;
     for (int y = std::max(0, top); y < std::min(dest.height, top + source.height * factor); ++y) {
@@ -61,13 +61,13 @@ Renderer::Renderer(const res::Database& art, const res::Database& strings, const
                    const res::Font& font2, const res::Font& font3, const res::Font& font4, const res::Font& bios)
     : graphics(art), shared(strings), fonts{&bios, &font1, &font2, &font3, &font4} {
     const auto& dac = std::get<res::Palette>(graphics.at(15, 0).value);
-    if (dac.type || dac.count != 16) throw Fault("HCEGANT 15/0: expected 16 VGA RGB triples");
+    if (dac.type || dac.count != 16) throw std::logic_error("HCEGANT 15/0: expected 16 VGA RGB triples");
     for (std::size_t i = 0; i < palette.size(); ++i)
         palette[i] = {dac.values.at(i * 3), dac.values.at(i * 3 + 1), dac.values.at(i * 3 + 2)};
 }
 
 Pixel Renderer::colour(int index) const {
-    if (index < 0 || index > 15) throw Fault("VGA palette index " + std::to_string(index));
+    if (index < 0 || index > 15) throw std::logic_error("VGA palette index " + std::to_string(index));
     return palette[static_cast<unsigned>(index)];
 }
 
@@ -98,7 +98,7 @@ void Renderer::invert(Canvas c, int x, int y) const {
     if (!inside(c, x, y)) return;
     auto& p = c.pixels[offset(y, c.width, x)];
     const auto it = std::find(palette.begin(), palette.end(), p);
-    if (it == palette.end()) throw Fault("render: inversion requires a VGA pixel");
+    if (it == palette.end()) throw std::logic_error("render: inversion requires a VGA pixel");
     p = palette[static_cast<std::size_t>(it - palette.begin()) ^ 15];
 }
 

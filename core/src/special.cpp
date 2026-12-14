@@ -101,43 +101,43 @@ bool mystery(Simulation& g, StepInput a) {
 // recon: CheatKeys (src/ui/cheats.c)
 // recon: MapToYellowAnt (src/ui/map_window.c)
 // recon: ProcMapEvent (src/ui/map_window.c)
-bool special_command(Simulation& g, Cheat cheat, i16 side, StepInput a) {
+bool special_command(Simulation& g, SpecialAction action, i16 side, StepInput a) {
     auto& o = g.controls;
     auto& p = g.player;
-    switch (cheat) {
-    case Cheat::add_ants: case Cheat::remove_ants:
+    switch (action) {
+    case SpecialAction::add_ants: case SpecialAction::remove_ants:
         if (side != 0 && side != 1) throw Fault("MapToYellowAnt: invalid color");
-        if (cheat == Cheat::add_ants) add_some(g, side, a);
+        if (action == SpecialAction::add_ants) add_some(g, side, a);
         else kill_some(g, side, a);
         break;
-    case Cheat::add_food: add_food(g, 150, 1); break;
-    case Cheat::remove_food:
+    case SpecialAction::add_food: add_food(g, 150, 1); break;
+    case SpecialAction::remove_food:
         play_sound(g, 32);
         subtract_food(g);
         break;
-    case Cheat::mystery: return mystery(g, a);
-    case Cheat::red_queen_stock:
+    case SpecialAction::mystery: return mystery(g, a);
+    case SpecialAction::red_queen_stock:
         play_sound(g, 10);
         g.red.stored_queens += 10;
         break;
-    case Cheat::restore_player_health: case Cheat::reduce_player_health:
+    case SpecialAction::restore_player_health: case SpecialAction::reduce_player_health:
         play_sound(g, 1);
-        set_player_health(g, cheat == Cheat::restore_player_health ? i16{100} : i16{1});
+        set_player_health(g, action == SpecialAction::restore_player_health ? i16{100} : i16{1});
         break;
-    case Cheat::money_message: return true;
-    case Cheat::riddle_messages: return true;
-    case Cheat::open_black_nest: case Cheat::open_red_nest:
+    case SpecialAction::money_message: return true;
+    case SpecialAction::riddle_messages: return true;
+    case SpecialAction::open_black_nest: case SpecialAction::open_red_nest:
         for (i16 i = 0; i < 64; ++i)
-            make_new_hole(g, cheat == Cheat::open_black_nest ? Side::black : Side::red, i);
+            make_new_hole(g, action == SpecialAction::open_black_nest ? Side::black : Side::red, i);
         break;
-    case Cheat::create_black_queen: case Cheat::create_red_queen: {
+    case SpecialAction::create_black_queen: case SpecialAction::create_red_queen: {
         // The entire queen must fit through the head at x + 2.
         if (!valid_nest(p.x, p.y) || p.x > 61) return false;
-        make_queen(g, cheat == Cheat::create_black_queen ? Side::black : Side::red, p.x + 2, p.y, 2);
+        make_queen(g, action == SpecialAction::create_black_queen ? Side::black : Side::red, p.x + 2, p.y, 2);
         break;
     }
-    case Cheat::black_eggs: case Cheat::red_eggs: {
-        const bool black = cheat == Cheat::black_eggs;
+    case SpecialAction::black_eggs: case SpecialAction::red_eggs: {
+        const bool black = action == SpecialAction::black_eggs;
         for (i16 i = 0; i < 16; ++i) {
             // MSC pushes the type, y and x arguments right to left.
             const i16 life = g.runtime.below(6) + (black ? i16{1} : i16{129});
@@ -147,18 +147,18 @@ bool special_command(Simulation& g, Cheat cheat, i16 side, StepInput a) {
         }
         break;
     }
-    case Cheat::restore_black_health: g.black.health = 100; break;
-    case Cheat::restore_red_health: g.red.health = 100; break;
-    case Cheat::kill_red_colony: g.red.health = 0; break;
-    case Cheat::kill_black_colony: o.always_healthy = g.black.health = 0; break;
-    case Cheat::black_queen_stock:
+    case SpecialAction::restore_black_health: g.black.health = 100; break;
+    case SpecialAction::restore_red_health: g.red.health = 100; break;
+    case SpecialAction::kill_red_colony: g.red.health = 0; break;
+    case SpecialAction::kill_black_colony: o.always_healthy = g.black.health = 0; break;
+    case SpecialAction::black_queen_stock:
         g.black.stored_queens += 10;
         play_sound(g, 41);
         break;
-    case Cheat::invincible_toggle: toggle(g, o.invincible); break;
-    case Cheat::reverse_spider_toggle: toggle(g, g.creatures.spider.reverse); break;
-    case Cheat::black_yard_population: case Cheat::mixed_yard_population: {
-        const bool mixed = cheat == Cheat::mixed_yard_population;
+    case SpecialAction::invincible_toggle: toggle(g, o.invincible); break;
+    case SpecialAction::reverse_spider_toggle: toggle(g, g.creatures.spider.reverse); break;
+    case SpecialAction::black_yard_population: case SpecialAction::mixed_yard_population: {
+        const bool mixed = action == SpecialAction::mixed_yard_population;
         play_sound(g, i16::wrap(mixed ? 1 : 2));
         for (i16 x = 0; x < 12; ++x)
             for (i16 y = 0; y < 16; ++y) {
@@ -172,10 +172,10 @@ bool special_command(Simulation& g, Cheat cheat, i16 side, StepInput a) {
             }
         break;
     }
-    case Cheat::payoff_animation: return true;
-    case Cheat::hunger_toggle: toggle(g, o.never_hungry, &p.health); break;
-    case Cheat::colony_health_toggle: toggle(g, o.always_healthy, &g.black.health); break;
-    default: throw Fault("CheatKeys: invalid cheat");
+    case SpecialAction::payoff_animation: return true;
+    case SpecialAction::hunger_toggle: toggle(g, o.never_hungry, &p.health); break;
+    case SpecialAction::colony_health_toggle: toggle(g, o.always_healthy, &g.black.health); break;
+    default: throw Fault("CheatKeys: invalid action");
     }
     return false;
 }

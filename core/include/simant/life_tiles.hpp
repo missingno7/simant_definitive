@@ -10,11 +10,10 @@ namespace simant {
 // recon: AddAntToRList (src/simulation/ant_lists.c)
 // CheatKeys.queen-right-edge: LifeB, LifeR, then the five surface lists
 // in DOS order, each including the extra inactive entry.
-// processEdit.cross-plane-walk uses the same bytes, unlike bounds-checked GetLife.
 template<class State>
 auto& nest_life_byte(State& g, Side side, i16 x, i16 y) {
     if (x < 64) return (side == Side::black ? g.black : g.red).nest.life[x][y];
-    if (x > 129 || y < 0 || y >= 64) throw Fault("Nest life beyond the documented queen and walk ranges");
+    if (x > 129 || y < 0 || y >= 64) throw Fault("Nest life beyond the documented queen range");
     x -= 64;
     if (side == Side::black) {
         if (x < 64) return g.red.nest.life[x][y];
@@ -55,27 +54,8 @@ inline u8& surface_map_byte(Simulation& g, i16 x, i16 y) {
     return g.black.nest.exits[(d - 16384) >> 6][d & 63];
 }
 
-// recon: SimQueenR (src/simulation/red_nest.c)
-// A fresh exception requires a live red queen stamp on this exact axis.
-inline void track_queen_stamp(Surface& s, i16 x, i16 y, u8 type) {
-    const i16 k = 64 * (x - 64) + y;
-    constexpr i16 size = ant_ids::surface_limit + 1;
-    if (k < 0 || k >= 2 * size) return;
-    const i16 i = k % size;
-    auto& byte = k < size ? s.displaced[i].x : s.displaced[i].y;
-    byte = 0;
-    if (i < s.ants.end && s.ants.type[i] &&
-        (type == 226 || type == 234 || (x == 64 && type >= 237 && type <= 239)))
-        byte = type;
-}
-
 // recon: DoAntSimA (src/simulation/surface_ants.c)
 inline void move_surface_slot(Surface& s, i16 i, i16 x, i16 y) {
-    auto& mark = s.displaced[i];
-    if (mark.x >= 128 && mark.x == s.ants.x[i] && u8(x) >= 128) mark.x = x;
-    else mark.x = 0;
-    if (mark.y >= 64 && mark.y == s.ants.y[i] && u8(y) >= 64) mark.y = y;
-    else mark.y = 0;
     s.ants.x[i] = x;
     s.ants.y[i] = y;
 }
@@ -83,7 +63,6 @@ inline void move_surface_slot(Surface& s, i16 i, i16 x, i16 y) {
 // recon: DoAntSimA (src/simulation/surface_ants.c)
 inline void clear_surface_slot(Surface& s, i16 i) {
     s.ants.type[i] = 0;
-    s.displaced[i] = {};
 }
 
 // recon: SetLife (src/simulation/life_tiles.c), DoDigInR (src/simulation/red_nest.c)
@@ -134,9 +113,8 @@ void clear_life(Simulation& g, i16 plane, i16 x, i16 y, i16 value);
 void clear_player_life(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 dir);
 void move_player_life(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 dir);
 void target_ant(Simulation& g);
-void end_target_mode(Simulation& g);
+void end_selection(Simulation& g);
 void start_life_transfer(Simulation& g);
-void end_life_transfer_mode(Simulation& g);
 void exchange_lives(Simulation& g, i16 a, i16 b, i16 c);
 i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y);
 i16 drop_player_food(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty);

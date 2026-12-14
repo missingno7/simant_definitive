@@ -11,7 +11,6 @@ void build_surface_list(Simulation& g) {
     i16 ant;
     auto& ants = g.surface.ants;
 
-    g.surface.displaced = {};
     identity::truncate(g, identity::surface, 0, Cause::generation);
     ants.end = 0;
     for (x = 0; x < 128; x++) {
@@ -139,14 +138,13 @@ void count_ants(Simulation& g) {
 // recon: CompactListB (src/simulation/ant_lists.c)
 // recon: CompactListR (src/simulation/ant_lists.c)
 template <std::size_t N>
-static void compact(AntList<N>& ants, Simulation& game, i16 row, Surface* surface = nullptr) {
+static void compact(AntList<N>& ants, Simulation& game, i16 row) {
     i16 shift = 0;
     for (i16 i = 0; i < ants.end; i++) {
         if (ants.type[i]) {
             if (shift) {
                 i16 j = shift + i;
                 identity::shift(game, row, i, j);
-                if (surface) surface->displaced[j] = surface->displaced[i];
                 ants.type[j] = ants.type[i];
                 ants.x[j] = ants.x[i];
                 ants.y[j] = ants.y[i];
@@ -156,14 +154,12 @@ static void compact(AntList<N>& ants, Simulation& game, i16 row, Surface* surfac
         } else
             shift--;
     }
-    if (surface)
-        for (i16 i = ants.end + shift; i < ants.end; ++i) surface->displaced[i] = {};
     ants.end += shift;
     identity::truncate(game, row, ants.end);
 }
 
 // recon: CompactListA (src/simulation/ant_lists.c)
-void compact_surface_list(Simulation& g) { compact(g.surface.ants, g, identity::surface, &g.surface); }
+void compact_surface_list(Simulation& g) { compact(g.surface.ants, g, identity::surface); }
 
 // recon: CompactListB (src/simulation/ant_lists.c)
 // recon: CompactListR (src/simulation/ant_lists.c)
@@ -186,8 +182,6 @@ void remove_surface_ant(Simulation& g, i16 index) {
     auto move = [&](auto& slots) {
         for (u16 i = 0; i < u16(count); ++i) slots[index + i] = slots[next + i];
     };
-    for (i16 i = index; i < ants.end; ++i) g.surface.displaced[i] = g.surface.displaced[i + 1];
-    g.surface.displaced[ants.end] = {};
     move(ants.x);
     move(ants.y);
     move(ants.mode);
@@ -235,11 +229,6 @@ void drown_nest_list(Simulation& game, Nest& nest, i16 y) {
 }
 
 // recon: ExitHole (src/simulation/ant_lists.c)
-i16 exit_hole(Simulation& g, i16 x, i16 y, i16 type, i16 mode, i16 status) {
-    return exit_from_nest(g, x, y, type, mode, status, -1);
-}
-
-// recon: ExitHole (src/simulation/ant_lists.c)
 i16 exit_from_nest(Simulation& g, i16 x, i16 y, i16 type, i16 mode, i16 status, i16 origin) {
     auto& ants = g.surface.ants;
     i16 i, nx, ny;
@@ -250,7 +239,6 @@ i16 exit_from_nest(Simulation& g, i16 x, i16 y, i16 type, i16 mode, i16 status, 
     }
     if (i == 8) return 0;
     // Write even slot 1000 before compaction. No Life stamp here.
-    g.surface.displaced[ants.end] = {};
     ants.x[ants.end] = nx;
     ants.y[ants.end] = ny;
     ants.type[ants.end] = type;
@@ -285,7 +273,6 @@ void add_surface_ant(Simulation& g, i16 x, i16 y, i16 type, i16 mode, i16 status
     auto& ants = g.surface.ants;
     if (ants.end >= ant_ids::surface_limit) return;
     i16 n = ants.end;
-    g.surface.displaced[n] = {};
     ants.x[n] = x;
     ants.y[n] = y;
     ants.mode[n] = mode;

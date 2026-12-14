@@ -86,13 +86,15 @@ struct Dos {
                r.food, y.foot_here, y.foot_x, y.foot_y);
         fields(p.fuzzy_x, p.fuzzy_y);
         skip(2); // GamePaused
-        fields(g.clocks.speed, b.health, r.health, h.count, h.start, y.house_colonies, c.lions.initial,
+        skip(2); // GameSpeed
+        fields(b.health, r.health, h.count, h.start, y.house_colonies, c.lions.initial,
                g.forced_attacks, y.last_mow_x, y.last_mow_y, g.theme, o.lay_down_queen);
         fields(g.lesson_temp, c.lions.end, a.ants.end, b.nest.ants.end, r.nest.ants.end,
                g.next_black_caste);
         skip(2); // MapMode
         skip(2); // MapPlane
-        fields(p.sprite_base, p.command, p.color, p.crazy_count, p.crazy_direction, p.crazy_rotation,
+        skip(2); // Player sprite base
+        fields(p.command, p.color, p.crazy_count, p.crazy_direction, p.crazy_rotation,
                p.direction, p.distance, p.egg, p.egg_carried, p.food_kind, p.goal_plane);
         fields(p.goal_x, p.goal_y, p.health, p.health_countdown, p.last_x, p.last_y, p.x, p.y, p.mode,
                p.move, p.nest_started, p.plane);
@@ -154,7 +156,7 @@ std::variant<Engine, LoadError> import_dos(std::span<const std::byte> bytes, con
         select_terrain(g, g.surface.tileset_id);
         pause_game(g, 1);
         // No grid writes or lookups through file coordinates until validated.
-        if (auto error = SaveAccess::validate_world(g)) return *error;
+        if (auto error = validate_world(g)) return *error;
         auto& p = g.player;
         if (p.mode == 2 && p.move) reset_yellow_vars(g, p.plane, p.x, p.y);
         rebuild(g.surface.life, g.surface.ants);
@@ -164,7 +166,7 @@ std::variant<Engine, LoadError> import_dos(std::span<const std::byte> bytes, con
         identity::begin(g);
         identity::import_world(g);
         full_count(g, {g.mac_time(), {}});
-        return SaveAccess::finish(std::move(world));
+        return finish_load(std::move(world));
     } catch (LoadError error) {
         return error;
     } catch (const Fault&) {

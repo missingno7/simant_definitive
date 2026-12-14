@@ -3,6 +3,8 @@
 [Engine](../engine/include/simant/engine.hpp) owns one game. Its operations
 run synchronously. A client supplies decoded assets, seeds, commands and
 elapsed time. The simulation owns both random streams and all clocks.
+See the [references](#references) for conversion, guards, identity and
+[approved differences](#player-observable-differences).
 
 ## Starting and driving a game
 
@@ -25,9 +27,18 @@ game.step();
 Issue [commands](../engine/include/simant/commands.hpp) synchronously
 between steps. `can` is a pure query. `apply` repeats it and returns the
 same typed refusal without consuming draws, posting outputs or modifying
-state. An accepted order can still fail when the body arrives. To replay,
-retain the starting inputs and commands in issue order at each logical
-step, including answers to interrupted steps.
+state. Missing observations return an empty optional. An invalid scenario
+in the constructor or a zero interval throws `std::invalid_argument`.
+Invalid commands including `NewGame` return an `Admission`. A violated
+internal invariant raises `std::logic_error`. Allocation failures propagate.
+After a move only destroy the source or assign a new engine to it.
+
+For exact replay retain the starting inputs, commands, ordered answers,
+direct steps and each `advance(elapsed, interval)` in call order. Even
+`advance(8)` at Normal changes credit without completing a step. An
+interruption spends its interval and increments game time. Its answer
+can finish that step inside `apply` without increasing an advance count.
+Command variant indices and IDs from a previous game are not stable keys.
 
 * `Walk`, `PickUp`, `Drop` and `Dig` use the controlled ant. `Stop`
   cancels movement of the ant or a destination set for the spider.
@@ -51,7 +62,8 @@ step, including answers to interrupted steps.
   it. Direct prey selection starts pursuit, while selecting prey during
   explicit targeting also changes the spider command and ends selection.
 * `SetAutomatic`, `SetPreset`, `SetBehavior` and `SetCaste` manage black
-  allocations. Manual triples sum to 65535. `SetWarning` sets health
+  allocations. Manual triples sum to 65535. Caste also accepts the rounded
+  preset (32767, 16383, 16383) unchanged. `SetWarning` sets health
   thresholds. `SetNotification` controls pictures, advice, chatter,
   music and effects without changing the schedule.
 * `Transfer` switches patches in Full. `MatingFlight` needs available
@@ -63,7 +75,7 @@ step, including answers to interrupted steps.
   `Kill` each take a nonempty ordered stroke on one plane. Wall and scent
   require the surface. After the first sample, a changed cell triggers
   the tool once. Scent and kill also run once per subsequent sample,
-  including duplicates. `Special` exposes the shipped cheats by name.
+  including duplicates. `Special` exposes the experimental actions by name.
 * `LessonAction` reports a requested exercise such as inspecting
   population, navigating or using map help. Input remains available
   through the next tutorial poll. Movement, health, recruitment, exchange
@@ -85,12 +97,11 @@ windows, tool icons, button holds, key sequences, graph selections,
 overlay visibility and percentage display are client choices. They have
 no simulation operation. Inspection reads state. Help, file choosers,
 quit and confirmation UI belong to clients. See [persistence](#persistence) for saves.
-The uncalled migration helpers, system
-diagnostics and Windows network and DDE facilities have no commands.
+Migration gestures, system diagnostics and Windows network and DDE facilities have no commands.
 Neither source establishes a player action that writes `GlobalKey` for
 the rain or cat branches in `SimRain` and `SimCat`.
 
-## Clock and operation order
+## Clock
 
 For admitted step n the pass counter P is n, the audio tick T is 3n and
 Mac time M is 9n. All start at zero. Normal reaches its seven-tick
@@ -104,14 +115,6 @@ boundary strictly past M + 300. Only a bark strictly past its deadline
 sets a new deadline of M + S(30) + 60. Theme rotation admits at
 T >= stamp + 7200. Audio playback never advances these clocks.
 
-[do_ant_sim](../core/src/surface_ants.cpp) advances the cycle and game
-time once. Feeding and scent work run at their scheduled intervals.
-Yard, water, pits, spider and the alternating caterpillar update precede
-strategy and the population reset. Surface, black and red lists run in
-order. Player health, population tally, movement, feedback and outcome
-finish the step. The shared list cursor and order of compaction matter
-when a handler moves a body to a different list.
-
 ## Events and decisions
 
 Drain [events](../engine/include/simant/events.hpp) with `take_events()`.
@@ -121,6 +124,7 @@ A fight involving the player includes the opponent at the time of the
 encounter, even if it is gone by the end of the step. Equal timestamps
 retain emission order. `take_audio()` drains ordered sound and song
 requests. Drain each queue independently, including after construction.
+The third queue, `take_transitions()`, records individual changes.
 
 `TextKey` and `PictureKey` identify decoded text blocks and illustrations,
 including lesson resources. `PictureKey::none` means text only.
@@ -133,6 +137,14 @@ Use the following decoded string lists. Index from zero.
 | `AdviceKey` | 1020 | Key, except `clear` which ends advice |
 | `SpeechKey` | 1200 | Key |
 | `Statistics::rating_index` | 1900 | Rating index |
+
+`OrderEnded` reports completion or the reason the active ant order ended,
+with the subject and final goal. Match it to the last accepted walk, dig,
+pickup, drop, attack or food request. Superseding an order ends the old one
+first. An empty surface pickup can still move or find a new item on arrival.
+A meal counts as completion. An exchange to the spider cancels movement.
+An ant-to-ant exchange preserves the order on the newly controlled body.
+`NewGame` discards the entire old stream.
 
 A predator event identifies the encounter. Choosing a presentation
 variant consumes no game draws.
@@ -164,13 +176,21 @@ keeps delivery under the client's control and prevents duplicate messages
 and sounds after a reload. A decision remains pending after its event has
 been delivered. It can be saved without answering it.
 
+```cpp
+auto events = game.take_events();
+auto audio = game.take_audio();
+auto transitions = game.take_transitions();
+auto decision = game.pending();  // retain for presentation, leave unanswered
+auto bytes = game.save();
+```
+
 `save()` returns bytes. `Engine::load(bytes, sine)` returns a new engine
 or a `LoadError`. The client supplies the same 64 sine samples and handles
 file I/O. With the same subsequent commands, answers and logical time,
 the restored game produces the same state hashes, individuals, events,
-audio and transitions. Commands are synchronous. For a brush drag the
-client supplies subsequent samples, and the engine retains the last
-tool, position, subtype and repeat flag.
+audio and transitions. Each brush command is an entire stroke. The first
+sample replaces the previous position on every call. Loading a game
+between commands cannot continue a held stroke.
 
 ### Native version 1
 
@@ -200,9 +220,8 @@ The payload covers the surface, colonies, both nests, all life grids and
 physical list slots including the extra slot, cursors, counts, player,
 creatures, yard, history, controls, clocks, scenario, tutorial, both random
 streams, theme, identity records and allocator, decisions, credit, wait
-operands and lesson input. A fresh Quick game in the tests uses 69,742 bytes.
-Immutable tables come from the build. Debug draw sinks, localized content
-and DOS memory spill diagnostics have no native representation.
+operands and lesson input. A fresh Quick game in the tests uses 69,716 bytes.
+Immutable tables come from the build. Draw observers and localized content stay outside the file.
 
 The regression digest keeps its existing FNV widths and optional suffixes.
 It includes immutable tables and the sine samples. It omits the independent
@@ -231,8 +250,8 @@ conditions hold. It does not prove a particular game history.
   mode and queen partner probes must fit. Packed types, status bytes,
   terrain, scent, clocks and random words retain their raw values.
   Overlaps, tombstones, stale life, orphan tails and lagging counts are
-  intentional possibilities. See `ant-model/fields.json` and
-  `ant-model/lifecycle.json` under `simant_recon/evidence/semantic`.
+  intentional possibilities. Stock and census words retain the full signed
+  range, including wrapped queen awards and adjustments between counts.
 * The player and goal have valid cells. Movement, cargo, command,
   direction, delayed food and target fields follow `DoAntMoveY`,
   `processEdit` and `SetMyLife`. An active ant order requires a physical
@@ -243,14 +262,14 @@ conditions hold. It does not prove a particular game history.
   30..35 have nonzero denominators. Node 38 selects the outdoor route.
 * Identity records have valid enums and cells, unique nonzero owners
   below the allocator, the current patch, no unfinished handoff, matching
-  ant slots and actor counts, and matching carrier ID and cell for brood.
+  ant slots, actor counts, the spider cell from its physical sixteenths, and matching carrier ID and cell for brood.
   Tail parents and death subjects can name retired IDs. Zero denotes no
   subject. Sequence and allocator values stay below 2^63 to leave room
   for subsequent allocations.
 * The pending ID is current, its patch matches and kind, cause, winner,
   phase and continuation agree. Check ant and pit cursors, saved roles,
   feeding coordinates and the next cell of a 6 by 16 or 16 by 6 footprint.
-  Relocation requires a cleared Full-game patch. Payoff resumes at water.
+  Relocation requires a cleared Full-game patch and another black colony. Payoff resumes at water.
   A result belongs to a completed game. Credit must allow another u32 input.
 
 ### DOS import
@@ -261,73 +280,6 @@ a fresh game. DOS omitted state needed to reproduce the original future.
 Repeated imports of identical bytes with the same tables agree, and
 native continuation applies from the converted boundary. Drain the
 generated transitions and feedback before saving.
-
-Evidence names below refer to `simant_recon`. The field inventory is
-`evidence/semantic/state/portable-state.json`. The file operations are in
-`src/ui/save_load.c`.
-
-| # | Conversion rule | Evidence |
-|---|---|---|
-| 1 | Require exactly 48,386 bytes. Read 307 fixed records in order, including the split red population and contiguous options. Reject short or long inputs with `wrong_size`. | `save_record_table`, `LoadGame` |
-| 2 | Drop map cursors, camera and window state, graph buttons, automatic tracking, display preferences and swarm drawing coordinates. Select the current patch. Preserve levels, saved presets, the first four ideal caste words and gameplay options. Start at preset index zero. | Record widths, `initControls`, `SetCasteProd` |
-| 3 | Hash every input byte with FNV-1a-64. Seed S from bits 0..15, replacing zero with one. Seed R from bits 16..47. R advances from zero. These are starting states before recount. | Both seeds absent, `simulation/random.c` |
-| 4 | Start iteration, audio and Mac clocks, theme stamp, lesson threshold, decision counter and step credit at zero. Restore saved game time, cycles, deadlines and theme. Use fresh yard defaults for omitted state, including previous colony counts of one and drop direction zero. | `DoPreLoadInits`, `RandYard`, `InitSimYard` |
-| 5 | Pause on load. Derive terrain ID and barrier from terrain set 0 or 1. Reject invalid world, control or tutorial selectors with `invalid_world`. | `LoadGame`, `DoLoadInitializations`, `OverlayTileSet` |
-| 6 | Keep every saved list column, including unused entries. Zero the unsaved extra slot. Reject invalid counts, coordinates and off-grid queen partner probes with `invalid_list`. | `SaveGame`, `LostHeadA/B/R`, `LostTailB/R` |
-| 7 | Keep all packed castes including 10, 11 and 15 and water mode 17. Reject modes 12, 18 and 20..255 on nonzero types, including the 226/234 overwrite. A zero type has no dispatch. | `docs/ant-modes.md`, reachability contract |
-| 8 | Refuse red player control, editor mode outside Experimental and invalid player or target fields with `invalid_order`. Reset a stale editor move at the current cell. | `DoLifeExchange`, `ResetYellowVars`, D13 |
-| 9 | Preserve stale in-range ant targets, including empty slots. At dispatch cancel on a missing entry, zero type or changed high nibble. A failed lookup (-1) is legal without an active target order. | `lifecycle.json` references.persistence, `DoAntMoveY`, D15 |
-| 10 | Preserve spider target -2 for none, -1 for the player, or physical surface slots 0..999. Pursuit tests the saved high nibble even past the live prefix. Reject invalid targets, actor indexes and unsupported routes with `invalid_actor`. | `MoveSpider`, `SimKidInside`, `DoPillar` |
-| 11 | Start with empty life grids. Write surface, black, then red, each from its count **inclusive** down through zero. Lower slots win even when empty. Stamp the mode-zero player last, including the queen tail. | `DoLoadInitializations`, `SetMyLife` |
-| 12 | Start IDs at one. Visit active slots in ascending order for surface, black, red and pits, then spider, caterpillar, sowbugs 0..2, human, dog, cat, bird and player. Skip absent bodies and tails. Infer no lineage or carrier links. Run `FullCount` including feedback, then require native validation. | `identity::import_world`, `DoLoadInitializations`, `FullCount` |
-
-The Win16 reconstruction's reviewed `tu_antedit_8E56_9248_UpdateListBox_12`
-unit uses the same record widths and inclusive rebuild with `_lread`
-and `_lwrite`. The 20 bytes at offset 47,942 target `HistButtStates`
-instead of the DOS graph table interior. Both are presentation data.
-Windows support would need a Windows fixture and verification of the
-packed options and flags. No separate Windows loader is exposed.
-
-### Core fault inventory
-
-The three columns cover admitted play, continuation from an accepted
-native save, and continuation from an accepted DOS import. "No" means
-no identified path through the supported engine operations. Direct
-low-level calls, deliberately damaged test worlds and missing resources
-can still exercise the guards. The generic checked operations remain
-the last line of defense against programming errors.
-
-| Core source and lines | Play | Native | DOS | Guard |
-|---|---|---|---|---|
-| array.hpp 44, num.hpp 231, 234, 244 | No | No | No | Table index, zero divisor, division overflow, invalid shift. num.hpp 66 throws for these four checks. |
-| life_tiles.hpp 17, 39, 50 | No | No | No | Nest and surface life and map spill beyond the documented queen ranges. |
-| ant_lists.cpp 177 | No | No | No | Removal callers search the live prefix. A spider clears its physical slot directly. |
-| controls.cpp 18, 24, 33, 42 | No | No | No | Invalid option, speed, automatic flag or preset. Command admission and load validate selectors. |
-| creatures.cpp 108 | No | No | No | Repeated placement stream on a blocked map. See below. |
-| digging.cpp 88, 101, 216 | No | No | No | Terrain, exit and row-zero probes outside the nest helper ranges. Queen creation checks space. |
-| experiment.cpp 50, 269, 402, 404 | No | No | No | Invalid inspection plane, scent lookup, scent choice or submenu. |
-| identity.cpp 40 | Theoretical | Theoretical | Theoretical | After all nonzero u64 IDs have been issued. A file cannot install an exhausted allocator. |
-| map_patches.cpp 19, 33 | No | No | No | Unknown terrain or row below -1 in generated furniture. |
-| observations.cpp 192, 251, 255, 260 | No | No | No | Inspection validates cells. Encyclopedia content, card and text checks belong to separate content queries. |
-| orders.cpp 133 | No | No | No | Recruitment maps the admitted choice to 5, 10 or 1000. |
-| pheromones.cpp 101, 118, 124, 139, 142, 153 | No | No | No | Invalid coordinate, two alignment bytes, a gap, missing adjacent bytes or invalid scent. Only displaced DOS records need those bytes. |
-| special.cpp 109, 178 | No | No | No | Unknown side or cheat. |
-| surface_ants.cpp 22, 92 | No | No | No | Double admission or resuming a terminal wait. Acknowledging a result only clears it. |
-| text.cpp 6, 9, 27 | No | No | No | Separate text lookup with missing content, list or entry. |
-| world_generation.cpp 146, 599 | No | No | No | Engine supplies every sine word and checks the scenario. |
-| yard.cpp 975, 1057 | No | No | No | Unexposed migration gesture or invalid queen setting. |
-
-For `InitSow`, yard generation replaces a zero seed with one. Enumerating
-the nonzero 16-bit recurrence from `rng.hpp` gives cycles of lengths
-57,337, 8,191 and 7 (representatives 1, 13 and 14,425). Stepping two
-draws at a time visits every state of each odd cycle. On either long
-cycle there are 256 distinct (S(128), S(64)) pairs. A 5 by 5 square
-covers at most three pairs and a 3 by 3 square at most two. At most
-24 large rocks, 48 small rocks and four pits block 176 candidates in
-total. On the short cycle, trying every starting position for both
-rock draws and the four pit draws leaves six of seven candidates
-outside all possible footprints. The first sowbug blocks at most
-one more. Both placements therefore finish on generated maps.
 
 ## Observation and inspection
 
@@ -392,8 +344,6 @@ dispatch of the same individual. Draining has no effect on continuation.
 a game. Zero means no subject. Allocation increases monotonically, even
 across a patch change or an import. A copy of the running engine keeps
 the allocator and all tags. Tracking starts before generation.
-Direct writes to test
-fixtures bypass lifecycle operations.
 
 An individual has a kind, cell and form, plus caste, load, colony,
 direction and activity where represented. Surface and nest coordinates
@@ -407,7 +357,125 @@ brood phase. Each transition reports the body's optional brood phase.
 A carried egg names its carrier. Control belongs to a body independently
 of these attributes.
 
-The keys below refer to `operations` in
+Individuality is lost at destruction, discarded transfers, stale copies,
+unrecoverable fight payloads, lost custody, aggregation, replacement of a
+patch and unpaired DOS import. Coordinates, identical bytes, a retained
+corpse or a later population count cannot recover it.
+
+## Verification
+
+[Directed cases](../tests/engine/test_identity.cpp) exercise the registry
+branches. The [soak](../tests/engine/soak.cpp) reconciles emitted facts
+with live columns after each step. The paired test compares visits and
+the simulation hash with identity maintenance linked in and compiled
+as a no-op. Both builds run two seeds per mode for up to 4096 steps.
+
+The [public client](../tests/engine/client.cpp) builds with only the
+engine include directory. It compares Quick and Full runs with zero,
+one and two observers by hash and all three output queues. It exercises
+refusals for every command and verifies that queries and rejected
+commands leave the game and outputs intact. [Command
+tests](../tests/engine/test_commands.cpp) check source operations,
+including delayed execution, target loss, tool strokes and new games.
+
+The [five D19 clients](../tests/clients) each have a build check for
+their include paths and source directives. They exercise the automated
+player, two simultaneous text views, identity history, native replay
+and four-frame interpolation with colony statistics. The viewer times
+whole-plane reads and checks every field against individual inspections.
+The timing is diagnostic. There is no machine-dependent pass threshold.
+
+[Rule tests](../tests/engine/test_rules.cpp) cover the gameplay contracts
+and their interactions. [Decision tests](../tests/engine/test_decisions.cpp)
+exercise interruption, resumption and checkpoint copies. The
+[regression suite](../tests/engine/test_regression.cpp) checks 20 Quick
+and 20 Full seeds after generation and at steps 1, 128, 1024 and 4096.
+An earlier outcome freezes the remaining checkpoints. Constants come
+from the product after causal verification. Whenever the continuation
+layout changes, compare both walks over the same retained fields in
+one build before updating any expected values.
+
+With `SIMANT_ASSETS` set, CTest runs `engine_soak --smoke`. The standalone
+`engine_soak` runs 200 seeds per mode to step 4096 or an outcome.
+[The script](../tests/engine/script.hpp) starts a nest in Full games,
+changes to a worker and periodically seeks food or walks between nest
+rows. The [version 1 test](../tests/engine/test_save_v1.cpp) compares
+all 69,986 bytes of a scripted game to the [frozen fixture](../tests/engine/save-v1.bin)
+and reloads it. Only an explicit `--write` in `tests/engine` regenerates it.
+
+## References
+
+### DOS conversion
+
+Evidence names below refer to `simant_recon`. The field inventory is
+`evidence/semantic/state/portable-state.json`. The file operations are in
+`src/ui/save_load.c`.
+
+| # | Conversion rule | Evidence |
+|---|---|---|
+| 1 | Require exactly 48,386 bytes. Read 307 fixed records in order, including the split red population and contiguous options. Reject short or long inputs with `wrong_size`. | `save_record_table`, `LoadGame` |
+| 2 | Drop map cursors, camera and window state, graph buttons, automatic tracking, speed, sprite base, display preferences and swarm Y. Keep swarm X. Select the current patch. Preserve levels, saved presets, the first four ideal caste words and gameplay options. Start at preset index zero. | Record widths, `initControls`, `SetCasteProd` |
+| 3 | Hash every input byte with FNV-1a-64. Seed S from bits 0..15, replacing zero with one. Seed R from bits 16..47. R advances from zero. These are starting states before recount. | Both seeds absent, `simulation/random.c` |
+| 4 | Start iteration, audio and Mac clocks, theme stamp, lesson threshold, decision counter and step credit at zero. Restore saved game time, cycles, deadlines and theme. Use fresh yard defaults for omitted state, including previous colony counts of one and drop direction zero. | `DoPreLoadInits`, `RandYard`, `InitSimYard` |
+| 5 | Pause on load. Derive terrain ID and barrier from terrain set 0 or 1. Reject invalid world, control or tutorial selectors with `invalid_world`. | `LoadGame`, `DoLoadInitializations`, `OverlayTileSet` |
+| 6 | Keep every saved list column, including unused entries. Zero the unsaved extra slot. Reject invalid counts, coordinates and off-grid queen partner probes with `invalid_list`. | `SaveGame`, `LostHeadA/B/R`, `LostTailB/R` |
+| 7 | Keep all packed castes including 10, 11 and 15 and water mode 17. Reject modes 12, 18 and 20..255 on nonzero types, including the 226/234 overwrite. A zero type has no dispatch. | `docs/ant-modes.md`, reachability contract |
+| 8 | Refuse red player control, editor mode outside Experimental and invalid player or target fields with `invalid_order`. Reset a stale editor move at the current cell. | `DoLifeExchange`, `ResetYellowVars`, D13 |
+| 9 | Preserve stale in-range ant targets, including empty slots. At dispatch cancel on a missing entry, zero type or changed high nibble. A failed lookup (-1) is legal without an active target order. | `lifecycle.json` references.persistence, `DoAntMoveY`, D15 |
+| 10 | Preserve spider target -2 for none, -1 for the player, or physical surface slots 0..999. Pursuit tests the saved high nibble even past the live prefix. Reject invalid targets, actor indexes and unsupported routes with `invalid_actor`. | `MoveSpider`, `SimKidInside`, `DoPillar` |
+| 11 | Start with empty life grids. Write surface, black, then red, each from its count **inclusive** down through zero. Lower slots win even when empty. Stamp the mode-zero player last, including the queen tail. | `DoLoadInitializations`, `SetMyLife` |
+| 12 | Start IDs at one. Visit active slots in ascending order for surface, black, red and pits, then spider, caterpillar, sowbugs 0..2, human, dog, cat, bird and player. Skip absent bodies and tails. Infer no lineage or carrier links. Run `FullCount` including feedback, then require native validation. | `identity::import_world`, `DoLoadInitializations`, `FullCount` |
+
+The Win16 reconstruction's reviewed `tu_antedit_8E56_9248_UpdateListBox_12`
+unit uses the same record widths and inclusive rebuild with `_lread`
+and `_lwrite`. The 20 bytes at offset 47,942 target `HistButtStates`
+instead of the DOS graph table interior. Both are presentation data.
+Windows support would need a Windows fixture and verification of the
+packed options and flags. No separate Windows loader is exposed.
+
+### Core fault inventory
+
+The three columns cover admitted play, continuation from an accepted
+native save, and continuation from an accepted DOS import. "No" means
+no identified path through the supported engine operations. Direct
+low-level calls, deliberately damaged test worlds and missing resources
+can still exercise the guards. The generic checked operations remain
+the last line of defense against programming errors.
+
+| Core function | Play | Native | DOS | Guard |
+|---|---|---|---|---|
+| `Array::checked`, `Num::divide`, `Num::shift` | No | No | No | Table index, zero divisor, division overflow, invalid shift. `detail::fault` throws for these four checks. |
+| `nest_life_byte`, `surface_life_byte`, `surface_map_byte` | No | No | No | Nest and surface life and map spill beyond the documented queen ranges. |
+| `remove_surface_ant` | No | No | No | Removal callers search the live prefix. A spider clears its physical slot directly. |
+| `set_automatic`, `set_preset` | No | No | No | Invalid automatic flag or preset. Command admission and load validate selectors. |
+| `init_sow` | No | No | No | Repeated placement stream on a blocked map. See below. |
+| `dig_terrain`, `dig_exit`, `dig_tile_them` | No | No | No | Terrain, exit and row-zero probes outside the nest helper ranges. Queen creation checks space. |
+| `inspect`, `get_sm`, `validate_subtype` | No | No | No | Invalid inspection plane, scent lookup, scent choice or submenu. |
+| `identity::update` | Theoretical | Theoretical | Theoretical | After all nonzero u64 IDs have been issued. A file cannot install an exhausted allocator. |
+| `select_terrain`, `fill_map` | No | No | No | Unknown terrain or row below -1 in generated furniture. |
+| `cell_state` | No | No | No | Inspection validates cells. |
+| `order_recruit` | No | No | No | Recruitment maps the admitted choice to 5, 10 or 1000. |
+| `visit_scent` | No | No | No | Invalid coordinate, two alignment bytes, a gap, missing adjacent bytes or invalid scent. Only displaced DOS records need those bytes. |
+| `special_command` | No | No | No | Unknown side or special action. |
+| `do_ant_sim` | No | No | No | Double admission or resuming a terminal wait. Acknowledging a result only clears it. |
+| `frac_sin`, `generate_game` | No | No | No | Engine supplies every sine word and checks the scenario. |
+| `set_queen_mode` | No | No | No | Invalid queen setting. |
+
+For `InitSow`, yard generation replaces a zero seed with one. Enumerating
+the nonzero 16-bit recurrence from `rng.hpp` gives cycles of lengths
+57,337, 8,191 and 7 (representatives 1, 13 and 14,425). Stepping two
+draws at a time visits every state of each odd cycle. On either long
+cycle there are 256 distinct (S(128), S(64)) pairs. A 5 by 5 square
+covers at most three pairs and a 3 by 3 square at most two. At most
+24 large rocks, 48 small rocks and four pits block 176 candidates in
+total. On the short cycle, trying every starting position for both
+rock draws and the four pit draws leaves six of seven candidates
+outside all possible footprints. The first sowbug blocks at most
+one more. Both placements therefore finish on generated maps.
+
+### Identity registry
+
+See also `ant-model/fields.json` for packed fields. The keys below refer to `operations` in
 `simant_recon/evidence/semantic/ant-model/lifecycle.json`. Its
 `references` section governs targeting. The original slot, position,
 type and search order still determine which record an operation affects.
@@ -438,59 +506,11 @@ simulation follows its own reference rules. Tags record the result.
 | Patch replacement | XferPatch:469-506, RandWorld:221-379, InitSow:85-104 | Retire local ants including the player, tile owners and regenerated creatures. Preserve yard actors and the implicit sowbug the original leaves alone. House sowbugs are dormant. | removed, regenerated, created |
 | DOS import | SaveGame:170-229, DoPreLoadInits:573-580, LoadGame:113-162 | Ignore the temporary preload generation. An unpaired stream starts fresh owners for the restored records. | removed, regenerated, created |
 
-Individuality is lost at destruction, discarded transfers, stale copies,
-unrecoverable fight payloads, lost custody, aggregation, replacement of a
-patch and unpaired DOS import. Coordinates, identical bytes, a retained
-corpse or a later population count cannot recover it.
-
-[Directed cases](../tests/engine/test_identity.cpp) exercise the registry
-branches. The [soak](../tests/engine/soak.cpp) reconciles emitted facts
-with live columns after each step. The paired test compares visits and
-the simulation hash with identity maintenance linked in and compiled
-as a no-op. Both builds run two seeds per mode for up to 4096 steps.
-
-## Verification
-
-The [public client](../tests/engine/client.cpp) builds with only the
-engine include directory. It compares Quick and Full runs with zero,
-one and two observers by hash and all three output queues. It exercises
-refusals for every command and verifies that queries and rejected
-commands leave the game and outputs intact. [Command
-tests](../tests/engine/test_commands.cpp) check source operations,
-including delayed execution, target loss, tool strokes and new games.
-
-The [five D19 clients](../tests/clients) each have a build check for
-their include paths and source directives. A separate CTest fixture
-decodes the sine table from `SIMANT_ASSETS`. Run
-`ctest --test-dir build/check -R "^client_" -V` for the automated
-player, two simultaneous text views, identity history, native replay
-and four-frame interpolation with colony statistics. The viewer times
-whole-plane reads and checks every field against individual inspections.
-The timing is diagnostic. There is no machine-dependent pass threshold.
-
-[Rule tests](../tests/engine/test_rules.cpp) cover the gameplay contracts
-and their interactions. [Decision tests](../tests/engine/test_decisions.cpp)
-exercise interruption, resumption and checkpoint copies. The
-[regression suite](../tests/engine/test_regression.cpp) checks 20 Quick
-and 20 Full seeds after generation and at steps 1, 128, 1024 and 4096.
-An earlier outcome freezes the remaining checkpoints. Constants come
-from the product after causal verification. Whenever the continuation
-layout changes, compare both walks over the same retained fields in
-one build before updating any expected values.
-
-With `SIMANT_ASSETS` set, CTest runs `engine_soak --smoke`. The standalone
-`engine_soak` runs 200 seeds per mode to step 4096 or an outcome.
-[The script](../tests/engine/script.hpp) starts a nest in Full games,
-changes to a worker and periodically seeks food or walks between nest
-rows. A separate paired run compares every list visit, step hash without
-identity ownership, and aggregate outcome with tracking enabled and
-disabled.
-
-## Player-observable differences
+### Player-observable differences
 
 [D11, D12 and D14](decisions.md) approve changes to presentation,
 admission and timing. D13 selects Windows behaviour for specific rules.
-D15 corrects defects. Source locations are DOS / Win16 under
+D15 corrects defects. D25 aligns caste controls. Source locations are DOS / Win16 under
 `simant_recon/src` and `simantw_recon/src/recovered` (d2bf055d).
 F and Q denote Full and Quick on seed 2654435761 unless specified.
 Counts give S/R for the step or fixture, DOS first. S16 denotes a mask,
@@ -499,17 +519,17 @@ S(n) a remainder. The evidence column includes the names used in the
 
 | Decision | Original sites or behaviour | Product behaviour and first divergence | Evidence |
 |---|---|---|---|
+| D15 Relocation | SimColonies 1185-1225 counts before clearing. YellowDeath 680-692 can enter SpecialXfer 730-772 with no destination. | With no other black patch, take the existing loss branch and report no black breeders. | No extra draws, `no_destination`, `exhausted` |
+| D25 Caste | ProcCasteEvent 164-216 / 272-324 changes levels on preset selection but converts targets only on drag. SetModeProd 199-212 reads modeLevels directly. | SetPreset immediately runs the drag conversion for caste. Behaviour already uses live levels directly. | No draws, `controls` |
 | D14 Play seeds | main 121–136 / NewGame 145 | DOS waits for admission, Engine installs after generation. Initial orders use neither stream. | None, `admission` |
 | D14 Pause | main 134–141 and SimBird 786 / W1:261E–2648 and SimBird 788 | One DOS idle pass increments P. Bird retry after resume is 22 versus 21. Both admit walking. | None while idle, `admission`, `pause_walk` |
 | D14 Pace | main 138–172 / W1:25A6,265F–2688 | DOS changes delay and skips Ultra redraws, Win16 uses callback credit. Only step cost changes here. | None directly, `replay` |
 | D14 Clock | SimCat 863 / 865, RunTutor 78 / 199, TryAntTheme 702 / 695 | Every step advances P by 1, T by 3 and M by 9. Audio service and song completion have no effect. F1 cat deadline 3386 to 209. F7 omits retry. | F1 32/1, F7 26/1 to 25/1, `inspect`, `clock_and_hash` |
 | D12 Redraw | DoEditUpdateDraw 733 / 608, DrawPalps 1486 / 1265 | Camera changes, ant chatter, speech balloons, rain and swarm painting consume no simulation draws. Full 3859429410 step 106 omits visible spider jitter S(4) = 0. S ends 4 instead of 8. | 21/1 to 20/1, `witnesses` |
 | D11/D12 Tracking | GotoMyAnt 388 / 546, DoAntMoveY 104 / 86 | Tracking and window changes no longer set lesson latches. F1 and Q9 omit lesson_temp = 1 and camera movement affecting palps. | F 32/1, Q 30/1, `inspect` |
-| D12 Combat animation | AnimYellowFight 348 / 330, AnimYellowInsane 423 / 405 | Combat and death resolve without temporary animation writes. See fight and insanity below. | Same omitted draws, `witnesses` |
 | D12/D14 Dialogs | YellowDialog 855 / 954, YellowDeath 526 / 607 | Dialogs consume no simulation time or random draws. Removing the founding notice alone avoids F7 cat retry. Q663 rearm 9786 to 9744. | F 26/1 to 25/1, Q 83/1, `inspect` |
 | D12/D14 Birth waits | YellowBirth 392 / 471 | Removing only frame and song waits keeps F7 retry but changes rearm 3857 to 3740. | 26/1, `inspect` |
 | D12/D14 Message expiry | SendBoyMsg 250 / 252, DrawAnimYardMessage 666 / 711 | F57 and Q114 clear boy_message on expiry without a Yard draw. | F 32/1, Q 36/1, `inspect` |
-| D12 Plane query | DoAntMoveY 205,218 / 187,200 | DOS can leave move set if the destination is visible. The engine completes the entrance order regardless of view. | None, `crossing` |
 | D12 `always_try_meow` | SimCat 892 / 895, both gate on graphical yard | F146 after 2/0, S64 = 37 replaces sit S16 = 5, then roll sit anew. 36/1 to 39/1. Seed 16 interrupts before chase. | `meow` |
 | D12 `finish_crossing` | DoAntMoveY 205,218 / 187,200, both compare the new plane | An order to the entrance on the old plane completes in either direction, even when the destination is displayed. Beyond it, keep walking. 0/0. | `crossing` |
 | D12 `omit_fight_frames` | AnimYellowFight 348 / 330, both write the world | Full 4203543429 step 43 after 18/2, omit six S2/S8 pairs. 37/2 to 25/2. Predator kind 2 preserves 0x50. | `fight`, `predator_frames` |

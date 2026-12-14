@@ -1,3 +1,4 @@
+#include "canonical.hpp"
 #include <simant/decode_content.hpp>
 
 #include <cstdlib>
@@ -70,9 +71,15 @@ int main() {
         verify(assets);
         const auto content = decode_content(read_database(assets, "SHARED"),
                                             read_database(assets, "HCEGANT"));
-        if (content->articles.at(128).title != "Top Card" || content->paragraphs.empty() ||
+        if (information_card(*content, 128).title.text != "Top Card" || content->paragraphs.empty() ||
             content->lists.at(1900).empty() || content->articles.at(160).frames.empty())
             throw std::runtime_error("incomplete game text");
+        if (glossary_id("  chitin") != 910 || glossary_id("unknown"))
+            throw std::runtime_error("incorrect glossary link");
+        try {
+            (void)information_card({}, 128);
+            throw std::logic_error("accepted missing card");
+        } catch (const std::runtime_error&) {}
         return 0;
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

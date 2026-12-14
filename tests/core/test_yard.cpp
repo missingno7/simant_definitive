@@ -90,6 +90,45 @@ static void surface() {
 
 // yard-model/state-machines.json: unsigned offsets, sequential growth,
 // counters and saturation, migration, mowing and the bird's ceiling eighths.
+// Historical gesture demonstration only. Neither edition dispatches it.
+// recon: StartMigrate (src/simulation/yard.c)
+void start_migrate(Simulation& g, Point& source, i16 x, i16 y) {
+    auto& yard = g.yard;
+    source[1] = (y - 0x42) / 10;
+    source[0] = (x + y - 0xee) / 28;
+    if (source[0] < 0 || source[1] < 0 || source[0] > 11 || source[1] > 15)
+        source[0] = -1;
+    // DOS still reads column -1. For a valid row this is UnCarryCaste
+    // (tables.c, offsets 0x94 and 0xa4 in the same segment).
+    if (source[1] < 0 || source[1] > 15)
+        // stop: excluded StartMigrate.invalid
+        throw Fault("StartMigrate.invalid: source row outside the column preceding YMapPopB");
+    u8 population;
+    if (source[0] == -1) population = u8(g.tables.uncarry[source[1]]);
+    else population = yard.black[source[0]][source[1]];
+    if (population == 0) source[0] = -1;
+}
+
+// recon: EndMigrate (src/simulation/yard.c)
+void end_migrate(Simulation& g, Point& source, i16 x, i16 y) {
+    auto& yard = g.yard;
+    i16 sum, half;
+    i16 nx;
+    i16 ny;
+
+    if (source[0] < 0) return;
+    ny = (y - 0x42) / 10;
+    nx = (x + y - 0xee) / 28;
+    if (nx < 0 || ny < 0 || nx > 11 || ny > 15) return;
+    half = yard.black[source[0]][source[1]] >> 1;
+    yard.black[source[0]][source[1]] -= half;
+    sum = yard.black[nx][ny] + half;
+    if (sum < 0xfb)
+        yard.black[nx][ny] = sum;
+    else
+        yard.black[nx][ny] = 0xfa;
+}
+
 static void patches() {
     Simulation g;
     auto& y = g.yard;
@@ -100,8 +139,9 @@ static void patches() {
     CHECK(!get_nearby_patches(g, 5, 4));
     y.black[0][0] = 19;
     y.black[1][0] = 249;
-    start_migrate(g, 172, 66);
-    end_migrate(g, 200, 66);
+    Point from;
+    start_migrate(g, from, 172, 66);
+    end_migrate(g, from, 200, 66);
     CHECK(y.black[0][0] == 10 && y.black[1][0] == 250);
     init_grass_map(g);
     CHECK(!not_mowed(g, 2, 15));
@@ -139,10 +179,11 @@ static void logical_inputs() {
 // addresses beyond that storage still fault.
 static void bounds() {
     Simulation g;
-    start_migrate(g, 90, 106); // column -1 reads the preceding caste table
-    CHECK(g.yard.migrate_x == -1 && g.yard.migrate_y == 4);
-    CHECK_FAULT(start_migrate(g, 0, 0));
-    CHECK(g.yard.migrate_x == -1);
+    Point from;
+    start_migrate(g, from, 90, 106); // column -1 reads the preceding caste table
+    CHECK(from[0] == -1 && from[1] == 4);
+    CHECK_FAULT(start_migrate(g, from, 0, 0));
+    CHECK(from[0] == -1);
     // FootFall clips at the surface edge, including the last column.
     g.type = game_type::quick;
     g.player.plane = 1;

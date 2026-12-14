@@ -25,9 +25,6 @@ void do_ant_sim_b(Simulation& g, const Pending* resume) {
     }
     while (g.ant_index > 0) {
         --g.ant_index;
-#ifdef SIMANT_TEST_VISITS
-        identity::visit(identity::black, g.ant_index);
-#endif
         x = ants.x[g.ant_index];
         y = ants.y[g.ant_index] & 0xff;
         attr = ants.type[g.ant_index];

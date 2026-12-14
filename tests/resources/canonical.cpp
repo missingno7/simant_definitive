@@ -1,3 +1,4 @@
+#include "canonical.hpp"
 #include <simant/resources.hpp>
 
 #include <utility>

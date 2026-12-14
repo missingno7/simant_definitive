@@ -21,6 +21,5 @@ i16 get_exit_dir(Simulation& g, const Nest& nest, i16 x, i16 y, i16 dir);
 i16 get_enter_dir(Simulation& g, const Nest& nest, i16 x, i16 y, i16 dir);
 
 void full_count(Simulation& g, StepInput input);
-void count_update(Simulation& g, StepInput input);
 
 }  // namespace simant

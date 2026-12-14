@@ -55,7 +55,7 @@ void malformed() {
     int count = 0;
     auto bad = [&](LoadError expected, auto change) {
         auto copy = e;
-        change(EngineTestAccess::state(copy));
+        change(copy.fixture_state());
         reject(copy.save(), expected);
         ++count;
     };
@@ -94,6 +94,7 @@ void malformed() {
     bad(E::invalid_order, [](auto& g) { g.player.direction = 8; });
     bad(E::invalid_order, [](auto& g) { g.player.command = 5; });
     bad(E::invalid_order, [](auto& g) { g.player.target_plane = 2; g.player.target_index = 500; });
+    bad(E::invalid_identity, [](auto& g) { g.identities.rows[identity::spider][0].body.cell.x = 1; });
     bad(E::invalid_identity, [](auto& g) { g.identities.next = 1; });
     bad(E::invalid_identity, [](auto& g) { g.identities.rows[0].resize(2); });
     bad(E::invalid_identity, [](auto& g) { g.identities.rows[0][0].body.id = subject(g, 9); });
@@ -123,6 +124,22 @@ void malformed() {
 }  // namespace
 
 int main() {
+    Engine game(GameType::quick, {2, 12345, 305419896}, sine());
+    for (auto action : {SpecialAction::black_queen_stock, SpecialAction::red_queen_stock})
+        for (int i = 0; i < 3277; ++i) CHECK(game.apply(Special{action}) == Admission::allowed);
+    CHECK(game.state().black.stored_queens == -32766 && game.state().red.stored_queens == -32766);
+    drain(game);
+    auto loaded = Engine::load(game.save(), sine());
+    CHECK(std::holds_alternative<Engine>(loaded) && std::get<Engine>(loaded).save() == game.save());
+    // FinishBirth adjusts the last census even if no corresponding
+    // young queen was counted. Preserve the signed words between counts.
+    auto& colony = game.fixture_state().black;
+    colony.castes[4] = -1;
+    colony.adults = 2002;
+    colony.castes[1] = 2002;
+    auto restored = reload(game, "lagging census");
+    CHECK(restored.fixture_state().black.castes == colony.castes);
+    CHECK(restored.fixture_state().black.adults == colony.adults);
     malformed();
     return simant_test::result();
 }

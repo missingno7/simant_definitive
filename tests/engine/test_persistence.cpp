@@ -28,8 +28,8 @@ void sweep(GameType type, unsigned seed) {
     auto b = a;
     compare(a, b);
     for (unsigned i = 0; i < 320; ++i) {
-        play(EngineTestAccess::state(a), i);
-        play(EngineTestAccess::state(b), i);
+        play(a.fixture_state(), i);
+        play(b.fixture_state(), i);
         compare(a, b);
         b = reload(b, "sweep");
         CHECK(a.step());
@@ -43,7 +43,7 @@ void relocations() {
     using Phase = Pending::Resume;
     auto check = [](const char* name, Phase phase, DeathCause cause, i16 role = 0) {
         auto e = start(GameType::full);
-        auto& g = EngineTestAccess::state(e);
+        auto& g = e.fixture_state();
         g.yard.black_colonies = 2;
         g.yard.black[8][6] = 3;
         ++g.clocks.game_time;
@@ -85,7 +85,7 @@ void relocations() {
 
 void credit() {
     auto a = start(GameType::full);
-    auto& g = EngineTestAccess::state(a);
+    auto& g = a.fixture_state();
     g.yard.black_colonies = 2;
     g.yard.black[8][6] = 3;
     g.player.health = 0;
@@ -107,7 +107,7 @@ void credit() {
 
 void environment() {
     auto e = start();
-    auto& g = EngineTestAccess::state(e);
+    auto& g = e.fixture_state();
     start_attack(g);
     CHECK(g.forced_attacks);
     boundary("red attack", e);
@@ -146,7 +146,7 @@ void environment() {
 
 void player() {
     auto e = start();
-    auto& g = EngineTestAccess::state(e);
+    auto& g = e.fixture_state();
     CHECK(e.advance(8) == 0);
     issue(e, Pause{true});
     boundary("paused", e, Pause{false});
@@ -185,7 +185,7 @@ void player() {
     boundary("exchange", e);
     auto carry = [](const char* name, i16 type, i16 plane) {
         auto game = start();
-        auto& world = EngineTestAccess::state(game);
+        auto& world = game.fixture_state();
         if (plane == 2 && type == 40) {
             add_nest_ant(world, world.black.nest, 10, 10, type, 5, 0);
             boundary(name, game);
@@ -210,7 +210,7 @@ void player() {
 
 void spider_orders() {
     auto e = start();
-    auto& g = EngineTestAccess::state(e);
+    auto& g = e.fixture_state();
     g.surface.life[64][32] = 0;
     issue(e, Exchange{subject(g, identity::spider)});
     boundary("spider control", e);
@@ -226,7 +226,7 @@ void spider_orders() {
 
 void modes() {
     auto full = start(GameType::full);
-    auto& g = EngineTestAccess::state(full);
+    auto& g = full.fixture_state();
     g.black.castes[3] = 2;
     issue(full, MatingFlight{});
     add_surface_ant(g, 5, 5, 0x20, 16, 0);
@@ -240,7 +240,7 @@ void modes() {
     boundary("transfer and regeneration", full);
     for (int n : {3, 10, 23, 42, 55}) {
         auto t = start(GameType::tutorial);
-        auto& w = EngineTestAccess::state(t);
+        auto& w = t.fixture_state();
         w.lesson = i16::wrap(n);
         w.tutor_count = 7;
         CHECK(t.step());
@@ -251,7 +251,7 @@ void modes() {
     auto e = start(GameType::experimental);
     Location a{Plane::surface, 24, 25};
     issue(e, PaintScent{{a, a}, Scent::alarm, false});
-    CHECK(EngineTestAccess::state(e).controls.experiment_repeat);
+    CHECK(e.fixture_state().controls.experiment_repeat);
     boundary("scent repeat", e, PaintScent{{a, a}, Scent::alarm, false});
     issue(e, PaintWall{{a, {a.plane, 25, 25}}, Barrier::wall});
     // Commands are atomic. Split processExp between held samples to test
@@ -259,12 +259,12 @@ void modes() {
     auto uninterrupted = start(GameType::experimental);
     issue(uninterrupted, PaintScent{{a, a}, Scent::alarm, false});
     issue(uninterrupted, PaintWall{{a, {a.plane, 25, 25}, {a.plane, 27, 25}}, Barrier::wall});
-    auto& w = EngineTestAccess::state(e);
+    auto& w = e.fixture_state();
     w.controls.experiment_last[0] = 25;
     drain(e);
     auto restored = reload(e, "wall stroke");
     experiment::do_tool(w, 1, 27, 25, false);
-    experiment::do_tool(EngineTestAccess::state(restored), 1, 27, 25, false);
+    experiment::do_tool(restored.fixture_state(), 1, 27, 25, false);
     compare(e, restored);
     drain(uninterrupted);
     CHECK(e.save() == uninterrupted.save());

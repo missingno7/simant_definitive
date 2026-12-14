@@ -1,9 +1,93 @@
 #include "simant/step.hpp"
-#include "simant/table.hpp"
+#include "simant/surface_ants.hpp"
+#include "simant/lessons.hpp"
+#include "simant/creatures.hpp"
+#include "simant/spider.hpp"
+#include "simant/strategy.hpp"
+#include "simant/black_nest.hpp"
+#include "simant/red_nest.hpp"
+#include "simant/yellow_ant.hpp"
 #include "simant/life_tiles.hpp"
 #include "simant/food_water_counts.hpp"
 
 namespace simant {
+
+// recon: DoAntSim (src/simulation/surface_ants.c)
+void do_ant_sim(Simulation& g, StepInput action, const Pending* resume) {
+    using Phase = Pending::Resume;
+    if (g.pending) throw Fault("DoAntSim: resolve the outstanding decision first");
+    if (!resume) {
+        if (++g.clocks.cycle > 0x1000) g.clocks.cycle = 0;
+        g.clocks.game_time++;
+        if ((g.clocks.cycle & 0x3f) == 0) feed_ants(g);
+        if ((g.clocks.cycle & 0x1f) == 0) do_smells(g, action);
+    }
+
+    // A transfer replaces the patch, including Cycle, but never restarts the
+    // admitted step. Only the interrupted operation receives its saved locals.
+    auto waiting = [&](Phase phase) {
+        if (!g.pending) return false;
+        g.pending->resume = phase;
+        return true;
+    };
+    const auto start = resume ? resume->resume : Phase::yard;
+    switch (start) {
+    case Phase::yard:
+        do_sim_yard(g, action, resume);
+        if (g.pending) return; // footprint or payoff
+        [[fallthrough]];
+    case Phase::water:
+        do_water(g);
+        [[fallthrough]];
+    case Phase::lion:
+        if (start == Phase::lion) do_ant_lions(g, resume->slot);
+        else do_ant_lions(g);
+        if (waiting(Phase::lion)) return;
+        [[fallthrough]];
+    case Phase::spider:
+        if (start == Phase::spider) finish_spider(g, *resume);
+        else move_spider(g);
+        if (waiting(Phase::spider)) return;
+        if (g.clocks.cycle & 1) do_pillar(g);
+        get_strategy(g);
+        clear_mode_pop(g);
+        [[fallthrough]];
+    case Phase::surface:
+        do_ant_sim_a(g, start == Phase::surface ? resume : nullptr);
+        if (waiting(Phase::surface)) return;
+        [[fallthrough]];
+    case Phase::black:
+        do_ant_sim_b(g, start == Phase::black ? resume : nullptr);
+        if (waiting(Phase::black)) return;
+        [[fallthrough]];
+    case Phase::red:
+        do_ant_sim_r(g, start == Phase::red ? resume : nullptr);
+        if (waiting(Phase::red)) return;
+        do_ant_sim_y(g);
+        if (waiting(Phase::health)) return;
+        [[fallthrough]];
+    case Phase::health:
+        tally_mode_pop(g);
+        do_ant_move_y(g);
+        if (waiting(Phase::movement)) return;
+        [[fallthrough]];
+    case Phase::movement:
+        if (start == Phase::movement && resume->decision.cause == DeathCause::combat) {
+            g.player.started_fight = 0;
+            reset_yellow_vars(g, g.player.plane, g.player.x, g.player.y);
+        }
+        feedback(g, action);
+        if (g.over) {
+            const Side winner = g.black_won ? Side::black : Side::red;
+            report_order_end(g, OrderOutcome::game_over);
+            notify(g, Result{winner}, {}, patch_at(g));
+            g.pending = Pending{{Decision::Kind::result, ++g.decisions, {}, patch_at(g), {}, winner}};
+        }
+        break;
+    case Phase::complete:
+        throw Fault("DoAntSim: completed step cannot resume");
+    }
+}
 
 // recon: myBeginSound, myBeginSoundReverse, myBeginSong (src/sound/game_interface.c)
 // Effects use the sample's native pitch and gain in both directions.
@@ -50,73 +134,9 @@ void do_troph(Simulation& g, i16 x, i16 y, i16 dir) {
 // recon: PauseGame (src/ui/game_menu.c)
 // recon: SetPause (src/ui/game_menu.c)
 void pause_game(Simulation& g, i16 value) {
-    if (!value) {
-        if (g.controls.tool == game_tool::life_transfer)
-            end_life_transfer_mode(g);
-        else if (g.controls.tool == game_tool::spider_target)
-            end_target_mode(g);
-    }
+    if (!value && (g.controls.tool == game_tool::life_transfer || g.controls.tool == game_tool::spider_target))
+        end_selection(g);
     g.clocks.paused = value;
-}
-
-// recon: CalcScore (src/ui/scenario_dialogs.c)
-i32 calc_score(const Simulation& g, Array<i16, 8>& scores) {
-    constexpr auto weights = table<i8>({13, 17, 19, 23, 29, 31, 37, 41});
-    const auto& h = g.history;
-    scores.fill(0);
-    i16 k = (h.start - h.count) & 63;
-    i16 sum = 0;
-    for (i16 i = 0; i < h.count; ++i) {
-        sum += h.black_health[k];
-        k = (k + 1) & 63;
-    }
-    if (h.count > 0) scores[0] = sum / h.count;
-    k = (h.start - h.count) & 63;
-    i16 sum2 = 0;
-    sum = 0;
-    for (i16 i = 0; i < h.count; ++i) {
-        sum += h.black_food[k];
-        sum2 += h.red_food[k];
-        k = (k + 1) & 63;
-    }
-    i16 n = sum2 + sum;
-    if (n > 0) scores[1] = i32(sum) * 100 / n;
-    if (h.eggs_laid > 0) scores[2] = (h.eggs_laid - h.eggs_died) * 100 / h.eggs_laid;
-    else scores[2] = 100;
-    n = g.black.lost + g.red.lost;
-    if (n > 0) scores[3] = g.black.lost * 100 / n;
-    else scores[3] = 100;
-    if (g.type == game_type::full || g.type == game_type::experimental) {
-        n = g.red.colonies_started + g.black.colonies_started;
-        if (n > 0) scores[4] = i32(g.black.colonies_started) * 100 / n;
-        else scores[4] = 100;
-        n = g.black.colonies_killed + g.black.colonies_started;
-        if (n > 0) scores[5] = i32(g.black.colonies_started) * 100 / n;
-        else scores[5] = 100;
-        sum = 0;
-        for (i16 j = 0; j < 16; ++j)
-            for (k = j < 5 ? i16{3} : i16{2}; k < 12; ++k)
-                if (g.yard.black[k][j]) ++sum;
-        if (sum > 0) scores[6] = i32(sum) * 100 / 155;
-        sum = 0;
-        for (i16 j = 0; j < 16; ++j)
-            for (k = 0; k < 2 || (j < 5 && k < 3); ++k)
-                if (g.yard.black[k][j]) ++sum;
-        if (sum > 0) scores[7] = i32(sum) * 100 / 37;
-    }
-    i32 score = g.player.health;
-    for (k = 0; k < 8; ++k) score += i32(scores[k]) * weights[k] * 51;
-    const i32 time = g.clocks.game_time;
-    const bool full = g.type == game_type::full;
-    if (!full) score = score * 29 / 10;
-    const i16 scale = full ? i16{81} : i16{41};
-    if (time < scale * 100) {
-        i32 q = time / 100;
-        if (q <= 0) q = 1;
-        score = q * score / scale;
-    }
-    if (full) score *= 5;
-    return time + score;
 }
 
 IndividualId subject(const Simulation& g, i16 row, i16 index) {
@@ -136,6 +156,16 @@ Location patch_at(const Simulation& g) {
 
 Location player_at(const Simulation& g) {
     return cell_at(g.player.plane, g.player.x, g.player.y);
+}
+
+// recon: ResetYellowVars (src/simulation/life_tiles.c), DoAntMoveY (src/simulation/yellow_ant.c)
+void report_order_end(Simulation& g, OrderOutcome outcome) {
+    const auto& p = g.player;
+    if (!p.move || p.mode) return;
+    const auto id = subject(g, identity::player);
+    // Death retires the subject before a suspended step can resume.
+    if (id != IndividualId{})
+        notify(g, OrderEnded{outcome, cell_at(p.goal_plane, p.goal_x, p.goal_y)}, id, player_at(g));
 }
 
 void notify(Simulation& g, EventData data, IndividualId id, Location place) {

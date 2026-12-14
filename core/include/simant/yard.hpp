@@ -1,6 +1,7 @@
 #pragma once
 
 #include "simant/step.hpp"
+#include "simant/commands.hpp"
 
 namespace simant {
 
@@ -25,16 +26,16 @@ void maintain_swarm(Simulation& g);
 void sim_colonies(Simulation& g);
 i16 get_nearby_patches(const Simulation& g, i16 x, i16 y);
 void reproduce(Simulation& g, i16 x, i16 y, i16 colony);
-void start_migrate(Simulation& g, i16 x, i16 y);
-void end_migrate(Simulation& g, i16 x, i16 y);
-
 bool select_patch(Simulation&, i16 x, i16 y);
+Admission transfer_eligibility(const Simulation&, i16 x, i16 y);
+Admission flight_eligibility(const Simulation&);
 void transfer_patch(Simulation&, i16 x, i16 y);
 i16 mating_flight(Simulation&); // prompt index
 void set_queen_mode(Simulation&, i16 mode);
 bool begin_placement(Simulation&);
 bool within_queen_range(const Simulation&, i16 x, i16 y);
 bool place_queen(Simulation&, i16 x, i16 y);
+bool can_relocate(const Yard&);
 void begin_relocation(Simulation&);
 i16 relocate(Simulation&, i16 x, i16 y); // zero on selection, otherwise prompt
 

@@ -137,17 +137,8 @@ static u8 visit_scent(Simulation& g, Scent field, i16 x, i16 y, Operation op) {
         if (h >= 2610 && h < 2624)
             // stop: excluded DoAntSimA.queen-machine-bytes
             throw Fault("DoAntSimA.queen-machine-bytes: gap before save_record_table");
-        if (!g.trail_neighbours)
-            // stop: excluded DoAntSimA.queen-machine-bytes
-            throw Fault("DoAntSimA.queen-machine-bytes: missing loaded PherMapRT neighbours");
-        auto& bytes = *g.trail_neighbours;
-        if (h < 2304) return op(bytes.header[h - 2048]);
-        if (h < 2610) return op(bytes.shortage_format[h - 2304]);
-        auto& byte = bytes.descriptors[h - 2624];
-        const u8 before = byte;
-        const u8 result = op(byte);
-        if (byte != before) bytes.changed = true;
-        return result;
+        // No product world supplies the machine bytes after PherMapRT.
+        throw Fault("DoAntSimA.queen-machine-bytes: missing loaded PherMapRT neighbours");
     }
     }
     throw Fault("Unknown scent grid");

@@ -82,25 +82,8 @@ void quick_game() {
     const auto before = g.sim;
     const auto runtime = g.runtime;
     const auto audio = g.audio.size();
-    CHECK(player_status(g).health == g.player.health);
     CHECK(colony_status(g, Side::black).adults == g.black.adults);
     CHECK(overview(g)[g.yard.patch[0]][g.yard.patch[1]].current);
-    CHECK(history_samples(g, 0).values[63] == g.history.black_population[(g.history.start - 1) & 63]);
-    CHECK_FAULT(standing(g)); // Text is a required input for a localized rating.
-    auto data = std::make_shared<Content>();
-    data->lists[1900].resize(10, "Rating");
-    data->lists[1001].resize(4, "Scenario");
-    data->lists[1050].resize(10, "Series");
-    data->articles[128].title = "Introduction";
-    g.content = data;
-    CHECK(progress(g).over && progress(g).mode == game_type::quick);
-    const auto revision = history_revision(g);
-    const auto health = history_series(g, Series::red_health);
-    CHECK(health.unit == Unit::percent && health.count == g.history.count);
-    CHECK(health.samples[63] == g.history.red_health[(g.history.start - 1) & 63]);
-    CHECK(history_revision(g) == revision);
-    CHECK(standing(g).score.total == score_dialog(g).total);
-    CHECK(information_card(g, 128).title.text == "Introduction");
     CHECK(g.sim == before && g.runtime == runtime && g.audio.size() == audio);
 }
 
@@ -108,16 +91,14 @@ void commands() {
     Simulation g;
     generate(g, game_type::quick);
     CHECK(mating_flight(g) == 15);
-    set_speed(g, 2);
-    CHECK(g.clocks.speed == 2);
     set_preset(g, AllocationKind::caste, 1);
-    auto shares = allocation(g, AllocationKind::caste).shares;
+    auto shares = g.controls.caste.levels;
     const auto details = allocation_details(g, AllocationKind::caste);
     CHECK(details.presets[1] == shares && details.counts[0] == g.black.castes[3] + g.black.castes[4]);
     set_weights(g, AllocationKind::behavior, shares);
-    CHECK(allocation(g, AllocationKind::behavior).shares == shares);
+    CHECK(g.controls.activity.levels == shares);
     set_automatic(g, AllocationKind::behavior, 1);
-    CHECK(allocation(g, AllocationKind::behavior).automatic);
+    CHECK(g.controls.activity.automatic);
 
     experiment::enter(g);
     experiment::set_tool(g, 5);
@@ -126,7 +107,7 @@ void commands() {
     experiment::process(g, 1, 120, 60, {}, false);
     CHECK(cell_state(g, 1, 120, 60).alarm > alarm);
     experiment::leave(g, 2);
-    CHECK(!tools(g).experimental);
+    CHECK(g.type == game_type::quick);
 
     generate(g, game_type::tutorial);
     give_lesson(g, 8, {});
@@ -134,15 +115,15 @@ void commands() {
     record_lesson_action(g);
     CHECK(lesson_done(g, 8, {}));
     give_lesson(g, 14, {});
-    CHECK(player_status(g).hungry);
+    CHECK(g.player.wants_food);
 
     generate(g, game_type::full);
     set_queen_mode(g, 1);
-    special_command(g, Cheat::black_queen_stock, 0, {});
+    special_command(g, SpecialAction::black_queen_stock, 0, {});
     const auto stock = g.black.stored_queens;
     const i16 x = g.yard.patch[0] - 1, y = g.yard.patch[1];
     CHECK(place_queen(g, x, y));
-    CHECK(!tools(g).automatic_queen_release && g.black.stored_queens == stock - 1);
+    CHECK(!g.controls.lay_down_queen && g.black.stored_queens == stock - 1);
     CHECK(overview(g)[x][y].selected);
     CHECK(place_queen(g, x, y + 1));
     StepInput yard{};

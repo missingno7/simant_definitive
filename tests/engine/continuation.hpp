@@ -1,5 +1,6 @@
 #pragma once
-#include "access.hpp"
+#include "simant/engine.hpp"
+#include "simant/step.hpp"
 #include "check.hpp"
 #include <stdexcept>
 
@@ -31,7 +32,7 @@ inline Engine reload(Engine& game, const char* name) {
     auto result = Engine::load(bytes, sine());
     if (auto* error = std::get_if<LoadError>(&result)) {
         std::fprintf(stderr, "%s step %d load error %d\n", name,
-                     EngineTestAccess::state(game).clocks.iteration.raw(), static_cast<int>(*error));
+                     game.fixture_state().clocks.iteration.raw(), static_cast<int>(*error));
         throw std::runtime_error("valid save rejected");
     }
     auto restored = std::get<Engine>(std::move(result));

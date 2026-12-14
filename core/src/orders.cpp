@@ -12,6 +12,7 @@ bool stop_player(Simulation& g) {
     auto& s = g.creatures.spider;
     if (p.mode == 0) {
         if (!p.move) return true;
+        report_order_end(g, OrderOutcome::stopped);
         reset_yellow_vars(g, p.plane, p.x, p.y);
     } else if (p.mode == 1) {
         if (s.user_x != p.x || s.user_y != p.y) {
@@ -45,7 +46,7 @@ void process_spider(Simulation& g, i16 x, i16 y, i16 mode) {
                 if (targeting) {
                     play_sound(g, 15);
                     s.command = 6;
-                    end_target_mode(g);
+                    end_selection(g);
                 }
                 return;
             }
@@ -112,6 +113,7 @@ bool order_player(Simulation& g, i16 plane, i16 x, i16 y, bool action) {
     TileAction goal{0};
     if (action && !p.mode) goal = tile_action(g, plane, x, y);
     else if (action) goal.command = 1;
+    if (goal.life < 0 || goal.target >= 0) report_order_end(g, OrderOutcome::superseded);
     if (goal.life >= 0) {
         p.target_index = goal.target;
         if (p.target_index < 0) return false;

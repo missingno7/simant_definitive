@@ -1,7 +1,6 @@
 #include "simant/engine.hpp"
 #include <utility>
 #include "simant/step.hpp"
-#include "simant/surface_ants.hpp"
 #include "simant/world_generation.hpp"
 #include "simant/yard.hpp"
 
@@ -11,7 +10,7 @@ namespace simant {
 Engine::Engine(GameType type, EngineSeeds seeds, const SineTable& sine)
     : game_(std::make_unique<Simulation>()) {
     if (type < GameType::tutorial || type > GameType::experimental)
-        throw Fault("NewGame: unsupported scenario");
+        throw std::invalid_argument("NewGame: unsupported scenario");
     auto& g = *game_;
     for (std::size_t i = 0; i < sine.size(); ++i) g.sine[i] = i16::wrap(sine[i]);
     identity::begin(g);
@@ -77,8 +76,7 @@ void Engine::answer(const Patch* patch) {
 }
 
 std::uint64_t Engine::advance(std::uint32_t elapsed, std::uint32_t interval) {
-    // stop: invalid
-    if (!interval) throw Fault("Engine: step interval must be positive");
+    if (!interval) throw std::invalid_argument("Engine: step interval must be positive");
     if (!running()) return 0;
     remainder_ += elapsed;
     std::uint64_t steps = 0;

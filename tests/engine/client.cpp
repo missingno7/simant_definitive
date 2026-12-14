@@ -2,6 +2,14 @@
 #include <array>
 #include <cstdio>
 #include <cstdlib>
+#include <stdexcept>
+#include <utility>
+
+template<class T> concept CanReadGame = requires(T& e) { e.game_; };
+template<class T> concept CanUseFixture = requires(T& e) { e.fixture_state(); };
+static_assert(!CanReadGame<simant::Engine> && !CanUseFixture<simant::Engine>);
+
+#include "refusal.hpp"
 
 using namespace simant;
 
@@ -17,25 +25,15 @@ void check(bool ok, int line) {
 }
 #define REQUIRE(condition) check((condition), __LINE__)
 
+void refuse(Engine& game, const Command& command, A reason) {
+    REQUIRE(simant_test::refused(game, command, reason));
+}
+
 void issue(Engine& game, const Command& command) {
     if (game.can(command) != A::allowed)
         std::fprintf(stderr, "Command %zu refused with %d\n", command.index(), int(game.can(command)));
     REQUIRE(game.can(command) == A::allowed);
     REQUIRE(game.apply(command) == A::allowed);
-}
-
-void refuse(Engine& game, const Command& command, A reason) {
-    auto before = game;
-    const auto hash = game.state_hash();
-    const auto query = game.can(command);
-    if (query != reason)
-        std::fprintf(stderr, "Command %zu returned %d, expected %d\n", command.index(), int(query), int(reason));
-    REQUIRE(reason != A::allowed && query == reason);
-    REQUIRE(game.apply(command) == query);
-    REQUIRE(game.state_hash() == hash);
-    REQUIRE(game.take_events() == before.take_events());
-    REQUIRE(game.take_audio() == before.take_audio());
-    REQUIRE(game.take_transitions() == before.take_transitions());
 }
 
 void observe(const Engine& game) {
@@ -170,7 +168,7 @@ void refusals() {
     refuse(game, Acknowledge{1}, A::stale_decision);
     refuse(game, LessonAction{LessonGoal::focus_map}, A::wrong_lesson);
     refuse(game, LeaveExperiment{}, A::requires_experiment);
-    refuse(game, Special{Cheat(100)}, A::invalid_parameter);
+    refuse(game, Special{SpecialAction(100)}, A::invalid_parameter);
     issue(game, SelectTarget{Selection::body});
     movement(game, nest, A::targeting);
     refuse(game, EnterExperiment{}, A::targeting);
@@ -209,9 +207,9 @@ void refusals() {
     issue(game, SelectTarget{Selection::prey});
     refuse(game, Exchange{spider}, A::targeting);
     issue(game, SelectTarget{Selection::none});
-    refuse(game, Special{Cheat::create_black_queen}, A::no_room);
+    refuse(game, Special{SpecialAction::create_black_queen}, A::no_room);
     issue(game, NewGame{GameType::quick, seeds});
-    issue(game, Special{Cheat::add_ants});
+    issue(game, Special{SpecialAction::add_ants});
     for (const auto& a : game.individuals()) {
         if (a.kind == Species::ant && a.cell.plane == Plane::surface &&
             game.can(Exchange{a.id}) == A::allowed) {
@@ -219,7 +217,7 @@ void refusals() {
             break;
         }
     }
-    issue(game, Special{Cheat::add_food});
+    issue(game, Special{SpecialAction::add_food});
     const Location stone{Plane::surface, 25, 47};
     REQUIRE(game.inspect(stone)->pebble);
     issue(game, PickUp{stone});
@@ -233,7 +231,7 @@ void refusals() {
     refuse(game, FoundNest{}, A::requires_deeper_nest);
     refuse(game, MatingFlight{}, A::no_reproductives);
     refuse(game, Recruit{RecruitCount::ten}, A::requires_ant);
-    issue(game, Special{Cheat::black_queen_stock});
+    issue(game, Special{SpecialAction::black_queen_stock});
     refuse(game, PlaceQueen{{5, 6}}, A::beyond_range);
     issue(game, QueenDropOrLift{});
     refuse(game, QueenDropOrLift{}, A::requires_surface);
@@ -241,11 +239,11 @@ void refusals() {
     issue(game, Dig{{Plane::black_nest, founder.cell.x, 5}});
     for (int n = 0; n < 8; ++n) REQUIRE(game.step());
     issue(game, FoundNest{});
-    issue(game, Special{Cheat::add_ants});
+    issue(game, Special{SpecialAction::add_ants});
     refuse(game, Transfer{{8, 6}}, A::no_black_colony);
     issue(game, NewGame{GameType::quick, seeds});
     for (int n = 0; n < 1024 && !game.pending(); ++n) {
-        issue(game, Special{Cheat::kill_black_colony});
+        issue(game, Special{SpecialAction::kill_black_colony});
         game.step();
     }
     REQUIRE(game.pending().has_value());
@@ -267,6 +265,19 @@ void refusals() {
 
 int main() {
     static_assert(std::variant_size_v<Command> == 41);
+    Engine game(GameType::quick, seeds, {});
+    auto bad = static_cast<GameType>(99);
+    refuse(game, NewGame{bad, seeds}, A::invalid_parameter);
+    try { Engine invalid(bad, seeds, {}); REQUIRE(false); }
+    catch (const std::invalid_argument&) {}
+    try { game.advance(1, 0); REQUIRE(false); }
+    catch (const std::invalid_argument&) {}
+    auto moved = std::move(game);
+    game = moved;
+    REQUIRE(game.state_hash() == moved.state_hash());
+    moved = std::move(game);
+    game = Engine(GameType::quick, seeds, {});
+    REQUIRE(game.state_hash() == moved.state_hash());
     refusals();
     replay(GameType::quick);
     replay(GameType::full);

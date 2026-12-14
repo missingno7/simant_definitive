@@ -23,7 +23,7 @@ class Mixer {
     std::size_t frames(u32 ticks) { return playback_.frames(ticks).raw(); }
     // One logical interval, servicing sequenced music between ticks.
     std::span<const resources::Byte> render_tick();
-    // Includes Ultra passes which consume no ticks.
+    // A pass may consume zero ticks.
     void finish_pass() { playback_.service(); }
     void mix(std::span<resources::Byte> out);
     const Playback& playback() const { return playback_; }

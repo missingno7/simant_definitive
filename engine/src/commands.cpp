@@ -1,4 +1,5 @@
 #include "simant/engine.hpp"
+#include "location.hpp"
 
 #include "simant/experiment.hpp"
 #include "simant/life_tiles.hpp"
@@ -10,10 +11,6 @@ namespace simant {
 namespace {
 using A = Admission;
 
-bool local(Location p) {
-    return p.plane >= Plane::surface && p.plane <= Plane::red_nest &&
-           p.x >= 0 && p.x < (p.plane == Plane::surface ? 128 : 64) && p.y >= 0 && p.y < 64;
-}
 bool inside(Patch p) { return p.x >= 0 && p.x < 12 && p.y >= 0 && p.y < 16; }
 i16 plane_of(Location p) { return i16::wrap(static_cast<int>(p.plane)); }
 i16 flag(bool enabled) { return enabled ? i16{1} : i16{0}; }
@@ -36,7 +33,9 @@ A check_body(const Engine& engine, const Simulation& g, IndividualId id, const C
     if (prey && p.mode != 1) return A::requires_spider;
     if (!prey && !exchange && p.mode) return A::requires_ant;
     if (body->kind == Species::spider) {
-        if (!exchange || life > 0 || !g.creatures.spider.enabled) return A::ineligible_individual;
+        const auto& spider = g.creatures.spider;
+        if (!exchange || life > 0 || !spider.enabled || at != cell_at(1, spider.x >> 4, spider.y >> 4))
+            return A::ineligible_individual;
     } else {
         if (body->kind != Species::ant || life <= 0 || is_yellow_ant(life))
             return A::ineligible_individual;
@@ -153,21 +152,18 @@ Admission Engine::can(const Command& command) const {
     if (auto* a = std::get_if<SetBehavior>(c))
         return a->forage + a->dig + a->nurse == 65535 ? A::allowed : A::invalid_parameter;
     if (auto* a = std::get_if<SetCaste>(c))
-        return a->reproductive + a->worker + a->soldier == 65535 ? A::allowed : A::invalid_parameter;
+        return a->reproductive + a->worker + a->soldier == 65535 ||
+               (a->reproductive == 32767 && a->worker == 16383 && a->soldier == 16383)
+                   ? A::allowed : A::invalid_parameter;
     if (auto* a = std::get_if<LessonAction>(c)) return exercise(g, a->action);
     if (auto* a = std::get_if<Special>(c)) {
-        if (a->action < Cheat::red_queen_stock || a->action > Cheat::mystery ||
+        if (a->action < SpecialAction::red_queen_stock || a->action > SpecialAction::mystery ||
             (a->colony != Side::black && a->colony != Side::red)) return A::invalid_parameter;
-        if ((a->action == Cheat::create_black_queen || a->action == Cheat::create_red_queen) &&
+        if ((a->action == SpecialAction::create_black_queen || a->action == SpecialAction::create_red_queen) &&
             (!valid_nest(p.x, p.y) || p.x > 61)) return A::no_room;
         return A::allowed;
     }
-    if (std::get_if<MatingFlight>(c)) {
-        if (g.type != game_type::full) return A::requires_full;
-        i16 n = g.black.castes[3] + g.black.castes[4];
-        if (p.type == 0x40 || p.type == 0x20) --n;
-        return n > 0 ? A::allowed : A::no_reproductives;
-    }
+    if (std::get_if<MatingFlight>(c)) return flight_eligibility(g);
     if (auto* a = std::get_if<PlaceQueen>(c)) {
         if (!inside(a->patch)) return A::outside_world;
         if (g.black.stored_queens < 1) return A::no_queens;
@@ -175,12 +171,7 @@ Admission Engine::can(const Command& command) const {
     }
     if (auto* a = std::get_if<Transfer>(c)) {
         if (!inside(a->patch)) return A::outside_world;
-        if (g.type != game_type::full) return A::requires_full;
-        const auto x = i16::wrap(a->patch.x), y = i16::wrap(a->patch.y);
-        if (x == yard.patch[0] && y == yard.patch[1]) return A::already_here;
-        if (yard.black_colonies <= 1 && g.black.adults <= 1) return A::colony_too_small;
-        if (!yard.black[x][y] && (p.type != 0x40 || p.nest_started)) return A::no_black_colony;
-        return A::allowed;
+        return transfer_eligibility(g, i16::wrap(a->patch.x), i16::wrap(a->patch.y));
     }
     if (std::get_if<EnterExperiment>(c)) {
         if (g.controls.tool != game_tool::normal) return A::targeting;
@@ -278,8 +269,8 @@ void special(Simulation& g, Special action) {
     auto picture = [&](TextKey key) {
         if (g.controls.picture_dialogs) notify(g, Picture{key, PictureKey::none, false}, {}, patch_at(g));
     };
-    if (action.action == Cheat::payoff_animation) notify(g, Payoff{}, {}, patch_at(g));
-    else if (action.action == Cheat::money_message) picture(TextKey::money_is_worthless);
+    if (action.action == SpecialAction::payoff_animation) notify(g, Payoff{}, {}, patch_at(g));
+    else if (action.action == SpecialAction::money_message) picture(TextKey::money_is_worthless);
     else {
         picture(TextKey::glen_campbell_riddle);
         // myBeginSoundList between these messages has an empty body.
@@ -339,7 +330,7 @@ Admission Engine::apply(const Command& command) {
         case Notification::chatter: o.silly = enabled; break;
         case Notification::effects: o.effects = enabled; break;
         case Notification::music:
-            if (o.music != enabled) toggle_option(g, option::music);
+            set_music(g, enabled);
             break;
         }
     } else if (auto* automatic = std::get_if<SetAutomatic>(c)) set_automatic(g, automatic->group, flag(automatic->enabled));

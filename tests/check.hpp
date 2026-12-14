@@ -29,15 +29,16 @@ inline int result() {
         }                                                              \
     } while (false)
 
-#define CHECK_FAULT(expression)                                        \
+#define CHECK_FAULT(expression) CHECK_THROWS(expression, simant::Fault)
+#define CHECK_THROWS(expression, error_type)                           \
     do {                                                               \
         bool raised = false;                                           \
         try {                                                          \
             (void)(expression);                                        \
-        } catch (const simant::Fault&) {                               \
+        } catch (const error_type&) {                                  \
             raised = true;                                             \
         }                                                              \
         if (!raised) {                                                 \
-            simant_test::fail(__FILE__, __LINE__, "Fault from " #expression); \
+            simant_test::fail(__FILE__, __LINE__, #error_type " from " #expression); \
         }                                                              \
     } while (false)

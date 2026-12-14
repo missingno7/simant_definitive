@@ -25,8 +25,8 @@ int main() {
     Canvas dest{256, 128, copy};
     scale(dest, c, 2, -1, 0);
     CHECK(copy.at(0) == r.colour(10) && copy.at(1) == r.colour(5));
-    CHECK_FAULT(scale(c, c, 0));
-    CHECK_FAULT(r.colour(25));
-    CHECK_FAULT(Canvas(1, 1, pixels));
+    CHECK_THROWS(scale(c, c, 0), std::logic_error);
+    CHECK_THROWS(r.colour(25), std::logic_error);
+    CHECK_THROWS(Canvas(1, 1, pixels), std::logic_error);
     return simant_test::result();
 }

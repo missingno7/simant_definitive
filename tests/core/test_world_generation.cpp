@@ -27,10 +27,9 @@ static void check_equal(const Simulation& a, const Simulation& b) {
 static void fresh_game(i16 type) {
     Simulation g;
     supply_samples(g);
-    CHECK(g.clocks.speed == 1 && g.player.warn_health == 30 && g.warn_black_health == 30);
+    CHECK(g.player.warn_health == 30 && g.warn_black_health == 30);
     g.runtime = RuntimeRng(424242);
     g.sim = SimRng(0xbeef);
-    g.dirty = 1;
     g.lesson = 6;
     g.lesson_given = 1;
     g.controls.tool = 10;
@@ -67,7 +66,7 @@ static void fresh_game(i16 type) {
     CHECK(patch.red.nest.terrain == g.red.nest.terrain);
     CHECK(patch.runtime == RuntimeRng{});
 
-    CHECK(g.type == type && !g.dirty && !g.just_transferred && !g.over);
+    CHECK(g.type == type && !g.just_transferred && !g.over);
     CHECK(g.clocks.paused == 1 && g.controls.tool == -1);
     CHECK(g.clocks.game_time == 0 && g.clocks.cycle == 0 && g.clocks.yard_cycle == -1);
     CHECK(g.history.score == 0 && g.history.start == 63 && g.history.count == 0);

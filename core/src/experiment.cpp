@@ -20,13 +20,11 @@ void set_tool(Simulation& g, i16 tool) {
 // recon: MapToolsMenu (src/ui/minimap.c)
 void enter(Simulation& g) {
     const auto& p = g.player;
-    set_tool(g, g.controls.experimental_tool);
+    report_order_end(g, OrderOutcome::editing);
     g.type = game_type::experimental;
     clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
     // Reset movement, alarm and cargo before handing control to the editor.
-    init_yellow_ant(g);
-    g.player.mode = 2;
-    identity::remove(g, identity::player, 0, Cause::edit);
+    init_yellow_ant(g, Cause::edit);
     init_spider(g);
     play_sound(g, 2);
 }
@@ -374,7 +372,6 @@ void do_tool(Simulation& g, i16 plane, i16 x, i16 y, bool reverse) {
 // recon: processExp (src/ui/experiment_tools.c)
 void process(Simulation& g, i16 plane, i16 x, i16 y, std::span<const Point> held, bool reverse) {
     if (!plane) return;
-    i16 count = 0;
     auto& last = g.controls.experiment_last;
     last[0] = x;
     last[1] = y;
@@ -391,7 +388,6 @@ void process(Simulation& g, i16 plane, i16 x, i16 y, std::span<const Point> held
             do_tool(g, plane, x, y, reverse);
             g.controls.experiment_repeat ^= 1;
         }
-        count = (count + 1) & 0x3f;
     }
 }
 

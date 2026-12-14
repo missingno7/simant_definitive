@@ -33,9 +33,6 @@ struct Table {
 inline constexpr i16 player = 0, surface = 1, black = 2, red = 3, pit = 4, spider = 5,
                      pillar = 6, sow = 7, boy = 8, dog = 9, cat = 10, bird = 11;
 i16 plane(const Simulation&, const Nest&);
-#ifdef SIMANT_TEST_VISITS
-void visit(i16 row, i16 index);
-#endif
 void begin(Simulation&);
 void import_world(Simulation&);
 void reset(Simulation&, i16 first, i16 last, Cause);

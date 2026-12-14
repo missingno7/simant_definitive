@@ -157,7 +157,7 @@ bool Playback::advance(SampleFrame* frame) {
 // logical-v2 supplies BIOS ticks, independent of sound IRQ feedback. Convert
 // their 65536 PIT periods into divisor 0xd6 frames, carrying partial frames.
 u32 Playback::frames(u32 ticks) {
-    // A logical pass is bounded to 16384 charged ticks.
+    // A logical pass accepts up to 65535 ticks.
     if (ticks > 65535) throw Fault("audio tick interval exceeds one pass");
     const u32 periods = ticks * 65536 + remainder;
     remainder = periods % 214;

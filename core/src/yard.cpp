@@ -961,50 +961,22 @@ void reproduce(Simulation& g, i16 x, i16 y, i16 colony) {
     }
 }
 
-// recon: StartMigrate (src/simulation/yard.c)
-void start_migrate(Simulation& g, i16 x, i16 y) {
-    auto& yard = g.yard;
-    yard.migrate_y = (y - 0x42) / 10;
-    yard.migrate_x = (x + y - 0xee) / 28;
-    if (yard.migrate_x < 0 || yard.migrate_y < 0 || yard.migrate_x > 11 || yard.migrate_y > 15)
-        yard.migrate_x = -1;
-    // DOS still reads column -1. For a valid row this is UnCarryCaste
-    // (tables.c, offsets 0x94 and 0xa4 in the same segment).
-    if (yard.migrate_y < 0 || yard.migrate_y > 15)
-        // stop: excluded StartMigrate.invalid
-        throw Fault("StartMigrate.invalid: source row outside the column preceding YMapPopB");
-    u8 population;
-    if (yard.migrate_x == -1) population = u8(g.tables.uncarry[yard.migrate_y]);
-    else population = yard.black[yard.migrate_x][yard.migrate_y];
-    if (population == 0) yard.migrate_x = -1;
-}
-
-// recon: EndMigrate (src/simulation/yard.c)
-void end_migrate(Simulation& g, i16 x, i16 y) {
-    auto& yard = g.yard;
-    i16 sum, half;
-    i16 nx;
-    i16 ny;
-
-    if (yard.migrate_x < 0) return;
-    ny = (y - 0x42) / 10;
-    nx = (x + y - 0xee) / 28;
-    if (nx < 0 || ny < 0 || nx > 11 || ny > 15) return;
-    half = yard.black[yard.migrate_x][yard.migrate_y] >> 1;
-    yard.black[yard.migrate_x][yard.migrate_y] -= half;
-    sum = yard.black[nx][ny] + half;
-    if (sum < 0xfb)
-        yard.black[nx][ny] = sum;
-    else
-        yard.black[nx][ny] = 0xfa;
-}
-
 // recon: YardArea (src/ui/yard_window.c)
 bool select_patch(Simulation& g, i16 x, i16 y) {
     if (!is_valid_yard(x, y)) return false;
     g.yard.selected[0] = x;
     g.yard.selected[1] = y;
     return true;
+}
+
+// recon: XferPatch (src/ui/view_commands.c)
+Admission transfer_eligibility(const Simulation& g, i16 x, i16 y) {
+    if (g.type != game_type::full) return Admission::requires_full;
+    if (g.yard.patch[0] == x && g.yard.patch[1] == y) return Admission::already_here;
+    if (g.yard.black_colonies <= 1 && g.black.adults <= 1) return Admission::colony_too_small;
+    if (!g.yard.black[x][y] && (g.player.type != 0x40 || g.player.nest_started))
+        return Admission::no_black_colony;
+    return Admission::allowed;
 }
 
 // recon: XferPatch (src/ui/view_commands.c)
@@ -1016,11 +988,12 @@ void transfer_patch(Simulation& g, i16 x, i16 y) {
         play_sound(g, 1);
         notify(g, Picture{text, PictureKey::none, true}, {}, cell_at(0, x, y));
     };
-    if (g.type != game_type::full) return reject(TextKey::transfer_full_game_only);
-    if (yard.black_colonies <= 1 && g.black.adults <= 1) return reject(TextKey::transfer_population_too_low);
-    if (yard.black[x][y] < 1 && (g.player.type != 0x40 || g.player.nest_started != 0))
-        return reject(TextKey::no_black_colony);
+    const auto admission = transfer_eligibility(g, x, y);
+    if (admission == Admission::requires_full) return reject(TextKey::transfer_full_game_only);
+    if (admission == Admission::colony_too_small) return reject(TextKey::transfer_population_too_low);
+    if (admission == Admission::no_black_colony) return reject(TextKey::no_black_colony);
 
+    report_order_end(g, OrderOutcome::transfer);
     play_song(g, 0x2afa);
     yard.patch[0] = x;
     yard.patch[1] = y;
@@ -1037,16 +1010,19 @@ void transfer_patch(Simulation& g, i16 x, i16 y) {
 }
 
 // recon: ProcYardEvent (src/ui/yard_window.c)
-i16 mating_flight(Simulation& g) {
-    if (g.type != game_type::full) {
-        play_sound(g, 1);
-        return 15;
-    }
+Admission flight_eligibility(const Simulation& g) {
+    if (g.type != game_type::full) return Admission::requires_full;
     i16 n = g.black.castes[3] + g.black.castes[4];
     if (g.player.type == 0x40 || g.player.type == 0x20) --n;
-    if (n <= 0) {
+    return n > 0 ? Admission::allowed : Admission::no_reproductives;
+}
+
+// recon: ProcYardEvent (src/ui/yard_window.c)
+i16 mating_flight(Simulation& g) {
+    const auto admission = flight_eligibility(g);
+    if (admission != Admission::allowed) {
         play_sound(g, 1);
-        return 5;
+        return admission == Admission::requires_full ? i16{15} : i16{5};
     }
     g.black.fly_away = 200;
     return 6;
@@ -1084,6 +1060,15 @@ bool place_queen(Simulation& g, i16 x, i16 y) {
     ++g.black.colonies_started;
     g.yard.colony_update = 1;
     return true;
+}
+
+// recon: SpecialXfer (src/ui/yellow_commands.c)
+bool can_relocate(const Yard& yard) {
+    // SimColonies counts before clearing. SpecialXfer clears the current patch.
+    for (i16 x = 0; x < 12; ++x)
+        for (i16 y = 0; y < 16; ++y)
+            if ((x != yard.patch[0] || y != yard.patch[1]) && yard.black[x][y]) return true;
+    return false;
 }
 
 // recon: SpecialXfer (src/ui/yellow_commands.c)

@@ -4,25 +4,10 @@
 namespace simant {
 
 // recon: ProcMenu (src/ui/game_menu.c)
-void toggle_option(Simulation& g, i16 index) {
-    auto& o = g.controls;
-    if (index == option::music) stop_music(g);
-    auto toggle = [](i16& word) { word = word ? i16{0} : i16{1}; };
-    switch (index.raw()) {
-    case 0: toggle(o.autotrack); break;
-    case 1: toggle(o.music); break;
-    case 2: toggle(o.effects); break;
-    case 3: toggle(o.picture_dialogs); break;
-    case 4: toggle(o.messages); break;
-    case 5: toggle(o.silly); break;
-    default: throw Fault("ProcMenu: invalid option");
-    }
-}
-
-// recon: ProcMenu (src/ui/game_menu.c)
-void set_speed(Simulation& g, i16 speed) {
-    if (speed < 0 || speed > 3) throw Fault("ProcMenu: invalid speed");
-    g.clocks.speed = speed;
+void set_music(Simulation& g, i16 enabled) {
+    if (g.controls.music == enabled) return;
+    stop_music(g);
+    g.controls.music = enabled;
 }
 
 // recon: ProcModeEvent (src/ui/colony_controls.c)
@@ -42,8 +27,8 @@ void set_preset(Simulation& g, AllocationKind group, i16 value) {
     if (value < 0 || value > 2) throw Fault("colony controls: invalid preset");
     a.presets[a.preset] = a.levels;
     a.preset = value;
-    a.levels = a.presets[value];
-    a.automatic = 0;
+    // D25. Apply the same conversion as the triangle release.
+    set_weights(g, group, a.presets[value]);
 }
 
 // recon: ProcModeEvent (src/ui/colony_controls.c)

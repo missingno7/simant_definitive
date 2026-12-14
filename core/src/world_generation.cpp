@@ -22,8 +22,6 @@ void make_queen(Simulation& g, Side side, i16 x, i16 y, i16 dir) {
     auto append = [&](i16 column, i16 row, i16 type) {
         u8* spill = nullptr;
         if (column > 63) spill = &nest_life_byte(g, side, column, row);
-        if (spill && side == Side::red && colony.nest.ants.end < ant_ids::nest_limit)
-            track_queen_stamp(g.surface, column, row, type);
         append_nest_slot(g, colony.nest, column, row, type, ant_ids::queen_mode, 0, spill);
         if (spill && side == Side::red)
             identity::refresh(g, identity::surface, 64 * (column - 64) + row, Cause::stale_record);
@@ -83,8 +81,7 @@ void place_red_queen(Simulation& g) {
 }
 
 // recon: InitYelloAnt (src/simulation/world_generation.c)
-void init_yellow_ant(Simulation& g) {
-    g.player.sprite_base = 0;
+void init_yellow_ant(Simulation& g, Cause cause) {
     g.player.egg_carried = 0xfd;
     if (g.player.drop_alarm != 0) {
         g.player.drop_alarm = 0;
@@ -128,7 +125,7 @@ void init_yellow_ant(Simulation& g) {
         g.player.type = 0x10;
     }
     reset_yellow_vars(g, g.player.plane, g.player.x, g.player.y);
-    identity::control(g, {}, Cause::generation);
+    identity::control(g, {}, cause);
 }
 
 // recon: fracSIN (src/simulation/world_generation.c)
@@ -419,7 +416,6 @@ void init_sim_yard(Simulation& g) {
 // recon: ClrArrays (src/simulation/world_generation.c)
 void clear_arrays(Simulation& g) {
     identity::reset(g, identity::player, identity::bird, Cause::generation);
-    g.surface.displaced = {};
     i16 x, y, v;
 
     v = 0;
@@ -598,14 +594,11 @@ void generate_game(Simulation& g, i16 type) {
     if (type < game_type::tutorial || type > game_type::experimental)
         throw Fault("NewGame: unsupported scenario");
 
-    g.dirty = 0;
     g.type = type;
     // Each game starts with automatic dispersal until the player changes it.
     g.controls.lay_down_queen = 1;
-    if (g.controls.tool == game_tool::life_transfer)
-        end_life_transfer_mode(g);
-    else if (g.controls.tool == game_tool::spider_target)
-        end_target_mode(g);
+    if (g.controls.tool == game_tool::life_transfer || g.controls.tool == game_tool::spider_target)
+        end_selection(g);
     g.just_transferred = 1;
     g.black.stored_queens = 0;
     rand_yard(g);

@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <memory>
 #include <span>
+#include <stdexcept>
+#include <utility>
 #include <variant>
 #include "simant/audio.hpp"
 #include "simant/state.hpp"
@@ -18,6 +20,11 @@ enum class LoadError {
     invalid_identity, invalid_decision
 };
 
+// An unsupported scenario or a zero advance interval throws std::invalid_argument.
+// Command refusals return Admission, invalid saves return LoadError, and missing
+// observations return nullopt. Undrained output makes save throw std::logic_error.
+// Internal invariant violations also throw std::logic_error. Allocation errors propagate.
+// After a move the source may be destroyed or assigned a new game.
 class Engine {
   public:
     Engine(GameType, EngineSeeds, const SineTable&);
@@ -56,8 +63,10 @@ class Engine {
     std::vector<Transition> take_transitions();
 
   private:
-    friend struct EngineTestAccess;
-    friend struct SaveAccess;
+    static std::variant<Engine, LoadError> validated_load(std::unique_ptr<Simulation>&&, std::uint64_t);
+    friend std::variant<Engine, LoadError> finish_load(std::unique_ptr<Simulation>&& game, std::uint64_t credit) {
+        return validated_load(std::move(game), credit);
+    }
     explicit Engine(std::unique_ptr<Simulation>, std::uint64_t);
     std::unique_ptr<Simulation> game_;
     std::uint64_t remainder_{};

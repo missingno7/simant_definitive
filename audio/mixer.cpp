@@ -102,7 +102,7 @@ Mixer::Mixer(const Bank& bank) : bank_(bank) {
 std::span<const resources::Byte> Mixer::render_tick() {
     auto pcm = std::span(buffer_).first(frames(1));
     mix(pcm);
-    // Resolve a finished song at tick boundaries, including inside dialogs.
+    // Resolve a finished song at tick boundaries.
     // Reaping *other* exhausted assignments here would change the next
     // voice tie-break during an uninterrupted fight or predator animation.
     if (playback_.state == Playback::State::ended) playback_.service();

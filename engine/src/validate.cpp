@@ -1,5 +1,5 @@
 #include "save.hpp"
-#include "simant/step.hpp"
+#include "simant/yard.hpp"
 
 #include <limits>
 #include <unordered_set>
@@ -36,11 +36,11 @@ bool list(const Simulation& g, const auto& a, int width) {
 }
 
 bool colony(const Colony& c) {
+    // CheatKeys adds ten to either stock without a cap. FinishBirth adjusts
+    // the previous census in place, including decrementing new queens.
     if (!in(c.health, 0, 100) || !in(c.strategy, 0, 5) || !in(c.fly_away, 0, 200) ||
-        !in(c.swarm_count, 0, 50) || !in(c.swarm_delay, 0, 18) ||
-        !in(c.adults, 0, 2001) || c.stored_queens < 0) return false;
+        !in(c.swarm_count, 0, 50) || !in(c.swarm_delay, 0, 18)) return false;
     for (auto x : c.nest.holes) if (x >= 128) return false;
-    for (auto n : c.castes) if (!in(n, 0, 2001)) return false;
     for (auto n : c.activity_counts) if (n < 0) return false;
     for (auto n : c.mode_counts) if (n < 0) return false;
     return surface(c.nest.last_hole[0], c.nest.last_hole[1]) &&
@@ -103,7 +103,7 @@ bool actors(const Simulation& g) {
 
 bool controls(const Controls& o) {
     for (const auto* a : {&o.activity, &o.caste})
-        if (!in(a->preset, 0, 2) || !flag(a->automatic) || !flag(a->display_percent)) return false;
+        if (!in(a->preset, 0, 2) || !flag(a->automatic)) return false;
     for (std::size_t i = 1; i <= 6; ++i)
         if (!in(o.experiment_subtypes[i], 0, i == 5 ? 4 : 1)) return false;
     return !o.global_key && !o.special_actions && flag(o.experiment_repeat) &&
@@ -139,7 +139,7 @@ bool decision(const Simulation& g) {
     if (d.kind == Decision::Kind::payoff)
         return w.resume == Phase::water && !d.cause && g.over && g.black_won;
     if (d.kind != Decision::Kind::relocation || !d.cause || w.slot < 0 ||
-        g.yard.black_colonies < 2 ||
+        g.yard.black_colonies < 2 || !can_relocate(g.yard) ||
         g.yard.black[g.yard.patch[0]][g.yard.patch[1]]) return false;
     const auto& f = w.foot;
     if (f.scan) {
@@ -233,6 +233,9 @@ bool identities(const Simulation& g) {
             ++owners_in_row;
             if (a.kind != kinds[r] || a.controlled != (r == 0 || (r == 5 && g.player.mode == 1)))
                 return false;
+            // identity::creature publishes the high twelve bits of each spider coordinate.
+            if (r == identity::spider.raw() && a.cell != cell_at(1, c.spider.x >> 4, c.spider.y >> 4))
+                return false;
             if (r == 0 && (a.form != Form::player || a.cell != player_at(g))) return false;
             if (r >= 1 && r <= 3 && a.form != Form::body && a.form != Form::fight) return false;
             if (r >= 4 && (a.form != Form::body || t.brood.id != IndividualId{})) return false;
@@ -252,18 +255,18 @@ bool identities(const Simulation& g) {
 }
 }  // namespace
 
-std::optional<LoadError> SaveAccess::validate_world(const Simulation& g) {
+std::optional<LoadError> validate_world(const Simulation& g) {
     const auto& a = g.surface;
     if (!list(g, a.ants, 128) || !list(g, g.black.nest.ants, 64) || !list(g, g.red.nest.ants, 64) ||
         !in(g.ant_index, -1, 1000)) return LoadError::invalid_list;
     if (!in(g.type, 0, 3) || !patch(g.yard.patch) || !patch(g.yard.selected) ||
-        !flag(g.just_transferred) || !flag(g.dirty) || !flag(a.clear_rain) ||
+        !flag(g.just_transferred) || !flag(a.clear_rain) ||
         !flag(a.terrain_set) || a.tileset_id != 1000 + a.terrain_set ||
         a.barrier.raw() != (a.terrain_set ? 144 : 80) || !in(a.drop_direction, 0, 3) ||
         !in(a.dead_index, 0, 99) || !in(g.water_table, 4, 64) ||
         !in(g.history.start, 0, 63) || !in(g.history.count, 0, 63) ||
         !in(g.clocks.cycle, 0, 4096) || !in(g.clocks.yard_cycle, -1, 1023) ||
-        !in(g.clocks.speed, 0, 3) || !flag(g.clocks.paused) || !in(g.theme, 0, 2) ||
+        !flag(g.clocks.paused) || !in(g.theme, 0, 2) ||
         !flag(g.over) || !flag(g.black_won) || !in(g.lesson, 1, 57) || !flag(g.lesson_given) ||
         !in(g.tutor_count, 0, 1024) || g.exercise.action > LessonGoal::enter_either_nest ||
         !colony(g.black) || !colony(g.red) || !controls(g.controls) ||
@@ -278,7 +281,7 @@ std::optional<LoadError> SaveAccess::validate_world(const Simulation& g) {
     return {};
 }
 
-std::variant<Engine, LoadError> SaveAccess::finish(std::unique_ptr<Simulation> g, std::uint64_t credit) {
+std::variant<Engine, LoadError> Engine::validated_load(std::unique_ptr<Simulation>&& g, std::uint64_t credit) {
     if (auto error = validate_world(*g)) return *error;
     if (!identities(*g)) return LoadError::invalid_identity;
     if (!decision(*g) || credit > std::numeric_limits<std::uint64_t>::max() - UINT32_MAX)

@@ -148,6 +148,17 @@ struct DigRefused {
     bool filling;
     bool operator==(const DigRefused&) const = default;
 };
+// One terminal fact for the active ant order. A non-completed outcome
+// identifies the cancellation. The goal follows a moving target.
+enum class OrderOutcome {
+    completed, target_gone, blocked, refused, stopped, superseded, death, exchange,
+    editing, founding, transfer, game_over
+};
+struct OrderEnded {
+    OrderOutcome outcome;
+    Location goal;
+    bool operator==(const OrderEnded&) const = default;
+};
 struct PatchLost {
     bool operator==(const PatchLost&) const = default;
 };
@@ -164,7 +175,7 @@ struct Result {
 
 using EventData = std::variant<Prompt, ColonyAttack, Alarm, Meal, Death, Predator, Notice,
     Picture, BirthSong, BroodDevelopment, Birth, Fight, LessonGiven, Advice, HumanMessage,
-    Resting, EggChatter, QueenChatter, LaserHit, DigRefused, PatchLost, Transferred, Payoff, Result>;
+    Resting, EggChatter, QueenChatter, LaserHit, DigRefused, PatchLost, Transferred, Payoff, Result, OrderEnded>;
 
 struct Event {
     std::uint32_t step;

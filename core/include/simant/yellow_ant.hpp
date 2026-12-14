@@ -12,7 +12,7 @@ i16 get_my_best_dirs(const Simulation& g, i16 plane, i16 x, i16 y, i16 a, i16 b)
 i16 get_my_rand_dirs(const Simulation& g, i16& rot, i16& dir, i16 plane, i16 x, i16 y, i16 a, i16 b);
 i16 check_my_best_dirs(const Simulation& g, i16& steps, i16 plane, i16 x, i16 y, i16 a, i16 b);
 i16 get_my_next_rand_dirs(Simulation& g, i16 plane, i16 x, i16 y, i16 a, i16 b);
-i16 get_my_initial_rand_dir(Simulation& g, i16&, i16&, i16 plane, i16 x, i16 y, i16 a, i16 b);
+i16 get_my_initial_rand_dir(Simulation& g, i16 plane, i16 x, i16 y, i16 a, i16 b);
 i16 get_my_best_dir(Simulation& g, i16 plane, i16 x, i16 y, i16 a, i16 b);
 i16 get_my_dir(Simulation& g, i16 p1, i16 x1, i16 y1, i16 p2, i16 x2, i16 y2);
 void yellow_fight(Simulation& g, i16 list, i16 index);

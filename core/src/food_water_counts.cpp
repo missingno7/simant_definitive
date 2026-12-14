@@ -323,11 +323,6 @@ i16 get_enter_dir(Simulation& g, const Nest& nest, i16 x, i16 y, i16 dir) {
 // recon: FullCount (src/simulation/food_water_counts.c)
 void full_count(Simulation& g, StepInput input) {
     count_ants(g);
-    count_update(g, input);
-}
-
-// recon: CountUpdate (src/simulation/food_water_counts.c)
-void count_update(Simulation& g, StepInput input) {
     feedback(g, input);
 }
 

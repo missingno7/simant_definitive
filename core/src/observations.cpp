@@ -5,22 +5,66 @@
 #include "simant/life_tiles.hpp"
 #include "simant/table.hpp"
 
-#include <algorithm>
-
 namespace simant {
 
-// recon: DrawControlLevels (src/ui/colony_controls.c)
-Array<i32, 3> control_labels(const Simulation& g, AllocationKind allocation) {
-    const auto& a = allocation == AllocationKind::behavior ? g.controls.activity : g.controls.caste;
-    const auto& counts = g.black.activity_counts;
-    i32 total = g.black.castes[0];
-    if (allocation == AllocationKind::behavior) total = i32(counts[2]) + counts[1] + counts[0];
-    Array<i32, 3> labels;
-    for (i16 i = 0; i < 3; ++i) {
-        if (a.display_percent) labels[i] = (i32{100} * a.levels[i] + 0x3fff) / 65535;
-        else labels[i] = (a.levels[i] * u32(total) + 0x3fff) / 65535;
+// recon: CalcScore (src/ui/scenario_dialogs.c)
+static i32 calc_score(const Simulation& g, Array<i16, 8>& scores) {
+    constexpr auto weights = table<i8>({13, 17, 19, 23, 29, 31, 37, 41});
+    const auto& h = g.history;
+    scores.fill(0);
+    i16 k = (h.start - h.count) & 63;
+    i16 sum = 0;
+    for (i16 i = 0; i < h.count; ++i) {
+        sum += h.black_health[k];
+        k = (k + 1) & 63;
     }
-    return labels;
+    if (h.count > 0) scores[0] = sum / h.count;
+    k = (h.start - h.count) & 63;
+    i16 sum2 = 0;
+    sum = 0;
+    for (i16 i = 0; i < h.count; ++i) {
+        sum += h.black_food[k];
+        sum2 += h.red_food[k];
+        k = (k + 1) & 63;
+    }
+    i16 n = sum2 + sum;
+    if (n > 0) scores[1] = i32(sum) * 100 / n;
+    if (h.eggs_laid > 0) scores[2] = (h.eggs_laid - h.eggs_died) * 100 / h.eggs_laid;
+    else scores[2] = 100;
+    n = g.black.lost + g.red.lost;
+    if (n > 0) scores[3] = g.black.lost * 100 / n;
+    else scores[3] = 100;
+    if (g.type == game_type::full || g.type == game_type::experimental) {
+        n = g.red.colonies_started + g.black.colonies_started;
+        if (n > 0) scores[4] = i32(g.black.colonies_started) * 100 / n;
+        else scores[4] = 100;
+        n = g.black.colonies_killed + g.black.colonies_started;
+        if (n > 0) scores[5] = i32(g.black.colonies_started) * 100 / n;
+        else scores[5] = 100;
+        sum = 0;
+        for (i16 j = 0; j < 16; ++j)
+            for (k = j < 5 ? i16{3} : i16{2}; k < 12; ++k)
+                if (g.yard.black[k][j]) ++sum;
+        if (sum > 0) scores[6] = i32(sum) * 100 / 155;
+        sum = 0;
+        for (i16 j = 0; j < 16; ++j)
+            for (k = 0; k < 2 || (j < 5 && k < 3); ++k)
+                if (g.yard.black[k][j]) ++sum;
+        if (sum > 0) scores[7] = i32(sum) * 100 / 37;
+    }
+    i32 score = g.player.health;
+    for (k = 0; k < 8; ++k) score += i32(scores[k]) * weights[k] * 51;
+    const i32 time = g.clocks.game_time;
+    const bool full = g.type == game_type::full;
+    if (!full) score = score * 29 / 10;
+    const i16 scale = full ? i16{81} : i16{41};
+    if (time < scale * 100) {
+        i32 q = time / 100;
+        if (q <= 0) q = 1;
+        score = q * score / scale;
+    }
+    if (full) score *= 5;
+    return time + score;
 }
 
 // recon: EndGameDialog, ScoreDialog (src/ui/scenario_dialogs.c)
@@ -35,76 +79,17 @@ Score score_dialog(const Simulation& g) {
     return result;
 }
 
-// recon: drawHistGraph (src/ui/history_window.c)
-HistorySamples history_samples(const Simulation& g, i16 series) {
-    const auto& h = g.history;
-    using Samples = Array<i16, 64>;
-    Array<const Samples*, 10> data;
-    data[0] = &h.black_population;
-    data[1] = &h.black_food;
-    data[2] = &h.black_health;
-    data[3] = &h.surface_food;
-    data[4] = &h.expired;
-    data[5] = &h.red_population;
-    data[6] = &h.red_food;
-    data[7] = &h.red_health;
-    data[8] = &h.eaten;
-    data[9] = &h.killed;
-    // recon: HistGraphs, AltHistGraphs (src/simulation/tables.c)
-    constexpr auto paired = table<i16>({5, 6, 7, 3, 9, 0, 1, 2, 9, 8});
-    HistorySamples plot;
-    plot.label = (series & 1) * 5 + (series >> 1);
-    const auto& samples = *data[plot.label];
-    const auto& other = *data[paired[plot.label]];
-    i16 peak = 0;
-    for (i16 n = h.count; n > 0; --n) {
-        const i16 j = (h.start - n) & 63;
-        peak = std::max(peak, std::max(samples[j], other[j]));
-    }
-    plot.peak = peak;
-    for (i16 n = 0; n < 64; ++n) plot.values[n] = samples[(h.start + n) & 63];
-    return plot;
-}
-
-// recon: CountAnts (src/simulation/ant_lists.c), SimColonies (src/simulation/yard.c)
-GameProgress progress(const Simulation& g) {
-    const auto& y = g.yard;
-    const auto& b = g.black.castes;
-    return {g.type, content_text(g, Topic::mode, 1001, g.type), g.clocks.game_time,
-            g.clocks.speed, g.clocks.paused != 0, g.dirty != 0,
-            g.over != 0, g.black_won != 0, b[5] != 0, g.red.castes[5] != 0,
-            g.just_transferred != 0, y.black_colonies, y.red_colonies, y.house_colonies, 25,
-            y.for_sale != 0, b[5] || b[0] || b[3] || b[4]};
-}
-
-// recon: DoAntSimY (src/simulation/yellow_ant.c), YellowCommand (src/ui/yellow_commands.c)
-PlayerState player_status(const Simulation& g) {
-    const auto& p = g.player;
-    using Control = PlayerState::Control;
-    const auto control = !p.mode ? Control::ant : p.mode == 1 ? Control::spider : Control::experimental;
-    PlayerState result{control, p.plane, p.x, p.y, p.health, p.warn_health, p.health_countdown,
-                        p.wants_food != 0, p.move != 0, p.drop_alarm != 0, p.nest_started != 0,
-                        p.goal_plane, p.goal_x, p.goal_y, scene::ant(g, 0xff, {})};
-    // recon: Feedback (src/simulation/tutorial.c)
-    result.critical_warning = 10;
-    // recon: Recruit, UnRecruit (src/simulation/strategy.c)
-    // recon: TallyModePop (src/simulation/surface_ants.c)
-    result.counted_followers = g.black.activity_counts[5];
+// recon: Recruit, UnRecruit (src/simulation/strategy.c)
+i16 live_followers(const Simulation& g) {
+    i16 followers = 0;
     auto count_followers = [&](const auto& ants) {
         for (i16 i = 0; i < ants.end; ++i)
-            if (ants.type[i] && !(ants.type[i] & 0x80) && ants.mode[i] == 6) ++result.followers;
+            if (ants.type[i] && !(ants.type[i] & 0x80) && ants.mode[i] == 6) ++followers;
     };
     count_followers(g.surface.ants);
     count_followers(g.black.nest.ants);
     count_followers(g.red.nest.ants);
-    if (control == Control::spider) {
-        const auto& spider = g.creatures.spider;
-        result.body = {Species::spider, spider.direction, spider.cycle, {}, Caste::none,
-                       Load::none, {}, true, false, spider.mode};
-        result.x = spider.x >> 4;
-        result.y = spider.y >> 4;
-    }
-    return result;
+    return followers;
 }
 
 // recon: CountAnts (src/simulation/ant_lists.c), MagnifyMenu (src/ui/editor_menus.c)
@@ -131,32 +116,6 @@ ColonyStatus colony_status(const Simulation& g, Side side) {
     brood(g.red.nest.ants);
     if (!g.player.mode && g.player.type < 8) count(g.player.egg | g.player.color);
     return result;
-}
-
-// recon: DrawControlLevels (src/ui/colony_controls.c)
-AllocationStatus allocation(const Simulation& g, AllocationKind group) {
-    const auto& a = group == AllocationKind::behavior ? g.controls.activity : g.controls.caste;
-    return {a.automatic != 0, a.display_percent != 0, a.preset, a.levels, control_labels(g, group)};
-}
-
-// recon: drawHistGraph, HistUpdate (src/ui/history_window.c)
-HistorySeries history_series(const Simulation& g, Series series) {
-    const auto index = i16::wrap(static_cast<int>(series));
-    const auto plot = history_samples(g, index);
-    constexpr auto units = table<Unit>({Unit::ants, Unit::ants, Unit::food, Unit::food,
-        Unit::percent, Unit::percent, Unit::food, Unit::ants, Unit::ants, Unit::ants});
-    return {series, content_text(g, Topic::history, 1050, plot.label), units[index],
-            g.history.count, plot.values, g.history.shown[index] != 0};
-}
-
-// recon: HistUpdate (src/ui/history_window.c)
-i16 history_revision(const Simulation& g) { return g.history.start; }
-
-// recon: EndGameDialog, ScoreDialog (src/ui/scenario_dialogs.c)
-Standing standing(const Simulation& g) {
-    const auto score = score_dialog(g);
-    return {score, content_text(g, Topic::rating, 1900, score.rating),
-            g.type != game_type::experimental, g.history.score};
 }
 
 // recon: MakeMap, MakeHousePatch (src/simulation/map_patches.c)
@@ -216,77 +175,6 @@ Cell cell_state(const Simulation& g, i16 plane, i16 x, i16 y) {
     const auto [life, mode] = experiment::inspect(g, x, y, requested);
     if (life >= 0) c.occupant = scene::ant(g, life, mode);
     return c;
-}
-
-// recon: DoExpMenu (src/ui/experiment_menu.c)
-// recon: ProcYardEvent (src/ui/yard_window.c)
-ToolStatus tools(const Simulation& g) {
-    const auto& a = g.controls;
-    return {g.type == game_type::experimental, a.tool == game_tool::life_transfer,
-            a.tool == game_tool::spider_target, a.experimental_tool, a.experiment_subtypes, a.experiment_last,
-            a.lay_down_queen == 1};
-}
-
-// recon: win_PrintStyleTextInRect, ProcInfoEvent (src/ui/info_cards.c)
-std::optional<i16> glossary_id(std::string word) {
-    struct Term { std::string_view word; i16 id; };
-    constexpr Term terms[] = {
-        {"HIGHLIGHTED",901},{"CHITIN",910},{"MAXILLAE",911},{"OCELLI",912},
-        {"INFRABUCCAL",913},{"CROP",914},{"MIDGUT",915},{"TROPHALLAXIS",916},
-        {"CASTE",917},{"LARVAE",918},{"PUPATE",919},{"CASTES",920},{"PUPAE",921},
-        {"ECLOSE",922},{"CALLOWS",923},{"PHEROMONES",924},{"BROOD",925},
-        {"HONEYDEW",926},{"APHIDS",927},{"BREEDERS",928},{"RECRUIT",929},
-        {"FORAGE",963},{"FORAGING",964},{"QUEENCHAMBER",965},{"NURSERIES",966},{"EGGS",967}
-    };
-    word.erase(0,word.find_first_not_of(' '));
-    for (auto& ch : word) if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 'a' + 'A');
-    for (const auto& [term,id] : terms) if (word == term) return id;
-    return {};
-}
-
-// recon: DisplayCard, ProcInfoEvent and PopUpInfoWindow (src/ui/info_cards.c)
-ArticleText information_card(const Simulation& g, i16 selected) {
-    using K = ArticleTarget::Kind;
-    if (!g.content)
-        throw Fault("Missing encyclopedia content");
-    const auto& data = *g.content;
-    auto card = [&](i16 id) -> const Article& {
-        if (!data.articles.contains(id))
-            throw Fault("Missing encyclopedia card " + std::to_string(id.raw()));
-        return data.articles.at(id);
-    };
-    auto paragraph = [&](Topic topic, i16 id) -> Text {
-        if (!data.paragraphs.contains(id))
-            throw Fault("Missing encyclopedia text " + std::to_string(id.raw()));
-        return {{topic, u32(id)}, data.paragraphs.at(id)};
-    };
-    const i16 id = selected;
-    const auto& source = card(id);
-    ArticleText result{{{Topic::article, u32(id)}, source.title}, {}, {}, {}};
-    for (auto picture : source.illustrations)
-        result.illustrations.push_back({Topic::illustration, u32(picture)});
-    for (auto target : source.targets) {
-        if (target == 1) result.links.push_back({K::back, 0, "Back"});
-        else if (target < 0) {
-            const auto definition = paragraph(Topic::definition, -target);
-            result.links.push_back({K::definition, -target, definition.text, definition});
-        } else if (data.articles.contains(target)) {
-            result.links.push_back({K::article, target, card(target).title});
-        } else {
-            // The shipped cards 127 and 129 reference an absent card 2.
-            // Report the broken link without preventing reading its source.
-            result.links.push_back({K::article, target,
-                                    "Missing encyclopedia card " + std::to_string(target.raw())});
-        }
-    }
-    for (auto frame : source.frames) {
-        result.paragraphs.push_back(paragraph(Topic::article, frame));
-        if (const auto it = data.highlighted.find(frame); it != data.highlighted.end())
-            for (const auto& word : it->second)
-                if (const auto term = glossary_id(word))
-                    result.links.push_back({K::definition, *term, word, paragraph(Topic::definition, *term)});
-    }
-    return result;
 }
 
 // recon: TallyModePop (src/simulation/surface_ants.c), CountAnts (src/simulation/ant_lists.c)

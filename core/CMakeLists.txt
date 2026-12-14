@@ -21,7 +21,6 @@ add_library(simant_core STATIC
     src/step.cpp
     src/strategy.cpp
     src/surface_ants.cpp
-    src/text.cpp
     src/world.cpp
     src/world_generation.cpp
     src/yard.cpp

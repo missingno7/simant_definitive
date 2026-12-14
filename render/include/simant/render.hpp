@@ -2,7 +2,7 @@
 
 #include <array>
 #include "simant/resources.hpp"
-#include "simant/num.hpp"
+#include <string_view>
 
 namespace simant::render {
 
@@ -45,7 +45,7 @@ private:
     std::array<const resources::Font*, 5> fonts;
     const resources::Font& font(int slot) const {
         if (!slot) return *fonts.front();
-        if (slot < 2) throw Fault("unsupported font slot " + std::to_string(slot));
+        if (slot < 2) throw std::logic_error("unsupported font slot " + std::to_string(slot));
         return *fonts.at(static_cast<std::size_t>(slot-1));
     }
     std::array<Pixel, 16> palette;

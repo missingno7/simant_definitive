@@ -9,43 +9,82 @@ endfunction()
 simant_test(test_simulation core/test_simulation.cpp)
 target_link_libraries(test_simulation PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,simant_core>")
 add_test(NAME test_core_dependencies COMMAND "${CMAKE_COMMAND}"
+    "-Dresources_links=$<TARGET_PROPERTY:simant_resources,LINK_LIBRARIES>"
+    "-Dresources_interface=$<TARGET_PROPERTY:simant_resources,INTERFACE_LINK_LIBRARIES>"
+    "-Drender_links=$<TARGET_PROPERTY:simant_render,LINK_LIBRARIES>"
     "-Dengine_links=$<TARGET_PROPERTY:simant_engine,LINK_LIBRARIES>"
     "-Dengine_interface=$<TARGET_PROPERTY:simant_engine,INTERFACE_LINK_LIBRARIES>"
     "-Dlinks=$<TARGET_PROPERTY:simant_core,LINK_LIBRARIES>"
     "-Dinterface=$<TARGET_PROPERTY:simant_core,INTERFACE_LINK_LIBRARIES>"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/core/dependencies.cmake")
 
+# Give only the internal tests a mutable fixture. Compile every translation
+# unit in these executables against the same class definition, including import.
+set(api "${PROJECT_SOURCE_DIR}/engine/include/simant/engine.hpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${api}")
+file(READ "${api}" engine_header)
+if(engine_header MATCHES "friend (class|struct)|EngineTestAccess|fixture_state")
+    message(FATAL_ERROR "The public engine must not grant access to client-defined types")
+endif()
+string(REPLACE "  private:" "    Simulation& fixture_state() { return *game_; }\n  private:"
+    fixture_header "${engine_header}")
+file(CONFIGURE OUTPUT "fixture/simant/engine.hpp" CONTENT "@fixture_header@" @ONLY)
+get_target_property(engine_sources simant_engine SOURCES)
+list(TRANSFORM engine_sources PREPEND "../engine/")
+add_library(fixture_engine STATIC ${engine_sources})
+target_include_directories(fixture_engine PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/fixture" ../engine/include)
+target_link_libraries(fixture_engine PRIVATE simant_core)
+simant_warnings(fixture_engine PUBLIC)
+
 simant_test(test_engine engine/test_engine.cpp)
-target_link_libraries(test_engine PRIVATE simant_engine simant_core)
+target_link_libraries(test_engine PRIVATE fixture_engine simant_core)
 
 simant_test(test_regression engine/test_regression.cpp)
-target_link_libraries(test_regression PRIVATE simant_engine simant_resources)
+target_link_libraries(test_regression PRIVATE fixture_engine simant_core simant_resources)
 target_compile_definitions(test_regression PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
 set_tests_properties(test_regression PROPERTIES SKIP_RETURN_CODE 77)
 
 simant_test(test_identity engine/test_identity.cpp)
-target_link_libraries(test_identity PRIVATE simant_engine simant_core)
+target_link_libraries(test_identity PRIVATE fixture_engine simant_core)
 
 simant_test(test_engine_rules engine/test_rules.cpp)
-target_link_libraries(test_engine_rules PRIVATE simant_engine simant_core)
+target_link_libraries(test_engine_rules PRIVATE fixture_engine simant_core)
 
 add_executable(engine_soak engine/soak.cpp)
-target_link_libraries(engine_soak PRIVATE simant_engine simant_resources)
+target_link_libraries(engine_soak PRIVATE fixture_engine simant_core simant_resources)
 target_compile_definitions(engine_soak PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
 add_test(NAME test_engine_soak COMMAND engine_soak --smoke)
 set_tests_properties(test_engine_soak PROPERTIES SKIP_RETURN_CODE 77)
 
 # Trace every descending visit, including holes. Only these test objects
 # include the visit probe. Both executables run the same product soak.
-add_library(identity_visits OBJECT ../core/src/surface_ants.cpp ../core/src/black_nest.cpp
-    ../core/src/red_nest.cpp)
+add_library(identity_visits OBJECT)
 target_link_libraries(identity_visits PRIVATE simant_core)
-target_compile_definitions(identity_visits PRIVATE SIMANT_TEST_VISITS)
+foreach(row IN ITEMS surface black red)
+    set(unit "${row}_nest")
+    if(row STREQUAL "surface")
+        set(unit surface_ants)
+    endif()
+    set(path "${PROJECT_SOURCE_DIR}/core/src/${unit}.cpp")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
+    file(READ "${path}" source)
+    string(REGEX MATCHALL "(--g[.]ant_index|g[.]ant_index--)" sites "${source}")
+    list(LENGTH sites count)
+    string(FIND "${source}" "${sites};" offset)
+    if(NOT count EQUAL 1 OR offset LESS 0)
+        message(FATAL_ERROR "Expected one descending visit in ${path}")
+    endif()
+    string(REPLACE "${sites};" "${sites};\n        identity::visit(identity::${row}, g.ant_index);"
+        instrumented "${source}")
+    file(CONFIGURE OUTPUT "visits/${row}.cpp" CONTENT
+        "#include \"simant/num.hpp\"\nnamespace simant::identity { void visit(i16, i16); }\n@instrumented@" @ONLY)
+    target_sources(identity_visits PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/visits/${row}.cpp")
+endforeach()
 foreach(peer IN ITEMS tracked untracked)
     add_executable(soak_${peer} engine/soak.cpp $<TARGET_OBJECTS:identity_visits>)
     target_compile_definitions(soak_${peer} PRIVATE SIMANT_TEST_VISITS
         $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
-    target_link_libraries(soak_${peer} PRIVATE simant_engine simant_resources)
+    target_link_libraries(soak_${peer} PRIVATE fixture_engine simant_core simant_resources)
 endforeach()
 target_sources(soak_untracked PRIVATE engine/no_identity.cpp)
 target_compile_definitions(soak_untracked PRIVATE SIMANT_TEST_NO_IDENTITIES)
@@ -75,13 +114,13 @@ foreach(contract IN ITEMS orders nests creatures sim_base surface_ants yard worl
     target_link_libraries(test_${contract} PRIVATE simant_core)
 endforeach()
 target_include_directories(test_world_generation PRIVATE ../engine/src)
-target_link_libraries(test_world_generation PRIVATE simant_engine)
+target_link_libraries(test_world_generation PRIVATE fixture_engine)
 
 simant_test(test_commands engine/test_commands.cpp)
-target_link_libraries(test_commands PRIVATE simant_engine simant_core)
+target_link_libraries(test_commands PRIVATE fixture_engine simant_core)
 
 simant_test(test_decisions engine/test_decisions.cpp)
-target_link_libraries(test_decisions PRIVATE simant_engine simant_core)
+target_link_libraries(test_decisions PRIVATE fixture_engine simant_core)
 
 simant_test(test_audio_logic playback.cpp)
 target_link_libraries(test_audio_logic PRIVATE simant_audio)
@@ -95,11 +134,17 @@ target_link_libraries(test_public_api PRIVATE simant_engine)
 add_test(NAME test_public_api COMMAND test_public_api)
 
 simant_test(test_persistence engine/test_persistence.cpp)
-target_link_libraries(test_persistence PRIVATE simant_engine simant_core simant_resources)
+target_link_libraries(test_persistence PRIVATE fixture_engine simant_core simant_resources)
 
 simant_test(test_malformed engine/test_malformed.cpp)
-target_link_libraries(test_malformed PRIVATE simant_engine simant_core)
+target_link_libraries(test_malformed PRIVATE fixture_engine simant_core)
 
 simant_test(test_import engine/test_import.cpp)
-target_link_libraries(test_import PRIVATE simant_import simant_core)
+target_link_libraries(test_import PRIVATE fixture_engine simant_core)
+target_sources(test_import PRIVATE ../import/src/dos.cpp)
+target_include_directories(test_import PRIVATE ../import/include ../engine/src)
 target_compile_definitions(test_import PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
+
+simant_test(test_save_v1 engine/test_save_v1.cpp)
+target_link_libraries(test_save_v1 PRIVATE simant_engine)
+set_tests_properties(test_save_v1 PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/engine")

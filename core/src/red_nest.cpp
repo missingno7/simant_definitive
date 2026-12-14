@@ -26,9 +26,6 @@ void do_ant_sim_r(Simulation& g, const Pending* resume) {
     }
     while (g.ant_index > 0) {
         --g.ant_index;
-#ifdef SIMANT_TEST_VISITS
-        identity::visit(identity::red, g.ant_index);
-#endif
         x = ants.x[g.ant_index];
         y = ants.y[g.ant_index];
         attr = ants.type[g.ant_index];
@@ -384,7 +381,6 @@ void sim_egg_r(Simulation& g, i16 x, i16 y) {
 static void stamp_queen_r(Simulation& g, i16 x, i16 y, u8 type) {
     nest_life_byte(g, Side::red, x, y) = type;
     if (x >= 64) {
-        track_queen_stamp(g.surface, x, y, type);
         identity::refresh(g, identity::surface, 64 * (x - 64) + y, Cause::stale_record);
     }
 }

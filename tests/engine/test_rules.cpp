@@ -333,18 +333,18 @@ void retry() {
 }
 
 void queen_edge() {
-    for (auto cheat : {Cheat::create_black_queen, Cheat::create_red_queen}) {
+    for (auto action : {SpecialAction::create_black_queen, SpecialAction::create_red_queen}) {
         auto g = world();
-        auto& colony = cheat == Cheat::create_black_queen ? g.black : g.red;
+        auto& colony = action == SpecialAction::create_black_queen ? g.black : g.red;
         g.player.x = 62;
         colony.nest.terrain[62][10] = 0x2e;
-        special_command(g, cheat, 0, {});
+        special_command(g, action, 0, {});
         CHECK(colony.queens == 0);
         CHECK(colony.nest.ants.end == 0);
         CHECK(colony.nest.terrain[62][10] == 0x2e);
         CHECK(g.sim.state() == 1);
         g.player.x = 61;
-        special_command(g, cheat, 0, {});
+        special_command(g, action, 0, {});
         CHECK(colony.queens == 1);
     }
 }
@@ -450,13 +450,11 @@ void yard_sequence() {
 // GstrR and StartAttack, strategy.c:229-267.
 void strategy() {
     Simulation g;
-    struct StrategyDraws final : DrawSink {
-        std::vector<std::string_view> calls;
-        void record(Draw d) override {
-            calls.push_back(d.primitive);
-            if (d.primitive == "SRand1") CHECK(d.parameter == 100);
-        }
-    } trace;
+    std::vector<std::string_view> calls;
+    const DrawTrace trace = [&](Draw d) {
+        calls.push_back(d.primitive);
+        if (d.primitive == "SRand1") CHECK(d.parameter == 100);
+    };
     g.sim.trace(&trace);
     g.sim.seed(32);
     g.red.adults = 21;
@@ -479,7 +477,7 @@ void strategy() {
     CHECK(gstr_r(g) == 0 && g.forced_attacks == 86 && g.sim.state() == 256);
     const std::vector<std::string_view> expected{
         "SRand32", "SRand32", "SRand128", "SRand32", "SRand128", "SRand1"};
-    CHECK(trace.calls == expected);
+    CHECK(calls == expected);
     CHECK(gstr_r(g) == 0 && g.forced_attacks == 85 && g.sim.state() == 256);
     g.forced_attacks = 0;
     g.black.queens = 1;
@@ -490,11 +488,11 @@ void strategy() {
     g.red.adults = 101;
     g.red.nest.dug = 202;
     CHECK(gstr_r(g) == 0 && g.forced_attacks == 54);
-    CHECK(trace.calls.size() == 8); // two immediate starts, no draw on continuation
+    CHECK(calls.size() == 8); // two immediate starts, no draw on continuation
     g.sim.trace(nullptr);
     CHECK(g.sim.state() == 1024 && g.runtime.state() == 1);
     // Equal castes and R=1 give raw rand 41 and R(10)=1.
-    CHECK(get_winner(g, 0x10, 0x90) == 0x10 && g.runtime.state() == 2745024);
+    CHECK(choose_winner(g, 0x10, 0x90, nullptr) == 0x10 && g.runtime.state() == 2745024);
     g.surface.food = 2;
     g.surface.terrain[5][6] = 0x49;
     pickup_surface_food(g, 5, 6);

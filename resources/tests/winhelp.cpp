@@ -1,3 +1,4 @@
+#include "canonical.hpp"
 #include <simant/winhelp.hpp>
 
 #include "../../tests/check.hpp"

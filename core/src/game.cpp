@@ -201,7 +201,6 @@ Simulation::Simulation() {
     // OverlayOutsideTiles (src/platform/block_helpers.c), before InitSimVars.
     surface.barrier = 0x50;
     // recon: InitSimVars (src/simulation/world_generation.c)
-    clocks.speed = 1;  // Normal
     player.warn_health = 30;
     warn_black_health = 30;
     controls.experimental_tool = 0;  // Magnify

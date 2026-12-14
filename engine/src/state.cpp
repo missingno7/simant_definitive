@@ -1,4 +1,5 @@
 #include "simant/engine.hpp"
+#include "location.hpp"
 
 #include "simant/creatures.hpp"
 #include "simant/life_tiles.hpp"
@@ -107,12 +108,12 @@ IndividualId target(const Simulation& g, i16 plane, i16 index, i16 saved) {
 
 // recon: DoAntSimY (src/simulation/yellow_ant.c), processSpider (src/ui/yellow_commands.c)
 PlayerInfo player_info(const Simulation& g) {
-    const auto a = player_status(g);
     const auto& p = g.player;
     const auto& s = g.creatures.spider;
-    PlayerInfo out{{}, a.health.raw(), a.warning.raw(), a.critical_warning.raw(),
-        a.starvation_countdown.raw(), a.hungry,
-        a.dropping_alarm, a.nest_started, a.followers.raw(), a.counted_followers.raw(),
+    // recon: Feedback (src/simulation/tutorial.c), TallyModePop (src/simulation/surface_ants.c)
+    PlayerInfo out{{}, p.health.raw(), p.warn_health.raw(), 10,
+        p.health_countdown.raw(), p.wants_food != 0, p.drop_alarm != 0, p.nest_started != 0,
+        live_followers(g).raw(), g.black.activity_counts[5].raw(),
         p.scent.raw(), {}, {}, false, Selection::none};
     if (g.controls.tool == game_tool::life_transfer) out.selection = Selection::body;
     if (g.controls.tool == game_tool::spider_target) out.selection = Selection::prey;
@@ -175,12 +176,6 @@ std::optional<Tutorial> lesson_state(const Simulation& g) {
     return result;
 }
 
-int plane_width(Plane plane) {
-    if (plane == Plane::surface) return 128;
-    if (plane == Plane::black_nest || plane == Plane::red_nest) return 64;
-    return 0;
-}
-
 // recon: MagnifyMenu (src/ui/editor_menus.c), DeadAntHere (src/simulation/surface_ants.c)
 void read_cell(const Engine& engine, const Simulation& g, Location at, CellInfo& out) {
     const auto plane = i16::wrap(static_cast<int>(at.plane));
@@ -228,7 +223,7 @@ void read_cell(const Engine& engine, const Simulation& g, Location at, CellInfo&
 }  // namespace
 
 std::optional<CellInfo> Engine::inspect(Location at) const {
-    if (at.x < 0 || at.x >= plane_width(at.plane) || at.y < 0 || at.y >= 64) return {};
+    if (!local(at)) return {};
     CellInfo out{};
     read_cell(*this, *game_, at, out);
     return out;

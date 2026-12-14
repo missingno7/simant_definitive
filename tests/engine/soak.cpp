@@ -1,4 +1,5 @@
-#include "access.hpp"
+#include "simant/engine.hpp"
+#include "simant/step.hpp"
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
@@ -19,7 +20,7 @@ struct Totals {
 
 // A refill and pickups can happen in one step. Sample stock at draw
 // boundaries too, so the refill does not mask the subsequent decrease.
-struct Stock : DrawSink {
+struct Stock {
     const Simulation& game;
     i16 last;
     Count pickups{};
@@ -30,7 +31,6 @@ struct Stock : DrawSink {
         if (last > now) pickups += static_cast<unsigned>((last - now).raw());
         last = now;
     }
-    void record(Draw) override { sample(); }
 };
 
 // More than one egg may occupy the same cell. Follow slots across the
@@ -56,11 +56,12 @@ struct Eggs {
 };
 
 void run(Engine& engine, Totals& stats, unsigned limit, unsigned& n) {
-    auto& g = EngineTestAccess::state(engine);
+    auto& g = engine.fixture_state();
     simant_test::Roster roster;
     roster.check(g);
     Stock stock(g);
-    g.sim.trace(&stock);
+    const DrawTrace sample = [&](Draw) { stock.sample(); };
+    g.sim.trace(&sample);
     Eggs black, red;
     while (n < limit && !g.over) {
         play(g, n);

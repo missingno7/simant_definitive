@@ -1,7 +1,6 @@
 #pragma once
 
 #include <optional>
-#include <memory>
 #include <vector>
 
 #include "simant/array.hpp"
@@ -38,7 +37,7 @@ using NestGrid = Array<Array<u8, 64>, 64>;
 using ScentGrid = Array<Array<u8, 32>, 64>;
 using PopulationGrid = Array<Array<u8, 16>, 12>;
 
-// Slots keep their order and the extra unsaved entry. A zero type is a tombstone.
+// Slots keep their order and the extra slot (saved natively, omitted by DOS). A zero type is a tombstone.
 // Type bits 0..2 store direction or egg age, 3..6 caste and 7 colony.
 template <std::size_t Capacity>
 struct AntList {
@@ -46,19 +45,7 @@ struct AntList {
     i16 end; // exclusive, including tombstones
 };
 
-// DoAntSimA.queen-machine-bytes. Only the reachable prefix of the
-// descriptor table is visible to the red trail. None of this is saved.
-struct TrailNeighbours {
-    Array<u8, 256> header;
-    Array<u8, 306> shortage_format;
-    Array<u8, 1601> descriptors;
-    bool changed{};
-};
-
 struct Surface {
-    // Diagnostic only. Follow each displaced byte with its live record.
-    struct Displacement { u8 x, y; };
-    Array<Displacement, ant_ids::surface_limit.raw() + 1> displaced;
     SurfaceGrid terrain, life; // [x][y] on every plane
     AntList<ant_ids::surface_limit.raw()> ants;
     ScentGrid alarm, reserved_scent;
@@ -104,7 +91,7 @@ struct RedInitiator {
 };
 
 struct Player {
-    i16 plane, x, y, direction, type, color, mode, sprite_base;
+    i16 plane, x, y, direction, type, color, mode;
     i16 egg_carried{253}, drop_alarm, nest_started, reborn_x, reborn_y;
     i16 health, health_countdown, warn_health, wants_food;
     i16 egg, scent, food_kind{-1};
@@ -140,7 +127,6 @@ struct Yard {
     Array<Array<i16, 12>, 16> seeds; // [y][x], populations use [x][y]
     PopulationGrid black, red;
     i16 black_colonies, colony_update{1}, rain_count;
-    i16 migrate_x, migrate_y;
     Array<i16, 12> grass;
     i16 last_mow_x, last_mow_y;
     i16 bird_x, bird_y, bird_goal_x, bird_goal_y;
@@ -160,7 +146,6 @@ struct Yard {
 };
 
 struct History {
-    Array<i8, 10> shown;
     Array<i16, 64> black_population, red_population, black_food, red_food;
     Array<i16, 64> black_health, red_health, surface_food, expired, eaten, killed;
     i16 start, count{63};
@@ -168,7 +153,7 @@ struct History {
 };
 
 struct Allocation {
-    i16 preset, display_percent{1}, automatic;
+    i16 preset, automatic;
     Array<i16, 3> defaults;
     Array<u16, 3> levels;
     Array<Array<u16, 3>, 4> presets;
@@ -183,7 +168,7 @@ struct Controls {
     Point experiment_last;
     u8 experiment_repeat;
     i16 special_actions;
-    i16 autotrack, music{1}, effects{1};
+    i16 music{1}, effects{1};
     i16 messages{1}, picture_dialogs{1};
     i16 silly;
 };
@@ -191,7 +176,7 @@ struct Controls {
 struct Clocks {
     u32 game_time;
     i32 iteration;
-    i16 cycle, yard_cycle, speed, paused;
+    i16 cycle, yard_cycle, paused;
 };
 
 // Initialized simulation data, mutable through the same bindings as the other fields.
@@ -259,7 +244,6 @@ struct Tables {
     Array<u8, 54> rocks3;
 };
 
-struct Content;
 struct Simulation {
     Simulation();
 
@@ -273,12 +257,9 @@ struct Simulation {
     std::uint64_t decisions{};
     i32 theme_time;
     i16 theme;
-    std::shared_ptr<const Content> content;
     identity::Table identities;
     Surface surface;
-    std::optional<TrailNeighbours> trail_neighbours;
     Colony black, red;
-    u16 black_mode_residue; // DoAntSimA.high-mode, unowned word after SpidX
     i16 ant_index; // shared descending list cursor
     i16 next_black_caste{2};
     RedInitiator initiator;
@@ -291,7 +272,7 @@ struct Simulation {
     Controls controls;
     std::vector<AudioRequest> audio;
     Clocks clocks;
-    i16 type, just_transferred, dirty, over, black_won, forced_attacks;
+    i16 type, just_transferred, over, black_won, forced_attacks;
     LessonInput exercise{};
     i16 lesson{1}, lesson_given;
     i32 lesson_threshold;

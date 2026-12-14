@@ -88,7 +88,7 @@ void imports() {
     auto file = fixture();
     auto a = load(file);
     auto b = load(file);
-    const auto& g = EngineTestAccess::state(a);
+    const auto& g = a.fixture_state();
     CHECK(g.clocks.paused && g.clocks.game_time.raw() == 0x8675beefu);
     CHECK(!g.clocks.iteration && g.clocks.cycle == 71 && g.clocks.yard_cycle == 30);
     CHECK(g.sim.state() && g.runtime.state() && g.yard.seeds[8][11] == 1234);
@@ -112,7 +112,7 @@ void imports() {
     put(file, 48134, 500);
     put(file, 48136, 500);
     auto full = load(file);
-    CHECK(!EngineTestAccess::state(full).surface.ants.type[1000]);
+    CHECK(!full.fixture_state().surface.ants.type[1000]);
     boundary("DOS at capacity", full, Pause{false});
 
     file = fixture();
@@ -123,18 +123,18 @@ void imports() {
     put(file, 48202, 0x90);
     put(file, 48204, 1);
     auto stale = load(file);
-    auto& w = EngineTestAccess::state(stale);
+    auto& w = stale.fixture_state();
     CHECK(!w.surface.life[10][11] && w.player.move && w.player.command == 3);
     CHECK(stale.step() && !w.player.move);
     put(file, 48054, 3);
     put(file, 48184, 2);
     auto editor = load(file);
-    CHECK(!EngineTestAccess::state(editor).player.move);
+    CHECK(!editor.fixture_state().player.move);
     file = fixture();
     put(file, 48316, 1);
     put(file, 48210, 96);
     auto house = load(file);
-    const auto& h = EngineTestAccess::state(house);
+    const auto& h = house.fixture_state();
     CHECK(h.surface.tileset_id == 1001 && h.surface.barrier == 144);
     CHECK(h.surface.life[34][29] == 254);
     for (int caste : {10, 11, 15}) {
@@ -142,7 +142,7 @@ void imports() {
         file[27576] = static_cast<std::byte>(8 * caste);
         file[26576] = std::byte{8};
         auto unusual = load(file);
-        CHECK(EngineTestAccess::state(unusual).surface.ants.type[0].raw() == 8 * caste);
+        CHECK(unusual.fixture_state().surface.ants.type[0].raw() == 8 * caste);
     }
 }
 

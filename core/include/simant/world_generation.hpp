@@ -19,7 +19,7 @@ void clear_arrays(Simulation& g);
 void clear_history(Simulation& g, i16 new_game);
 void convert_ideal_caste(Controls& controls);
 void init_controls(Simulation& g);
-void init_yellow_ant(Simulation& g);
+void init_yellow_ant(Simulation& g, Cause cause = Cause::generation);
 void make_queen(Simulation& g, Side side, i16 x, i16 y, i16 dir);
 void add_ants(Simulation& g, Side side, i16 count);
 void place_black_queen(Simulation& g);

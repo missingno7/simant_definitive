@@ -160,7 +160,10 @@ static void high_modes() {
             CHECK(ants.mode[0] == mode && ants.type[0] == type && ants.status[0] == 120);
             CHECK(g.sim.state() == 2 && g.ant_index == 0);
             CHECK(g.creatures.sow_y[2] == (x == 93 && type == 19 ? i16{1} : i16{0}));
-            CHECK(g.black_mode_residue == (x == 94 && type == 19 ? i16{1} : i16{0}));
+            if (x == 94 && type == 19) {
+                for (auto count : g.black.mode_counts) CHECK(!count);
+                CHECK(g.black.swarm_x[0] == 255 && !g.black.swarm_x[1]);
+            }
             if (x == 94 && type == 147)
                 CHECK(!g.black.swarm_x[0] && g.black.swarm_x[1] == 1);
         }
@@ -178,33 +181,33 @@ static void live_slot() {
     add_surface_ant(g, 2, 2, 17, 2, 0);
     add_surface_ant(g, 3, 26, 17, 2, 0);
     make_queen(g, Side::red, 65, 2, 2);
-    CHECK(a.x[2] == 234 && s.displaced[2].x == 234 && !s.displaced[2].y);
+    CHECK(a.x[2] == 234 && a.y[2] == 26);
     CHECK(s.life[3][26] == 17);
     a.type[1] = 0;
     compact_surface_list(g);
-    CHECK(a.end == 2 && s.displaced[1].x == 234 && !s.displaced[2].x);
+    CHECK(a.end == 2 && a.x[1] == 234 && a.y[1] == 26);
     remove_surface_ant(g, 0);
-    CHECK(a.end == 1 && s.displaced[0].x == 234 && !s.displaced[1].x);
+    CHECK(a.end == 1 && a.x[0] == 234 && a.y[0] == 26);
     g.sim.seed(12345);
     do_ant_sim_a(g);
     CHECK(a.x[0] == 234 && a.y[0] == 25 && a.type[0] == 16);
     CHECK(g.red.nest.life[42][25] == 16 && s.life[3][26] == 17);
     move_surface_slot(s, 0, 235, 25);
-    CHECK(s.displaced[0].x == 235);
+    CHECK(a.x[0] == 235);
     move_surface_slot(s, 0, 256, 25);
-    CHECK(!a.x[0] && !s.displaced[0].x);
+    CHECK(!a.x[0] && a.y[0] == 25);
     CHECK(&surface_map_byte(g, 256, 27) == &g.black.nest.exits[0][27]);
     CHECK(&surface_life_byte(g, 256, 256) == &a.x[256]);
     CHECK(&surface_life_byte(g, 22, 226) == &s.life[25][34]);
     CHECK(&surface_map_byte(g, 127, 64) == &g.black.nest.terrain[0][0]);
     make_queen(g, Side::red, 79, 41, 2);
-    CHECK(a.y[0] == 226 && s.displaced[0].y == 226 && !s.displaced[0].x);
+    CHECK(a.y[0] == 226 && !a.x[0]);
     set_ant_index(g, 1, 0, 10, 10, 17, 2, 0);
-    CHECK(!s.displaced[0].y);
+    CHECK(a.y[0] == 10);
     make_queen(g, Side::red, 64, 0, 2);
-    CHECK(s.displaced[0].x == 226);
+    CHECK(a.x[0] == 226);
     start_fight_a(g, 0, 226, 10, 227, 10);
-    CHECK(!a.type[0] && !s.displaced[0].x && !g.red.nest.life[34][10]);
+    CHECK(!a.type[0] && !g.red.nest.life[34][10]);
 }
 
 // world-model/queen_live.py. Access only executed branches. Gaps and
@@ -236,15 +239,9 @@ static void scent_windows() {
     excluded([&] { dec_trail(g, 162, 36, 1); });
     excluded([&] { dec_trail(g, 162, 63, 1); });
     excluded([&] { dec_trail(g, 226, 15, 1); });
-    auto& data = g.trail_neighbours.emplace();
-    jam_scent(g, Scent::red_trail, 128, 0, 33);
-    jam_scent(g, Scent::red_trail, 144, 0, 34);
-    CHECK(data.header[0] == 33 && data.shortage_format[0] == 34 && !data.changed);
-    data.descriptors[999] = 69;
-    jam_scent(g, Scent::red_trail, 226, 15, 50);
-    CHECK(!data.changed);
-    dec_trail(g, 226, 15, 1);
-    CHECK(data.descriptors[999] == 68 && data.changed);
+    excluded([&] { jam_scent(g, Scent::red_trail, 128, 0, 33); });
+    excluded([&] { jam_scent(g, Scent::red_trail, 144, 0, 34); });
+    excluded([&] { jam_scent(g, Scent::red_trail, 226, 15, 50); });
 }
 
 int main() {

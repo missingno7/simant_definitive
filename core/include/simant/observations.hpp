@@ -2,12 +2,10 @@
 
 #include "simant/controls.hpp"
 #include "simant/lessons.hpp"
-#include "simant/text.hpp"
 #include "simant/world.hpp"
 
 namespace simant {
 
-Array<i32, 3> control_labels(const Simulation&, AllocationKind);
 struct Score {
     // Percentages in CalcScore order. Mean black health, black food share,
     // brood survival, black share of losses, black share of new colonies,
@@ -18,38 +16,7 @@ struct Score {
 };
 Score score_dialog(const Simulation&);
 
-struct HistorySamples {
-    i16 label, peak;
-    Array<i16, 64> values;
-};
-HistorySamples history_samples(const Simulation&, i16 series);
-
-// Frontend observations. These queries are independent of command dispatch,
-// tick advancement, audio requests and both random streams.
-struct GameProgress {
-    i16 mode; // game_type
-    Text name;
-    u32 elapsed_steps;
-    i16 speed;
-    bool paused, dirty, over, black_won;
-    // Last census and growth check. Only the simulation declares the result.
-    bool black_queen, red_queen, transfer_suppression;
-    i16 black_colonies, red_colonies, house_colonies, eviction_threshold;
-    bool evicted, black_has_queen_brood_or_reproductives;
-};
-GameProgress progress(const Simulation&);
-
-struct PlayerState {
-    enum class Control { ant, spider, experimental } control;
-    i16 plane, x, y, health, warning, starvation_countdown;
-    bool hungry, moving, dropping_alarm, nest_started;
-    i16 goal_plane, goal_x, goal_y;
-    scene::Actor body;
-    i16 followers{}; // live black recruits in all three planes
-    i16 counted_followers{}; // last TallyModePop, used by lessons
-    i16 critical_warning{}; // Feedback checks health strictly below this or warning
-};
-PlayerState player_status(const Simulation&);
+i16 live_followers(const Simulation&);
 
 struct ColonyStatus {
     Side side;
@@ -61,42 +28,11 @@ struct ColonyStatus {
 };
 ColonyStatus colony_status(const Simulation&, Side);
 
-struct AllocationStatus {
-    bool automatic, percent;
-    i16 preset;
-    Array<u16, 3> shares; // behavior or caste order
-    Array<i32, 3> displayed;
-};
-AllocationStatus allocation(const Simulation&, AllocationKind);
-
 struct AllocationDetails {
     Array<i16, 3> counts; // last black census, in share order
     Array<Array<u16, 3>, 3> presets; // values the three preset commands will select
 };
 AllocationDetails allocation_details(const Simulation&, AllocationKind);
-
-enum class Series { black_population, red_population, black_food, red_food,
-                    black_health, red_health, surface_food, black_eaten, black_expired, black_killed };
-enum class Unit { ants, food, percent };
-struct HistorySeries {
-    Series series;
-    Text label;
-    Unit unit;
-    i16 count; // last count entries are valid, newest at the end
-    Array<i16, 64> samples;
-    bool shown;
-};
-HistorySeries history_series(const Simulation&, Series);
-// Compare consecutive passes to date new readings, including after the
-// history fills. The token can repeat and is local to the current patch.
-i16 history_revision(const Simulation&);
-struct Standing {
-    Score score;
-    Text rating;
-    bool show_score;
-    i32 stored_score;
-};
-Standing standing(const Simulation&);
 
 enum class PatchFeature { yard, kitchen, sink, tiles, carpet, floor };
 struct PatchStatus {
@@ -124,30 +60,6 @@ struct Cell {
     std::optional<Passage> passage{}; // on surface entrances and nest exits
 };
 Cell cell_state(const Simulation&, i16 plane, i16 x, i16 y);
-
-struct ToolStatus {
-    bool experimental, exchanging, targeting;
-    i16 tool;
-    Array<i8, 8> subtypes;
-    Point last_cell;
-    bool automatic_queen_release;
-};
-ToolStatus tools(const Simulation&);
-
-struct ArticleTarget {
-    enum class Kind { back, article, definition } kind;
-    i16 id;
-    std::string label;
-    std::optional<Text> definition{};
-};
-struct ArticleText {
-    Text title;
-    std::vector<Text> paragraphs;
-    std::vector<ContentRef> illustrations;
-    std::vector<ArticleTarget> links;
-};
-std::optional<i16> glossary_id(std::string word);
-ArticleText information_card(const Simulation&, i16 id);
 
 enum class CellVerb { pick_up, drop, eat, dig, attack, request_food };
 std::optional<CellVerb> interaction_at(const Simulation&, i16 plane, i16 x, i16 y);

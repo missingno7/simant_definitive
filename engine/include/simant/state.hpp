@@ -112,8 +112,9 @@ struct Ratios {
     bool automatic;
     int preset;
     // Forage/dig/nurse or reproductive/worker/soldier, as in SetBehavior and SetCaste.
-    std::array<int, 3> shares, counts;
-    std::array<std::array<int, 3>, 3> presets;
+    std::array<std::uint16_t, 3> shares;
+    std::array<int, 3> counts;
+    std::array<std::array<std::uint16_t, 3>, 3> presets;
 };
 struct Settings {
     Ratios behavior, caste;

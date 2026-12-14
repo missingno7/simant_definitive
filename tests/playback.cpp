@@ -99,10 +99,10 @@ int main() try {
     CHECK(v[0].playing && v[1].playing);
     for (int i = 0; i < 16; ++i) p.advance();
     CHECK(!v[0].playing && !v[1].playing);
-    toggle_option(g, option::music);
+    set_music(g, 0);
     flush();
     CHECK(p.done() && !g.controls.music);
-    toggle_option(g, option::music);
+    set_music(g, 1);
     flush();
     CHECK(p.done() && g.controls.music);
 

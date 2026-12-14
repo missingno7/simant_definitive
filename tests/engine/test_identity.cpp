@@ -1,4 +1,5 @@
-#include "access.hpp"
+#include "simant/engine.hpp"
+#include "simant/step.hpp"
 #include <algorithm>
 #include "check.hpp"
 #include "roster.hpp"
@@ -442,7 +443,7 @@ void visitors() {
 // A native checkpoint copy keeps IDs. Unpaired LoadGame cannot recover them.
 void regeneration() {
     Engine engine(GameType::full, {123, 12345, 424242}, {});
-    auto& g = EngineTestAccess::state(engine);
+    auto& g = engine.fixture_state();
     auto snapshot = engine.individuals();
     const auto before = engine.state_hash();
     auto checkpoint = engine;
