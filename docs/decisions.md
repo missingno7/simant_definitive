@@ -584,6 +584,27 @@ reference only.
 * The objective is a coherent, complete and playable native SimAnt. Individual aspects
   are modernised afterwards, deliberately, from actual play.
 
+### D29: judgement per element (owner, 2026-12-14, refines the clarification above)
+
+Neither edition is followed blindly. The DOS edition is largely a port of the Macintosh
+design; the Windows edition adapted parts of it to Windows. For each feature, look at
+how both editions did it and why, and choose what makes most sense for Definitive,
+weighing fidelity to the game, usability, visual coherence and what feels natural on a
+modern computer:
+
+* preserve the original approach where it works well;
+* take the better solution where one edition has it; combine both where they
+  complement each other naturally;
+* improve what was clearly shaped by historical technical limits;
+* the test is what the original developers would have done with today's technology,
+  keeping the game's identity and interaction philosophy.
+
+The result must be coherent and recognisably SimAnt, not an arbitrary mixture. The
+Windows edition's organisation with DOS artwork remains the starting point. The
+supervisor decides individual elements without asking, and records each choice that
+departs from both editions, or picks one over the other for a reason, in
+`docs/windows-interface.md`.
+
 ## Owner decisions
 
 D1 (language), D6 (presentation), D7 (logical view), D8 (desktop first, chatter default), D9 (one sound-independent timeline), D10 (audio boundary) and D11 to D22 (engine-first direction, engine contract, causal verification, layer closure and source-driven method, 2026-12-13) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
