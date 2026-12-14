@@ -19,7 +19,7 @@ env = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy",
 def replay(width, height, scale):
     name = f"{width}x{height}"
     script = out / f"{name}.txt"
-    commands = [f"display {width} {height} {scale} en", "click quick", "key Ctrl+Y"]
+    commands = [f"display {width} {height} {scale} en", "click quick", "key Ctrl+Y", "click max1"]
     save = "PROPERTY" + uuid.uuid4().hex[:8].upper()
     path = exe.parent / "Saves" / (save + ".ant")
     if path.exists():
@@ -42,7 +42,7 @@ def replay(width, height, scale):
         if width == 1280 or step in (196, 202):
             shot(str(step))
     views("")
-    commands += ["key Ctrl+S", *typed, "click accept", "key Ctrl+Y"]
+    commands += ["key Ctrl+S", *typed, "click accept", "click ok", "key Ctrl+Y"]
     for step in range(207, 210):
         commands.append("step 1")
         if width == 1280:
@@ -51,7 +51,7 @@ def replay(width, height, scale):
     shot("run")
     commands += ["key Ctrl+L", "click no", *typed, "click accept"]
     views("restored-")
-    commands += ["key Ctrl+Y", "step 168"]
+    commands += ["key Shift+0", "key Ctrl+Y", "step 168"]
     shot("mowing")
     commands += ["step 27"]
     shot("return")

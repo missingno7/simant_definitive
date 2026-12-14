@@ -28,6 +28,9 @@ enum class LoadError {
 class Engine {
   public:
     Engine(GameType, EngineSeeds, const SineTable&);
+    // The populated Full Game exercise is separate from the guided lessons.
+    static Engine practice_colonies(std::uint32_t generation, std::uint32_t reseed_tick,
+                                    const SineTable&);
     ~Engine();
     Engine(const Engine&);
     Engine& operator=(const Engine&);

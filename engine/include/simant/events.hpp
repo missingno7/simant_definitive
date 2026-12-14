@@ -147,7 +147,11 @@ struct QueenChatter {
     bool operator==(const QueenChatter&) const = default;
 };
 struct LaserHit {
+    int x_sixteenths, y_sixteenths; // Spider position at the instant of firing.
     bool operator==(const LaserHit&) const = default;
+};
+struct SpiderMealCycle {
+    bool operator==(const SpiderMealCycle&) const = default;
 };
 struct DigRefused {
     bool filling;
@@ -180,7 +184,7 @@ struct Result {
 
 using EventData = std::variant<Prompt, ColonyAttack, Alarm, Meal, Death, Predator, Notice,
     Picture, BirthSong, BroodDevelopment, Birth, Fight, LessonGiven, Advice, HumanMessage, DoorMovement,
-    Resting, EggChatter, QueenChatter, LaserHit, DigRefused, PatchLost, Transferred, Payoff, Result, OrderEnded>;
+    Resting, EggChatter, QueenChatter, LaserHit, DigRefused, PatchLost, Transferred, Payoff, Result, OrderEnded, SpiderMealCycle>;
 
 struct Event {
     std::uint32_t step;

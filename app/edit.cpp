@@ -1,107 +1,123 @@
 #include "game.hpp"
+#include <cmath>
 
 namespace frontend {
-void Game::scroll(int axis, int pos) {
-  auto a = world.area;
-  int d = px(15);
-  Rect b = axis ? Rect{a.x + a.w, a.y, d, a.h} : Rect{a.x, a.y + a.h, a.w, d};
-  int span = axis ? a.h : a.w;
-  double length =
-      (axis || world.plane != Plane::surface ? 1024 : 2048) * world.scale;
-  if (pos) {
-    double offset = (pos - (axis ? b.y : b.x)) * length / span - span / 2.;
-    tracking = false;
-    world.pan(axis ? 0 : offset - world.left, axis ? offset - world.top : 0);
-    return;
-  }
-  scrolls[axis] = b;
-  fillBox(b, silver);
-  if (length <= span)
-    return;
-  Rect thumb = inset(b, px(4));
-  int start = int((axis ? world.top : world.left) * span / length);
-  int len = std::max(px(9), int(span * span / length));
-  if (axis) {
-    thumb.y = b.y + start;
-    thumb.h = len;
-  } else {
-    thumb.x = b.x + start;
-    thumb.w = len;
-  }
-  fillBox(thumb, contains(b, pointer) ? pen : shade);
+void Game::resetEdit() {
+  mapFocus.reset();
+  miniPress = miniDrag = mapDrag = toolPress = false;
+  flyout = editScent = -1;
+  std::fill_n(variantsByTool, 7, 0);
+  scenes.clear();
+  stagedMotion = false;
+  world.laser.reset();
+  world.pose.reset();
+  world.resetViews();
+  trailMap.clear();
 }
+
+// DoAntMoveY: when an advance covers several steps, keep the last
+// reported heading and load at each intermediate player position.
+// Relocations and changes of plane cut directly to the new observation.
+void Game::editTransitions(const std::vector<Transition> &changes) {
+  if (stagedMotion && !changes.empty()) {
+    stagedMotion = false;
+    scenes.clear();
+    world.pose.reset();
+  }
+  if (!actor || spider() || !scenes.empty())
+    return;
+  std::vector<const Transition *> poses;
+  for (auto &t : changes) {
+    if (t.subject != actor->id)
+      continue;
+    if (t.change == Change::relocated || t.change == Change::changed_plane ||
+        t.change == Change::took_control)
+      poses.clear();
+    if (t.change != Change::moved && t.change != Change::turned &&
+        t.change != Change::changed_form)
+      continue;
+    if (!poses.empty() && poses.back()->step == t.step)
+      poses.back() = &t;
+    else
+      poses.push_back(&t);
+  }
+  constexpr int intervals[] = {21, Engine::normal, 4, 1};
+  for (size_t i = 1; i < poses.size(); ++i) {
+    auto &t = *poses[i - 1];
+    if (t.to.plane != actor->cell.plane || !t.direction)
+      continue;
+    Occupant a{t.subject,   t.colony.value(), t.caste,
+               t.load,      Segment::whole,   t.activity,
+               t.direction, t.brood_phase,    true};
+    scenes.push_back({{t.to, a}, (intervals[speed] * 55 + 2) / 3});
+  }
+  if (!scenes.empty()) {
+    stagedMotion = true;
+    world.pose = scenes.front().pose;
+  }
+}
+
+void Game::editTime(int ms) {
+  if (pressed && !stroke.empty() && tool >= 5 && over(origin) == over(pointer))
+    extendStroke({Action::hover, pointer}, pick(pointer));
+  if (pressed && first && !drag && !mapDrag && !held && !human() &&
+      !doublePress && !shift && state.player.selection == Selection::none &&
+      now - downAt >= 6 * 55 &&
+      (playerAt(*first) || game.inspect(*first)->occupant)) {
+    held = true;
+    open(*first);
+  }
+  if (stagedMotion && !world.snapshot)
+    return;
+  while (!scenes.empty() && ms >= scenes.front().duration) {
+    ms -= scenes.front().duration;
+    scenes.pop_front();
+    world.pose.reset();
+    if (!scenes.empty())
+      world.pose = scenes.front().pose;
+    world.invalidate();
+  }
+  if (!scenes.empty())
+    scenes.front().duration -= ms;
+  else
+    stagedMotion = false;
+}
+
+// DoLaserFire draws two lines displaced by (1, 1) and a 3x3 hit
+// on each native raster before display scaling.
+void Camera::Laser::draw(render::Canvas canvas, bool map) const {
+  int x = from.x_sixteenths, y = from.y_sixteenths;
+  int tx = to.x * 16 + 7, ty = to.y * 16 + 7;
+  if (map) {
+    x = x / 16 * 4;
+    y = y / 16 * 4;
+    tx = to.x * 4;
+    ty = to.y * 4;
+  }
+  canvas.line(x, y, tx, ty, ink);
+  canvas.line(x + 1, y + 1, tx + 1, ty + 1, ink);
+  canvas.fill(tx, ty, 3, 3, map ? mapHit : editHit);
+}
+
 void Game::local() {
+  if (yard && world.plane != Plane::surface)
+    world.switchPlane(Plane::surface);
+  world.setLayer(editScent >= 0 ? editScent : scent == 6 ? 0 : scent);
   world.draw(ui, game, cursor);
   auto a = world.area;
   check(SDL_SetRenderClipRect(r, &a));
-  int z = world.zoom;
-  if (world.plane == Plane::surface) {
-    for (auto &c : snapshot->cells) {
-      Point p = world.project(c.at);
-      if (!contains(inset(a, -16 * z), p))
-        continue;
-      if (scent > 0 && c.scent) {
-        auto s = *c.scent;
-        int val[] = {0,
-                     s.alarm,
-                     s.black_home,
-                     s.black_trail,
-                     s.red_home,
-                     s.red_trail,
-                     tracks.contains({c.at.x, c.at.y}) ? 180 : 0};
-        int v = val[scent];
-        if (v) {
-          Ink color = scent == 1   ? gold
-                      : scent < 4  ? sky
-                      : scent == 6 ? white
-                                   : scarlet;
-          int radius = z * (1 + v / 48);
-          fillBox({p.x - 8 * z, p.y - 8 * z, 16 * z, 16 * z}, color, 0,
-                  35 + v / 3);
-          if (!c.occupant && !c.food)
-            fillBox({p.x - radius, p.y - radius, radius * 2, radius * 2}, color,
-                    0, 160);
-        }
-      }
-    }
-    auto &env = state.environment;
-    if (env.foot) {
-      auto f = *env.foot;
-      auto p = world.project({Plane::surface, f.left, f.top});
-      Rect b{p.x - 8 * z, p.y - 8 * z, f.width * 16 * z, f.height * 16 * z};
-      pic(f.width > f.height ? 1201 : 1200, b);
-      if (env.mower) {
-        auto m = world.project(*env.mower);
-        pic(1210, {m.x - 98 * z, m.y - 103 * z, 196 * z, 206 * z}, 2 * z);
-      }
-    }
-    if (env.raining)
-      for (int i = 0; i < 120; ++i) {
-        int x = a.x + i * 1574 % a.w,
-            y = a.y + (i * 239 + now % 30000 * 2 * u) % a.h;
-        fillBox({x, y, 2 * u, px(14)}, sky, 0, 176);
-      }
-  }
-  for (auto &at : stroke) {
-    auto p = world.project(at);
-    fillBox({p.x - 8 * z, p.y - 8 * z, z * 16, z * 16}, sky, 0, 103);
-  }
-  if (feedback && landing.plane == world.plane) {
-    Point p = world.project(landing);
-    int m = px(6 + feedback / 21);
-    fillBox({p.x - m, p.y - m, 2 * m, 2 * m}, white, 2 * u,
-            feedback * 255 / 450);
-  }
-
-  balloon(a, z);
-  if (human() && contains(a, pointer) && layer == Layer::none)
-    pic(5100 + tool, {pointer.x + px(8), pointer.y + px(8), 16 * u, 16 * u}, u);
+  // DoWater stamps the raindrops into terrain. DrawMapFoot is confined
+  // to Map. Neither uses a second stretched bitmap over the Edit tiles.
+  if (!world.layer)
+    balloon(a, world.zoom);
   check(SDL_SetRenderClipRect(r, nullptr));
 }
+
 void Game::focusPlayer() {
   if (actor) {
-    tracking = true;
     cursor.reset();
+    if (actor->cell.plane != world.plane)
+      scent = 0;
     world.show(actor->cell, true);
     edgePan = false;
     teach(LessonGoal::center_player);
@@ -113,28 +129,122 @@ void Game::view(Plane plane) {
   cursor.reset();
   tracking = false;
   scent = 0;
+  editScent = -1;
   mapScale = mapGoal = 1;
   mapX = mapY = 0;
+  if (plane != world.plane)
+    world.switchPlane(plane);
   if (plane == Plane::surface)
     teach(LessonGoal::view_surface);
-  if (actor && actor->cell.plane == plane) {
-    focusPlayer();
+}
+
+// YellowBirth, AnimYellowFight, AnimYellowInsane. Work only on pose
+// copies. TickCount advances every 55 ms, MacTickCount = 3 * TickCount.
+// Local choices never consume a simulation draw (D12).
+void Game::editEvent(const Event &e, const std::optional<Individual> &old) {
+  if (auto alarm = std::get_if<Alarm>(&e.data))
+    editScent = alarm->depositing ? 1 : 0;
+  if (std::holds_alternative<Transferred>(e.data)) {
+    resetEdit();
     return;
   }
-  Location at{plane, plane == Plane::surface ? 64 : 32,
-              plane == Plane::surface ? 32 : 8};
-  Side side = plane == Plane::red_nest || (plane == Plane::surface &&
-                                           world.plane == Plane::red_nest)
-                  ? Side::red
-                  : Side::black;
-  auto cells = game.plane(plane).value();
-  for (auto &c : cells.cells)
-    if ((plane == Plane::surface && c.entrance && c.entrance->colony == side) ||
-        (plane != Plane::surface && c.occupant &&
-         c.occupant->caste == Caste::queen)) {
-      at = c.at;
-      break;
+  if (auto hit = std::get_if<LaserHit>(&e.data)) {
+    world.laser = Camera::Laser{*hit, e.place, art.colour(3), art.colour(2),
+                                art.colour(1)};
+    return;
+  }
+  auto add = [&](Camera::Pose pose, int duration) {
+    if (stagedMotion) {
+      scenes.clear();
+      stagedMotion = false;
     }
-  world.show(at);
+    if (scenes.empty()) {
+      world.pose = pose;
+      world.invalidate();
+    }
+    scenes.push_back({pose, duration});
+  };
+  Camera::Pose pose{e.place, {}};
+  auto &body = pose.body;
+  body.controlled = true;
+  body.colony = Side::black;
+  if (auto phase = std::get_if<BroodDevelopment>(&e.data)) {
+    body.caste = Caste::brood;
+    if (phase->phase == 2) {
+      body.brood_phase = 1;
+      add(pose, 15 * 55);
+    }
+    body.brood_phase = phase->phase;
+    add(pose, 4 * 55);
+    return;
+  }
+  auto fight = std::get_if<Fight>(&e.data);
+  auto death = std::get_if<Death>(&e.data);
+  if ((!fight || !fight->opponent) && !death)
+    return;
+  if (!old || old->kind != Species::ant)
+    return;
+  auto cause = death ? death->cause : DeathCause::combat;
+  bool insane = cause >= DeathCause::drowning && cause <= DeathCause::spray;
+  bool shock = cause == DeathCause::electrocution;
+  if (death && !insane && !shock && cause != DeathCause::antlion &&
+      cause != DeathCause::spider)
+    return;
+  bool front = children[0].open;
+  for (auto i = stack.rbegin(); i != stack.rend() && *i != 0; ++i)
+    if (children[*i].open)
+      front = false;
+  int count = fight                             ? 6
+              : shock                           ? 32
+              : !front                          ? 8
+              : !insane && state.settings.music ? 64
+                                                : 32;
+  body.caste = fight ? Caste::fight : old->caste;
+  body.load = fight ? Load::none : old->load;
+  auto ground = game.inspect(e.place).value().terrain_art;
+  for (int i = 0; i < count; ++i) {
+    if (cause == DeathCause::antlion)
+      pose.ground = i == 0 ? 0x3b : 0x3c + (1 - (i & 1));
+    if (shock)
+      pose.ground = ground - (SDL_rand(2) ? 3 : 0);
+    int direction = -1;
+    if (insane) {
+      // GetBestDir: try a nearby point, then return to the origin.
+      auto goal = e.place;
+      if (pose.at == goal && i + 1 != count) {
+        goal.x += SDL_rand(7) - 3;
+        goal.y += SDL_rand(7) - 3;
+      }
+      auto distance = [&](Location p) {
+        int x = goal.x - p.x, y = goal.y - p.y;
+        return x * x + y * y;
+      };
+      int threshold = distance(pose.at), fallback = -1;
+      constexpr int dx[] = {0, 1, 1, 1, 0, -1, -1, -1};
+      constexpr int dy[] = {-1, -1, 0, 1, 1, 1, 0, -1};
+      for (int j = 0; j < 8; ++j) {
+        Location n{e.place.plane, pose.at.x + dx[j], pose.at.y + dy[j]};
+        auto c = game.inspect(n);
+        if (!c || c->obstacle || c->pebble || distance(n) >= threshold)
+          continue;
+        threshold = distance(n);
+        bool clear = n.plane == Plane::surface
+                         ? c->terrain_art < 16
+                         : ((c->terrain_art + 0x70) & 255) < 8;
+        if (clear && !c->occupant)
+          direction = j;
+        else
+          fallback = j;
+      }
+      if (direction < 0)
+        direction = fallback;
+      if (direction >= 0) {
+        pose.at.x += dx[direction];
+        pose.at.y += dy[direction];
+      }
+    }
+    body.heading = Heading(direction >= 0 ? direction : SDL_rand(8));
+    add(pose, (insane ? 2 : 3) * 55);
+  }
 }
 } // namespace frontend

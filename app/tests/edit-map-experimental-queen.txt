@@ -1,0 +1,17 @@
+display 1280 720 100 en
+# Slide to Dig Hole, descend, then start the first brood.
+click full
+press 424 455
+wait 330
+hover 463 475
+release 463 475
+step 2
+aim 34 5
+key G
+step 8
+expect 10 blackNest 34 5 empty 0
+key F
+wait 825
+wait 1320
+expect 10 blackNest 34 3 empty 0
+report

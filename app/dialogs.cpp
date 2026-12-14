@@ -1,6 +1,301 @@
 #include "game.hpp"
+#include "../resources/src/reader.hpp"
+#include <sstream>
 
 namespace frontend {
+namespace {
+// TickCount = GetTickCount()/55. MacTickCount = 3*TickCount.
+// DialogWaitInit multiplies its argument by 18, unlike myDelay.
+constexpr int tick = 55;
+constexpr int waitMs(int seconds) { return seconds * 18 * tick; }
+constexpr int delayMs(int mac) { return mac / 3 * tick; }
+constexpr int animationMs(int mac) { return (mac + 2) / 3 * tick; }
+}
+
+// ShowIntro, CustomerIDDialog and DecodeString. Read the installed data
+// segment as bytes only. Never persist the registration or log its contents.
+void Game::registration(const std::filesystem::path &path) {
+  namespace res = resources::detail;
+  auto file = path / "SIMANTW.EXE";
+  auto bytes = res::load(file);
+  res::Reader exe{bytes, file};
+  const auto header = exe.from(exe.from(60).le32());
+  header.from(0).tag("NE");
+  auto alignment = header.from(50).le();
+  header.require(alignment <= 16, "NE segment alignment");
+  auto segment = header.from(header.from(34).le() + 7 * 8);
+  size_t offset = size_t(segment.le()) << alignment;
+  auto name = exe.from(offset).part(segment.le()).from(0x8b3e).take(46);
+  String customer, number(8, '\0');
+  for (auto v : name) {
+    if (!v)
+      break;
+    customer += char((v << 4) | (v >> 4));
+  }
+  for (int i = 0; i < 256; ++i) {
+    auto &c = number[size_t(i % 8)];
+    c = char((c + Sint8(name[size_t(i % 30)]) + i) % 10 + '0');
+  }
+  dialogText[0] = {"", customer, " ", "", number, " "};
+}
+
+void Game::intro() {
+  auto &lines = dialogText.at(0);
+  lines[0] = dialogText.at(131).at(0);
+  lines[3] = dialogText.at(132).at(0);
+  dialogs.push_back({Dialog::intro});
+  dialogs.push_back({Dialog::picture});
+  nextDialog();
+}
+
+// Keep the engine's ordering, including pictures ahead of a decision.
+// A mandatory Picture is never filtered a second time by the Events switch.
+void Game::queueDialog(const EventData &e) {
+  if (auto l = std::get_if<LessonGiven>(&e)) {
+    lessonOrigin = scrollPosition();
+    dialogs.push_back({Dialog::picture, int(l->illustration), int(l->text)});
+  } else if (auto p = std::get_if<Picture>(&e)) {
+    if (p->mandatory || state.settings.pictures)
+      dialogs.push_back({Dialog::picture, int(p->illustration), int(p->text)});
+  } else if (std::holds_alternative<Payoff>(e)) {
+    dialogs.push_back({Dialog::payoff, 16200});
+  } else if (state.settings.pictures) {
+    if (auto predator = std::get_if<Predator>(&e)) {
+      if (predator->cause == DeathCause::spider)
+        dialogs.push_back({Dialog::spiderBite, 12000});
+      else
+        dialogs.push_back({Dialog::lion, 9200});
+    } else if (auto n = std::get_if<Notice>(&e))
+      dialogs.push_back({Dialog::yellow, int(n->picture), 23 + int(n->message)});
+    else if (std::holds_alternative<Meal>(e))
+      dialogs.push_back({Dialog::yellow, 9110});
+  }
+}
+
+void Game::nextDialog() {
+  dialogMs = frameIndex = 0;
+  tailAt = -1;
+  moving = -1;
+  first.reset();
+  if (dialogs.empty() && state.decision) {
+    switch (state.decision->kind) {
+    case Decision::Kind::relocation:
+      close();
+      yard = true;
+      mode = 2;
+      propertyView.step.reset();
+      propertyView.preview.reset();
+      propertyView.prompt.clear();
+      place = false;
+      chosen = state.patch;
+      raise(1);
+      return;
+    case Decision::Kind::result:
+      show(Layer::finish);
+      return;
+    case Decision::Kind::payoff:
+      dialogs.push_back({Dialog::payoff, 16200});
+      break;
+    }
+  }
+  if (dialogs.empty()) {
+    close();
+    return;
+  }
+  show(Layer::sequence);
+  auto d = dialogs.front();
+  switch (d.type) {
+  case Dialog::intro:
+  case Dialog::spiderBite:
+  case Dialog::lion:
+  case Dialog::yellow:
+    break;
+  case Dialog::payoff:
+    yard = true;
+    mode = 0;
+    raise(1);
+    break;
+  case Dialog::picture: break;
+  }
+}
+
+void Game::dismissDialog() {
+  auto d = dialogs.front();
+  dialogs.pop_front();
+  if (d.type == Dialog::picture)
+    sound.pictureDone();
+  if (d.type == Dialog::spiderBite) {
+    dialogs.push_front({Dialog::picture, 12000, 10047 + SDL_rand(2)});
+    dialogMs = 0;
+    ui.down.clear();
+    return;
+  }
+  if (d.type == Dialog::payoff && state.decision &&
+      state.decision->kind == Decision::Kind::payoff) {
+    close();
+    apply(Acknowledge{state.decision->id});
+  } else
+    nextDialog();
+}
+
+void Game::tickDialog(int ms) {
+  if (layer == Layer::about) {
+    dialogMs += ms;
+    return;
+  }
+  if (layer != Layer::sequence)
+    return;
+  auto d = dialogs.front();
+  dialogMs += ms;
+  switch (d.type) {
+  case Dialog::intro:
+    if (dialogMs >= waitMs(40))
+      dismissDialog();
+    break;
+  case Dialog::picture:
+    if (dialogMs >= waitMs(15))
+      dismissDialog();
+    break;
+  case Dialog::spiderBite:
+    frameIndex = std::min(dialogMs, waitMs(8)) / animationMs(8);
+    if (dialogMs >= waitMs(8))
+      dismissDialog();
+    break;
+  case Dialog::lion:
+    frameIndex = std::min(dialogMs, animationMs(300) - 1) / animationMs(30);
+    if (dialogMs >= animationMs(300))
+      dismissDialog();
+    break;
+  case Dialog::yellow: {
+    if (d.art == 9110 && !frameIndex && dialogMs >= delayMs(45)) {
+      frameIndex = 1;
+    }
+    if (dialogMs >= delayMs(d.art == 9110 ? 90 : 300) + waitMs(3))
+      dismissDialog();
+    break;
+  }
+  case Dialog::payoff: {
+    int t = dialogMs - delayMs(150);
+    if (t < 0)
+      break;
+    if (tailAt < 0 && t >= waitMs(10))
+      tailAt = waitMs(10);
+    int elapsed = tailAt >= 0 ? tailAt : t;
+    if (elapsed >= animationMs(30))
+      frameIndex = 1 + (elapsed - animationMs(30)) / animationMs(8);
+    if (tailAt >= 0 && t >= tailAt + delayMs(300))
+      dismissDialog();
+    break;
+  }
+  }
+}
+
+void Game::notices() {
+  auto d = dialogs.front();
+  auto centered = [&](int w, int h) {
+    return Rect{(W - w) / 2, (H + menuH - h) / 2, w, h};
+  };
+  if (d.type == Dialog::intro) {
+    int z = std::min({u, W / 512, (H - menuH) / 372});
+    overlay = centered(512 * z, 372 * z);
+    pic(2000, sub(overlay, 0, 0, 512, 172, z), z);
+    pic(2001, sub(overlay, 0, 172, 512, 200, z), z);
+  } else if (d.type == Dialog::payoff && dialogMs < delayMs(150)) {
+    overlay = {0, 0, W, H};
+  } else if (d.type != Dialog::picture || d.art == 12000) {
+    auto &im = image(d.art);
+    auto b = overlay = centered(im.width * u, im.height * u);
+    box(inset(b, -2 * u), silver);
+    pic(d.art, b, u);
+    auto draw = [&](int id, int x, int y) {
+      auto &frame = image(id);
+      pic(id, sub(b, x, y, frame.width, frame.height, u), u);
+    };
+    if (d.art == 12000 && (frameIndex || d.type == Dialog::picture)) {
+      constexpr int frames[] = {12001, 12002, 12003, 12002};
+      draw(frames[frameIndex % 4], 46, 77);
+    }
+    if (d.type == Dialog::lion && frameIndex) {
+      draw(9201, 38, 39);
+      if (frameIndex > 1)
+        draw(9202 + frameIndex % 2, 38, 52);
+    }
+    if (d.art == 9110 && frameIndex)
+      draw(9111, 72, 62);
+    if (d.art == 9101)
+      text(sub(b, 0, -1, im.width, 16, u), dialogText.at(1010).at(size_t(d.list)), 15);
+    if (d.type == Dialog::payoff && frameIndex)
+      for (Point p : {Point{72,74}, {87,66}, {175,64}, {191,66}, {159,122}, {179,124}})
+        draw(16210 + frameIndex % 3, p.x, p.y);
+  }
+  if (d.type == Dialog::picture) {
+    const auto &lines = dialogText.at(d.list);
+    int line = ui.fonts.measure("Ag", px(16), false).y;
+    int w = 50 * u, h = int(lines.size()) * line + 8 * u;
+    int ih = 0;
+    if (d.art && d.art != 12000) {
+      ih = image(d.art).height * u;
+      w = std::max(w, image(d.art).width * u);
+      h += ih + 2 * u;
+    }
+    for (auto &s : lines)
+      w = std::max(w, width(s, 16));
+    auto b = overlay = centered(std::min(W, w + 8 * u), h);
+    box(b, white, true);
+    if (ih)
+      pic(d.art, {b.x, b.y + dpi, b.w, ih}, u);
+    int y = b.y + ih + 2 * u;
+    for (auto &s : lines) {
+      text({b.x + 4 * u, y, b.w - 8 * u, line}, s, 16);
+      y += line;
+    }
+  }
+  control(overlay, d.list >= 11000 ? "lesson" : "event", tr("dismiss"),
+          [this] { dialogInput({Action::activate}); });
+}
+
+void Game::credits() {
+  const auto &lines = dialogText.at(1700);
+  auto b = popup(320, 200, {(W - 320 * u) / 2, (H - 200 * u) / 2});
+  pic(3000, b, u);
+  auto area = sub(b, 33, 61, 254, 110, u);
+  int line = ui.fonts.measure("Ag", px(15), false).y;
+  int pixels = (int(lines.size()) * line + u - 1) / u;
+  int elapsed = dialogMs / tick % (90 + 54 + pixels);
+  if (elapsed < 90)
+    pic(3001, area, u);
+  else {
+    check(SDL_SetRenderClipRect(r, &area));
+    int y = area.y - std::max(0, elapsed - 90 - 54) * u;
+    for (auto &row : lines) {
+      if (y + line > area.y && y < area.y + area.h)
+        text({area.x, y, area.w, line}, row, 15);
+      y += line;
+    }
+    check(SDL_SetRenderClipRect(r, nullptr));
+  }
+  control(b, "dismiss", tr("dismiss"), [this] { close(); });
+}
+
+void Game::result() {
+  auto b = popup(320, 200, {(W - 320 * u) / 2, (H - 200 * u) / 2});
+  pic(16100, b, u);
+  auto stats = game.statistics();
+  text(sub(b, 49, 92, 221, 12, u), assets.lineAt(1001, int(state.type)), 18);
+  text(sub(b, 49, 104, 221, 14, u), to_string(stats.score), 20);
+  text(sub(b, 50, 154, 218, 16, u), assets.lineAt(1900, stats.rating_index), 21);
+  // WINGANT 4.5, a literal in the Windows template.
+  text(sub(b, 0, 188, 320, 12, u), dialogText.at(1010).at(14), 14);
+  control(b, "continue", tr("dismiss"), [this] { finishResult(); });
+}
+
+void Game::finishResult() {
+  auto decision = state.decision->id;
+  close();
+  apply(Acknowledge{decision});
+  started = dirty = chooserLoad = false;
+}
+
 void Game::title() {
   if (!started) {
     fillBox({0, 0, W, H}, 0xababab);
@@ -11,159 +306,216 @@ void Game::title() {
   auto b = popup(im.width, im.height,
                  {(W - im.width * u) / 2, (H + menuH - im.height * u) / 2});
   pic(2500, b, u);
-  const char *names[] = {"quick",  "full",     "experimental",
-                         "cancel", "tutorial", "load"};
-  GameType types[] = {GameType::quick, GameType::full, GameType::experimental,
-                      GameType::quick, GameType::tutorial};
-  for (int i = 0; i < 6; i++) {
-    String id = names[i];
-    if (i == 3) {
-      push(sub(b, 99, 231, 71, 21, u), id, tr(id), [this] {
-        if (started)
-          close();
-        else
-          quit = true;
-      });
-    } else
-      hotPicture(b, 2, 1, i + 2, id, tr(id), [this, i, type = types[i % 5]] {
-        if (i == 5)
-          files(false);
-        else
-          start(type);
-      });
-  }
+  auto choice = [&](int obj, String id, GameType type) {
+    hotPicture(b, 2, 1, obj, id, tr(id), [this, type] { start(type); });
+  };
+  choice(2, "quick", GameType::quick);
+  choice(3, "full", GameType::full);
+  choice(4, "experimental", GameType::experimental);
+  push(sub(b, 99, 231, 71, 21, u), "cancel", tr("cancel"), [this] {
+    if (started)
+      close();
+    else
+      quit = true;
+  });
+  choice(6, "tutorial", GameType::tutorial);
+  hotPicture(b, 2, 1, 7, "load", tr("load"), [this] {
+    chooserLoad = true;
+    afterFile = 0;
+    files(false);
+  });
 }
+
+void Game::messageBox(String caption, String body, std::function<void()> done) {
+  captureQuestion = false;
+  alertTitle = std::move(caption);
+  alertBody = std::move(body);
+  alertDone = std::move(done);
+  show(Layer::alert);
+}
+
 void Game::sheet() {
   ui.modal();
-  if (layer == Layer::scenario) {
-    title();
-    return;
-  }
-  if (layer == Layer::orders) {
-    menu();
-    return;
-  }
-  if (layer == Layer::toolsMenu || layer == Layer::options ||
-      layer == Layer::switchMode) {
-    palette();
-    return;
-  }
-  if (layer == Layer::assign) {
-    assignButton();
-    return;
-  }
-  if (layer == Layer::load || layer == Layer::save) {
-    fileDialog();
-    return;
-  }
-  int id = layer == Layer::about        ? 3000
-           : layer == Layer::status     ? 13000
-           : layer == Layer::population ? 14002
-                                        : 0;
-  if (id) {
+  switch (layer) {
+  case Layer::scenario: return title();
+  case Layer::orders: return menu();
+  case Layer::toolsMenu:
+  case Layer::options:
+  case Layer::switchMode: return palette();
+  case Layer::assign: return assignButton();
+  case Layer::load:
+  case Layer::save: return fileDialog();
+  case Layer::confirm:
+  case Layer::finished: return filePrompt();
+  case Layer::sequence: return notices();
+  case Layer::finish: return result();
+  case Layer::about: return credits();
+  case Layer::population:
+  case Layer::status: {
+    int id = layer == Layer::status ? 13000 : 14002;
     auto &im = image(id);
     auto b = popup(im.width, im.height,
                    {(W - im.width * u) / 2, (H - im.height * u) / 2});
     pic(id, b, u);
-    if (layer == Layer::about)
-      pic(3001, sub(b, 32, 58, 254, 112, u), u);
-    if (layer == Layer::status || layer == Layer::population)
-      statistics(b);
+    statistics(b);
+    if (layer == Layer::status)
+      text(sub(b, 10, 171, 295, 9, u), dialogText.at(1010).at(14), 13);
     control(b, "dismiss", tr("dismiss"), [this] { close(); });
     return;
   }
-  if (layer == Layer::finish &&
-      state.decision->kind != Decision::Kind::payoff) {
-    auto lines = wrap(ending, 320 * u, 14);
-    int h = 200 * u + int(lines.size()) * px(21) + cap + px(18);
-    auto b = overlay = Rect{(W - 320 * u) / 2, (H - h) / 2, 320 * u, h};
-    box(b, white);
-    pic(16100, sub(b, 0, 0, 320, 200, u), u);
-    auto stats = game.statistics();
-    text(sub(b, 49, 94, 222, 25, u), to_string(stats.score), 18);
-    text(sub(b, 49, 153, 222, 27, u), assets.lineAt(1900, stats.rating_index),
-         16);
-    int y = b.y + 200 * u;
-    for (auto &l : lines) {
-      text({b.x, y, b.w, px(21)}, l, 14);
-      y += px(21);
+  case Layer::help: {
+    int w = std::min(W - px(20), px(760)), h = H - px(72);
+    auto b = overlay = Rect{(W - w) / 2, (H - h) / 2, w, h};
+    box(b, white, true);
+    text({b.x, b.y, w, cap}, topics.at(size_t(topic)).title, 14);
+    return help();
+  }
+  case Layer::alert: {
+    int w = std::min(W - px(20), px(550));
+    std::vector<String> rows;
+    std::istringstream input(alertBody);
+    for (String line; std::getline(input, line);) {
+      auto parts = wrap(line, w - px(32), 14);
+      rows.insert(rows.end(), parts.begin(), parts.end());
     }
-    push({middle(b).x - px(50), y + px(7), px(100), cap}, "continue", tr("ok"),
-         [this] {
-           auto id0 = state.decision->id;
-           close();
-           apply(Acknowledge{id0});
-           started = false;
-           ending.clear();
-         });
-    return;
-  }
-  int w = std::min(W - px(20), px(layer == Layer::help ? 760 : 510));
-  int h = layer == Layer::help     ? H - px(72)
-          : layer == Layer::finish ? std::min(H - px(40), px(452))
-                                   : cap * 5;
-  auto b = overlay = Rect{(W - w) / 2, (H - h) / 2, w, h};
-  box(b, white, true);
-  text({b.x, b.y, w, cap},
-       layer == Layer::help ? topics.at(size_t(topic)).title : tr("title"), 14);
-  if (layer == Layer::help) {
-    help();
-    return;
-  }
-  Rect bottom{b.x + px(16), b.y + h - cap - px(14), w - px(32), cap};
-  if (layer == Layer::confirm || layer == Layer::finished) {
-    bool overwrite = layer == Layer::finished;
-    text({b.x, b.y + cap, w, cap * 2},
-         tr(overwrite ? "overwrite" : "confirmSave"), 15);
-    push(part(bottom, 0, 3, px(8)), "yes", tr("yes"), [this, overwrite] {
-      if (overwrite)
-        commitFile();
-      else
-        files(true);
-    });
-    push(part(bottom, 1, 3, px(8)), "no", tr("no"), [this, overwrite] {
-      if (overwrite) {
-        show(Layer::save);
-        return;
-      }
+    int h = cap * (3 + int(rows.size()));
+    auto b = overlay = Rect{(W - w) / 2, (H - h) / 2, w, h};
+    box(b, silver, true);
+    text({b.x + px(10), b.y, w - px(20), cap}, alertTitle, 14, pen, -1, true);
+    int y = b.y + cap;
+    for (auto &line : rows) {
+      text({b.x + px(10), y, w - px(20), cap}, line, 14);
+      y += cap;
+    }
+    auto answer = [this] {
+      auto fn = std::move(alertDone);
       close();
-      if (afterFile == 8)
-        quit = true;
-      else if (afterFile == 4)
-        files(false);
-      else
-        show(Layer::scenario);
-    });
-    push(part(bottom, 2, 3, px(8)), "cancel", tr("cancel"),
-         [this] { close(); });
+      if (fn)
+        fn();
+    };
+    if (captureQuestion) {
+      // MAINWNDPROC tests the nonzero MessageBox result. Both IDYES and
+      // IDNO therefore release the capture and close the indexed window.
+      push({middle(b).x - px(98), y + cap / 2, px(92), cap}, "yes", tr("yes"), answer, true);
+      push({middle(b).x + px(6), y + cap / 2, px(92), cap}, "no", tr("no"), answer);
+    } else
+      push({middle(b).x - px(46), y + cap / 2, px(92), cap}, "ok", tr("ok"), answer, true);
     return;
   }
-  pic(16200, {b.x, b.y + cap, w, h - 3 * cap});
-  push(part(bottom, 1, 3), "continue", tr("ok"), [this] {
-    auto id0 = state.decision->id;
-    close();
-    apply(Acknowledge{id0});
-  });
+  case Layer::none: return;
+  }
 }
-void Game::notices() {
-  if (!eventTime || eventText.empty())
-    return;
-  int iw = eventPic ? image(eventPic).width * u : 0;
-  int w = std::min(W - px(20), px(420) + iw);
-  auto lines = wrap(eventText, w - iw - px(46), 14);
-  int h = std::max(eventPic ? image(eventPic).height * u : 0,
-                   int(lines.size()) * px(21)) +
-          px(34);
-  Rect b{(W - w) / 2, (H - h) / 2, w, h};
-  box(b, white, true);
-  if (eventPic)
-    pic(eventPic, {b.x + px(12), b.y, iw, h}, u);
-  int y = middle(b).y - int(lines.size()) * px(21) / 2;
-  for (auto &s : lines) {
-    text({b.x + iw + px(24), y, w - iw - px(40), px(21)}, s, 14, pen, -1);
-    y += px(21);
+
+bool Game::dialogInput(const Input &in) {
+  using A = Action;
+  auto a = in.action;
+  bool chooser = layer == Layer::scenario || (!started && layer == Layer::none);
+  if (a == A::shortcut && in.key == "Ctrl+F") {
+    int window = 0;
+    if (chooser)
+      window = 2;
+    else if (layer == Layer::sequence) {
+      auto type = dialogs.front().type;
+      window = type == Dialog::intro ? 3 : type == Dialog::picture ? 30 : 26;
+    } else if (layer == Layer::finish)
+      window = 4;
+    else if (layer == Layer::status)
+      window = 24;
+    else if (layer == Layer::population)
+      window = 23;
+    else if (layer == Layer::about)
+      window = 31;
+    if (window) {
+      std::ostringstream label;
+      label << tr("capturedWindow") << " 0x" << std::hex << (window << 8)
+            << " " << tr("captureDebug");
+      messageBox("SimAnt Capture", label.str(), [this, window] {
+        if (window == 4)
+          finishResult();
+        else if (!dialogs.empty())
+          dismissDialog();
+        else if (!started)
+          quit = true;
+      });
+      captureQuestion = true;
+      return true;
+    }
   }
-  control(
-      b, "event", eventText, [this] { eventTime = 0; }, false, tr("dismiss"));
+  if (a == A::shortcut && layer == Layer::none && started && !state.decision) {
+    if (in.key == "Ctrl+V") {
+      messageBox("SimAnt For Windows", "Ver 1.34 Sep 16 1992 13:01:13");
+      return true;
+    }
+    if (in.key == "Ctrl+F") {
+      messageBox("SimAnt Capture", tr("noCapture"));
+      return true;
+    }
+  }
+  if (layer == Layer::sequence) {
+    auto d = dialogs.front();
+    bool mouse = a == A::release || a == A::context;
+    if (mouse && d.type == Dialog::picture && !contains(overlay, in.at)) {
+      effect(1);
+      return true;
+    }
+    if (d.type == Dialog::lion && dialogMs < 0)
+      return true;
+    if (mouse || a == A::activate || a == A::cancel) {
+      if (d.type == Dialog::payoff && tailAt < 0) {
+        if (dialogMs < delayMs(150))
+          dialogMs = delayMs(150);
+        else
+          tailAt = dialogMs - delayMs(150);
+      } else if (d.art == 9110 && !frameIndex) {
+        dialogMs = delayMs(45);
+        tickDialog(0);
+      } else
+        dismissDialog();
+    }
+    return true;
+  }
+  if (chooser && a == A::activate && (!ui.keyboard || ui.focus.empty())) {
+    start(GameType::full);
+    return true;
+  }
+  if (layer == Layer::alert && (a == A::cancel || a == A::activate) &&
+      (!ui.keyboard || ui.focus.empty() || a == A::cancel)) {
+    activate(captureQuestion ? "yes" : "ok");
+    return true;
+  }
+  if (layer == Layer::about && (a == A::activate || a == A::cancel ||
+                                 a == A::release || a == A::context)) {
+    // AboutDialog consumes the first two holds and early scroll ticks.
+    if (dialogMs < 90 * tick)
+      dialogMs = 90 * tick;
+    else if (dialogMs < 144 * tick)
+      dialogMs = 144 * tick;
+    else if (dialogMs < 146 * tick)
+      dialogMs += tick;
+    else
+      close();
+    return true;
+  }
+  if (layer == Layer::finish && a == A::activate) {
+    activate("continue");
+    return true;
+  }
+  bool file = layer == Layer::save || layer == Layer::load;
+  if (file && (a == A::left || a == A::right)) {
+    fileKey(a == A::left ? "Left" : "Right");
+    return true;
+  }
+  if ((file || layer == Layer::finished) && a == A::cancel) {
+    cancelFile();
+    return true;
+  }
+  if (chooser || file || layer == Layer::confirm || layer == Layer::finished ||
+      layer == Layer::alert || layer == Layer::finish) {
+    if (a == A::context || (a == A::press && !contains(overlay, in.at))) {
+      effect(1);
+      return true;
+    }
+  }
+  return false;
 }
 } // namespace frontend

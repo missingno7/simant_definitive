@@ -97,6 +97,9 @@ struct Environment {
     std::optional<Location> bird_destination;
     int antlion_retractions;
     YardMotion motion;
+    bool pushing_mower() const {
+        return motion.task == HumanTask::mowing || motion.task == HumanTask::returning_mower;
+    }
 };
 enum class SpiderOrder { none, target, hunt, laser };
 struct SpiderState {
@@ -158,11 +161,14 @@ struct HistoryPoint {
     int surface_food, black_eaten, black_expired, black_killed;
 };
 struct Statistics {
-    std::vector<HistoryPoint> history; // oldest first
+    std::vector<HistoryPoint> history; // scoring and scaling interval, oldest first
     int eggs_laid, eggs_died;
     int score, rating_index;
     int mean_health, food_share, brood_survival, loss_share;
     int colony_share, colony_survival, yard_occupancy, house_occupancy;
+    // Entire chronological ring, including leading zeroes before it fills.
+    // history is the most recent (at most 63) samples of this sequence.
+    std::array<HistoryPoint, 64> retained_history{};
 };
 struct GameState {
     GameType type;

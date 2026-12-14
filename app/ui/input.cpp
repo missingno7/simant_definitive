@@ -10,7 +10,8 @@ const Widget* Ui::find(const String& id) const {
 
 const Widget* Ui::hit(Point point) const {
     for (auto i = controls.rbegin(); i != controls.rend(); ++i)
-        if (i->interactive && contains(i->rect, point)) return &*i;
+        if (i->interactive && contains(i->rect, point) &&
+            (i->owner < 0 || !childAt || childAt(point) == i->owner)) return &*i;
     return nullptr;
 }
 

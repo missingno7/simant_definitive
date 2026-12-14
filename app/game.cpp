@@ -10,27 +10,37 @@ Game::Game(SDL_Renderer *renderer, const Assets &data, EngineSeeds initial,
       dir(reinterpret_cast<const char8_t *>(SDL_getenv("SIMANT_ASSETS"))),
       shared(resources::read_database(dir, "SHARED")),
       font(resources::read_font(dir, 4)),
-      art(data.graphics, shared, font, font, font, font, font), sound(dir) {
+      art(data.graphics, shared, font, font, font, font, font), sound(dir, initial.simulation) {
+  ui.childAt = [this](Point p) { return over(p); };
   ribbonArt();
   refresh();
+  sound.play(AudioRequest::Kind::music, 10001);
 }
-String Game::original(int id) const {
-  auto &data = assets.content->lists.at(id);
-  String out;
-  for (size_t i = 0; i < data.size(); ++i) {
-    if (!out.empty())
-      out += " ";
-    out += assets.lineAt(id, int(i));
-  }
-  return out;
+void Game::effect(int id) {
+  sound.play(AudioRequest::Kind::effect, id);
+}
+// EditMessage and DrawRibbonMessage use TickCount = GetTickCount()/55,
+// scaling finite durations by 3/2 and expiring strictly after the deadline.
+void Game::prompt(String s, int ticks, bool optional) {
+  if (optional && (!state.settings.advice || messageTime || state.paused || place))
+    return;
+  adviceActive = optional;
+  message = std::move(s);
+  messageTime = (ticks * 3 / 2 + 1) * 55 - now % 55;
 }
 void Game::notify(String s) {
+  adviceActive = false;
   message = std::move(s);
   messageTime = 3200;
 }
 void Game::show(Layer next) {
-  edgePan = false;
+  edgePan = menuFocus = assigning = false;
+  systemChild = moving = adjusting = -1;
   layer = next;
+  if (next == Layer::about)
+    dialogMs = 0;
+  if (next == Layer::population)
+    teach(LessonGoal::inspect_population);
   drop = highlight = -1;
   ui.focus.clear();
   ui.hot.clear();
@@ -46,49 +56,50 @@ void Game::show(Layer next) {
 }
 void Game::close() {
   held = false;
-  if (layer == Layer::options)
-    tool = subtool;
+  toolPress = false;
   show(Layer::none);
 }
 void Game::refresh() {
   auto old = actor;
+  auto paused = state.paused;
+  auto selection = state.player.selection;
+  world.laser.reset();
   state = game.state();
   actor = human() ? std::nullopt : game.individual(state.player.body);
-  audioRequests();
-  for (auto &e : game.take_events()) {
+  if (!state.settings.advice && propertyView.advice)
+    propertyView.prompt.clear();
+  if (paused != state.paused || selection != state.player.selection ||
+      (!state.settings.advice && adviceActive)) {
+    messageTime = 0;
+    adviceActive = false;
+  }
+  advice = !state.paused ? "" : dialogText.at(1010).at(state.player.selection == Selection::body ? 3 :
+                                           state.player.selection == Selection::prey ? 17 : 2);
+  auto events = game.take_events();
+  auto transitions = game.take_transitions();
+  audioRequests(events, transitions);
+  for (auto &e : events) {
     if (yardEvent(e))
       continue;
+    editEvent(e, old);
     if (auto a = std::get_if<Advice>(&e.data))
-      advice = a->message == AdviceKey::clear
-                   ? ""
-                   : assets.lineAt(1020, int(a->message));
-    if (auto p = std::get_if<Prompt>(&e.data))
-      notify(assets.lineAt(1010, int(p->message)));
-    if (auto p = std::get_if<Notice>(&e.data))
-      notify(assets.lineAt(1010, 23 + int(p->message)));
-    if (std::holds_alternative<ColonyAttack>(e.data))
-      notify(assets.lineAt(1020, 5));
-    if (auto d = std::get_if<DigRefused>(&e.data))
-      notify(assets.lineAt(1010, d->filling ? 21 : 22));
-    if (auto o = std::get_if<OrderEnded>(&e.data)) {
-      if (o->outcome == OrderOutcome::completed) {
-        landing = o->goal;
-        feedback = 450;
+      if (a->message != AdviceKey::clear && state.settings.advice) {
+        prompt(assets.lineAt(1020, int(a->message)), 120, !a->urgent);
+        if (a->urgent)
+          adviceActive = true;
       }
+    if (auto p = std::get_if<Prompt>(&e.data))
+      prompt(dialogText.at(1010).at(size_t(p->message)), p->duration_ticks, true);
+    queueDialog(e.data);
+    if (std::holds_alternative<ColonyAttack>(e.data))
+      prompt(assets.lineAt(1020, 5), 120, true);
+    if (auto d = std::get_if<DigRefused>(&e.data))
+      prompt(dialogText.at(1010).at(d->filling ? 21 : 22), d->filling ? 180 : 120);
+    if (auto o = std::get_if<OrderEnded>(&e.data)) {
       if (o->outcome == OrderOutcome::refused ||
           o->outcome == OrderOutcome::blocked ||
           o->outcome == OrderOutcome::target_gone)
         notify(tr("refused"));
-    }
-    if (auto p = std::get_if<Picture>(&e.data)) {
-      if (state.decision)
-        ending += (ending.empty() ? "" : " ") + original(int(p->text));
-      else
-        pendingPictures.push_back(*p);
-    }
-    if (auto l = std::get_if<LessonGiven>(&e.data)) {
-      lesson = l->number;
-      lessonPic = int(l->illustration);
     }
     chatter(e);
     if (std::holds_alternative<Transferred>(e.data)) {
@@ -96,44 +107,45 @@ void Game::refresh() {
       tracking = true;
       for (auto &m : marks)
         m.reset();
-      tracks.clear();
     }
   }
-  for (auto &t : game.take_transitions())
-    if (scent == 6 && t.kind == Species::ant && t.change == Change::moved &&
-        t.from.plane == Plane::surface)
-      tracks.emplace(t.from.x, t.from.y);
+  editTransitions(transitions);
   snapshot.reset();
+  lastScent = -1;
   world.invalidate();
-  if (state.decision) {
-    if (state.decision->kind == Decision::Kind::relocation) {
-      yard = true;
-      mode = 2;
-      propertyView.step.reset();
-      propertyView.preview.reset();
-      propertyView.prompt.clear();
-      children[1].open = true;
-      chosen = state.patch;
+  if ((!dialogs.empty() || state.decision) && layer != Layer::sequence)
+    nextDialog();
+  if (actor) {
+    bool newBody = !old || old->id != actor->id;
+    bool crossed = !newBody && actor->cell.plane != old->cell.plane;
+    if ((newBody || crossed) && layer == Layer::orders)
       close();
-      raise(1);
-    } else
-      show(Layer::finish);
+    // DoAntMoveY leaves an already visible destination plane alone.
+    if (newBody || (tracking && !world.following) || (crossed && world.plane != actor->cell.plane) ||
+        (autoTrack && layer != Layer::orders && old->cell != actor->cell)) {
+      if (world.plane != actor->cell.plane)
+        scent = 0;
+      world.show(actor->cell, true);
+      tracking = false;
+    }
   }
-  if (actor &&
-      (!old || old->id != actor->id || actor->cell.plane != old->cell.plane)) {
-    if (layer == Layer::orders)
-      close();
-    tracking = true;
-  }
-  if (tracking && actor && layer != Layer::orders)
-    world.show(actor->cell, true);
 }
 bool Game::apply(Command c) {
   auto a = game.can(c);
   if (a != Admission::allowed) {
-    notify(reason(a));
+    rejected(c, a);
+    if (std::holds_alternative<Transfer>(c) &&
+        (a == Admission::requires_full || a == Admission::colony_too_small ||
+         a == Admission::no_black_colony)) {
+      dialogs.push_back({Dialog::picture, 0, a == Admission::requires_full ? 10000 :
+                          a == Admission::colony_too_small ? 10002 : 10004});
+      nextDialog();
+    } else
+      notify(reason(a));
     return false;
   }
+  if (std::holds_alternative<Acknowledge>(c))
+    sound.reset();
   if (game.apply(c) != a)
     throw std::logic_error("Command admission changed");
   refresh();
@@ -143,47 +155,59 @@ void Game::start(GameType type) {
   close();
   started = true;
   current.clear();
-  lastClick = -1000;
-  world.vx = world.vy = 0;
+  dirty = chooserLoad = false;
+  editTitle.clear();
   back.clear();
   card = 128;
   counts[0] = counts[1] = false;
-  stack = {3, 2, 1, 0, 4, 5};
-  feedback = 0;
+  letters.clear();
+  if (state.tutorial)
+    children[0].saved = {};
   layout();
   for (auto &m : marks)
     m.reset();
-  mini = false;
+  mini = trails = false;
   yard = place = false;
   propertyView = {};
   tracking = true;
-  lesson = mode = scent = tool = variant = credit = messageTime = eventTime =
-      cueTime = speechTime = 0;
+  mode = scent = tool = variant = credit = messageTime =
+      cueTime = 0;
+  sound.reset();
   advice.clear();
-  ending.clear();
-  pendingPictures.clear();
-  tracks.clear();
+  dialogs.clear();
   speed = 1;
   cursor.reset();
   world.zoom = std::clamp(children[0].rect.w / 300, 2, 10);
   world.scale = world.goal = world.zoom;
   world.resize(children[0].rect);
+  resetEdit();
   mapScale = mapGoal = 1;
   mapX = mapY = 0;
   if (randomize)
     seeds = {SDL_rand_bits(), uint16_t(SDL_rand_bits()), SDL_rand_bits()};
+  bool options[5];
+  for (int j = 0; j < 5; j++)
+    options[j] = checked(0x32 + j);
   apply(NewGame{type, seeds});
-  if (!state.settings.effects)
-    apply(SetNotification{Notification::effects, true});
+  for (int j = 0; j < 5; j++)
+    if (options[j] != checked(0x32 + j))
+      command(0x32 + j);
+  if (type == GameType::tutorial && !children[0].saved.w) {
+    children[0].saved = children[0].rect;
+    fitChild(0);
+  }
   if (human())
     view(Plane::surface);
   else
     focusPlayer();
+  tracking = false;
 }
 void Game::step(unsigned count) {
-  while (started && count-- && !place && !propertyView.notice &&
+  while (started && layer == Layer::none && count-- && !place && !propertyView.notice &&
          !game.pending() && !game.over()) {
+    pollLesson();
     bool ok = game.step();
+    dirty |= ok;
     if (ok || game.pending())
       refresh();
     if (!ok)
@@ -191,19 +215,29 @@ void Game::step(unsigned count) {
   }
 }
 void Game::advance(int ms) {
-  if (!started || place || propertyView.notice || state.decision || game.over() ||
-      layer != Layer::none || drop >= 0)
+  if (!started || state.decision || game.over() || layer != Layer::none ||
+      drop >= 0 || systemChild >= 0 || adjusting >= 0 || place || propertyView.notice)
+    return;
+  if (mini || !stroke.empty() || (pressed && !drag && !mapDrag))
     return;
   credit += ms * 5463;
   unsigned ticks = unsigned(credit / 100000);
   credit %= 100000;
   constexpr unsigned intervals[] = {21, Engine::normal, 4, 1};
-  if (ticks && (game.advance(ticks, intervals[speed]) || game.pending()))
-    refresh();
+  // Stop on the first step that enters a modal sequence, even at Ultra.
+  while (ticks-- && layer == Layer::none && !state.decision && !propertyView.notice) {
+    pollLesson();
+    if (game.advance(1, intervals[speed]) || game.pending()) {
+      dirty = true;
+      refresh();
+    }
+  }
 }
 void Game::animate(int ms) {
   now = (now + ms) % 1000000000;
   if (started && layer == Layer::none) {
+    if (moving >= 20 && scrollPart && now >= repeatAt)
+      scrollBar(moving - 20, true);
     if (edgePan && over(pointer) == 0 && !pressed && moving < 0 && drop < 0 &&
         contains(world.area, pointer) && !ui.keyboard) {
       int d = px(7);
@@ -217,36 +251,21 @@ void Game::animate(int ms) {
       }
     }
     world.animate(ms);
-    double prev = mapScale;
-    mapScale += (mapGoal - mapScale) * (1 - std::exp(-ms / 60.));
-    if (std::abs(mapScale - mapGoal) < 0.002)
-      mapScale = mapGoal;
-    mapX = (mapAX + mapX) * mapScale / prev - mapAX;
-    mapY = (mapAY + mapY) * mapScale / prev - mapAY;
+    mapMotion(ms);
+    editTime(ms);
   }
+  tickDialog(ms);
   ui.animate(ms);
-  sound.pump();
+  sound.pump(ms);
   for (int *timer :
-       {&feedback, &messageTime, &eventTime, &cueTime, &speechTime})
+       {&flashTime, &messageTime, &cueTime})
     *timer = std::max(0, *timer - ms);
-  if (pressed && !drag && !held && first && now - downAt >= 380 &&
-      (!human() || !tool)) {
-    held = true;
-    open(*first);
-  }
 }
 void Game::frame() {
-  if (!eventTime && !pendingPictures.empty() && !state.decision) {
-    auto p = pendingPictures.front();
-    pendingPictures.pop_front();
-    eventText = original(int(p.text));
-    eventPic = int(p.illustration);
-    eventTime = 8500;
-  }
   ui.begin();
   buttons.clear();
   if (started) {
-    yardSize();
+    yardSound();
     play();
     yardNotice();
   } else if (layer == Layer::none)
@@ -259,6 +278,7 @@ void Game::frame() {
     sheet();
   ui.end();
   tooltip();
+  toolCursor();
   check(SDL_RenderPresent(r));
 }
 } // namespace frontend

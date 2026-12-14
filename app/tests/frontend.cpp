@@ -102,7 +102,17 @@ void exercise(Game& app) {
     app.frame();
     require(!ui.find("surface")->interactive, "Modal did not block ribbon");
     navigation(app);
+    require(app.layer == Game::Layer::scenario && ui.find("full")->interactive, "New opens chooser directly");
+    // New opens the chooser directly. Load asks after simulation progress.
+    click(app, "cancel");
+    app.step(1);
+    app.input({Action::shortcut, {}, 0, "Ctrl+L"});
+    app.frame();
+    navigation(app);
     click(app, "no");
+    click(app, "cancel");
+    app.input({Action::shortcut, {}, 0, "Ctrl+N"});
+    app.frame();
     navigation(app);
     click(app, "full");
     app.input({Action::shortcut, {}, 0, "Q"});

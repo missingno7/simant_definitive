@@ -15,9 +15,11 @@ expect 72 blackNest 32 1 food 0
 key 1
 step 1
 expect 73 blackNest 32 1 food 1
+key Ctrl+B
 click behaviormanual
 click behavior2
 click behavior
+key Ctrl+C
 click castemanual
 click caste2
 click caste
@@ -40,10 +42,31 @@ click mark0
 ctrl 0
 click mark0
 key Ctrl+N
+click cancel
+step 1
+key Ctrl+L
 click no
+click cancel
+key Ctrl+N
 click quick
 step 20000
+# Timed messages stop play. Acknowledge each before continuing to the result.
+click event
+step 20000
+click event
+step 20000
+click event
+click event
+step 20000
+click event
+click event
+step 20000
+click event
+click event
+step 20000
 decision
+click event
+click event
 click continue
 click experimental
 click tools

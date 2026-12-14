@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 namespace simant {
@@ -11,6 +12,9 @@ struct AudioRequest {
     Kind kind;
     std::int16_t id;
     std::uint32_t tick;
+    // Lengths of the pending output queues at emission. Clients draining all
+    // three together can interleave requests with events and activity changes.
+    std::size_t events_before{}, transitions_before{};
 
     friend bool operator==(const AudioRequest&, const AudioRequest&) = default;
 };

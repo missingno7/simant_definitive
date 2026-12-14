@@ -23,6 +23,54 @@ void issue(Engine& e, const Command& cmd) {
     CHECK(result == Admission::allowed);
 }
 
+void tutorial_boundaries() {
+    auto practice = Engine::practice_colonies(3, 42, sine());
+    auto& p = practice.fixture_state();
+    CHECK(practice.state().type == GameType::full && !practice.state().tutorial);
+    CHECK(p.sim.state() == (42 ^ 0x3751));
+    CHECK(p.player.warn_health == 30 && p.warn_black_health == 30);
+    CHECK(!p.black.stored_queens && !p.red.stored_queens && !p.red.swarm_count && !p.black.swarm_count);
+    for (i16 i = 0; i < 30; ++i) {
+        const auto x = p.tables.tutorial_x[i], y = p.tables.tutorial_y[i];
+        CHECK(p.yard.black[x][y] == (p.tables.tutorial_black[i] << 5));
+        CHECK(p.yard.red[x][y] == (p.tables.tutorial_red[i] << 5));
+    }
+    boundary("populated practice colonies", practice);
+
+    auto t = start(GameType::tutorial);
+    auto& w = t.fixture_state();
+    w.lesson = 42;
+    w.tutor_count = 7;
+    CHECK(t.step());
+    issue(t, LessonAction{LessonGoal::focus_map});
+    CHECK(t.advance(7 * Engine::normal) == 7);
+    issue(t, LessonAction{LessonGoal::focus_map, false});
+    CHECK(t.step());
+    CHECK(w.lesson == 42 && w.lesson_given && w.lesson_wait == 1);
+    issue(t, LessonAction{LessonGoal::focus_map});
+    CHECK(t.advance(8 * Engine::normal) == 8);
+    CHECK(w.lesson == 43 && !w.lesson_given);
+    CHECK(t.advance(7 * Engine::normal) == 7);
+    drain(t);
+    auto saved = reload(t, "before skipped Help");
+    for (auto* engine : {&t, &saved}) {
+        CHECK(engine->step());
+        auto lesson = engine->state().tutorial.value();
+        CHECK(lesson.number == 44 && lesson.given && lesson.waits == 0);
+        CHECK(lesson.objective == LessonGoal::advance && int(lesson.text) == 11086);
+        int cards = 0;
+        for (auto& ev : engine->take_events())
+            if (auto* l = std::get_if<LessonGiven>(&ev.data)) {
+                CHECK(l->number == 44 && int(l->illustration) == 17009);
+                ++cards;
+            }
+        CHECK(cards == 1);
+        CHECK(engine->advance(8 * Engine::normal) == 8);
+        CHECK(engine->state().tutorial->number == 45);
+    }
+    compare(t, saved);
+}
+
 void sweep(GameType type, unsigned seed) {
     auto a = start(type, seed);
     auto b = a;
@@ -275,6 +323,7 @@ void modes() {
 
 int main() try {
     boundary("start", start());
+    tutorial_boundaries();
     credit();
     relocations();
     environment();

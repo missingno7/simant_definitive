@@ -16,10 +16,14 @@
 using namespace simant;
 
 namespace {
-Engine start() {
+SineTable test_sine() {
     SineTable sine;
     for (unsigned i = 0; i < 64; ++i) sine[i] = static_cast<std::int16_t>(i * 512);
-    return Engine(GameType::quick, {123, 12345, 424242}, sine);
+    return sine;
+}
+
+Engine start() {
+    return Engine(GameType::quick, {123, 12345, 424242}, test_sine());
 }
 
 std::vector<std::uint64_t> replay(unsigned chunk, unsigned interval, bool observe) {
@@ -82,6 +86,40 @@ void clock_and_hash() {
     catch (const std::invalid_argument&) {}
     g.over = 1;
     CHECK(!engine.step() && !engine.advance(600));
+}
+
+void yard_outputs() {
+    auto engine = start();
+    auto& g = engine.fixture_state();
+    for (int phase = 0; phase <= 5; ++phase) {
+        g.yard.boy_here = i16::wrap(phase);
+        CHECK(engine.state().environment.pushing_mower() == (phase == 3 || phase == 4));
+    }
+    g.yard.patch[0] = 11;
+    for (int route : {20, 21}) {
+        g.yard.node_number = i16::wrap(route);
+        g.yard.node_count = 0;
+        for (int i = 1; i <= (route == 20 ? 7 : 4); ++i) {
+            engine.take_events();
+            engine.take_transitions();
+            engine.take_audio();
+            play_sound(g, 1);
+            sim_kid_inside(g, {});
+            play_song(g, 10003);
+            const auto audio = engine.take_audio();
+            const auto events = engine.take_events();
+            const auto moves = engine.take_transitions();
+            const bool door = route == 20 ? i == 3 || i == 6 : i == 1 || i == 3;
+            CHECK(events.size() == (door ? 1u : 0u));
+            if (door && !events.empty()) CHECK(std::holds_alternative<DoorMovement>(events.front().data));
+            CHECK(audio.size() == 2);
+            if (audio.size() == 2) {
+                CHECK(!audio.front().events_before && !audio.front().transitions_before);
+                CHECK(audio.back().events_before == events.size());
+                CHECK(audio.back().transitions_before == moves.size());
+            }
+        }
+    }
 }
 
 void theme_and_bark() {
@@ -192,7 +230,7 @@ void artwork() {
     CHECK(engine.state().spider->motion_phase == 3);
 }
 
-// HistUpdate caps at 63 samples. The oldest of 70 observations is number 8.
+// HistUpdate caps the scaling interval at 63. drawHistGraph traverses all 64.
 void statistics() {
     auto engine = start();
     auto& g = engine.fixture_state();
@@ -202,6 +240,12 @@ void statistics() {
         g.black.eaten = i * 2;
         g.black.expired = i * 3;
         history_update(g);
+        if (i == 1) {
+            const auto first = engine.statistics();
+            CHECK(first.history.size() == 1);
+            CHECK(first.retained_history[62].black_population == 0);
+            CHECK(first.retained_history[63].black_population == 1);
+        }
     }
     const auto before = engine.state_hash();
     const auto stats = engine.statistics();
@@ -213,6 +257,18 @@ void statistics() {
     CHECK(stats.score == score_dialog(g).total.raw());
     CHECK(engine.state().black.adults == 70 && engine.yard()[11][8].current);
     CHECK(before == engine.state_hash());
+    engine.take_events();
+    engine.take_audio();
+    engine.take_transitions();
+    auto loaded = Engine::load(engine.save(), test_sine());
+    CHECK(std::holds_alternative<Engine>(loaded));
+    auto restored = std::get<Engine>(loaded).statistics();
+    CHECK(restored.history.size() == 63 && restored.history.front().black_population == 8);
+    for (int j = 0; j < 64; ++j) {
+        const auto index = static_cast<std::size_t>(j);
+        CHECK(stats.retained_history[index].black_population == 7 + j);
+        CHECK(restored.retained_history[index].black_expired == 3 * (7 + j));
+    }
 }
 
 void pause_walk() {
@@ -247,6 +303,7 @@ int main() {
     CHECK(expected == replay(60, 1, false));
     clock_and_hash();
     theme_and_bark();
+    yard_outputs();
     layers();
     artwork();
     statistics();

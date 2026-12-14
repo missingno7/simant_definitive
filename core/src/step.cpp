@@ -92,15 +92,18 @@ void do_ant_sim(Simulation& g, StepInput action, const Pending* resume) {
 // recon: myBeginSound, myBeginSoundReverse, myBeginSong (src/sound/game_interface.c)
 // Effects use the sample's native pitch and gain in both directions.
 void play_sound(Simulation& g, i16 id) {
-    if (g.controls.effects) g.audio.push_back({AudioRequest::Kind::effect, id.raw(), g.audio_tick().raw()});
+    if (g.controls.effects) g.audio.push_back({AudioRequest::Kind::effect, id.raw(), g.audio_tick().raw(),
+                                              g.events.size(), g.identities.events.size()});
 }
 
 void play_song(Simulation& g, i16 id) {
-    if (g.controls.music) g.audio.push_back({AudioRequest::Kind::music, id.raw(), g.audio_tick().raw()});
+    if (g.controls.music) g.audio.push_back({AudioRequest::Kind::music, id.raw(), g.audio_tick().raw(),
+                                            g.events.size(), g.identities.events.size()});
 }
 
 void stop_music(Simulation& g) {
-    g.audio.push_back({AudioRequest::Kind::stop_music, 0, g.audio_tick().raw()});
+    g.audio.push_back({AudioRequest::Kind::stop_music, 0, g.audio_tick().raw(),
+                       g.events.size(), g.identities.events.size()});
 }
 
 // recon: ABS (src/ui/view_dialog_helpers.c)

@@ -1,0 +1,119 @@
+display 1280 720 100 en
+# Track a flyout while held, draw a connected wall, then erase a segment.
+click quick
+click surface
+click tools
+click experimentMode
+press 710 99
+hover 695 228
+hover 851 228
+release 851 228
+press 215 322
+hover 433 345
+hover 441 535
+release 441 535
+ctrl 1
+press 290 322
+hover 390 345
+release 390 345
+ctrl 0
+click tools
+click barriers
+click rocks
+cell 64 34
+click tools
+# Check a surface refusal, then invert Fill to Dig in the nest.
+click excavate
+click fill
+cell 68 36
+wait 3300
+click blackNest
+ctrl 1
+press 345 486
+hover 210 465
+release 210 465
+ctrl 0
+press 210 465
+hover 310 465
+release 310 465
+click surface
+click tools
+click addAnts
+click black
+press 320 400
+hover 384 400
+release 384 400
+click tools
+click antInfo
+press 384 400
+release 384 400
+click tools
+click addAnts
+click red
+cell 55 35
+click tools
+click addFood
+click one
+cell 66 40
+ctrl 1
+cell 66 40
+ctrl 0
+click tools
+click addFood
+# Sample Shift+Map and repeat the continuous tools without moving.
+click scatter
+key Ctrl+M
+shift 1
+press 980 374
+hover 998 380
+release 998 380
+shift 0
+key Ctrl+E
+click tools
+click insecticide
+click stream
+press 345 420
+wait 60
+hover 385 420
+release 385 420
+click tools
+click insecticide
+click spray
+cell 65 34
+click tools
+click dropTrails
+click paintblackHome
+cell 66 34
+click blackHome
+click tools
+click dropTrails
+click paintblackTrail
+cell 66 34
+click blackTrail
+click tools
+click dropTrails
+click paintredHome
+cell 66 34
+click redHome
+click tools
+click dropTrails
+click paintredTrail
+cell 66 34
+click redTrail
+click tools
+click dropTrails
+click paintalarm
+click alarm
+press 205 340
+hover 260 400
+hover 350 410
+wait 50
+hover 410 415
+hover 466 442
+ctrl 1
+wait 40
+ctrl 0
+release 466 442
+click tools
+click returnAnt
+report

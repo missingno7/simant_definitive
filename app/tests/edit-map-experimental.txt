@@ -1,0 +1,56 @@
+display 1280 720 100 en
+# Hold the worker menu, slide to Recruit 10, then hold Shift on release.
+click quick
+expect 0 blackNest 35 10 empty 0
+press 424 455
+wait 330
+hover 463 509
+shift 1
+release 463 509
+shift 0
+expect 0 blackNest 35 10 empty 1
+key 4
+key Ctrl+2
+expect 0 blackNest 35 10 empty 1
+# Drag the mini-map while paused, then move the Map lens and zoom.
+key Ctrl+8
+press 441 95
+hover 441 220
+release 441 220
+click mini
+advance 1000
+expect 0 blackNest 35 10 empty 1
+press 410 214
+hover 450 250
+release 450 250
+cancel
+key Ctrl+G
+press 850 310
+hover 1020 390
+release 1020 390
+key Ctrl+G
+key Ctrl+E
+scroll 305 371 1
+wait 20
+wait 25
+key panLeft
+key panUp
+key panRight
+key panDown
+# Transfer into the spider and run.
+key X
+cell 64 32
+expect 0 surface 64 32 empty 1
+double 72 30
+step 2
+expect 2 surface 65 30 empty 1
+key Tab+J
+key Home
+press 424 455
+wait 330
+hover 465 475
+release 465 475
+key P
+key X
+key P
+report

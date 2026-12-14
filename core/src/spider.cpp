@@ -271,7 +271,10 @@ void move_spider(Simulation& g) {
             break;
         }
         // The feeding countdown resets independently of chatter.
-        if (--spider.burp_count == 0) spider.burp_count = 10;
+        if (--spider.burp_count == 0) {
+            spider.burp_count = 10;
+            notify(g, SpiderMealCycle{}, subject(g, identity::spider), cell_at(1, x, y));
+        }
         dead_ant_here(g, d, r, spider.corpse_base);
     done:
         spider.mode = 0;
@@ -440,7 +443,8 @@ i16 spider_scan(Simulation& g) {
             y = i16(frac_sin(g, a) * i32(r) / i32{32767}) + sy;
             if (x >= 0 && x <= 127 && y >= 0 && y <= 63 && (life = g.surface.life[x][y]) != 0 &&
                 (found = find_ant_index(g, 1, x, y, life)) >= 0) {
-                notify(g, LaserHit{}, subject(g, identity::surface, found), cell_at(1, x, y));
+                notify(g, LaserHit{spider.x.raw(), spider.y.raw()},
+                       subject(g, identity::surface, found), cell_at(1, x, y));
                 if (g.sim.rand4()) {
                     life_destination(g, g.surface.life[x][y]) = 0;
                     clear_surface_slot(g.surface, found);

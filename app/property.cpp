@@ -111,11 +111,6 @@ void boyBalloon(Game &app, render::Canvas scene, int left, int origin,
   }
 }
 
-void effect(Game &app, int16_t id) {
-  if (app.state.settings.effects)
-    app.sound.mixer.dispatch({AudioRequest::Kind::effect, id, app.state.step});
-}
-
 void actors(Game &app, render::Canvas scene) {
   auto &s = app.state;
   auto &env = s.environment;
@@ -153,9 +148,7 @@ void actors(Game &app, render::Canvas scene) {
   bool visible = (app.mode || m.task != HumanTask::inside) && man.phase >= 0;
   if (visible)
     pose(human, 8000, man, humanOffset(man.phase));
-  if (m.task == HumanTask::mowing || m.task == HumanTask::returning_mower) {
-    if (!s.paused)
-      effect(app, 36);
+  if (env.pushing_mower()) {
     if (man.phase >= 103 && man.phase <= 105)
       add(mower, 8801, man.x + 19, man.y + 15);
     else if (man.phase >= 109 && man.phase <= 111)
@@ -275,10 +268,13 @@ void invert(Game &app, render::Canvas scene, Patch p) {
 // adding to that clock. DrawAnimYardMessage clears *after* the deadline.
 int ticks(const Game &app) { return app.now / 55; }
 
-void prompt(Game &app, int index, int duration, int list = 1010) {
+void yardPrompt(Game &app, int index, int duration, int list = 1010) {
   auto &v = app.propertyView;
-  v.prompt = app.assets.lineAt(list, index);
+  v.advice = list == 1020;
+  v.prompt = v.advice ? app.assets.lineAt(list, index) : app.dialogText.at(list).at(size_t(index));
   v.expiry = ticks(app) + duration * 3 / 2;
+  if (app.yard && !v.advice)
+    app.prompt(v.prompt, duration);
 }
 
 void notice(Game &app, TextKey key) {
@@ -366,15 +362,13 @@ bool Game::yardEvent(const Event &event) {
   if (auto a = std::get_if<Advice>(&event.data)) {
     if (a->message != AdviceKey::clear && state.settings.advice &&
         (a->urgent || v.prompt.empty() || ticks(*this) > v.expiry))
-      prompt(*this, int(a->message), 120, 1020);
+      yardPrompt(*this, int(a->message), 120, 1020);
   } else if (auto p = std::get_if<Prompt>(&event.data))
-    prompt(*this, int(p->message), p->duration_ticks);
+    yardPrompt(*this, int(p->message), p->duration_ticks);
   else if (std::holds_alternative<ColonyAttack>(event.data) &&
            state.settings.advice &&
            (v.prompt.empty() || ticks(*this) > v.expiry))
-    prompt(*this, 5, 120, 1020);
-  else if (std::holds_alternative<DoorMovement>(event.data) && yard && mode < 2)
-    effect(*this, 24);
+    yardPrompt(*this, 5, 120, 1020);
   else if (auto picture = std::get_if<Picture>(&event.data)) {
     if (picture->text == TextKey::select_another_colony ||
         picture->text == TextKey::transfer_to_house ||
@@ -409,6 +403,7 @@ void Game::yardNotice() {
     return;
   if (ticks(*this) >= v.deadline) {
     v.notice = 0;
+    sound.pictureDone();
     return;
   }
   int count = int(assets.content->lists.at(v.notice).size());
@@ -430,16 +425,16 @@ void Game::yardAction(bool placement) {
     auto result = game.can(MatingFlight{});
     if (result == Admission::allowed) {
       apply(MatingFlight{});
-      prompt(*this, 6, 180);
+      yardPrompt(*this, 6, 180);
     } else {
-      effect(*this, 1);
-      prompt(*this, result == Admission::requires_full ? 15 : 5, 180);
+      effect(1);
+      yardPrompt(*this, result == Admission::requires_full ? 15 : 5, 180);
     }
     return;
   }
   if (state.black.stored_queens < 1) {
-    effect(*this, 1);
-    prompt(*this, state.type == GameType::full ? 7 : 16, 180);
+    effect(1);
+    yardPrompt(*this, state.type == GameType::full ? 7 : 16, 180);
     return;
   }
   if (state.settings.automatic_dispersal)
@@ -463,8 +458,8 @@ void Game::transfer() {
     if (result == Admission::allowed)
       apply(cmd);
     else {
-      effect(*this, 1);
-      prompt(*this, result == Admission::outside_world ? 10 : 19, 120);
+      effect(1);
+      yardPrompt(*this, result == Admission::outside_world ? 10 : 19, 120);
     }
   } else if (place) {
     Command cmd = PlaceQueen{chosen};
@@ -472,11 +467,11 @@ void Game::transfer() {
     if (game.can(cmd) == Admission::allowed) {
       apply(cmd);
       v.step.reset();
-      prompt(*this, 9, 120);
+      yardPrompt(*this, 9, 120);
       place = shift && state.black.stored_queens > 0;
     } else {
-      effect(*this, 1);
-      prompt(*this, 10, 120);
+      effect(1);
+      yardPrompt(*this, 10, 120);
       place = shift;
       if (shift)
         v.retry = ticks(*this) + 30 / 3; // myDelay(30)
@@ -487,7 +482,7 @@ void Game::transfer() {
     if (result == Admission::allowed)
       apply(cmd);
     else {
-      effect(*this, 1);
+      effect(1);
       notice(*this, result == Admission::requires_full
                         ? TextKey::transfer_full_game_only
                     : result == Admission::colony_too_small
@@ -511,10 +506,11 @@ bool Game::yardCapture(Input in) {
   auto &v = propertyView;
   auto a = in.action;
   if (v.notice) {
-    if (a == A::activate || (a == A::press && contains(v.dialog, in.at)))
+    if (a == A::activate || (a == A::press && contains(v.dialog, in.at))) {
       v.notice = 0;
-    else if (a == A::press)
-      effect(*this, 1);
+      sound.pictureDone();
+    } else if (a == A::press)
+      effect(1);
     return true;
   }
   if (!started || !yard || layer != Layer::none || drop >= 0)

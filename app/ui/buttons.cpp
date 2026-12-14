@@ -5,6 +5,7 @@ Box Ui::identify(Widget w, Box box, bool interactive) {
     if (find(w.id)) throw std::logic_error("Duplicate widget " + w.id);
     box.id = CLAY_IDI("widget", uint32_t(controls.size()));
     w.interactive = interactive;
+    w.owner = owner;
     w.focused = keyboard && w.id == focus;
     w.hovered = !keyboard && w.id == hot;
     w.pressed = w.id == down && w.hovered;

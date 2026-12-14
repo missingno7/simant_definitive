@@ -47,12 +47,21 @@ inline const char *tools[] = {"antInfo", "barriers",   "excavate",   "addAnts",
 inline const char *loads[] = {"empty", "egg", "food", "dirt", "stone"};
 inline const char *speeds[] = {"slow", "normal", "fast", "ultra"};
 struct Sound {
+  struct State;
+  std::unique_ptr<State> state;
   audio::Bank bank;
   audio::Mixer mixer;
   std::unique_ptr<SDL_AudioStream, decltype(&SDL_DestroyAudioStream)> stream{
-      nullptr, SDL_DestroyAudioStream};
-  Sound(const std::filesystem::path &);
-  void pump();
+      nullptr, SDL_DestroyAudioStream}, effects{nullptr, SDL_DestroyAudioStream};
+  Sound(const std::filesystem::path &, uint16_t);
+  ~Sound();
+  std::function<void(AudioRequest)> trace;
+  void focus(bool);
+  void reset();
+  void play(AudioRequest::Kind, int);
+  void interrupt();
+  void pictureDone();
+  void pump(int);
 };
 struct Camera {
   render::WorldArt art;
@@ -60,10 +69,30 @@ struct Camera {
   std::optional<render::WorldView> snapshot;
   Plane plane = Plane::surface;
   Rect area{};
-  double left{}, top{}, scale = 3, goal = 3, vx{}, vy{};
+  double left{}, top{}, scale = 3, goal = 3;
   int zoom = 3;
   Point anchor{};
   bool following{};
+  int layer{}, zoomTime{};
+  struct Centre { double x, y; };
+  Centre centres[4]{};
+  void resetViews();
+  void switchPlane(Plane);
+  void remember();
+  void setLayer(int);
+  struct Pose {
+    Location at;
+    Occupant body;
+    int ground = -1;
+  };
+  std::optional<Pose> pose;
+  struct Laser {
+    LaserHit from;
+    Location to;
+    render::Pixel ink, editHit, mapHit;
+    void draw(render::Canvas, bool map) const;
+  };
+  std::optional<Laser> laser;
   explicit Camera(const resources::Database &db) : art(db) {}
   void invalidate() { snapshot.reset(); }
   void clamp();
@@ -99,13 +128,32 @@ struct Game {
   render::Renderer art;
   Sound sound;
   std::map<int, Texture> pictures;
-  resources::Window ribbons[2];
+  resources::Window ribbons[3];
+  Rect authored[6]{};
+  std::filesystem::path windowsAssets;
+  bool autoTrack{}, trails{}, assigning{}, adviceActive{}, menuFocus{};
+  int heading{}, systemChild = -1, adjusting = -1, scrollPart{}, scrollGrab{}, repeatAt{};
+  int flashTime{};
+  String flash, letters;
+  void profile(const std::filesystem::path &, bool);
+  void fitChild(int);
+  void rememberChild(int);
+  int frontChild() const;
+  bool childKey(const String &);
+  void childMenu();
+  void scrollBar(int, bool = false, bool release = false);
+  void editScroll(int, int);
+  void specialLetter(char);
+  void centreAnt();
+  void effect(int);
+  void prompt(String, int = 180, bool = false);
   resources::Menu menus;
   std::vector<resources::HelpTopic> topics;
   struct Child {
     Rect rect{};
     bool open = true;
-    Rect saved{};
+    Rect saved{}, normal{};
+    int scale{};
   };
   Child children[6];
   std::vector<int> stack{3, 2, 1, 0, 4, 5};
@@ -116,16 +164,45 @@ struct Game {
   };
   std::optional<Mark> marks[7];
   int users[2][8] = {{15, 0, 1, 3, 7, 6, 5, 10}, {15, 0, 1, 3, 7, 6, 5, 10}};
-  bool series[10] = {true, true}, ctrl{}, shift{}, only{}, mini{}, autoYard{},
+  struct Graph { int series, colour; };
+  std::deque<Graph> graphs;
+  Ink panelInk(int) const;
+  bool panelInput(const Input &);
+  void helpContext(unsigned);
+  bool helpArmed{}, helpSearch{};
+  String helpQuery;
+  std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)> questionCursor{
+      nullptr, SDL_DestroyCursor};
+  void armHelp(bool);
+  std::map<String, Texture> helpPictures;
+  std::optional<int> helpPopup;
+  Point helpAnchor{};
+  std::map<int, String> cardText;
+  std::map<int, Texture> cardPictures;
+  void loadCards();
+  String cardTitle();
+  unsigned cardIndex{};
+  Rect definitionAnchor{};
+  bool ctrl{}, shift{}, mini{},
        edgePan{};
   int displayScale = 1;
   int dpi = 1, manualScale{}, cap{}, menuH{}, drop = -1, highlight = -1,
-      moving = -1, slot{}, topic{}, subtool{}, fileIndex{}, afterFile{};
+      moving = -1, slot{}, topic{}, fileIndex{}, afterFile{};
   Rect client{}, ribbon{}, beginRect{}, scrolls[2]{};
   std::map<String, int> accelerators;
   std::vector<String> filenames;
   std::vector<int> helpBack;
-  String filename, fileError, current;
+  String filename, current, editTitle, alertTitle, alertBody;
+  bool dirty{}, chooserLoad{}, replaceSelection{};
+  size_t caret{};
+  std::function<void()> alertDone;
+  void messageBox(String, String, std::function<void()> = {});
+  void fileCommand(int);
+  void cancelFile();
+  void listFiles();
+  void fileSelect(int);
+  void filePrompt();
+  void fileText(String);
   std::filesystem::path saves;
   int over(Point) const;
   void raise(int);
@@ -137,7 +214,6 @@ struct Game {
   bool checked(int) const;
   void user(int);
   void bookmark(int);
-  void yardSize();
   void fileDialog();
   void files(bool);
   void commitFile();
@@ -149,7 +225,6 @@ struct Game {
                   bool = false, String = {}, bool = false);
   Rect popup(int, int, Point);
 
-  void scroll(int, int);
   void label(Rect, String, int, Ink);
   GameState state{};
   std::optional<Individual> actor;
@@ -169,24 +244,79 @@ struct Game {
     confirm,
     finished,
     scenario,
-    finish
+    finish, sequence, alert
   };
   Layer layer{};
   bool started{}, yard{}, place{}, counts[2]{}, tracking{}, pressed{}, drag{},
       held{};
-  int u = 1, W{}, H{}, bar{}, speed = 1, credit{}, now{}, downAt{}, feedback{},
-      scent{}, tool{}, variant{}, mode{}, card = 128, page{}, lesson{},
-      eventPic{}, eventTime{}, messageTime{}, cueTime{}, speechTime{},
-      lastClick = -1000;
+  int u = 1, W{}, H{}, bar{}, speed = 1, credit{}, now{}, downAt{},
+      scent{}, tool{}, variant{}, mode{}, card = 128, page{}, messageTime{}, cueTime{};
   Rect map{}, wells[2]{}, health[2]{}, overlay{}, garden{};
-  int dot = 1, helpLimit{}, lessonPic{};
+  int dot = 1, helpLimit{};
   double mapScale = 1, mapGoal = 1, mapX{}, mapY{}, mapAX{}, mapAY{};
   Rect little{};
-  std::deque<Picture> pendingPictures;
-  void audioRequests();
+  struct Dialog {
+    enum Type { intro, picture, spiderBite, lion, yellow, payoff } type;
+    int art{}, list{};
+  };
+  std::deque<Dialog> dialogs;
+  std::map<int, std::vector<String>> dialogText;
+  int dialogMs{}, frameIndex{}, tailAt = -1;
+  int lessonOrigin{};
+  int scrollPosition() const;
+  bool captureQuestion{};
+  void finishResult();
+  void intro();
+  void registration(const std::filesystem::path &);
+  void queueDialog(const EventData &);
+  void nextDialog();
+  void tickDialog(int);
+  void dismissDialog();
+  bool dialogInput(const Input &);
+  void pollLesson();
+  void credits();
+  void result();
+  void audioRequests(std::span<const Event>, std::span<const Transition>);
+  void rejected(const Command &, Admission);
+  void buttonSound(const Widget &);
+  void yardSound();
   void chatter(const Event &);
   void balloon(Rect, int);
   void miniMap();
+  void mapRaster(Rect, bool);
+  std::optional<Location> mapFocus;
+  std::vector<Uint8> trailMap;
+  Plane trailPlane{};
+  int mapTime{};
+  bool miniPress{}, miniDrag{}, mapDrag{}, doublePress{};
+  int editScent = -1;
+  void mapMotion(int);
+  bool mapInput(Input);
+  bool viewInput(Input);
+  bool holdMenu(Input);
+  bool playerAt(Location) const;
+  void orderKey(const Order &);
+  void editEvent(const Event &, const std::optional<Individual> &);
+  void editTime(int);
+  struct Scene {
+    Camera::Pose pose;
+    int duration;
+  };
+  std::deque<Scene> scenes;
+  bool stagedMotion{};
+  int variantsByTool[7]{};
+  int flyout = -1;
+  int ribbonCentre(int object) const;
+  bool toolPress{};
+  void toolCursor();
+  std::map<int, std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)>> pointers;
+  void toolMenu();
+  void resetEdit();
+  int lifeRow(const Occupant &) const;
+  Texture mapImage{nullptr, SDL_DestroyTexture};
+  Rect lastLens{};
+  int lastScent = -1;
+  Plane lastPlane{};
   void yardInput(Input);
   // WINGANT 7010 is the message surround. DOS 7010 is the button bank.
   static constexpr int yardStrip = 17010;
@@ -202,6 +332,7 @@ struct Game {
     Uint16 random = 1;
     std::optional<Patch> preview, drawnPreview;
     String prompt;
+    bool advice{};
     int expiry{}, retry{}, notice{}, deadline{};
     Rect dialog{};
     std::optional<resources::Font> speechFont;
@@ -225,20 +356,22 @@ struct Game {
   std::map<int, resources::Image> icons;
   Point pointer{-1, -1}, origin{}, last{};
   Patch chosen{};
-  String advice, message, eventText, ending, cue, speech, definition;
-  Location landing{}, voice{}, previous{};
+  String advice, message, speech, definition;
+  Location voice{};
   std::optional<Location> cursor, target, first;
   std::optional<PlaneSnapshot> snapshot;
   std::vector<int> back;
   std::vector<Order> actions;
   Stroke stroke;
-  std::set<std::pair<int, int>> tracks;
+  void editTransitions(const std::vector<Transition> &);
   std::map<String, std::function<void()>> buttons;
   String tr(const String &key) const { return ui.tr(key); }
   int px(int v) const { return ui.px(v); }
   bool human() const { return state.type == GameType::experimental; }
   bool spider() const { return actor && actor->kind == Species::spider; }
-  bool founder() const { return actor && actor->caste == Caste::new_queen; }
+  bool founder() const {
+    return actor && actor->caste == Caste::new_queen && !state.player.nest_started;
+  }
   void show(Layer);
   void close();
   void start(GameType);
@@ -248,7 +381,6 @@ struct Game {
   bool apply(Command);
   void teach(LessonGoal);
   void notify(String);
-  String original(int) const;
   String reason(Admission) const;
   String caste(Caste) const;
   String name(const CellInfo &) const;
@@ -260,8 +392,8 @@ struct Game {
   void go(Location, bool);
   void change(int, Point);
   std::optional<Location> pick(Point) const;
-  void paintStroke();
-  std::vector<String> variants() const;
+  void paintStroke(bool continuation = false);
+  std::vector<String> variants(int) const;
   void fillBox(Rect, Ink, int = 0, int = 255);
   void box(Rect, Ink, bool = false);
   int width(const String &, int, bool = false);
@@ -290,7 +422,5 @@ struct Game {
   void history(Rect);
   void property();
   void help();
-  void helpOn(const String &);
-  void coach();
 };
 } // namespace frontend

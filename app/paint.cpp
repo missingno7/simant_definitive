@@ -43,6 +43,8 @@ std::vector<String> Game::wrap(const String &s, int w, int size) {
   return lines;
 }
 Texture Game::texture(int w, int h, const std::vector<render::Pixel> &data) {
+  if (w <= 0 || h <= 0 || size_t(w) * size_t(h) != data.size())
+    throw std::runtime_error("Invalid RGBA buffer for " + to_string(w) + "x" + to_string(h));
   Texture t(SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32,
                               SDL_TEXTUREACCESS_STATIC, w, h),
             SDL_DestroyTexture);
@@ -55,19 +57,23 @@ Texture Game::texture(int w, int h, const std::vector<render::Pixel> &data) {
 const resources::Image &Game::image(int id) const {
   if (icons.contains(id))
     return icons.at(id);
+  if (id == 7200 || (id >= 14300 && id <= 14563))
+    throw std::runtime_error("Missing WINGANT/2/" + to_string(id));
   return std::get<resources::Picture>(art.ui(2, int16_t(id))).image;
 }
 void Game::pic(int id, Rect b, int k, Rect crop) {
   auto &im = image(std::abs(id));
   if (!pictures.contains(id)) {
     std::vector<render::Pixel> data(size_t(im.width) * im.height, {0, 0, 0, 0});
-    if (icons.contains(id)) {
+    if (icons.contains(std::abs(id))) {
       for (size_t i = 0; i < data.size(); ++i) {
         int v = im.pixels[i];
         auto ch = [v](int bit) {
           return Uint8(v == 8 ? 192 : (v & bit) ? v > 8 ? 255 : 128 : 0);
         };
         data[i] = {ch(1), ch(2), ch(4)};
+        if (id < 0)
+          data[i] = {Uint8(255 - ch(1)), Uint8(255 - ch(2)), Uint8(255 - ch(4))};
       }
     } else {
       render::Canvas canvas{im.width, im.height, data};

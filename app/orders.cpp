@@ -89,7 +89,7 @@ std::vector<Order> Game::orders(Location at) const {
     if (always || game.can(command) == Admission::allowed)
       out.push_back({id, tr(id), key, command});
   };
-  if (actor && actor->cell == at) {
+  if (playerAt(at) && state.player.selection == Selection::none) {
     if (founder()) {
       add("open", "1", QueenDropOrLift{}, true);
       add("found", "2", FoundNest{}, true);
@@ -139,93 +139,224 @@ std::vector<Order> Game::orders(Location at) const {
     add("exchange", "X", Exchange{id});
   return out;
 }
-void Game::open(Location at) {
-  show(Layer::orders);
-  target = at;
-  actions = orders(at);
+// IsItYellow: both queen marks belong to the player. Spider picking uses
+// squared native-pixel distance, including the surrounding leg area.
+bool Game::playerAt(Location at) const {
+  if (!actor || actor->cell.plane != at.plane)
+    return false;
+  if (spider()) {
+    int x = at.x * 16 + 8 - state.spider->x_sixteenths;
+    int y = at.y * 16 + 8 - state.spider->y_sixteenths;
+    return x * x + y * y < 512;
+  }
+  auto c = game.inspect(at);
+  return c && c->occupant && c->occupant->controlled;
 }
+
+void Game::open(Location at) {
+  bool own = playerAt(at);
+  if (!own && !game.inspect(at).value().occupant) {
+    held = false;
+    return;
+  }
+  show(Layer::orders);
+  target = own ? actor->cell : at;
+  actions = own ? orders(*target) : std::vector<Order>{};
+}
+
+void Game::orderKey(const Order &o) {
+  if (o.id == "r10" && ctrl)
+    apply(Recruit{RecruitCount::all});
+  else
+    apply(o.command);
+}
+
+// processEdit and processSpider: double click requests a specific verb,
+// including a pickup attempt on bare ground. Never substitute walking.
 void Game::go(Location at, bool act) {
   if (human()) {
-    if (tool == 0)
+    if (!tool)
       open(at);
     else {
       stroke = {at};
       paintStroke();
+      stroke.clear();
     }
     return;
   }
-  if (actor && actor->cell == at && state.player.selection == Selection::none) {
-    open(at);
+  if (!actor)
+    return;
+  auto c = game.inspect(at).value();
+  auto id = c.occupant ? c.occupant->id : IndividualId{};
+  if (state.player.selection == Selection::body) {
+    if (!c.occupant && state.spider && at.plane == Plane::surface)
+      id = state.spider->id;
+    if (apply(Exchange{id, at}))
+      focusPlayer();
     return;
   }
-  bool choosing = state.player.selection != Selection::none;
-  auto list = orders(at);
-  for (auto &o : list)
-    if (choosing || act || o.key == "W") {
-      if (apply(o.command)) {
-        landing = at;
-        feedback = 450;
-        if (choosing)
-          focusPlayer();
-      }
-      return;
-    }
+  if (state.player.selection == Selection::prey) {
+    apply(TargetPrey{id});
+    return;
+  }
+  if (!act && playerAt(at)) {
+    if (!c.occupant || c.occupant->part != Segment::tail)
+      focusPlayer();
+    return;
+  }
+  if (spider()) {
+    if (act && game.can(TargetPrey{id}) == Admission::allowed)
+      apply(TargetPrey{id});
+    else
+      apply(SpiderWalk{at, act});
+  } else if (!act)
+    apply(Walk{at});
+  else if (c.occupant && !c.occupant->controlled &&
+           c.occupant->caste != Caste::brood) {
+    if (actor->colony == c.occupant->colony)
+      apply(RequestFood{id});
+    else
+      apply(Attack{id});
+  } else if (at.plane != Plane::surface &&
+             game.can(Dig{at}) == Admission::allowed)
+    apply(Dig{at});
+  else if (actor->load != Load::none)
+    apply(Drop{at});
+  else
+    apply(PickUp{at});
 }
+
+// MapAreaEvent forwards Shift (including a double click) to processEdit.
+// With AutoTrack off, update just the inverted lens until release.
+bool Game::viewInput(Input in) {
+  using A = Action;
+  auto p = in.at;
+  auto at = pick(p);
+  if (in.action == A::press && at) {
+    mapDrag = over(p) == 1 && !shift;
+    doublePress = (in.delta & 2) != 0;
+    pressed = true;
+    first = at;
+    cursor.reset();
+    drag = false;
+    if (mapDrag) {
+      mapFocus = at;
+      if (autoTrack || doublePress)
+        world.show(*at);
+      if (doublePress) {
+        raise(0);
+        mapFocus.reset();
+        pressed = mapDrag = false;
+      }
+    } else {
+      if (over(p) == 0)
+        teach(LessonGoal::focus_local);
+      if (human()) {
+        if (tool) {
+          stroke = {*at};
+          paintStroke();
+        } else if (game.inspect(*at)->occupant) {
+          held = true;
+          open(*at);
+        }
+      }
+    }
+    return true;
+  }
+  if (!pressed || !first)
+    return false;
+  if (mapDrag) {
+    if (mapScale > 1 && (p.x != last.x || p.y != last.y)) {
+      drag = true;
+      mapX += last.x - p.x;
+      mapY += last.y - p.y;
+      mapFocus.reset();
+    } else if (!drag && at && over(p) == 1)
+      mapFocus = at;
+    if (mapFocus && (autoTrack || in.action == A::release))
+      world.show(*mapFocus);
+    if (in.action == A::release) {
+      pressed = mapDrag = false;
+      mapFocus.reset();
+    }
+  } else if (!stroke.empty()) {
+    extendStroke(in, over(origin) == over(p) ? at : std::nullopt);
+  } else {
+    if (over(origin) == 0 &&
+        std::abs(p.x - origin.x) + std::abs(p.y - origin.y) > px(7))
+      drag = true;
+    if (drag) {
+      world.pan(last.x - p.x, last.y - p.y);
+      teach(LessonGoal::scroll_or_wait);
+    }
+    if (in.action == A::release) {
+      pressed = false;
+      if (!drag && !held && !human())
+        go(*first, doublePress);
+    }
+  }
+  last = p;
+  return true;
+}
+
 void Game::menu() {
   auto at = *target;
-  auto c = game.inspect(at).value();
-  auto p = world.project(at);
-  if (!contains(world.area, p))
-    p = pointer;
-  p.x += world.zoom * 9;
-  p.y -= px(12);
-  if (actor && actor->cell == at && !held) {
-    int id = founder() ? 4502 : spider() ? 4504 : 4500;
+  bool own = actor && actor->cell == at;
+  int id = !own ? 4510 : founder() ? 4502 : spider() ? 4504 : 4500;
+  auto &im = image(id);
+  Point p = held ? origin : world.project(at);
+  if (!own) {
+    p = world.project(at);
+    p.x += world.zoom * 8;
+    p.y -= world.zoom * 24;
+  }
+  if (p.x + im.width * u > W)
+    p.x -= im.width * u;
+  if (p.y + im.height * u > H)
+    p.y -= im.height * u;
+  auto b = popup(im.width, im.height, p);
+  pic(id, b, u);
+  if (own) {
     int win = founder() ? 8 : spider() ? 32 : 7;
     int n = founder() ? 2 : spider() ? 3 : 5;
-    auto b = popup(image(id).width, image(id).height, p);
-    pic(id, b, u);
-    for (int j = 0; j < n; j++) {
+    for (int j = 0; j <= n; ++j) {
+      auto a = crop(win, 1, 2 + j);
+      bool overItem = contains(sub(b, a.x, a.y, a.w, a.h, u), pointer);
+      if (j == n) {
+        hotPicture(
+            b, win, 1, n + 2, "askHelp", tr("help"),
+            [this] {
+              held = false;
+              helpContext(spider() ? 0x20100 : founder() ? 0x30100 : 0x10100);
+            },
+            overItem);
+        continue;
+      }
       auto o = actions.at(size_t(!founder() && !spider() && j == 4 ? 5 : j));
-      auto status = game.can(o.command);
       hotPicture(
           b, win, 1, 2 + j, o.id + "Order", o.label,
           [this, o] {
+            bool all = o.id == "r10" && shift;
             close();
-            apply(o.command);
+            if (all)
+              apply(Recruit{RecruitCount::all});
+            else
+              orderKey(o);
           },
-          false, reason(status), status != Admission::allowed);
-      if (status != Admission::allowed) {
-        auto a = crop(win, 1, 2 + j);
-        fillBox(sub(b, a.x, a.y, a.w, a.h, u), silver, 0, 145);
-      }
+          overItem, reason(game.can(o.command)));
     }
-    hotPicture(b, win, 1, n + 2, "askHelp", tr("help"), [this] {
-      helpOn(founder()  ? "The New Queen"
-             : spider() ? "The Spider"
-                        : "The Yellow Ant");
-    });
     return;
   }
-  auto b = popup(82, 86, p);
-  pic(4510, b, u);
-  text(sub(b, 2, 2, 78, 13, u), name(c), 13);
-  if (c.occupant) {
-    auto &a = *c.occupant;
-    if (a.activity)
-      text(sub(b, 3, 28, 76, 19, u), tr("act" + to_string(int(*a.activity))),
-           13);
-    text(sub(b, 3, 64, 76, 16, u), tr(loads[int(a.load)]), 13);
-  } else
-    fillBox(sub(b, 2, 16, 78, 67, u), 0xc3c3c3);
-  control(b, "askInfo", tr("info"), [this, c] {
-    constexpr int cards[] = {130, 164, 140, 141, 143, 144, 145, 142, 150, 130};
-    card = c.occupant   ? cards[int(c.occupant->caste)]
-           : c.food     ? 173
-           : c.entrance ? 147
-                        : 128;
-    close();
-    raise(5);
-  });
+  // win_DrawExamineWindow: lists 1100..1103. An occupancy mark without
+  // a matching list entry has mode zero.
+  auto a = game.inspect(at).value().occupant.value();
+  int row = lifeRow(a);
+  int activity = int(a.activity.value_or(Activity::random));
+  text(sub(b, 2, 2, 77, 13, u),
+       row ? assets.lineAt(1101, row)
+           : assets.lineAt(1100, a.brood_phase.value_or(0)),
+       13);
+  text(sub(b, 3, 28, 75, 19, u), assets.lineAt(1102, activity), 13);
+  text(sub(b, 3, 64, 75, 16, u), assets.lineAt(1103, row), 13);
 }
 } // namespace frontend

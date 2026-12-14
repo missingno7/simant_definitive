@@ -1,0 +1,209 @@
+display 1280 720 100 en
+click quick
+desktop front 0
+desktop left 740
+press 812 710
+release 812 710
+desktop left 772
+key panLeft
+desktop left 740
+press 410 710
+hover 0 710
+desktop left 740
+release 0 710
+desktop left 0
+press 600 710
+release 600 710
+desktop left 768
+key Ctrl+G
+press 410 710
+hover 0 710
+desktop left 0
+release 0 710
+key Ctrl+G
+press 827 699
+release 827 699
+# Resize using the lower right grip, then restore the normal bounds.
+press 831 716
+release 795 682
+desktop width 772
+key Ctrl+Z
+key Ctrl+Z
+desktop width 772
+press 795 682
+release 831 716
+desktop width 808
+key Shift+F1
+click user0
+desktop topic 64839
+cancel
+click help
+desktop topic 8712
+cancel
+key Shift+F1
+click redHome
+desktop topic 8715
+cancel
+key Shift+F1
+key Ctrl+G
+desktop topic 64817
+cancel
+desktop autoTrack 0
+key Ctrl+8
+desktop plane 1
+ctrl 1
+click mark0
+ctrl 0
+click redNest
+desktop plane 3
+click yard
+desktop yard 0
+desktop plane 1
+click patch
+desktop plane 1
+click redNest
+desktop plane 3
+click mark0
+desktop plane 1
+desktop front 0
+key Ctrl+5
+ctrl 1
+click mark1
+ctrl 0
+click patch
+click mark1
+desktop front 0
+desktop yard 1
+key Ctrl+8
+hover 380 147
+key Insert
+desktop paused 1
+wait 60
+key Space
+desktop paused 0
+desktop autoTrack 0
+desktop effects 1
+desktop x 28
+key Ctrl+Z
+desktop max 1
+key Ctrl+Z
+desktop max 0
+key Ctrl+P
+right
+down
+activate
+desktop x 36
+key Ctrl+F6
+desktop front 3
+key Ctrl+Space
+click sys4
+desktop front 0
+key Ctrl+C
+desktop front 3
+key Ctrl+F4
+desktop front 0
+key Alt
+desktop menu -1
+right
+down
+desktop menu 1
+cancel
+key Ctrl+G
+key Ctrl+K
+ctrl 1
+press 52 150
+hover 64 200
+release 64 200
+desktop mapSlot 0
+desktop yardSlot 0
+shift 1
+press 52 150
+hover 67 229
+release 67 229
+desktop mapSlot 1
+desktop yardSlot 0
+press 52 150
+release 2 2
+desktop mapSlot 1
+profile save
+press 52 150
+release 64 280
+desktop mapSlot 2
+ctrl 0
+shift 0
+key Ctrl+K
+key Ctrl+G
+key Ctrl+P
+left
+activate
+profile load
+desktop effects 0
+desktop autoTrack 1
+desktop x 36
+desktop mapSlot 1
+desktop yardSlot 0
+# PointInRect includes the left edge. Warning controls are inside the graph.
+press 1136 48
+release 1136 48
+press 1136 107
+release 1136 107
+desktop player 0
+desktop black 0
+press 1172 158
+release 1172 158
+desktop population 1
+cancel
+key Ctrl+5
+desktop yard 1
+click help
+desktop topic 8968
+cancel
+click house
+desktop yard 0
+click graphic
+click house
+desktop yard 0
+click strategic
+click patch
+desktop plane 1
+click yard
+desktop yard 2
+press 1200 48
+release 1200 48
+press 1200 107
+release 1200 107
+desktop player 50
+desktop black 50
+# Quick refuses Mate. Press its disabled picture for the refusal prompt.
+press 424 62
+release 424 62
+desktop message 1
+wait 14905
+desktop message 0
+click patch
+hover 100 130
+right
+desktop pointerX 116
+down
+desktop pointerY 146
+type X
+desktop paused 1
+type X
+desktop paused 0
+type JUST
+desktop queens 10
+click yard
+click place
+desktop placing 1
+desktop automatic 0
+cancel
+desktop placing 0
+shift 1
+type FUND
+shift 0
+click event
+key Ctrl+N
+click quick
+desktop effects 0
+desktop autoTrack 1
+desktop mapSlot 1

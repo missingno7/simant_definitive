@@ -155,6 +155,18 @@ void refusals() {
     refuse(game, SpiderWalk{{Plane::surface, 1, 1}}, A::requires_spider);
     refuse(game, TargetPrey{absent}, A::missing_individual);
     refuse(game, ToggleSpider{SpiderAbility::hunt}, A::requires_spider);
+    {
+        auto thresholds = game;
+        for (auto subject : {HealthSubject::player, HealthSubject::black_colony}) {
+            refuse(thresholds, SetWarning{subject, -1}, A::invalid_parameter);
+            issue(thresholds, SetWarning{subject, 100});
+            issue(thresholds, SetWarning{subject, 0});
+        }
+        auto saved = Engine::load(thresholds.save(), {});
+        REQUIRE(std::holds_alternative<Engine>(saved));
+        const auto restored = std::get<Engine>(saved).state();
+        REQUIRE(restored.player.warning == 0 && restored.black.warning == 0);
+    }
     refuse(game, SetWarning{HealthSubject::player, 101}, A::invalid_parameter);
     refuse(game, SetNotification{Notification(8), true}, A::invalid_parameter);
     refuse(game, SetAutomatic{AllocationKind(-1), true}, A::invalid_parameter);

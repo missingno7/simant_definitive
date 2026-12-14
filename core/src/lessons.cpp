@@ -64,6 +64,9 @@ LessonContent lesson_content(const Simulation& g, i16 lesson) {
 void give_lesson(Simulation& g, i16 lesson, StepInput input) {
     // All 56 cards force PictStrnDialog. On 55 LessonTemp selects only the text.
     if (lesson < 1 || lesson > 56) return;
+    // recon: GiveLesson (simantw_recon/src/recovered/tu_simtwo_78CA_Feedback)
+    // Windows skips the obsolete Help exercise within this very poll.
+    if (lesson == 43) lesson = ++g.lesson;
     if (lesson == 23) add_ants(g, Side::black, 10);
     const auto card = lesson_content(g, lesson);
     notify(g, LessonGiven{lesson.raw(), static_cast<TextKey>(card.text.raw()),
@@ -83,7 +86,6 @@ void give_lesson(Simulation& g, i16 lesson, StepInput input) {
         break;
     case 8:
     case 30:
-    case 43:
     case 46:
     case 50:
         g.lesson_temp = 0;

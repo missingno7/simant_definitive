@@ -307,12 +307,15 @@ Statistics Engine::statistics() const {
     const auto& a = score.components;
     Statistics result{{}, h.eggs_laid.raw(), h.eggs_died.raw(), score.total.raw(), score.rating.raw(),
         a[0].raw(), a[1].raw(), a[2].raw(), a[3].raw(), a[4].raw(), a[5].raw(), a[6].raw(), a[7].raw()};
-    for (i16 n = h.count; n > 0; --n) {
-        const auto i = (h.start - n) & 63;
-        result.history.push_back({h.black_population[i].raw(), h.red_population[i].raw(),
+    // recon: drawHistGraph (src/ui/history_window.c)
+    i16 i = h.start;
+    for (auto& sample : result.retained_history) {
+        sample = {h.black_population[i].raw(), h.red_population[i].raw(),
             h.black_food[i].raw(), h.red_food[i].raw(), h.black_health[i].raw(), h.red_health[i].raw(),
-            h.surface_food[i].raw(), h.eaten[i].raw(), h.expired[i].raw(), h.killed[i].raw()});
+            h.surface_food[i].raw(), h.eaten[i].raw(), h.expired[i].raw(), h.killed[i].raw()};
+        i = (i + 1) & 63;
     }
+    result.history.assign(result.retained_history.end() - h.count.raw(), result.retained_history.end());
     return result;
 }
 

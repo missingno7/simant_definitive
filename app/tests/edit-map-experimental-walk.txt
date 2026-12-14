@@ -1,0 +1,16 @@
+display 1280 720 100 en
+# Shift+Map walks to the selected cell. Double click attempts pick-up.
+click quick
+click surface
+key Ctrl+M
+shift 1
+press 684 642
+release 684 642
+shift 0
+step 40
+expect 40 surface 55 54 empty 0
+key Ctrl+E
+double 55 54
+step 1
+expect 41 surface 55 54 food 0
+report

@@ -20,6 +20,23 @@ Engine::Engine(GameType type, EngineSeeds seeds, const SineTable& sine)
     g.runtime = RuntimeRng(u32::wrap(seeds.runtime));
 }
 
+// recon: GenerateTutorial (src/simulation/world_generation.c)
+// recon: SpecialTutorialInit, InitSimVars (simantw_recon/src/recovered/tu_antedit_8E56_9248, tu_simtwo_5A70)
+Engine Engine::practice_colonies(std::uint32_t generation, std::uint32_t reseed_tick,
+                                 const SineTable& sine) {
+    auto g = std::make_unique<Simulation>();
+    for (std::size_t i = 0; i < sine.size(); ++i) g->sine[i] = i16::wrap(sine[i]);
+    identity::begin(*g);
+    seed_runtime(*g, u32::wrap(generation), u32::wrap(generation));
+    g->controls.lay_down_queen = 1;
+    generate_tutorial(*g, {g->mac_time(), {}});
+    g->player.warn_health = g->warn_black_health = 30;
+    g->red.swarm_count = g->black.swarm_count = 0;
+    g->red.stored_queens = g->black.stored_queens = 0;
+    seed_sim(*g, u32::wrap(reseed_tick));
+    return Engine(std::move(g), 0);
+}
+
 Engine::~Engine() = default;
 Engine::Engine(Engine&&) noexcept = default;
 Engine& Engine::operator=(Engine&&) noexcept = default;

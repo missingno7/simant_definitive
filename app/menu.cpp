@@ -20,7 +20,7 @@ void Game::label(Rect b, String s, int size, Ink color) {
 }
 bool Game::checked(int id) const {
   auto &s = state.settings;
-  bool values[] = {tracking,   s.music,  s.effects,
+  bool values[] = {autoTrack,   s.music,  s.effects,
                    s.pictures, s.advice, s.chatter};
   if (id >= 0x31 && id <= 0x36)
     return values[id - 0x31];
@@ -29,7 +29,7 @@ bool Game::checked(int id) const {
   return id == 0x43 + speed;
 }
 bool Game::enabled(int id) const {
-  if (state.decision || (id == 0x31 && !actor))
+  if (state.decision)
     return false;
   if (id == 0x41)
     return game.can(Pause{!state.paused}) == Admission::allowed;
@@ -39,14 +39,25 @@ bool Game::enabled(int id) const {
 }
 void Game::command(int id) {
   drop = highlight = -1;
+  menuFocus = false;
   if (!enabled(id))
     return;
+  if (helpArmed) {
+    helpContext(id == 0x18 || (id >= 0x38 && id <= 0x3e) ? 0x100u : 0xfd00u + unsigned(id));
+    return;
+  }
+  if (id == 0x16 && !children[5].open) {
+    card = 128;
+    back.clear();
+    definition.clear();
+  }
   if (id >= 0x11 && id <= 0x16) {
     raise(id - 0x11);
     return;
   }
   if (id >= 0x21 && id <= 0x24) {
     yard = true;
+    mini = false;
     mode = id - 0x21;
     chosen = state.patch;
     raise(1);
@@ -81,33 +92,20 @@ void Game::command(int id) {
     break;
   case 3:
   case 4:
-  case 8:
-    afterFile = id;
-    show(Layer::confirm);
-    break;
   case 5:
   case 6:
-    afterFile = 0;
-    files(true);
-    if (id == 5 && !current.empty()) {
-      filename = current;
-      commitFile();
-    }
+  case 8:
+    fileCommand(id);
     break;
   case 0x17:
     show(Layer::status);
     break;
   case 0x18:
-    topic = 0;
-    helpBack.clear();
-    show(Layer::help);
-    teach(LessonGoal::map_help);
+    helpContext(0x100);
     break;
   case 0x31:
-    if (tracking)
-      tracking = world.following = false;
-    else
-      focusPlayer();
+    autoTrack = !autoTrack;
+    tracking = world.following = autoTrack && actor && actor->cell.plane == world.plane;
     break;
   case 0x41:
     apply(Pause{!state.paused});
@@ -127,11 +125,12 @@ void Game::systemMenu() {
       start = x;
     if (started) {
       control(b, "menu" + to_string(i), plain(s), [this, i] {
+        menuFocus = false;
         drop = drop == i ? -1 : i;
         highlight = -1;
       });
       auto &w = ui.widgets().back();
-      if (w.hovered || w.focused || drop == i)
+      if (w.hovered || w.focused || drop == i || (menuFocus && heading == i))
         fillBox(b, drop == i ? 0xcde6fd : 0xe6f1fb);
     }
     label({b.x + px(11), 0, b.w - px(15), b.h}, s, 14, started ? pen : shade);
@@ -198,6 +197,19 @@ void Game::systemMenu() {
 }
 bool Game::menuKey(Action action) {
   using A = Action;
+  if (menuFocus) {
+    if (action == A::left || action == A::right)
+      heading = (heading + (action == A::left ? 4 : 1)) % 5;
+    else if (action == A::down || action == A::up || action == A::activate) {
+      drop = heading;
+      menuFocus = false;
+      highlight = drop * 16 + (action == A::up ? int(menus.items[size_t(drop)].strings.size()) : 1);
+    } else if (action == A::cancel)
+      menuFocus = false;
+    else
+      return false;
+    return true;
+  }
   if (drop >= 0 &&
       (action == A::left || action == A::right || action == A::up ||
        action == A::down || action == A::activate)) {

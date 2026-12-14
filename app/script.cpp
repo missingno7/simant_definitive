@@ -57,7 +57,38 @@ void script(const char *path) {
       continue;
     int n{};
     Point p{};
-    if (op == "watch" && read >> arg >> n) {
+    if (op == "intro" && !app.started)
+      app.intro();
+    else if (op == "desktop" && read >> arg >> n) {
+      auto &edit = app.children[0];
+      const std::map<String, int> values{
+          {"front", app.frontChild()}, {"max", edit.saved.w != 0},
+          {"width", edit.rect.w}, {"x", edit.rect.x}, {"y", edit.rect.y - app.bar},
+          {"left", int(app.world.left)}, {"top", int(app.world.top)},
+          {"plane", int(app.world.plane)}, {"yard", app.yard ? app.mode : -1},
+          {"player", app.state.player.warning}, {"black", app.state.black.warning.value()},
+          {"autoTrack", app.autoTrack}, {"effects", app.state.settings.effects},
+          {"mapSlot", app.users[0][0]}, {"yardSlot", app.users[1][0]},
+          {"placing", app.place}, {"automatic", app.state.settings.automatic_dispersal},
+          {"paused", app.state.paused}, {"message", app.messageTime > 0},
+          {"population", app.layer == Game::Layer::population},
+          {"queens", app.state.black.stored_queens}, {"menu", app.drop},
+          {"topic", int(app.topics.at(size_t(app.topic)).id)},
+          {"pointerX", app.pointer.x}, {"pointerY", app.pointer.y}};
+      if (values.at(arg) != n)
+        throw std::runtime_error(lineText + " got " + to_string(values.at(arg)));
+    } else if (op == "profile" && read >> arg && (arg == "save" || arg == "load")) {
+      auto filePath = std::filesystem::path(reinterpret_cast<const char8_t *>(SDL_GetBasePath())) /
+                      "desktop-test.ini";
+      app.profile(filePath, arg == "save");
+      if (arg == "load") {
+        app.resize(w, h, 1, scale);
+        std::filesystem::remove(filePath);
+      }
+    } else if (op == "type" && read >> arg) {
+      for (char c : arg)
+        app.shortcut("letter:" + String(1, c));
+    } else if (op == "watch" && read >> arg >> n) {
       // Stop on a real observation and position the camera just like aim.
       std::optional<Location> subject;
       while (n-- > 0 && !app.engine().pending() && !subject) {

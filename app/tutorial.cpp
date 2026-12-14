@@ -1,30 +1,44 @@
 #include "game.hpp"
 
 namespace frontend {
+// GiveLesson and LessonDone (tu_simtwo_78CA). Only the marker objectives
+// latch an action. Window and plane tests sample the state at the poll.
 void Game::teach(LessonGoal goal) {
-  if (state.tutorial && game.can(LessonAction{goal}) == Admission::allowed)
+  if (state.tutorial && (goal == LessonGoal::center_player || goal == LessonGoal::map_help ||
+                         goal == LessonGoal::inspect_population) &&
+      game.can(LessonAction{goal}) == Admission::allowed)
     apply(LessonAction{goal});
 }
-void Game::coach() {
-  if (!lesson)
+
+int Game::scrollPosition() const {
+  double tile = world.scale * 16;
+  return int(world.left / tile) + int(world.top / tile);
+}
+
+void Game::pollLesson() {
+  if (!state.tutorial || !state.tutorial->given)
     return;
-  int w = std::min(W - px(10), px(460));
-  auto lines = wrap(original(11000 + 2 * (lesson - 1) + (lesson == 56 ? 2 : 0)),
-                    w - px(32), 14);
-  int h = px(24 + 21 * int(lines.size()));
-  Rect b{(W - w) / 2, H - h - px(10), w, h};
-  box(b, white);
-  int y = b.y + px(12);
-  for (auto &s : lines) {
-    text({b.x + px(12), y, w - px(24), px(21)}, s, 14, pen, -1);
-    y += px(21);
+  auto front = std::find_if(stack.rbegin(), stack.rend(),
+                            [this](int i) { return children[i].open; });
+  int index = front == stack.rend() ? -1 : *front;
+  using G = LessonGoal;
+  auto goal = state.tutorial->objective;
+  bool met = false;
+  switch (goal) {
+  case G::focus_local: met = index == 0; break;
+  case G::focus_map: met = index == 1 && !yard; break;
+  case G::focus_behavior: met = index == 2; break;
+  case G::focus_caste: met = index == 3; break;
+  case G::view_yard: met = yard; break;
+  case G::view_house: met = mode == 1; break;
+  case G::view_surface: met = !yard && world.plane == Plane::surface; break;
+  case G::scroll_or_wait:
+    met = scrollPosition() != lessonOrigin;
+    break;
+  default: return;
   }
-  if (lessonPic && lessonPic != 17014) {
-    auto &im = image(lessonPic);
-    int ix = b.x - im.width * u;
-    if (ix >= 0)
-      pic(lessonPic, {ix, b.y, im.width * u, h}, u);
-  }
-  control(b, "lesson", tr("dismiss"), [this] { lesson = 0; });
+  if (game.apply(LessonAction{goal, met}) != Admission::allowed)
+    throw std::logic_error("Tutorial objective rejected at lesson " +
+                           to_string(state.tutorial->number));
 }
 } // namespace frontend

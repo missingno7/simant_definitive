@@ -184,6 +184,7 @@ void chatter() {
     g.surface.terrain_set = 1;
     move_spider(g);
     CHECK(s.burp_count == 10 && !s.mode);
+    CHECK(!g.events.empty() && std::holds_alternative<SpiderMealCycle>(g.events.back().data));
     // DeadAntHere still rolls S(2) for the house tile.
     CHECK(g.sim.state() == 2);
 }

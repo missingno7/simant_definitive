@@ -1,5 +1,6 @@
 #include "simant/engine.hpp"
 #include "simant/step.hpp"
+#include "simant/spider.hpp"
 #include <algorithm>
 #include "check.hpp"
 #include "simant/ant_lists.hpp"
@@ -140,6 +141,17 @@ void spider() {
     g.surface.life[1][1] = 0;
     refuse(game, Exchange{id}, A::ineligible_individual);
     tag.cell = here;
+    // DoLifeExchange tests Life at the requested cell before spider
+    // distance. Another body at the centre must not hide the legs.
+    {
+        auto covered = game;
+        auto& world = covered.fixture_state();
+        add_surface_ant(world, 64, 32, 0x10, 2, 0);
+        refuse(covered, Exchange{id}, A::ineligible_individual);
+        refuse(covered, Exchange{id, Location{Plane::surface, 55, 32}}, A::ineligible_individual);
+        issue(covered, Exchange{id, Location{Plane::surface, 63, 32}});
+        CHECK(world.player.mode == 1 && world.surface.life[64][32] == 0x10);
+    }
     const auto end = g.black.nest.ants.end;
     g.black.nest.ants.end = ant_ids::nest_limit;
     refuse(game, Exchange{id}, A::no_room);
@@ -157,6 +169,27 @@ void spider() {
     CHECK(s.command == 7);
     issue(game, ToggleSpider{SpiderAbility::laser});
     CHECK(s.command == 8);
+    // SpiderScan. With a zero sine table every ray starts on this ant.
+    // Moving again before events are drained must not alter the origin.
+    {
+        auto shot = game;
+        auto& world = shot.fixture_state();
+        auto& spider = world.creatures.spider;
+        spider.x = 1031;
+        spider.y = 515;
+        add_surface_ant(world, 64, 32, 0x10, 2, 0);
+        CHECK(spider_scan(world) >= 0);
+        spider.x++;
+        spider.y++;
+        int hits = 0;
+        for (auto& event : shot.take_events())
+            if (auto* hit = std::get_if<LaserHit>(&event.data)) {
+                CHECK(hit->x_sixteenths == 1031 && hit->y_sixteenths == 515);
+                CHECK(event.place.x == 64 && event.place.y == 32);
+                ++hits;
+            }
+        CHECK(hits == 1);
+    }
     add_surface_ant(g, 10, 10, 0x10, 2, 0);
     const auto prey = subject(g, 1, g.surface.ants.end - 1);
     issue(game, TargetPrey{prey});
@@ -265,6 +298,32 @@ void experiment_tools() {
     const Stroke nest{{Plane::red_nest, 15, 34}};
     g.surface.terrain[12][8] = g.surface.life[12][8] = 0;
     refuse(game, PaintWall{{surface.front(), {Plane::surface, 128, 0}}, Barrier::wall}, A::outside_world);
+    refuse(game, PaintWall{surface, Barrier::wall, true}, A::invalid_parameter);
+    // processExp: splitting after any sample must not repaint the previous cell,
+    // lose a connecting segment, or miss a stationary scent / spray repeat.
+    auto compare = [&](auto command, Location a) {
+        auto whole = game, split = game;
+        Location b{a.plane, a.x + 4, a.y + 2};
+        command.cells = {a, b, b};
+        issue(whole, command);
+        command.cells = {a};
+        issue(split, command);
+        command.continuation = true;
+        command.cells = {a, b};
+        issue(split, command);
+        command.cells = {b, b};
+        issue(split, command);
+        CHECK(whole.take_audio() == split.take_audio());
+        CHECK(whole.take_events() == split.take_events());
+        CHECK(whole.take_transitions() == split.take_transitions());
+        CHECK(whole.save() == split.save());
+    };
+    compare(PaintWall{{}, Barrier::wall}, surface.front());
+    compare(Excavate{{}, false}, nest.front());
+    compare(PlaceAnt{{}, Side::black}, surface.front());
+    compare(PaintFood{{}, true, false}, surface.front());
+    compare(PaintScent{{}, Scent::alarm, false}, surface.front());
+    compare(Kill{{}, true}, surface.front());
     issue(game, PaintWall{surface, Barrier::wall});
     CHECK(g.surface.terrain[12][8] >= 0x60);
     issue(game, PaintWall{surface, Barrier::erase});

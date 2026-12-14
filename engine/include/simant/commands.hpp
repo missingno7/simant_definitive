@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <variant>
 #include <vector>
 #include "simant/game.hpp"
@@ -25,14 +26,16 @@ struct FoundNest {};
 // Selection temporarily pauses play. Exchange and TargetPrey also work directly.
 enum class Selection { none, body, prey };
 struct SelectTarget { Selection mode; };
-struct Exchange { IndividualId body; };
+// An exchange can reach the spider from an empty neighbouring cell
+// even when an ant stands directly under it. Default to the body cell.
+struct Exchange { IndividualId body; std::optional<Location> at{}; };
 struct SpiderWalk { Location to; bool fast = false; };
 struct TargetPrey { IndividualId prey; };
 enum class SpiderAbility { hunt, laser };
 struct ToggleSpider { SpiderAbility ability; };
 
 enum class HealthSubject { player, black_colony };
-struct SetWarning { HealthSubject subject; int percent; }; // 1..100
+struct SetWarning { HealthSubject subject; int percent; }; // 0..100
 enum class Notification { pictures, advice, chatter, music, effects };
 struct SetNotification { Notification channel; bool enabled; };
 struct SetAutomatic { AllocationKind group; bool enabled; };
@@ -50,19 +53,21 @@ struct PlaceQueen { Patch patch; };
 struct Relocate { std::uint64_t decision; Patch patch; };
 struct Acknowledge { std::uint64_t decision; };
 // Report a tutorial exercise. Simulation objectives are evaluated automatically.
-struct LessonAction { LessonGoal action; };
+// Report the latest condition until the next poll. Completed gestures latch.
+struct LessonAction { LessonGoal action; bool active = true; };
 
 struct EnterExperiment {};
 struct LeaveExperiment {};
 // Ordered cells of one stroke on a single plane. Repeats matter for scent and kill.
+// In a continuation the first cell is the previous sample, already processed.
 using Stroke = std::vector<Location>;
 enum class Barrier { wall, rock, erase };
-struct PaintWall { Stroke cells; Barrier material; };
-struct Excavate { Stroke cells; bool fill; };
-struct PlaceAnt { Stroke cells; Side colony; };
-struct PaintFood { Stroke cells; bool scatter, remove; };
-struct PaintScent { Stroke cells; Scent field; bool decrease; };
-struct Kill { Stroke cells; bool scatter; };
+struct PaintWall { Stroke cells; Barrier material; bool continuation{}; };
+struct Excavate { Stroke cells; bool fill; bool continuation{}; };
+struct PlaceAnt { Stroke cells; Side colony; bool continuation{}; };
+struct PaintFood { Stroke cells; bool scatter, remove; bool continuation{}; };
+struct PaintScent { Stroke cells; Scent field; bool decrease; bool continuation{}; };
+struct Kill { Stroke cells; bool scatter; bool continuation{}; };
 struct Special { SpecialAction action; Side colony = Side::black; }; // colony for add/remove ants
 
 using Command = std::variant<NewGame, Pause, Walk, Stop, PickUp, Drop, Dig, Attack, RequestFood,

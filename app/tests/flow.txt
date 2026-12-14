@@ -1,0 +1,48 @@
+display 1280 720 100 en
+intro
+activate
+activate
+click load
+click accept
+click ok
+click cancel
+activate
+expect 0 surface 29 34 empty 0
+key Ctrl+N
+click tutorial
+step 8
+advance 5000
+click lesson
+step 16
+click lesson
+step 16
+click lesson
+key Ctrl+N
+click load
+key t
+key U
+key T
+key O
+key R
+key I
+key A
+key L
+click accept
+advance 5000
+expect 0 blackNest 35 10 empty 0
+key Ctrl+V
+click ok
+key Ctrl+F
+click ok
+key Ctrl+T
+key Ctrl+F
+click no
+key Ctrl+L
+click cancel
+key Ctrl+Q
+click cancel
+key Ctrl+N
+click quick
+desktop max 0
+step 1
+expect 1 blackNest 35 10 empty 0

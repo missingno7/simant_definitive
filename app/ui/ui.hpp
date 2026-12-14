@@ -58,6 +58,7 @@ struct Widget {
     int value{}, minimum{}, maximum{};
     Rect rect{};
     bool hovered{}, pressed{}, focused{}, interactive{};
+    int owner = -1;
 };
 struct Label {
     String text;
@@ -98,6 +99,8 @@ public:
     const std::deque<Widget>& widgets() const { return controls; }
     const std::vector<Label>& labels() const { return lines; }
     String focus, hot, down;
+    int owner = -1;
+    std::function<int(Point)> childAt;
     bool keyboard{};
     int hoverMs{};
     bool animate(int milliseconds);

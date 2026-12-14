@@ -1,68 +1,113 @@
 #include "game.hpp"
 
 namespace frontend {
+namespace {
+// W18/19.13 relative to the background, in original picture pixels.
+constexpr Rect triangles[] = {{48, 38, 111, 96}, {48, 37, 109, 96}};
+
+// InitTriVars and SetTriLatPoint (SIMANT B324).
+Point project(Rect tri, const Ratios &v) {
+  int apex = v.shares[0], lower = 65535 - apex;
+  int w = (tri.w / 2) * apex / 65535, row = tri.w - 2 * w;
+  int x = !lower || row < 3 ? tri.w / 2 : w + (row - 3) * v.shares[2] / lower;
+  return {x + 2, (tri.h - 2) * lower / 65535};
+}
+} // namespace
+
+Ink Game::panelInk(int index) const {
+  auto c = art.colour(index);
+  return (Ink(c.r) << 16) | (Ink(c.g) << 8) | c.b;
+}
+
 void Game::triangle(Rect b, int id) {
-  int imageId = id ? 4620 : 4600;
-  pic(imageId, b, u);
+  pic(id ? 4620 : 4600, b, u);
   auto group = AllocationKind(id);
-  auto &v = id ? state.settings.caste : state.settings.behavior;
+  const auto &v = id ? state.settings.caste : state.settings.behavior;
   String key = id ? "caste" : "behavior";
-  auto tri = wells[id] = sub(b, 48, 38, 110, 96, u);
-  control(
-      tri, key, tr(key), [this, id] { change(id, middle(wells[id])); }, false,
-      tr("knob"));
+  auto t = triangles[id];
+  auto tri = wells[id] = sub(b, t.x, t.y, t.w, t.h, u);
+  control(tri, key, tr(key), [this, id] { change(id, middle(wells[id])); },
+          false, tr("knob"));
   if (ui.widgets().back().focused)
     fillBox(tri, royal, dpi);
-  int x = tri.x + int((2LL * v.shares[2] + v.shares[0]) * tri.w / 131070);
-  int y = tri.y + int((65535 - v.shares[0]) * tri.h / 65535);
-  pic(1400, {x - 7 * u, y - 7 * u, 14 * u, 14 * u}, u);
+  auto p = project(t, v);
+  const auto &im = image(1400);
+  pic(1400, sub(tri, p.x - im.width / 2, p.y - im.height / 2,
+                im.width, im.height, u), u);
+
   for (int j = 0; j < 5; j++) {
     String slotName = j < 2 ? (j ? "manual" : "automatic") : to_string(j - 1);
     String titleText = j < 2 ? tr(slotName) : tr("set") + " " + slotName;
     Rect a = sub(b, 4, 4 + j * 16 + (j > 1 ? 2 : 0), 45, 15, u);
-    push(
-        a, key + slotName, titleText,
-        [this, group, j] {
-          if (j < 2)
-            apply(SetAutomatic{group, j == 0});
-          else
-            apply(SetPreset{group, j - 2});
-        },
-        j < 2 ? v.automatic == (j == 0) : !v.automatic && v.preset == j - 2,
-        j < 2 ? tr("knob") : tr("preset"));
+    push(a, key + slotName, titleText,
+         [this, group, j] {
+           if (j < 2)
+             apply(SetAutomatic{group, j == 0});
+           else
+             apply(SetPreset{group, j - 2});
+         },
+         j < 2 ? v.automatic == (j == 0) : !v.automatic && v.preset == j - 2,
+         j < 2 ? tr("knob") : tr("preset"));
   }
-  hotPicture(b, 18 + id, 2, 3, key + "Help", tr("help"), [this, id] {
-    helpOn(id ? "Caste Control Window" : "Behavior Control Window");
-  });
-  int total = std::accumulate(v.counts.begin(), v.counts.end(), 0);
-  Ink inks[] = {id ? 0xff55ffu : 0x00aa00u, id ? 0x0000aau : 0xaa5500u,
-                id ? 0xff5555u : 0x5555ffu};
+  hotPicture(b, 18 + id, 2, 3, key + "Help", tr("help"),
+             [this, id] { helpContext(id ? 0x1300 : 0x1200); });
+
+  // DrawControlLevels uses CastePopB[0] (brood), not the adult census.
+  int total = id ? state.black.census_brood
+                 : std::accumulate(v.counts.begin(), v.counts.end(), 0);
+  constexpr int colours[][3] = {{8, 11, 7}, {4, 6, 2}}; // DOS 1B4A, 1B46
+  constexpr Rect bars[] = {{167, 8, 32, 72}, {168, 8, 32, 72}};
+  auto barArea = bars[id];
+  int w = barArea.w / 5;
   for (int j = 0; j < 3; j++) {
-    size_t ix = size_t(j);
-    auto boxAt = crop(18 + id, 2, 9 + j);
-    auto a = sub(b, boxAt.x, boxAt.y, boxAt.w, boxAt.h, u);
-    String number =
-        counts[id] ? to_string(v.counts[ix])
-                   : to_string((int(v.shares[ix]) * 100 + 32767) / 65535) + "%";
-    text(a, number, u > dpi ? 14 : 10);
-    int ht = v.counts[ix] * 71 / std::max(total, 1);
-    fillBox(sub(b, 167 + 10 * j, 80 - ht, 7, ht, u), inks[j]);
-    hotPicture(
-        b, 18 + id, 2, 15 + j, key + "count" + to_string(j), tr("toggle"),
-        [this, id] { counts[id] = !counts[id]; }, false,
-        tr("toggle") + " " + to_string(v.counts[ix]));
+    int level = v.shares[size_t(j)];
+    auto field = crop(18 + id, 2, 9 + j);
+    Rect a = sub(b, field.x, field.y, field.w, field.h, u);
+    auto scaled = [level](int n) {
+      return to_string((level * 1LL * n + 0x3fff) / 65535);
+    };
+    text(a, counts[id] ? scaled(total) : scaled(100) + "%", u > dpi ? 14 : 9,
+         panelInk(15));
+    int h = level * barArea.h / 65535;
+    if (h > 1) {
+      auto r0 = sub(b, barArea.x + 2 * w * j,
+                    barArea.y + barArea.h - 1 - h, w, h + 1, u);
+      fillBox(r0, panelInk(colours[id][j]));
+      fillBox(r0, panelInk(15), u);
+    }
+    hotPicture(b, 18 + id, 2, 15 + j, key + "count" + to_string(j),
+               tr("toggle"), [this, id] { counts[id] = !counts[id]; },
+               false, tr("toggle") + " " + scaled(total));
   }
 }
+
 void Game::change(int i, Point p) {
   auto b = wells[i];
-  int lower = std::clamp((p.y - b.y) * 65535 / b.h, 0, 65535);
-  int right =
-      std::clamp(lower / 2 + (p.x - middle(b).x) * 65535 / b.w, 0, lower);
-  auto a = Uint16(65535 - lower), d = Uint16(lower - right), s = Uint16(right);
+  auto t = triangles[i];
+  int mid = t.w / 2;
+  auto left = [&](int y, int h) { return mid * (h - y) / h; };
+  auto right = [&](int y, int h) { return mid + (t.w - mid) * y / h; };
+  // IsPointInIsoTri tests the initial press. BoundPointToTri uses one
+  // fewer row while captured, including on motion outside the window.
+  if (!ui.keyboard) {
+    int x0 = (origin.x - b.x) / u, y0 = (origin.y - b.y) / u;
+    if (!contains(b, origin) || x0 < left(y0, t.h) || x0 > right(y0, t.h))
+      return;
+  }
+  int h = t.h - 1;
+  int y = std::clamp((p.y - b.y) / u, 0, h);
+  int x = std::clamp((p.x - b.x) / u, left(y, h), right(y, h));
+
+  // GetTriLatDist. With odd widths the first row below the apex has
+  // at least three pixels, so the narrow-row branch is the apex.
+  int apex = std::max(0, t.h - y - 2) * 65535 / (t.h - 2);
+  int w = mid * apex / 65535, row = t.w - 2 * w, lower = 65535 - apex;
+  int rgt = row <= 2 ? 0 : x - w >= row - 2 ? lower
+                            : x - w <= 2 ? 0 : lower * (x - w) / (row - 2);
   teach(i ? LessonGoal::focus_caste : LessonGoal::focus_behavior);
   if (i)
-    apply(SetCaste{a, d, s});
+    apply(SetCaste{Uint16(apex), Uint16(lower - rgt), Uint16(rgt)});
   else
-    apply(SetBehavior{a, d, s});
+    apply(SetBehavior{Uint16(apex), Uint16(lower - rgt), Uint16(rgt)});
 }
 } // namespace frontend

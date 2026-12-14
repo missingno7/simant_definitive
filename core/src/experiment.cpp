@@ -370,12 +370,14 @@ void do_tool(Simulation& g, i16 plane, i16 x, i16 y, bool reverse) {
 }
 
 // recon: processExp (src/ui/experiment_tools.c)
-void process(Simulation& g, i16 plane, i16 x, i16 y, std::span<const Point> held, bool reverse) {
+void process(Simulation& g, i16 plane, i16 x, i16 y, std::span<const Point> held, bool reverse, bool continuation) {
     if (!plane) return;
     auto& last = g.controls.experiment_last;
-    last[0] = x;
-    last[1] = y;
-    if (valid_location(plane, x, y)) do_tool(g, plane, x, y, reverse);
+    if (!continuation) {
+        last[0] = x;
+        last[1] = y;
+        if (valid_location(plane, x, y)) do_tool(g, plane, x, y, reverse);
+    }
     for (const Point& next : held) {
         if (next[0] != x || next[1] != y) {
             last[0] = x;
