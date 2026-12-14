@@ -40,16 +40,17 @@ void Game::triangle(Rect b, int id) {
   for (int j = 0; j < 5; j++) {
     String slotName = j < 2 ? (j ? "manual" : "automatic") : to_string(j - 1);
     String titleText = j < 2 ? tr(slotName) : tr("set") + " " + slotName;
-    Rect a = sub(b, 4, 4 + j * 16 + (j > 1 ? 2 : 0), 45, 15, panelScale);
-    push(a, key + slotName, titleText,
-         [this, group, j] {
-           if (j < 2)
-             apply(SetAutomatic{group, j == 0});
-           else
-             apply(SetPreset{group, j - 2});
-         },
-         j < 2 ? v.automatic == (j == 0) : !v.automatic && v.preset == j - 2,
-         j < 2 ? tr("knob") : tr("preset"));
+    String button = j < 2 ? (j ? "manual" : "auto") : "set" + slotName;
+    hotPicture(
+        b, "button.allocation." + button, key + slotName, titleText,
+        [this, group, j] {
+          if (j < 2)
+            apply(SetAutomatic{group, j == 0});
+          else
+            apply(SetPreset{group, j - 2});
+        },
+        j < 2 ? v.automatic == (j == 0) : !v.automatic && v.preset == j - 2,
+        j < 2 ? tr("knob") : tr("preset"));
   }
   hotPicture(b, "button.allocation.help", key + "Help", tr("help"),
              [this, id] { helpContext(id ? 0x1300 : 0x1200); });

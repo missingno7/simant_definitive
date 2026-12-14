@@ -13,7 +13,7 @@ enum class Press { none, index, rgb };
 struct Expectation {
     const char* name;
     char source;
-    int id, window, object;
+    int id, window, object, stamp;
     Press press;
     int width, height, count, dx, dy, key;
     ArtSource policy;
@@ -29,9 +29,9 @@ void ribbons(const Artwork& art, const std::filesystem::path& windows) {
     constexpr unsigned expected[] = {15, 3, 9, 11, 6, 5, 7, 13, 12, 3, 8, 1, 6, 4, 7, 0};
     unsigned checked = 0;
     for (const auto& [key, body] : detail::windows_records(windows, "WINGANT")) {
-        if (key.kind != 2 || (key.id != 14301 && key.id != 14417 && key.id != 14467)) continue;
+        if (key.kind != 2 || (key.id != 14301 && key.id != 14423 && key.id != 14473)) continue;
         const auto& frame = key.id == 14301 ? art.at("ribbon.patch").front()
-                                            : art.at("button.view.surface").at(key.id == 14467);
+                                            : art.at("button.user.behavior").at(key.id == 14473);
         CHECK(body.at(2) == 132);
         const auto width = static_cast<unsigned>(frame.width), height = static_cast<unsigned>(frame.height);
         unsigned stride = ((width + 7) / 8) * 4;
@@ -44,6 +44,39 @@ void ribbons(const Artwork& art, const std::filesystem::path& windows) {
         ++checked;
     }
     CHECK(checked == 3);
+}
+
+// Check the DOS crops against the original indexed pixels, including both
+// the bevel of the tool well and the stamp drawn into it.
+void buttons(const Artwork& art, const std::filesystem::path& dos) {
+    auto db = read_database(dos, "HCEGANT");
+    const auto& palette = art.at("palette.world").front().pixels;
+    auto picture = [&](int id) -> const Image& {
+        return std::get<Picture>(db.at(2, static_cast<SignedWord>(id)).value).image;
+    };
+    for (const auto& e : table) {
+        std::string_view name = e.name;
+        if (!name.starts_with("button.")) continue;
+        if (name.starts_with("button.history.") && name != "button.history.help") continue;
+        if (name.starts_with("button.user.") || name.starts_with("button.bookmark.")) {
+            CHECK(art.source(name) == ArtSource::vga);
+            continue;
+        }
+        CHECK(art.source(name) == ArtSource::dos);
+        CHECK(e.press == Press::none || e.press == Press::index);
+        const auto& frame = art.at(name).at(e.press == Press::index);
+        const auto& strip = picture(e.id);
+        const auto& stamp = e.stamp ? picture(e.stamp) : strip;
+        for (int y = 0; y < frame.height; ++y)
+            for (int x = 0; x < frame.width; ++x) {
+                auto pos = (frame.dy + y) * strip.width + frame.dx + x;
+                auto ink = strip.pixels.at(static_cast<std::size_t>(pos));
+                if (e.stamp && x >= 3 && x < 19 && y < 16)
+                    ink = stamp.pixels.at(static_cast<std::size_t>(16 * y + x - 3));
+                if (e.press == Press::index) ink ^= 15;
+                CHECK(frame.pixels.at(static_cast<std::size_t>(frame.width * y + x)) == palette.at(ink));
+            }
+    }
 }
 
 void missing(const std::filesystem::path& dos, const std::filesystem::path& windows, const char* file) {
@@ -64,12 +97,16 @@ int main() try {
     missing(dos / "missing-dos", dos, "HCEGANT.NDX");
     missing(dos, dos / "missing-windows", "WINGANT.NDX");
     Artwork art;
+    buttons(art, dos);
     const auto* env_windows = std::getenv("SIMANT_WINDOWS_ASSETS");
     ribbons(art, env_windows && *env_windows
                      ? std::filesystem::path(reinterpret_cast<const char8_t*>(env_windows))
                      : dos.parent_path().parent_path() / "simantw_recon" / "assets");
     CHECK_THROWS(art.source("unknown"), Error);
-    CHECK(art.source("button.view.surface") == ArtSource::vga);
+    CHECK(art.source("button.view.surface") == ArtSource::dos);
+    CHECK(art.at("button.view.surface").front().dx == 47);
+    CHECK(art.at("button.patch.mini").front().width == 41);
+    CHECK(art.at("button.scent.alarm").front().height == 40);
     CHECK(art.source("help.menu.worker") == ArtSource::vga);
     CHECK(art.source("cursor.inspect") == ArtSource::native);
     CHECK(art.source("panel.caste") == ArtSource::dos);

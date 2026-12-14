@@ -90,6 +90,10 @@ void exercise(Game& app) {
     navigation(app);
     click(app, "quick");
     require(ui.find("surface") && ui.find("behavior") && ui.find("caste"), "Missing desktop controls");
+    auto map = ui.find("mini"), spider = ui.find("spider"), alarm = ui.find("alarm");
+    require(map && spider && map->rect.w == 41 * app.u && map->rect.x + map->rect.w <= spider->rect.x,
+            "MAP arrow clipped or overlapping spider");
+    require(alarm && alarm->rect.h == 40 * app.u && encloses(app.ribbon, alarm->rect), "Alarm hit area clipped");
     navigation(app);
     click(app, "surface");
     require(app.world.plane == Plane::surface, "Surface switch");

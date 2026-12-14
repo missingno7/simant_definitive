@@ -9,7 +9,7 @@ Paths beginning with wf_ and tu_ are in D:/Prog/simantw_recon/src/recovered, usi
 * WINGANT/0 authored bounds (left top right bottom, before USER placement) are Edit 0 (14 22 418 347), Map 1 (118 24 634 302), Behavior Control 18 (86 285 300 477), Caste Control 19 (342 285 556 476), Yard 25 (123 18 639 295). wf_SetDefaultWindows opens Caste then Behavior then Map or Yard per MapPlane then Edit. tu_simant_D504 NewGame centres Edit. wf_SetMapTitle takes SHARED/4/1000 at MapMode or YardMode+9. Exact final offsets after USER frame adjustment and saved preferences are unknown.
 * Additional WINGANT/0 records include scenario 2 (320 by 261), title 3, end game 4, Info 5 (311 128 635 348), mini 20, History Window 21 (302 258 626 459), population 23, Status 24 (318 by 186), magnifier 29 and About credits 31. Help topics General Info, Moving, Digging and Picking Up describe Edit click/double click and Map Shift equivalents. SIMANT.HLP bm17-27 depict ant information, bm28-46 ribbon pieces, bm47-62 user buttons, bm63-65 ant menus. The Win-help sheets show individual parts, not a complete desktop.
 * src/resources/SIMANTW.RC OPEN and SAVEAS use STATIC labels 400/402/403 (+405), EDIT 401, LISTBOX 404 and BUTTON 1/2 Open or Save and Cancel. tu_antedit_8E56_9248 uses MessageBox for save confirmation and errors. No check-box class established. tu_gr_45FA InitMenu builds native menus. No explicit dialog font found in those templates. There is also custom game drawing, tu_gr_150E_457A requests Gaia8x8 and Gaia8x14 via CreateFont. The system face on a particular installation is unknown.
-* WINGANT type 6 stores a picture, type 13 stores two bitmap IDs, type 1 is a hit region. In particular 18/19 objects 3-8 actually reference pairs 4607/4613 and 4602-4606/4608-4612 for Help, Auto, Manual and Sets 1-3. Per the owner's clarification the text controls are rendered as ordinary Windows buttons despite this evidence. Panel bases 4600,4620, knob 1400, fields 9-11, bars 12, triangle 13, DOS-only help overlays 4601/4621 and corner toggles 15-17. History 16000 has ten series controls and Help. DOS HCEGANT/0 equivalents and tools/art_catalogue.cpp controls() establish crops and GRectInv states.
+* WINGANT type 6 stores a picture, type 13 stores two bitmap IDs, type 1 is a hit region. In particular 18/19 objects 3-8 actually reference pairs 4607/4613 and 4602-4606/4608-4612 for Help, Auto, Manual and Sets 1-3. The DOS panel already includes the corresponding labelled keys. Panel bases 4600,4620, knob 1400, fields 9-11, bars 12, triangle 13, DOS-only help overlays 4601/4621 and corner toggles 15-17. History 16000 has ten series controls and Help. DOS HCEGANT/0 equivalents and tools/art_catalogue.cpp controls() establish crops and GRectInv states.
 
 ## Ribbon inventory
 
@@ -44,8 +44,8 @@ For current implementation status see the [completion checklist](frontend-checkl
 * The menu bar and popups support Alt, heading shortcuts, arrows, Enter, Escape, checks, dividers and accelerators. Alt opens File immediately. Options adds interface sizes. There is no native system menu, accessibility bridge or separate check box template.
 * Child frames raise, move by caption and hide with X. Reopen under Window. Edit, Map/Yard and Info resize at bottom right and maximize or restore by caption double-click. There is no iconization.
 * Edit scroll bars have line arrows, page tracks and draggable thumbs. Drag and Ctrl+arrows pan Edit, with edge scroll after motion. Map pans when enlarged. Wheel zoom advances through integer stops around the pointer with nearest sampling.
-* Text buttons including Auto, Manual and Sets follow the owner's standard-control clarification even where WINGANT contains picture pairs. Hover, press, selected, disabled, Tab, Shift+Tab, Enter and Escape are implemented in SDL. Text labels, messages and tooltips are measured. No platform theme or native focus service.
-* Modal dialogs and message boxes use in-client captions and push buttons. Menus and dialogs suspend the simulation clock. Picture menus stay open for a click. Hold and right-click show information. Pointer and feedback use simplified cues. Disabled pictures are dimmed where no third state was established. The locator uses the compact ribbon pair.
+* Automatic, Manual and the three Sets retain their DOS bitmap lettering. Their widget labels remain localisable. Hover, press, selected, disabled, Tab, Shift+Tab, Enter and Escape are implemented in SDL. Text labels, messages and tooltips are measured. No platform theme or native focus service.
+* Modal dialogs and message boxes use in-client captions and push buttons. Menus and dialogs suspend the simulation clock. Picture menus stay open for a click. Hold and right-click show information. Pointer and feedback use simplified cues. Disabled pictures are dimmed where no third state was established. The locator uses the wide MAP arrow.
 * Open and Save use a scrolling list with Up/Down, wheel and double-click, static labels and a simple name field with letters, digits and Backspace. There is overwrite confirmation. Saves use engine data in Saves beside the executable. No system file browser, directory changes, clipboard, full edit control or DDE.
 * F1 presents decoded topic text, pictures, search and links. Info keeps live text and links over complete card layers. Tutorial coaching, About, event timing, speech selection, population, history, status and Yard animation are approximations.
 * No permanently unavailable simulation action identified in the five menus. Context limits include absent spider, tracking without a body, unavailable ant actions, Mate, Place and dispersal. Full Game uses the original experiment refusal picture. Tool strokes apply on release. Long Full Game victory, forced relocation, every lesson and physical audio output remain unverified.
@@ -67,10 +67,10 @@ For current implementation status see the [completion checklist](frontend-checkl
 ## Artwork selection
 
 1. Keep Windows commands, window ownership, shortcuts and placement unless a row specifies a change.
-2. Keep the two 73-pixel ribbons intact. Raised and inset edges preserve the meaning of colour.
+2. Keep both 73-pixel Windows layouts. Centre DOS pictures in the fixed slots.
 3. Treat the eight slots as one family of sixteen interchangeable keys, including the blank Mystery key.
 4. Keep bookmarks shared, with separate stored and pressed states. Do not bind the spare numerals.
-5. Keep label plates, chart keys and menu rows with their parent. Live text controls retain precedence.
+5. Keep label plates, chart keys and menu rows with their parent.
 6. Prefer VGA earth, wood, fur, skin and metal when they preserve shading across a scene.
 7. Keep each overlay with its base. Never interchange offsets between ports.
 8. Teach the actual controls and terrain. Pair lessons by subject even when numbers cross.
@@ -102,29 +102,53 @@ choice. The ports merge shades and no single inverse recovers all DOS pictures.
 Help uses the same lookup by exact system RGB in its embedded tables. Preserve
 transparency, then apply any Windows RGB highlight.
 
-The third column previews this lookup, even for Windows alternatives we did
-not select. The per-state report `build/catalogue/compare/pixels.tsv` compares
+A green line marks the chosen column in each row. The third column previews
+the lookup even for Windows alternatives we did not select.
+The per-state report `build/catalogue/compare/pixels.tsv` compares
 native dimensions and every RGBA pixel before magnification. A bank is one
 specimen. A size change precludes an exact remap, even for a similar motif.
 
-* **Exact** (126 pairs) includes W5001-5006, W5010-5011, their normal rows,
+* **Exact** (143 pairs) includes W5001-5006, W5010-5011, their normal and highlighted rows,
   W5000/9.9, all six plates in both states, W7005-7007, W8905, W21004-21005,
   all paired A illustrations, the four FONT specimens and the 39 complete
   card layers. The survey independently checks both editions' FONT glyph data.
-* **Local LUT** (82) means a different per-record mapping could recover DOS,
+* **Local LUT** (65) means a different per-record mapping could recover DOS,
   as with W4502 and W1100-1107. **Merged inks** (96) means the reverse works
   but Windows lost distinctions, as in W4500 and W5000. Use the DOS originals.
 * **Different** (84) means neither direction works, or opacity changed.
   Examples include W4600, W16000, the shoe, spider bodies, the tile banks
-  and 14 incomplete cards. **Size** (152) includes bevel pairs and ribbons.
-  **Unpaired** (212) includes extra states. The report names each record.
+  and 14 incomplete cards. **Size** (159) includes bevel pairs and ribbons.
+  **Unpaired** (205) includes extra states. The report names each record.
 
-Keep real bevel pairs for the view, scent, action, tool, user and bookmark
-rows. They fit the apertures, preserve red and black on press and include
-the narrower locator. Keep the corresponding lesson examples, especially the
-horizontal warning threshold. Use both DOS triangles, plates, knob, History
-and picture menus as complete sets. DOS Auto, Manual and Sets are reference
-art behind live controls. FONT1-4 and the ordinary cursors come from DOS.
+### Ribbon and panel choices
+
+* The DOS lawn, brown tunnels and coloured grids distinguish the eight views.
+  In the walk the Windows bevel alone was hard to see on Surface and Strategic.
+  Full DOS inversion changes the whole selected picture, even on a small ribbon.
+* Both colonies keep yellow nest marks and orange trails with the original
+  black and red surrounds on the ribbon base. Invert all five scent keys,
+  including the alarm, so a selected layer stands out from either surround.
+* Keep the blue MAP arrow, spider, green question marks, blue percent and
+  crossed tools. Clear the preprinted keys and their shadows to the ribbon
+  grey before centring the drawings. MAP and the alarm also need larger hit
+  areas. The 41-pixel MAP label stops short of the spider. The 40-pixel
+  alarm fits between the horizontal rules. The experiment stamps and the
+  well invert together so even the small lens gives a visible press.
+* Keep the sky and wings in Mate and Place. Dim unavailable pictures towards
+  the ribbon grey by about a third so the wings remain legible. Inversion
+  highlights placement in green and the selected dispersal mode in red.
+  The Windows inset was difficult to distinguish between two adjacent labels.
+* All sixteen assignable actions keep their Windows bevels and assignment
+  menu in VGA colours. Mixing fixed DOS shortcuts with Windows-only keys
+  made the first four slots look like a different kind of control. The
+  bookmarks keep all four states and the readouts keep their Windows wells.
+  Lesson pictures follow the visible buttons and gauges.
+* Behavior and Caste use their matching DOS plates, knob, Help and labelled
+  controls. White on red distinguishes the active mode and preset. History
+  retains its DOS keys with RGB inversion for selected series. Index inversion
+  made SFood, Eaten, Expired and Killed hard to read in blue on red.
+
+FONT1-4 and the ordinary cursors come from DOS.
 The two fixed Windows faces avoid a BIOS dump. Only the experimental and Help
 pointers need NE hotspots and the inspect lens inverts destination pixels.
 
@@ -135,9 +159,10 @@ picture for that role. The dimensions are native pixels per state. `*N` expands 
 to N frames. `@x,y` is the chosen draw offset in pixels. Other offsets are zero.
 D and W are HCEGANT and WINGANT kind 2, M is MWINNT kind 2, S and A are DOS and
 Windows SHARED kind 2. A suffix such as `/2.6` crops object 6 of window 2 relative
-to its picture. `!` is a derived press preview (DOS index XOR 15, Windows RGB
-inversion, per win_DrawObjectI and GRectInv). `~` shows the historical DOS press
-in the survey but selects the Windows RGB inversion of the DOS crop in the game.
+to its picture. `+D5107` centres a DOS tool stamp in that crop before inversion.
+`!` is a derived press (DOS index XOR 15, Windows RGB inversion, per
+win_DrawObjectI and GRectInv). `~` selects RGB inversion of the DOS crop in
+both the survey and the game.
 This keeps menus and history labels legible against dark grey. No extra bitmap is stored.
 For two-state rows read up then pressed or selected. Bookmark order is empty up/down,
 stored up/down. Focus, availability, values and warning ticks remain live. Presses
@@ -176,29 +201,29 @@ dimensions. The monochrome MWINNT 9/20-21 faces match the BIOS style.
 | `ribbon.gauges` | W14301/34.39:120x71 | D14000/1.24:115x44 | White Map wells vs grey stack including player, click for caste mix | Windows/VGA | Shared horizontal gauges |
 | `ribbon.edit` | - | D15000:48x252 | Vertical map, queen shortcuts, scent and gauges, omitted in Windows | DOS | Reference only, no second toolbar |
 | `ribbon.assign` | W7200:187x166 | - | Blue labels, two columns of eight, Ctrl changes both or add Shift for one | Windows/VGA | Matches configurable slots |
-| `button.view.patch` | W14400:36x29 W14450:36x29 | D7010/25.7:33x26 D7010/25.7!:33x26 | Brown vs olive dots, back to patch | Windows/VGA | Bevel keeps plane colours on press |
-| `button.view.house` | W14401:36x29 W14451:36x29 | D7010/25.8:33x26 D7010/25.8!:33x26 | Bright vs dark lawn, toggle cutaway or leave charts | Windows/VGA | Bevel keeps plane colours on press |
-| `button.view.strategic` | W14402:36x29 W14452:36x29 | D7010/25.9:33x26 D7010/25.9!:33x26 | Lighter vs dark ownership grid | Windows/VGA | Bevel keeps plane colours on press |
-| `button.view.graphic` | W14403:36x29 W14453:36x29 | D7010/25.10:33x26 D7010/25.10!:33x26 | Fine vs bold colony bars | Windows/VGA | Bevel keeps plane colours on press |
-| `button.yard.mate` | W14404:38x30 W14454:38x30 | D7010/25.11:34x27 D7010/25.11!:34x27 | Sky blue vs cyan flying pair, Full Game | Windows/VGA | Single Yard row |
-| `button.yard.place` | W14405:38x30 W14455:38x30 | D7010/25.16:33x27 D7010/25.16!:33x27 | Sky blue vs cyan queen, enter manual placement | Windows/VGA | Single Yard row |
-| `button.yard.help` | W14406:26x21 W14456:26x21 | D7010/25.17:23x18 D7010/25.17!:23x18 | Green vs black question mark, WinHelp | Windows/VGA | Single Yard row |
-| `button.yard.auto` | W14407:62x14 W14457:62x14 | D7010/25.13:60x11 D7010/25.13!:60x11 | Inverted red vs inset type, automatic dispersal | DOS | Reference lettering only, both controls use live text |
-| `button.yard.manual` | W14408:62x14 W14458:62x14 | D7010/25.14:60x11 D7010/25.14!:60x11 | Inverted red vs inset type, manual placement | DOS | Reference lettering only, both controls use live text |
-| `button.scent.blackNest` | W14409:38x18 W14459:38x18 | D14000/1.9:34x18 D14000/1.9!:34x18 | Brown/orange vs olive/red, toggle surface overlay | Windows/VGA | Same five symbols as scent menu |
-| `button.scent.blackTrail` | W14410:38x18 W14460:38x18 | D14000/1.10:34x18 D14000/1.10!:34x18 | Brown/orange vs olive/red, toggle surface overlay | Windows/VGA | Same five symbols as scent menu |
-| `button.scent.alarm` | W14411:21x37 W14461:21x37 | D14000/1.11:18x40 D14000/1.11!:18x40 | Red lamp retains colour on press | Windows/VGA | Same five symbols as scent menu |
-| `button.scent.redNest` | W14412:39x19 W14462:39x19 | D14000/1.12:34x18 D14000/1.12!:34x18 | Brown/orange vs olive/red, toggle surface overlay | Windows/VGA | Same five symbols as scent menu |
-| `button.scent.redTrail` | W14413:39x18 W14463:39x18 | D14000/1.13:34x18 D14000/1.13!:34x18 | Brown/orange vs olive/red, toggle surface overlay | Windows/VGA | Same five symbols as scent menu |
-| `button.view.yard` | W14414:40x29 W14464:40x29 | D14000/1.5:37x26 D14000/1.5!:37x26 | Plain lawn vs gridded lawn, leave patch | Windows/VGA | Bevel keeps plane colours on press |
-| `button.view.blackNest` | W14415:28x29 W14465:28x29 | D14000/1.7:25x26 D14000/1.7!:25x26 | Brown vs black tunnels with cyan roof | Windows/VGA | Bevel keeps plane colours on press |
-| `button.view.redNest` | W14416:28x29 W14466:28x29 | D14000/1.8:25x26 D14000/1.8!:25x26 | Brown vs black tunnels with red edge | Windows/VGA | Bevel keeps plane colours on press |
-| `button.view.surface` | W14417:40x29 W14467:40x29 | D14000/1.6:37x26 D14000/1.6!:37x26 | Brown vs olive ant field | Windows/VGA | Bevel keeps plane colours on press |
-| `button.patch.mini` | W14418:26x19 W14468:26x19 | D15000/0.5:41x11 D15000/0.5!:41x11 | Wide MAP text vs cropped locator, toggle mini view | Windows/VGA | Fits Patch without moving neighbours |
-| `button.patch.spider` | W14419:26x19 W14469:26x19 | D15000/0.12:19x14 D15000/0.12!:19x14 | Bare brown vs framed olive, centre spider | Windows/VGA | Fits Patch without moving neighbours |
-| `button.patch.help` | W14420:26x19 W14470:26x19 | D14000/1.22:23x18 D14000/1.22!:23x18 | Green vs black question mark, WinHelp | Windows/VGA | Fits Patch without moving neighbours |
-| `button.patch.status` | W14421:26x19 W14471:26x18 | D14000/1.20:23x19 D14000/1.20!:23x19 | Blue vs black percent, open score | Windows/VGA | Fits Patch without moving neighbours |
-| `button.patch.tools` | W14422:26x19 W14472:26x19 | D14000/1.23:22x17 D14000/1.23!:22x17 | Empty tool well vs crossed tools, mode menu | Windows/VGA | Fits Patch without moving neighbours |
+| `button.view.patch` | W14400:36x29 W14450:36x29 | D7010/25.7:33x26 D7010/25.7!:33x26 | Brown vs olive dots, back to patch | DOS | Bright landscape, full inversion marks the active view |
+| `button.view.house` | W14401:36x29 W14451:36x29 | D7010/25.8:33x26 D7010/25.8!:33x26 | Bright vs dark lawn, toggle cutaway or leave charts | DOS | Bright landscape, full inversion marks the active view |
+| `button.view.strategic` | W14402:36x29 W14452:36x29 | D7010/25.9:33x26 D7010/25.9!:33x26 | Lighter vs dark ownership grid | DOS | Bright landscape, full inversion marks the active view |
+| `button.view.graphic` | W14403:36x29 W14453:36x29 | D7010/25.10:33x26 D7010/25.10!:33x26 | Fine vs bold colony bars | DOS | Bright landscape, full inversion marks the active view |
+| `button.yard.mate` | W14404:38x30 W14454:38x30 | D7010/25.11:34x27 D7010/25.11!:34x27 | Sky blue vs cyan flying pair, Full Game | DOS | Sky and wings stay distinct, full inversion on press |
+| `button.yard.place` | W14405:38x30 W14455:38x30 | D7010/25.16:33x27 D7010/25.16!:33x27 | Sky blue vs cyan queen, enter manual placement | DOS | Sky and wings stay distinct, full inversion on press |
+| `button.yard.help` | W14406:26x21 W14456:26x21 | D7010/25.17:23x18 D7010/25.17!:23x18 | Green vs black question mark, WinHelp | DOS | Green question mark matches the other Help keys |
+| `button.yard.auto` | W14407:62x14 W14457:62x14 | D7010/25.13:60x11 D7010/25.13!:60x11 | Inverted red vs inset type, automatic dispersal | DOS | White on red marks the active mode |
+| `button.yard.manual` | W14408:62x14 W14458:62x14 | D7010/25.14:60x11 D7010/25.14!:60x11 | Inverted red vs inset type, manual placement | DOS | White on red marks the active mode |
+| `button.scent.blackNest` | W14409:38x18 W14459:38x18 | D14000/1.9:34x18 D14000/1.9!:34x18 | Brown/orange vs olive/red, toggle surface overlay | DOS | Match the scent menu, invert the entire active layer key |
+| `button.scent.blackTrail` | W14410:38x18 W14460:38x18 | D14000/1.10:34x18 D14000/1.10!:34x18 | Brown/orange vs olive/red, toggle surface overlay | DOS | Match the scent menu, invert the entire active layer key |
+| `button.scent.alarm` | W14411:21x37 W14461:21x37 | D14000/1.11:18x40 D14000/1.11!:18x40 | Red lamp on grey vs red lamp with blue centre | DOS | Match the scent menu, invert the entire active layer key |
+| `button.scent.redNest` | W14412:39x19 W14462:39x19 | D14000/1.12:34x18 D14000/1.12!:34x18 | Brown/orange vs olive/red, toggle surface overlay | DOS | Match the scent menu, invert the entire active layer key |
+| `button.scent.redTrail` | W14413:39x18 W14463:39x18 | D14000/1.13:34x18 D14000/1.13!:34x18 | Brown/orange vs olive/red, toggle surface overlay | DOS | Match the scent menu, invert the entire active layer key |
+| `button.view.yard` | W14414:40x29 W14464:40x29 | D14000/1.5:37x26 D14000/1.5!:37x26 | Plain lawn vs gridded lawn, leave patch | DOS | Bright landscape, full inversion marks the active view |
+| `button.view.blackNest` | W14415:28x29 W14465:28x29 | D14000/1.7:25x26 D14000/1.7!:25x26 | Brown vs black tunnels with cyan roof | DOS | Bright landscape, full inversion marks the active view |
+| `button.view.redNest` | W14416:28x29 W14466:28x29 | D14000/1.8:25x26 D14000/1.8!:25x26 | Brown vs black tunnels with red edge | DOS | Bright landscape, full inversion marks the active view |
+| `button.view.surface` | W14417:40x29 W14467:40x29 | D14000/1.6:37x26 D14000/1.6!:37x26 | Brown vs olive ant field | DOS | Bright landscape, full inversion marks the active view |
+| `button.patch.mini` | W14418:26x19 W14468:26x19 | D15000/0.5:41x11 D15000/0.5!:41x11 | Wide MAP text vs cropped locator, toggle mini view | DOS | Keep the full MAP arrow and widen its hit area |
+| `button.patch.spider` | W14419:26x19 W14469:26x19 | D15000/0.12:19x14 D15000/0.12!:19x14 | Bare brown vs framed olive, centre spider | DOS | Keep the larger spider against soil |
+| `button.patch.help` | W14420:26x19 W14470:26x19 | D14000/1.22:23x18 D14000/1.22!:23x18 | Green vs black question mark, WinHelp | DOS | Green question mark matches the other Help keys |
+| `button.patch.status` | W14421:26x19 W14471:26x18 | D14000/1.20:23x19 D14000/1.20!:23x19 | Blue vs black percent, open score | DOS | Blue percent remains distinct from Help |
+| `button.patch.tools` | W14422:26x19 W14472:26x19 | D14000/1.23+D5107:22x17 D14000/1.23+D5107!:22x17 | Crossed tools, open mode menu | DOS | Invert stamp and well together |
 | `button.user.behavior` | W14423:26x21 W14473:26x21 | D14000/1.15:23x18 D14000/1.15!:23x18 | Fixed DOS shortcut vs assignable bevel, B triangle | Windows/VGA | Keep all 16 interchangeable |
 | `button.user.caste` | W14424:26x21 W14474:26x21 | D14000/1.17:23x18 D14000/1.17!:23x18 | Fixed DOS shortcut vs assignable bevel, C triangle | Windows/VGA | Keep all 16 interchangeable |
 | `button.user.history` | W14425:26x21 W14475:26x21 | D14000/1.19:23x18 D14000/1.19!:23x18 | Fixed DOS shortcut vs assignable bevel, graph | Windows/VGA | Keep all 16 interchangeable |
@@ -227,19 +252,19 @@ dimensions. The monochrome MWINNT 9/20-21 faces match the BIOS style.
 | `spare.bookmark.4` | W14448:23x21 W14498:23x21 | - | Extra red numeral pair, no live slot established | Windows/VGA | Reference only, use the four-state row |
 | `spare.bookmark.5` | W14449:23x21 W14499:23x21 | - | Extra red numeral pair, no live slot established | Windows/VGA | Reference only, use the four-state row |
 | `tool.inspect` | W5100:16x16 | D5100:16x16 | Loose stamp, brown vs green handle | DOS | Material colours for loose previews |
-| `button.tool.inspect` | W14500:26x19 W14550:26x19 | D5100:16x16 | Loose DOS stamp vs framed active pair, select via picture menu | Windows/VGA | Matches Patch tool well |
+| `button.tool.inspect` | W14500:26x19 W14550:26x19 | D14000/1.23+D5100:22x17 D14000/1.23+D5100!:22x17 | DOS stamp in the tool well vs framed pair, select via picture menu | DOS | Invert stamp and well together |
 | `tool.wall` | W5101:16x16 | D5101:16x16 | Loose stamp, brown vs green stone | DOS | Material colours for loose previews |
-| `button.tool.wall` | W14501:26x18 W14551:26x19 | D5101:16x16 | Loose DOS stamp vs framed active pair, select via picture menu | Windows/VGA | Matches Patch tool well |
+| `button.tool.wall` | W14501:26x18 W14551:26x19 | D14000/1.23+D5101:22x17 D14000/1.23+D5101!:22x17 | DOS stamp in the tool well vs framed pair, select via picture menu | DOS | Invert stamp and well together |
 | `tool.dig` | W5102:16x16 | D5102:16x16 | Loose stamp, grey vs blue blade | DOS | Material colours for loose previews |
-| `button.tool.dig` | W14502:26x19 W14552:26x19 | D5102:16x16 | Loose DOS stamp vs framed active pair, select via picture menu | Windows/VGA | Matches Patch tool well |
+| `button.tool.dig` | W14502:26x19 W14552:26x19 | D14000/1.23+D5102:22x17 D14000/1.23+D5102!:22x17 | DOS stamp in the tool well vs framed pair, select via picture menu | DOS | Invert stamp and well together |
 | `tool.ant` | W5103:16x16 | D5103:16x16 | Loose stamp, brown vs green tips | DOS | Material colours for loose previews |
-| `button.tool.ant` | W14503:26x19 W14553:26x19 | D5103:16x16 | Loose DOS stamp vs framed active pair, select via picture menu | Windows/VGA | Matches Patch tool well |
+| `button.tool.ant` | W14503:26x19 W14553:26x19 | D14000/1.23+D5103:22x17 D14000/1.23+D5103!:22x17 | DOS stamp in the tool well vs framed pair, select via picture menu | DOS | Invert stamp and well together |
 | `tool.food` | W5104:16x16 | D5104:16x16 | Loose stamp, dark vs neon pellets | DOS | Material colours for loose previews |
-| `button.tool.food` | W14504:26x19 W14554:26x19 | D5104:16x16 | Loose DOS stamp vs framed active pair, select via picture menu | Windows/VGA | Matches Patch tool well |
+| `button.tool.food` | W14504:26x19 W14554:26x19 | D14000/1.23+D5104:22x17 D14000/1.23+D5104!:22x17 | DOS stamp in the tool well vs framed pair, select via picture menu | DOS | Invert stamp and well together |
 | `tool.scent` | W5105:16x16 | D5105:16x16 | Loose stamp, grey vs blue dropper | DOS | Material colours for loose previews |
-| `button.tool.scent` | W14505:26x19 W14555:26x19 | D5105:16x16 | Loose DOS stamp vs framed active pair, select via picture menu | Windows/VGA | Matches Patch tool well |
+| `button.tool.scent` | W14505:26x19 W14555:26x19 | D14000/1.23+D5105:22x17 D14000/1.23+D5105!:22x17 | DOS stamp in the tool well vs framed pair, select via picture menu | DOS | Invert stamp and well together |
 | `tool.spray` | W5106:16x16 | D5106:16x16 | Loose stamp, orange vs red can | DOS | Material colours for loose previews |
-| `button.tool.spray` | W14506:26x18 W14556:26x19 | D5106:16x16 | Loose DOS stamp vs framed active pair, select via picture menu | Windows/VGA | Matches Patch tool well |
+| `button.tool.spray` | W14506:26x18 W14556:26x19 | D14000/1.23+D5106:22x17 D14000/1.23+D5106!:22x17 | DOS stamp in the tool well vs framed pair, select via picture menu | DOS | Invert stamp and well together |
 | `tool.return` | W5107:16x16 | D5107:16x16 | Loose stamp, grey vs blue tools | DOS | Material colours for loose previews |
 | `menu.worker` | W4500:82x102 | D4500:82x102 | Recruit, release, exchange, blue vs navy | DOS | VGA symbols, Windows RGB highlight for legibility |
 | `menu.worker.five` | W4500/7.2:75x16 W4500/7.2!:75x16 | D4500/7.2:75x16 D4500/7.2~:75x16 | Recruit, release, exchange, blue vs navy | DOS | VGA symbols, Windows RGB highlight for legibility |
@@ -298,21 +323,21 @@ dimensions. The monochrome MWINNT 9/20-21 faces match the BIOS style.
 | `menu.quick.switch` | W5010/10.2:122x17 W5010/10.2!:122x17 | D5010/10.2:122x17 D5010/10.2~:122x17 | Enter experiment, grey field in both | DOS | VGA symbols, Windows RGB highlight for legibility |
 | `menu.full` | W5011:110x53 | D5011:110x53 | Refusal, dismiss only, grey field in both | DOS | VGA symbols, Windows RGB highlight for legibility |
 | `panel.inspect` | W4510:90x85 | D4510:81x85 | Wider well for caste, task and load | DOS | Fits the three measured readings |
-| `panel.behavior` | W4600:210x170 | D4600:210x170 | Brown vs olive bevel and coloured roles | DOS | Match VGA plate inks and panel geometry, retain live text buttons |
-| `plate.behavior.forage` | W4600/18.15:35x20 W4600/18.15!:35x20 | D4600/18.15:35x20 D4600/18.15!:35x20 | Black on white in both, toggle counts and shares | DOS | Match VGA plate inks and panel geometry, retain live text buttons |
-| `plate.behavior.dig` | W4600/18.16:35x20 W4600/18.16!:35x20 | D4600/18.16:35x20 D4600/18.16!:35x20 | Black on white in both, toggle counts and shares | DOS | Match VGA plate inks and panel geometry, retain live text buttons |
-| `plate.behavior.nurse` | W4600/18.17:35x20 W4600/18.17!:35x20 | D4600/18.17:35x20 D4600/18.17!:35x20 | Black on white in both, toggle counts and shares | DOS | Match VGA plate inks and panel geometry, retain live text buttons |
-| `panel.caste` | W4620:210x169 | D4620:210x170 | Pink, blue and orange vs purple, blue and red | DOS | Match VGA plate inks and panel geometry, retain live text buttons |
-| `plate.caste.breeders` | W4620/19.15:47x20 W4620/19.15!:47x20 | D4620/19.15:47x20 D4620/19.15!:47x20 | Black on white in both, toggle counts and shares | DOS | Match VGA plate inks and panel geometry, retain live text buttons |
-| `plate.caste.workers` | W4620/19.16:47x20 W4620/19.16!:47x20 | D4620/19.16:47x20 D4620/19.16!:47x20 | Black on white in both, toggle counts and shares | DOS | Match VGA plate inks and panel geometry, retain live text buttons |
-| `plate.caste.soldiers` | W4620/19.17:47x20 W4620/19.17!:47x20 | D4620/19.17:47x20 D4620/19.17!:47x20 | Black on white in both, toggle counts and shares | DOS | Match VGA plate inks and panel geometry, retain live text buttons |
-| `button.allocation.help` | W4607:28x16 W4613:28x16 | D4600/18.3:25x12 D4600/18.3!:25x12 | Panel crop vs standalone relief pair, WinHelp replaces diagram | DOS | Match VGA plate inks and panel geometry, retain live text buttons |
-| `button.allocation.auto` | W4602:44x15 W4608:44x15 | D4600/18.4:41x11 D4600/18.4!:41x11 | Panel crop vs standalone relief pair, allocation mode or preset | DOS | Match VGA plate inks and panel geometry, retain live text buttons |
-| `button.allocation.manual` | W4603:44x15 W4609:44x15 | D4600/18.5:42x12 D4600/18.5!:42x12 | Panel crop vs standalone relief pair, allocation mode or preset | DOS | Match VGA plate inks and panel geometry, retain live text buttons |
-| `button.allocation.set1` | W4604:44x15 W4610:44x15 | D4600/18.6:42x12 D4600/18.6!:42x12 | Panel crop vs standalone relief pair, allocation mode or preset | DOS | Match VGA plate inks and panel geometry, retain live text buttons |
-| `button.allocation.set2` | W4605:44x15 W4611:44x15 | D4600/18.7:42x12 D4600/18.7!:42x12 | Panel crop vs standalone relief pair, allocation mode or preset | DOS | Match VGA plate inks and panel geometry, retain live text buttons |
-| `button.allocation.set3` | W4606:44x15 W4612:44x15 | D4600/18.8:43x12 D4600/18.8!:43x12 | Panel crop vs standalone relief pair, allocation mode or preset | DOS | Match VGA plate inks and panel geometry, retain live text buttons |
-| `allocation.knob` | W1400:14x14 | D1400:14x14 | Pink rim vs blue, drag shares | DOS | Match VGA plate inks and panel geometry, retain live text buttons |
+| `panel.behavior` | W4600:210x170 | D4600:210x170 | Brown vs olive bevel and coloured roles | DOS | Match VGA plate inks and panel geometry |
+| `plate.behavior.forage` | W4600/18.15:35x20 W4600/18.15!:35x20 | D4600/18.15:35x20 D4600/18.15!:35x20 | Black on white in both, toggle counts and shares | DOS | Match VGA plate inks and panel geometry |
+| `plate.behavior.dig` | W4600/18.16:35x20 W4600/18.16!:35x20 | D4600/18.16:35x20 D4600/18.16!:35x20 | Black on white in both, toggle counts and shares | DOS | Match VGA plate inks and panel geometry |
+| `plate.behavior.nurse` | W4600/18.17:35x20 W4600/18.17!:35x20 | D4600/18.17:35x20 D4600/18.17!:35x20 | Black on white in both, toggle counts and shares | DOS | Match VGA plate inks and panel geometry |
+| `panel.caste` | W4620:210x169 | D4620:210x170 | Pink, blue and orange vs purple, blue and red | DOS | Match VGA plate inks and panel geometry |
+| `plate.caste.breeders` | W4620/19.15:47x20 W4620/19.15!:47x20 | D4620/19.15:47x20 D4620/19.15!:47x20 | Black on white in both, toggle counts and shares | DOS | Match VGA plate inks and panel geometry |
+| `plate.caste.workers` | W4620/19.16:47x20 W4620/19.16!:47x20 | D4620/19.16:47x20 D4620/19.16!:47x20 | Black on white in both, toggle counts and shares | DOS | Match VGA plate inks and panel geometry |
+| `plate.caste.soldiers` | W4620/19.17:47x20 W4620/19.17!:47x20 | D4620/19.17:47x20 D4620/19.17!:47x20 | Black on white in both, toggle counts and shares | DOS | Match VGA plate inks and panel geometry |
+| `button.allocation.help` | W4607:28x16 W4613:28x16 | D4600/18.3:25x12 D4600/18.3!:25x12 | Panel crop vs standalone relief pair, WinHelp replaces diagram | DOS | Green question mark matches the other Help keys |
+| `button.allocation.auto` | W4602:44x15 W4608:44x15 | D4600/18.4:41x11 D4600/18.4!:41x11 | Panel crop vs standalone relief pair, allocation mode or preset | DOS | Original panel lettering, white on red for selected keys |
+| `button.allocation.manual` | W4603:44x15 W4609:44x15 | D4600/18.5:42x12 D4600/18.5!:42x12 | Panel crop vs standalone relief pair, allocation mode or preset | DOS | Original panel lettering, white on red for selected keys |
+| `button.allocation.set1` | W4604:44x15 W4610:44x15 | D4600/18.6:42x12 D4600/18.6!:42x12 | Panel crop vs standalone relief pair, allocation mode or preset | DOS | Original panel lettering, white on red for selected keys |
+| `button.allocation.set2` | W4605:44x15 W4611:44x15 | D4600/18.7:42x12 D4600/18.7!:42x12 | Panel crop vs standalone relief pair, allocation mode or preset | DOS | Original panel lettering, white on red for selected keys |
+| `button.allocation.set3` | W4606:44x15 W4612:44x15 | D4600/18.8:43x12 D4600/18.8!:43x12 | Panel crop vs standalone relief pair, allocation mode or preset | DOS | Original panel lettering, white on red for selected keys |
+| `allocation.knob` | W1400:14x14 | D1400:14x14 | Pink rim vs blue, drag shares | DOS | Match VGA plate inks and panel geometry |
 | `panel.status` | W13000:312x180 | D13000:312x180 | Grey vs navy shadow, eight scores | DOS | Neutral grey panel |
 | `panel.population` | W14002:181x142 | D14002:181x142 | Black vs blue shaded caste icons | DOS | Neutral grey panel |
 | `panel.history` | W16000:320x179 | D16000:320x179 | Colour-coded text vs paired pressed keys | DOS | Keep series and press crops with the DOS plot |
@@ -326,7 +351,7 @@ dimensions. The monochrome MWINNT 9/20-21 faces match the BIOS style.
 | `button.history.eaten` | W16011:44x16 W16022:44x16 | D16000/21.10:42x14 D16000/21.10~:42x14 | DOS colour inversion vs inset label, toggle series | DOS | DOS legend with dark RGB highlight for contrast |
 | `button.history.expired` | W16006:44x16 W16017:44x16 | D16000/21.11:42x14 D16000/21.11~:42x14 | DOS colour inversion vs inset label, toggle series | DOS | DOS legend with dark RGB highlight for contrast |
 | `button.history.killed` | W16012:44x16 W16023:44x16 | D16000/21.12:42x14 D16000/21.12~:42x14 | DOS colour inversion vs inset label, toggle series | DOS | DOS legend with dark RGB highlight for contrast |
-| `button.history.help` | W16007:26x19 W16018:26x19 | D16000/21.13:26x12 D16000/21.13~:26x12 | Green vs black question mark, open Help | DOS | DOS legend with dark RGB highlight for contrast |
+| `button.history.help` | W16007:26x19 W16018:26x19 | D16000/21.13:26x12 D16000/21.13!:26x12 | Green vs black question mark, open Help | DOS | Green question mark matches the other Help keys |
 | `guide.worker` | - | D4501:185x235 | Fixed English instructions vs linked WinHelp topics | DOS | Reference only, never overlay changed layout |
 | `guide.queen` | - | D4503:185x235 | Fixed English instructions vs linked WinHelp topics | DOS | Reference only, never overlay changed layout |
 | `guide.spider` | - | D4505:184x235 | Fixed English instructions vs linked WinHelp topics | DOS | Reference only, never overlay changed layout |
@@ -393,11 +418,11 @@ dimensions. The monochrome MWINNT 9/20-21 faces match the BIOS style.
 | `lesson.food` | W17002:19x18 | D17002:19x18 | Natural earth and sky vs olive dither | DOS | Teach actual terrain |
 | `lesson.nest` | W17003:48x48 | D17003:53x48 | Natural earth and sky vs olive dither | DOS | Teach actual terrain |
 | `lesson.rock` | W17004:18x17 | D17004:20x18 | Natural earth and sky vs olive dither | DOS | Teach actual terrain |
-| `lesson.yard` | W17006:39x28 | D17005:41x30 | Plain vs gridded lawn, Windows number swapped | Windows/VGA | Teach the visible control |
-| `lesson.house` | W17005:35x28 | D17006:37x29 | Bright vs dark cutaway, Windows number swapped | Windows/VGA | Teach the visible control |
-| `lesson.patch` | W17007:39x28 | D17007:41x30 | DOS crop vs framed ribbon icon | Windows/VGA | Teach the visible control |
+| `lesson.yard` | W17006:39x28 | D17005:41x30 | Plain vs gridded lawn, Windows number swapped | DOS | Teach the visible control |
+| `lesson.house` | W17005:35x28 | D17006:37x29 | Bright vs dark cutaway, Windows number swapped | DOS | Teach the visible control |
+| `lesson.patch` | W17007:39x28 | D17007:41x30 | DOS crop vs framed ribbon icon | DOS | Teach the visible control |
 | `lesson.behavior` | W17008:25x20 | D17008:25x20 | DOS crop vs framed ribbon icon | Windows/VGA | Teach the visible control |
-| `lesson.help` | W17009:25x18 | D17009:25x20 | DOS crop vs framed ribbon icon | Windows/VGA | Teach the visible control |
+| `lesson.help` | W17009:25x18 | D17009:25x20 | DOS crop vs framed ribbon icon | DOS | Teach the visible control |
 | `lesson.population` | W17010:75x22 | D17010:75x21 | White vs grey bar wells | Windows/VGA | Teach the visible control |
 | `lesson.caste` | W17011:25x20 | D17011:25x20 | DOS crop vs framed ribbon icon | Windows/VGA | Teach the visible control |
 | `lesson.center` | W17012:25x18 | D17012:21x16 | DOS crop vs framed ribbon icon | Windows/VGA | Teach the visible control |
@@ -669,15 +694,15 @@ dimensions. The monochrome MWINNT 9/20-21 faces match the BIOS style.
 Regenerate with `python tools/art_mapping.py --dependencies`.
 
 <!-- art_mapping:begin -->
-**217 identities require Windows data.** Files are FONTRES.FON, MWINNT.NDX + MWINNT.DAT, SHARED.NDX + SHARED.DAT, SIMANT.HLP, SIMANTW.EXE, WINGANT.NDX + WINGANT.DAT.
-The two global ribbons and their pressed states are essential. Dropping Windows would
+**185 identities require Windows data.** Files are FONTRES.FON, MWINNT.NDX + MWINNT.DAT, SHARED.NDX + SHARED.DAT, SIMANT.HLP, SIMANTW.EXE, WINGANT.NDX + WINGANT.DAT.
+The two ribbon bases and configurable keys are essential. Dropping Windows would
 also remove menu and layout data, Help and linked card content. Both editions stay required.
 Each bullet gives a prefix, purpose, impact of removal and suffixes by size in pixels.
 A slash separates different sizes within one sequence. Counts include unused variants.
 
-**Windows-only control art (90)**
+**Windows-only control art (62)**
 * `ribbon.` Ribbon bases, readouts and assignment menu. Required for this layout. 636x73 `patch, yard` / 120x71 `gauges` / 187x166 `assign` / 194x14 `message`
-* `button.` Bevel pairs and bookmark states. Required for these controls. 36x29 `view.patch, view.house, view.strategic, view.graphic` / 38x30 `yard.mate, yard.place` / 26x21 `yard.help, user.behavior, user.caste, user.history, user.info, user.trails, user.pause, user.speed, user.music, user.mystery, user.sound, user.silly, user.track, user.events, user.messages, user.save, user.center` / 38x18 `scent.blackNest, scent.blackTrail` / 21x37 `scent.alarm` / 39x19 `scent.redNest` / 39x18 `scent.redTrail` / 40x29 `view.yard, view.surface` / 28x29 `view.blackNest, view.redNest` / 26x19 `patch.mini, patch.spider, patch.help, patch.tools, tool.inspect, tool.dig, tool.ant, tool.food, tool.scent` / 26x19/26x18 `patch.status` / 23x21 `bookmark.1, bookmark.2, bookmark.3, bookmark.4, bookmark.5, bookmark.6, bookmark.7` / 26x18/26x19 `tool.wall, tool.spray`
+* `button.` Assignable keys and bookmark states. Required for these controls. 26x21 `user.behavior, user.caste, user.history, user.info, user.trails, user.pause, user.speed, user.music, user.mystery, user.sound, user.silly, user.track, user.events, user.messages, user.save, user.center` / 23x21 `bookmark.1, bookmark.2, bookmark.3, bookmark.4, bookmark.5, bookmark.6, bookmark.7`
 * `assign.` Slot action rows. Without them, no reassignment. 90x20 `behavior, caste, history, info, trails, pause, speed, music, mystery, sound, silly, track, events, messages, save, center`
 * `count.` Count fields. Simple inset wells would do. 35x13 `yard.queens` / 36x14 `yard.blackColonies, yard.redColonies` / 37x12 `patch.blackAdults, patch.redAdults, yard.blackAdults` / 36x12 `yard.redAdults`
 * `gauge.` Health and warning bars. Simple wells would do. 64x5 `patch.black, yard.black, patch.red, yard.red, patch.player, yard.player`
@@ -694,10 +719,10 @@ A slash separates different sizes within one sequence. Counts include unused var
 **Cursors (8)**
 * `cursor.` Help and experiment pointers. Own pointers could replace them. 32x32 `help, inspect, wall, dig, ant, food, scent, spray`
 
-**Other (21)**
+**Other (17)**
 * `icon.` Application and minimized states. Generic window icon would do. 32x32 `game, running, red, black`
 * `font.` Fixed faces. Live text can run without them. 8x8 `small` / 8x14 `large`
-* `lesson.` Ribbon examples and food key. Lessons would lose these figures. 39x28 `yard, patch` / 35x28 `house` / 25x20 `behavior, caste` / 25x18 `help, center` / 75x22 `population` / 117x30 `warning` / 129x15 `foodKey`
+* `lesson.` Ribbon examples and food key. Lessons would lose these figures. 25x20 `behavior, caste` / 75x22 `population` / 25x18 `center` / 117x30 `warning` / 129x15 `foodKey`
 * `spare.` Unused variants. No effect on play. 23x21 `bookmark.2, bookmark.3, bookmark.4, bookmark.5` / 17x30/19x30 `house`
 
 <!-- art_mapping:end -->
@@ -734,7 +759,7 @@ Pillow are needed to compile. The artwork constructor requires both editions.
 
 ```cpp
 simant::resources::Artwork art;
-const auto policy = art.source("button.view.surface"); // ArtSource::vga
+const auto policy = art.source("button.view.surface"); // ArtSource::dos
 const auto& down = art.at("button.view.surface").at(1);
 const auto& dog = art.at("actor.yard.dog.run.east").at(2);
 const auto& lesson = art.illustration(17005).front();
@@ -772,11 +797,11 @@ The frontend owns layout, input and live overlays.
   reads. Patch objects 2-5 use `button.view.{yard,blackNest,redNest,surface}`,
   6-10 `button.patch.{mini,spider,help,status,tools}`, 11-15
   `button.scent.{blackNest,blackTrail,alarm,redNest,redTrail}`.
-  Drop the wider mini exception. For active tools replace 5100+tool with
+  Centre fixed pictures by size, ignoring the strip crop offsets. For active tools use
   `button.tool.{inspect,wall,dig,ant,food,scent,spray}`. The former 5107
   in this well uses `button.patch.tools`.
   Yard 2-5 use `button.view.{patch,house,strategic,graphic}`, 6-10
-  `button.yard.{mate,place,help,auto,manual}`. Retain live Auto/Manual.
+  `button.yard.{mate,place,help,auto,manual}`.
   Replace 14423+f and fixed DOS shortcuts with `button.user.` plus the current
   names array. For 14439/14507+n request `button.bookmark.1` through
   `button.bookmark.7` at 2*stored+pressed. `assignButton` uses `ribbon.assign`
@@ -785,7 +810,8 @@ The frontend owns layout, input and live overlays.
   on the full gauge stack and the two adjustable thresholds.
 * **app/controls.cpp** (`triangle`). 4600/4620 become `panel.behavior` and
   `panel.caste`, 1400 becomes `allocation.knob`. Object 3 uses
-  `button.allocation.help`. Objects 4-8 retain text controls. Objects 15-17
+  `button.allocation.help`. Objects 4-8 use
+  `button.allocation.{auto,manual,set1,set2,set3}`. Objects 15-17
   use `plate.behavior.{forage,dig,nurse}` or
   `plate.caste.{breeders,workers,soldiers}`. The printed colour frames stay
   on the base. Keep fields 9-11, bar well 12 and drag region 13 as geometry.

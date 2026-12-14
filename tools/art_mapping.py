@@ -7,7 +7,9 @@ import sys
 # Win16 system index -> HCEGANT 15/0 slot, shared with the PNG survey.
 vga_slots = (15, 3, 9, 11, 6, 5, 7, 13, 12, 3, 8, 1, 6, 4, 7, 0)
 document = Path(__file__).resolve().parents[1] / "docs/windows-interface.md"
-record = re.compile(r"([A-Z])(\d+)(?:/(\d+)\.(\d+))?([!~]?):(\d+)x(\d+)(?:\*(\d+))?(?:@(-?\d+),(-?\d+))?")
+reference = re.compile(r"([A-Z])(\d+)(?:/(\d+)\.(\d+))?(?:\+D(\d+))?([!~]?)")
+record = re.compile(reference.pattern +
+                    r":(?P<width>\d+)x(?P<height>\d+)(?:\*(\d+))?(?:@(-?\d+),(-?\d+))?")
 
 
 def mapping():
@@ -49,10 +51,12 @@ def mapping():
 def compile_table():
     for name, dos, _, chosen, policy in mapping():
         for word in chosen:
-            code, n, win, obj, inv, w, h, count, x, y = record.fullmatch(word).groups()
+            code, n, win, obj, stamp, inv, w, h, count, x, y = record.fullmatch(word).groups()
+            if stamp and (code != "D" or not obj or inv == "~"):
+                raise ValueError(f"{name}: tool stamp requires a DOS well and index press")
             press = "rgb" if inv == "~" or (inv and code == "W") else "index" if inv else "none"
             key = record.fullmatch(dos[0])[2] if dos else n
-            yield (f'{{"{name}", \'{code}\', {n}, {win or 0}, {obj or 0}, Press::{press}, '
+            yield (f'{{"{name}", \'{code}\', {n}, {win or 0}, {obj or 0}, {stamp or 0}, Press::{press}, '
                    f'{w}, {h}, {count or 1}, {x or 0}, {y or 0}, {key}, ArtSource::{policy}}},\n')
 
 
@@ -61,7 +65,7 @@ def dependencies():
     groups = {
         "Windows-only control art": {
             "ribbon": "Ribbon bases, readouts and assignment menu. Required for this layout",
-            "button": "Bevel pairs and bookmark states. Required for these controls",
+            "button": "Assignable keys and bookmark states. Required for these controls",
             "assign": "Slot action rows. Without them, no reassignment",
             "count": "Count fields. Simple inset wells would do",
             "gauge": "Health and warning bars. Simple wells would do",
@@ -86,7 +90,7 @@ def dependencies():
         dimensions = []
         for word in chosen:
             match = record.fullmatch(word)
-            dims = "x".join(match.group(6, 7))
+            dims = "x".join(match.group("width", "height"))
             if dims not in dimensions:
                 dimensions.append(dims)
             files.add(dict(W="WINGANT", M="MWINNT", A="SHARED", P="SHARED", H="SIMANT.HLP",
@@ -107,7 +111,7 @@ def dependencies():
         raise ValueError(f"Unclassified Windows dependencies: {list(sizes)}")
     paths = [file + ("" if "." in file else ".NDX + " + file + ".DAT") for file in sorted(files)]
     yield f"**{total} identities require Windows data.** Files are " + ", ".join(paths) + "."
-    yield "The two global ribbons and their pressed states are essential. Dropping Windows would"
+    yield "The two ribbon bases and configurable keys are essential. Dropping Windows would"
     yield "also remove menu and layout data, Help and linked card content. Both editions stay required."
     yield "Each bullet gives a prefix, purpose, impact of removal and suffixes by size in pixels."
     yield "A slash separates different sizes within one sequence. Counts include unused variants."

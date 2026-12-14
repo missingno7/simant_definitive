@@ -16,6 +16,7 @@ struct Rule {
     char source;
     SignedWord id, window;
     unsigned object;
+    SignedWord stamp;
     Press press;
     int width, height;
     unsigned count;
@@ -55,10 +56,12 @@ Palette16 palette(const Database& db, SignedWord id) {
     return colours;
 }
 
-ArtFrame raster(const Image& im, const Palette16& inks) {
+ArtFrame raster(const Image& im, const Palette16& inks, bool pressed = false) {
     ArtFrame result{im.width, im.height, 0, 0, {}, {}};
-    for (auto i : im.pixels)
-        result.pixels.push_back(i == 255 ? clear : inks.at(im.depth == 1 && i ? 15u : i));
+    for (auto i : im.pixels) {
+        unsigned slot = im.depth == 1 && i ? 15u : i;
+        result.pixels.push_back(i == 255 ? clear : inks.at(pressed ? slot ^ 15u : slot));
+    }
     return result;
 }
 
@@ -211,13 +214,23 @@ Artwork::Artwork(const fs::path& dos, fs::path windows) {
             case 'S':
             case 'D': {
                 const auto& db = r.source == 'S' ? shared : graphics;
-                auto image = std::get<Picture>(db.at(2, id).value).image;
-                if (r.press == Press::index)
-                    for (auto& ink : image.pixels)
-                        if (ink != 255) ink ^= 15;
-                auto frame = raster(image, id == 28000 ? ega : vga);
+                const auto& image = std::get<Picture>(db.at(2, id).value).image;
+                bool pressed = r.press == Press::index;
+                auto frame = raster(image, id == 28000 ? ega : vga, pressed);
                 if (r.object) {
                     frame = crop(frame, std::get<Window>(graphics.at(0, r.window).value), r);
+                }
+                if (r.stamp) {
+                    auto tool = raster(std::get<Picture>(graphics.at(2, r.stamp).value).image, vga, pressed);
+                    if (tool.width > frame.width || tool.height > frame.height)
+                        throw Error(name, {}, "tool stamp within well");
+                    int x = (frame.width - tool.width) / 2, y = (frame.height - tool.height) / 2;
+                    for (int j = 0; j < tool.height; ++j)
+                        for (int i = 0; i < tool.width; ++i) {
+                            auto ink = tool.pixels.at(static_cast<std::size_t>(j * tool.width + i));
+                            if (ink.a)
+                                frame.pixels.at(static_cast<std::size_t>((j + y) * frame.width + i + x)) = ink;
+                        }
                 }
                 dest.push_back(std::move(frame));
                 break;

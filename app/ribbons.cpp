@@ -77,19 +77,42 @@ void Game::header() {
     auto [x, y, a, b] = rw.objects.at(size_t(j)).bounds;
     return sub(ribbon, x - rw.bounds[0], y - rw.bounds[1], a - x, b - y, u);
   };
+  const int base = yard ? 11 : 16;
   auto picture = [&](int j, String identity, String id, String name,
                      std::function<void()> fn, bool on = false,
                      String disabled = "", int stateBase = 0) {
     Rect b = area(j);
+    if (j < base) {
+      // Clear the printed button and shadow. The scent hit boxes extend
+      // into the colony borders, and Manual includes the tip of an arrow.
+      if (yard && j == 10) {
+        b.x = area(9).x;
+        b.w = area(9).w;
+      }
+      if (!yard && j >= 11 && j != 13) {
+        b.w = area(11).w + u;
+        b.h = area(11).h;
+        fillBox(b, panelInk(12));
+      } else {
+        fillBox({b.x, b.y, b.w + u, b.h + u}, panelInk(12));
+      }
+      // Include the entire MAP label and alarm in the hit target.
+      const auto &up = image(identity);
+      int dw = std::max(0, up.width * u - b.w), dh = std::max(0, up.height * u - b.h);
+      b = {b.x - dw / 2, b.y - dh / 2, b.w + dw, b.h + dh};
+    }
     control(b, id, name, fn, on, disabled, !disabled.empty());
     auto &w = ui.widgets().back();
     bool down = w.pressed || on || (flashTime && flash == id);
     auto &im = image(identity, stateBase + int(down));
-    pic(im, {b.x, b.y, im.width * u, im.height * u}, u);
+    if (j < base)
+      pic(im, b, u);
+    else
+      pic(im, {b.x, b.y, im.width * u, im.height * u}, u);
     if (w.focused)
       fillBox(b, royal, dpi);
     if (w.disabled)
-      fillBox(b, 0xeeeeee, 0, 145);
+      fillBox(b, panelInk(12), 0, 88);
   };
   auto helpFn = [this] {
     if (!yard)
@@ -169,22 +192,21 @@ void Game::header() {
         state.black.stored_queens ? "" : dialogText.at(1010).at(state.type == GameType::full ? 7 : 16));
     picture(8, "button.yard.help", "help", tr("help"), helpFn);
     for (int j = 0; j < 2; j++)
-      push(
-          area(9 + j), j ? "manual" : "auto", tr(j ? "manual" : "auto"),
+      picture(
+          9 + j, j ? "button.yard.manual" : "button.yard.auto",
+          j ? "manual" : "auto", tr(j ? "manual" : "auto"),
           [this, j] {
             place = false;
             apply(SetDispersal{!j});
           },
           state.settings.automatic_dispersal == !j,
-          reason(game.can(SetDispersal{!j})),
-          game.can(SetDispersal{!j}) != Admission::allowed);
+          reason(game.can(SetDispersal{!j})));
     text(piece(ribbon, "count.yard.queens"), to_string(state.black.stored_queens), 14);
     text(piece(ribbon, "count.yard.blackColonies"), to_string(state.black.colonies), 14);
     text(piece(ribbon, "count.yard.redColonies"), to_string(state.red.colonies), 14, panelInk(3));
   }
   int toggles[] = {0, 0,    0,    0,    0,    0,    0, 0x32,
                    0, 0x33, 0x36, 0x31, 0x34, 0x35, 0, 0};
-  int base = yard ? 11 : 16;
   for (int n = 0; n < 8; n++) {
     int f = users[yard][n];
     picture(
