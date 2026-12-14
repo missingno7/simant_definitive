@@ -438,6 +438,17 @@ balance, pacing and the interactions between systems.
   environmental events, pacing and difficulty. It is an acceptance step, not a
   statistical campaign and not a reason to restore the compatibility architecture.
 
+## D25. A caste or behaviour preset takes effect when chosen (owner, 2026-12-14)
+
+In DOS and Windows, choosing a caste preset changes the displayed shares and turns
+automatic control off, but the production targets are recomputed only when the player
+drags in the triangle (`ProcCasteEvent`, `cvtLevels2IdealCaste`). The owner asked for
+whichever serves the architecture better. The product applies a preset immediately: the
+settings a player sees and the targets the simulation uses are one state, and the API
+does not need to expose two. This is a documented correction (D15, D24), listed in
+[engine.md](engine.md); the same rule applies to behaviour presets if the source shows
+the same split there.
+
 ## Owner decisions
 
 D1 (language), D6 (presentation), D7 (logical view), D8 (desktop first, chatter default), D9 (one sound-independent timeline), D10 (audio boundary) and D11 to D22 (engine-first direction, engine contract, causal verification, layer closure and source-driven method, 2026-12-13) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
