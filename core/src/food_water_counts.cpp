@@ -14,7 +14,7 @@ void do_water(Simulation& g) {
     i16 v;
 
     if (g.yard.rain && !g.surface.terrain_set) {
-        if (g.sim.below(50) == 0) play_sound(g, 41);
+        if (g.sim.below(50) == 0) play_sound(g, AudioCue::rain);
         g.surface.clear_rain = 1;
         if (g.sim.below(10) == 0 && g.water_table > 4) {
             --g.water_table;

@@ -89,7 +89,7 @@ std::vector<Order> Game::orders(Location at) const {
     if (always || game.can(command) == Admission::allowed)
       out.push_back({id, tr(id), key, command});
   };
-  if (playerAt(at) && state.player.selection == Selection::none) {
+  if (game.player_at(at) && state.player.selection == Selection::none) {
     if (founder()) {
       add("open", "1", QueenDropOrLift{}, true);
       add("found", "2", FoundNest{}, true);
@@ -109,18 +109,16 @@ std::vector<Order> Game::orders(Location at) const {
     add("stop", "S", Stop{});
     return out;
   }
-  auto c = game.inspect(at).value();
-  auto id = c.occupant ? c.occupant->id : IndividualId{};
-  if (!c.occupant && state.spider &&
-      game.individual(state.spider->id)->cell == at)
-    id = state.spider->id;
   if (state.player.selection != Selection::none) {
-    if (state.player.selection == Selection::body)
-      add("exchange", "X", Exchange{id}, true);
+    auto command = game.default_action(at);
+    if (std::holds_alternative<Exchange>(command))
+      add("exchange", "X", command, true);
     else
-      add("chase", "T", TargetPrey{id}, true);
+      add("chase", "T", command, true);
     return out;
   }
+  auto c = game.inspect(at).value();
+  auto id = c.occupant ? c.occupant->id : IndividualId{};
   if (id != IndividualId{}) {
     add("attack", "T", Attack{id});
     add("ask", "R", RequestFood{id});
@@ -130,31 +128,16 @@ std::vector<Order> Game::orders(Location at) const {
   add("drop", "D", Drop{at});
   if (c.food || c.liftable || c.pebble || c.occupant)
     add(c.food && state.player.hungry ? "eat" : "pick", "E", PickUp{at});
-  if (spider())
-    add("walk", "W", SpiderWalk{at}, true);
-  else
-    add(c.entrance ? (at.plane == Plane::surface ? "enter" : "leave") : "walk",
-        "W", Walk{at}, true);
+  add(!spider() && c.entrance ? (at.plane == Plane::surface ? "enter" : "leave") : "walk",
+      "W", game.default_action(at, Intent::travel), true);
   if (id != IndividualId{})
     add("exchange", "X", Exchange{id});
+  else if (!c.occupant && state.spider)
+    add("exchange", "X", Exchange{state.spider->id, at});
   return out;
 }
-// IsItYellow: both queen marks belong to the player. Spider picking uses
-// squared native-pixel distance, including the surrounding leg area.
-bool Game::playerAt(Location at) const {
-  if (!actor || actor->cell.plane != at.plane)
-    return false;
-  if (spider()) {
-    int x = at.x * 16 + 8 - state.spider->x_sixteenths;
-    int y = at.y * 16 + 8 - state.spider->y_sixteenths;
-    return x * x + y * y < 512;
-  }
-  auto c = game.inspect(at);
-  return c && c->occupant && c->occupant->controlled;
-}
-
 void Game::open(Location at) {
-  bool own = playerAt(at);
+  bool own = game.player_at(at);
   if (!own && !game.inspect(at).value().occupant) {
     held = false;
     return;
@@ -186,44 +169,15 @@ void Game::go(Location at, bool act) {
   }
   if (!actor)
     return;
-  auto c = game.inspect(at).value();
-  auto id = c.occupant ? c.occupant->id : IndividualId{};
-  if (state.player.selection == Selection::body) {
-    if (!c.occupant && state.spider && at.plane == Plane::surface)
-      id = state.spider->id;
-    if (apply(Exchange{id, at}))
+  if (!act && state.player.selection == Selection::none && game.player_at(at)) {
+    const auto occupant = game.inspect(at)->occupant;
+    if (!occupant || occupant->part != Segment::tail)
       focusPlayer();
     return;
   }
-  if (state.player.selection == Selection::prey) {
-    apply(TargetPrey{id});
-    return;
-  }
-  if (!act && playerAt(at)) {
-    if (!c.occupant || c.occupant->part != Segment::tail)
-      focusPlayer();
-    return;
-  }
-  if (spider()) {
-    if (act && game.can(TargetPrey{id}) == Admission::allowed)
-      apply(TargetPrey{id});
-    else
-      apply(SpiderWalk{at, act});
-  } else if (!act)
-    apply(Walk{at});
-  else if (c.occupant && !c.occupant->controlled &&
-           c.occupant->caste != Caste::brood) {
-    if (actor->colony == c.occupant->colony)
-      apply(RequestFood{id});
-    else
-      apply(Attack{id});
-  } else if (at.plane != Plane::surface &&
-             game.can(Dig{at}) == Admission::allowed)
-    apply(Dig{at});
-  else if (actor->load != Load::none)
-    apply(Drop{at});
-  else
-    apply(PickUp{at});
+  auto command = game.default_action(at, act ? Intent::interact : Intent::travel);
+  if (apply(command) && std::holds_alternative<Exchange>(command))
+    focusPlayer();
 }
 
 // MapAreaEvent forwards Shift (including a double click) to processEdit.

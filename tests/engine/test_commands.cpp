@@ -47,6 +47,7 @@ void orders() {
     CHECK(!p.move);
     ended(game, OrderOutcome::stopped);
     issue(game, Walk{{Plane::surface, 73, 1}});
+    CHECK(std::holds_alternative<Dig>(game.default_action({Plane::black_nest, 17, 47})));
     issue(game, Dig{{Plane::black_nest, 17, 47}});
     CHECK(p.command == 2 && p.goal_plane == 2);
     ended(game, OrderOutcome::superseded);
@@ -56,12 +57,15 @@ void orders() {
     g.surface.terrain[11][10] = 0x48;
     set_player_health(g, 90);
     const Location target{Plane::surface, 11, 10};
+    CHECK(std::get<Walk>(game.default_action(target, Intent::travel)).to == target);
+    CHECK(std::get<PickUp>(game.default_action(target)).at == target);
     issue(game, PickUp{target});
     CHECK(p.command == 1 && p.type == 16);
     do_ant_move_y(g);
     CHECK(p.type == 24);
     ended(game, OrderOutcome::completed);
     refuse(game, PickUp{target}, A::already_carrying);
+    CHECK(std::get<Drop>(game.default_action(target)).at == target);
     issue(game, Drop{target});
     do_ant_move_y(g);
     CHECK(p.type == 16 && g.surface.terrain[11][10] == 0x48);
@@ -71,6 +75,7 @@ void orders() {
     add_surface_ant(g, 11, 10, 0x10, 2, 0);
     const auto donor = subject(g, 1, g.surface.ants.end - 1);
     refuse(game, Attack{donor}, A::ineligible_individual);
+    CHECK(std::get<RequestFood>(game.default_action(target)).donor == donor);
     issue(game, RequestFood{donor});
     CHECK(p.command == 4);
     do_ant_move_y(g);
@@ -80,6 +85,7 @@ void orders() {
     const auto enemy = subject(g, 1, g.surface.ants.end - 1);
     refuse(game, RequestFood{enemy}, A::ineligible_individual);
     refuse(game, Exchange{enemy}, A::ineligible_individual);
+    CHECK(std::get<Attack>(game.default_action({Plane::surface, 14, 14})).enemy == enemy);
     issue(game, Attack{enemy});
     CHECK(p.command == 3 && p.target_x == 14);
     issue(game, SelectTarget{Selection::body});
@@ -149,7 +155,11 @@ void spider() {
         add_surface_ant(world, 64, 32, 0x10, 2, 0);
         refuse(covered, Exchange{id}, A::ineligible_individual);
         refuse(covered, Exchange{id, Location{Plane::surface, 55, 32}}, A::ineligible_individual);
-        issue(covered, Exchange{id, Location{Plane::surface, 63, 32}});
+        issue(covered, SelectTarget{Selection::body});
+        const Location leg{Plane::surface, 63, 32};
+        const auto exchange = std::get<Exchange>(covered.default_action(leg));
+        CHECK(exchange.body == id && exchange.at == leg);
+        issue(covered, exchange);
         CHECK(world.player.mode == 1 && world.surface.life[64][32] == 0x10);
     }
     const auto end = g.black.nest.ants.end;
@@ -160,6 +170,10 @@ void spider() {
     issue(game, Exchange{id});
     ended(game, OrderOutcome::exchange);
     CHECK(g.player.mode == 1 && !g.clocks.paused);
+    CHECK(game.player_at({Plane::surface, 63, 32}));
+    CHECK(!game.player_at({Plane::surface, 62, 32}));
+    CHECK(!game.player_at({Plane::black_nest, 63, 32}));
+    CHECK(std::get<SpiderWalk>(game.default_action({Plane::surface, 5, 6})).fast);
     issue(game, SpiderWalk{{Plane::surface, 5, 6}});
     CHECK(s.user_x == 5 && s.user_y == 6 && !g.player.command);
     issue(game, SpiderWalk{{Plane::surface, 7, 8}, true});
@@ -192,10 +206,12 @@ void spider() {
     }
     add_surface_ant(g, 10, 10, 0x10, 2, 0);
     const auto prey = subject(g, 1, g.surface.ants.end - 1);
+    CHECK(std::get<TargetPrey>(game.default_action({Plane::surface, 10, 10})).prey == prey);
     issue(game, TargetPrey{prey});
     CHECK(s.mode == 2 && s.command == 8);
     issue(game, SelectTarget{Selection::prey});
     CHECK(g.clocks.paused);
+    CHECK(std::get<TargetPrey>(game.default_action({Plane::surface, 10, 10}, Intent::travel)).prey == prey);
     issue(game, TargetPrey{prey});
     CHECK(s.target == g.surface.ants.end - 1 && s.command == 6 && !g.clocks.paused);
 }
@@ -205,7 +221,9 @@ void founding() {
     Engine game(GameType::full, seeds, {});
     auto& g = game.fixture_state();
     auto dig = game;
-    issue(dig, Dig{dig.individual(dig.state().player.body)->cell});
+    const auto here = dig.individual(dig.state().player.body)->cell;
+    CHECK(dig.player_at(here) && std::get<Dig>(dig.default_action(here)).at == here);
+    issue(dig, Dig{here});
     do_ant_move_y(dig.fixture_state());
     ended(dig, OrderOutcome::completed);
     issue(game, QueenDropOrLift{});
@@ -213,12 +231,21 @@ void founding() {
     move_player_life(g, 2, 32, 5, 0x40, 4);
     issue(game, FoundNest{});
     CHECK(g.player.nest_started && g.player.type == 16 && g.black.castes[5] == 1);
+    refuse(game, BeginPlacement{}, A::no_queens);
+    CHECK(game.state().settings.automatic_dispersal);
     issue(game, SetDispersal{false});
     CHECK(!g.controls.lay_down_queen);
     issue(game, Special{SpecialAction::black_queen_stock});
     CHECK(g.black.stored_queens == 10);
+    // PlaceQueenInYard exits without restoring automatic dispersal on focus loss.
+    const auto manual = game.state_hash();
+    issue(game, SetDispersal{true});
+    issue(game, BeginPlacement{});
+    CHECK(!game.state().settings.automatic_dispersal && game.state_hash() == manual);
+    issue(game, SetDispersal{true});
     refuse(game, PlaceQueen{{0, 0}}, A::beyond_range);
     issue(game, PlaceQueen{{8, 6}});
+    CHECK(!game.state().settings.automatic_dispersal);
     CHECK(g.black.stored_queens == 9 && g.yard.black[8][6] == 1);
     g.black.castes[3] = 1;
     issue(game, MatingFlight{});

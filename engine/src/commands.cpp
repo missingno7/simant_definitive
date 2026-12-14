@@ -40,7 +40,7 @@ A check_body(const Engine& engine, const Simulation& g, IndividualId id, const C
         // recon: DoLifeExchange (src/simulation/life_tiles.c)
         if (!exchange || plane != 1 || life > 0 || !spider.enabled ||
             body->cell != cell_at(1, spider.x >> 4, spider.y >> 4) ||
-            u32(get_dis(x * 16 + 8, y * 16 + 8, spider.x, spider.y)) >= 0x200)
+            !within_spider_reach(g, x, y))
             return A::ineligible_individual;
     } else {
         if (body->kind != Species::ant || life <= 0 || is_yellow_ant(life))
@@ -124,6 +124,42 @@ A exercise(const Simulation& g, LessonAction sample) {
 
 }  // namespace
 
+// recon: IsItYellow (src/simulation/life_tiles.c)
+bool Engine::player_at(Location at) const {
+    return local(at) && game_->player.mode <= 1 &&
+           is_player_at(*game_, plane_of(at), i16::wrap(at.x), i16::wrap(at.y));
+}
+
+// recon: processEdit, processSpider (src/ui/yellow_commands.c)
+// Selection takes precedence over travel. Keep failed attempts as commands so
+// the caller gets the usual refusal instead of an unrelated walk.
+Command Engine::default_action(Location at, Intent intent) const {
+    const auto& g = *game_;
+    if (!local(at)) return Walk{at};
+    if (g.controls.tool == game_tool::normal && intent == Intent::travel) {
+        if (g.player.mode == 1) return SpiderWalk{at};
+        return Walk{at};
+    }
+    const auto cell = inspect(at);
+    const auto id = cell->occupant ? cell->occupant->id : IndividualId{};
+    if (g.controls.tool == game_tool::life_transfer) {
+        if (!cell->occupant && at.plane == Plane::surface && g.creatures.spider.enabled)
+            return Exchange{subject(g, identity::spider), at};
+        return Exchange{id, at};
+    }
+    if (g.controls.tool == game_tool::spider_target) return TargetPrey{id};
+    if (g.player.mode == 1) {
+        if (can(TargetPrey{id}) == A::allowed) return TargetPrey{id};
+        return SpiderWalk{at, true};
+    }
+    const auto verb = interaction_at(g, plane_of(at), i16::wrap(at.x), i16::wrap(at.y));
+    if (verb == CellVerb::attack) return Attack{id};
+    if (verb == CellVerb::request_food) return RequestFood{id};
+    if (verb == CellVerb::dig) return Dig{at};
+    if (verb == CellVerb::drop) return Drop{at};
+    return PickUp{at}; // includes eating and bare ground
+}
+
 // recon: YellowCommand, SpecialXfer (src/ui/yellow_commands.c), ProcYardEvent (src/ui/yard_window.c)
 // recon: ProcModeEvent, ProcCasteEvent (src/ui/colony_controls.c), CheatKeys (src/ui/cheats.c)
 Admission Engine::can(const Command& command) const {
@@ -173,6 +209,7 @@ Admission Engine::can(const Command& command) const {
         return A::allowed;
     }
     if (std::get_if<MatingFlight>(c)) return flight_eligibility(g);
+    if (std::get_if<BeginPlacement>(c)) return g.black.stored_queens < 1 ? A::no_queens : A::allowed;
     if (auto* a = std::get_if<PlaceQueen>(c)) {
         if (!inside(a->patch)) return A::outside_world;
         if (g.black.stored_queens < 1) return A::no_queens;
@@ -350,6 +387,7 @@ Admission Engine::apply(const Command& command) {
         transfer_patch(g, i16::wrap(transfer->patch.x), i16::wrap(transfer->patch.y));
     else if (std::get_if<MatingFlight>(c)) mating_flight(g);
     else if (auto* mode = std::get_if<SetDispersal>(c)) set_queen_mode(g, flag(mode->automatic));
+    else if (std::get_if<BeginPlacement>(c)) begin_placement(g);
     else if (auto* queen = std::get_if<PlaceQueen>(c)) place_queen(g, i16::wrap(queen->patch.x), i16::wrap(queen->patch.y));
     else if (auto* relocate = std::get_if<Relocate>(c)) answer(&relocate->patch);
     else if (std::get_if<Acknowledge>(c)) answer(nullptr);

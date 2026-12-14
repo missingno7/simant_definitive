@@ -155,7 +155,7 @@ i16 gstr_r(Simulation& g) {
 // recon: StartAttack (src/simulation/strategy.c)
 void start_attack(Simulation& g) {
     g.forced_attacks = g.sim.below(100) + 30;
-    play_song(g, 0x2b0a);
+    play_song(g, AudioCue::start_attack);
     notify(g, ColonyAttack{}, {}, patch_at(g));
 }
 

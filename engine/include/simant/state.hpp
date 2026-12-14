@@ -20,6 +20,8 @@ struct Entrance {
     std::optional<int> surface_x; // absent if the nest must make an exit
     bool operator==(const Entrance&) const = default;
 };
+// The two unnamed forms have no established caste in include/ant_ids.h.
+enum class AntMark { ordinary, unnamed_a, unnamed_b };
 struct Occupant {
     IndividualId id; // sometimes only an occupancy mark remains
     Side colony;
@@ -30,8 +32,7 @@ struct Occupant {
     std::optional<Heading> heading;
     std::optional<int> brood_phase;
     bool controlled;
-    // Bank-local life.surface / life.nest slot only for marks with no named form.
-    std::optional<std::uint8_t> unnamed_art{};
+    AntMark mark{}; // a controlled tail can remain after a change of caste
     bool operator==(const Occupant&) const = default;
 };
 struct CreaturePart {
@@ -44,7 +45,7 @@ struct CreaturePart {
 struct CellInfo {
     Location at;
     Terrain terrain;
-    std::uint8_t terrain_art; // terrain.yard or terrain.house, including stored edges and objects
+    std::uint8_t terrain_variant; // stored ground, including shaped edges and stamped objects
     int food; // 0..4 units
     bool pebble, obstacle, barrier, diggable, liftable, flooded;
     bool tutorial_food_target;
@@ -75,7 +76,12 @@ struct Footprint { int left, top, width, height; };
 // Motion origins in yard coordinates. The pose is the phase actually reached,
 // which can differ from the next heading after a turn or a planted foot.
 struct YardPose {
-    int x, y, phase;
+    enum class Family { absent, walking, standing, mowing, indoors, door, running, wagging,
+                        stretching, sitting, jumping, flying };
+    int x, y;
+    Family family;
+    int phase; // zero based within the family and facing
+    std::optional<Heading> facing{};
     bool operator==(const YardPose&) const = default;
 };
 enum class HumanTask { inside, walking, fetching_mower, mowing, returning_mower, going_home };
@@ -149,7 +155,7 @@ struct Settings {
 struct Tutorial {
     int number; // 1..56
     LessonGoal objective;
-    TextKey text;
+    int text; // authored lesson text record
     PictureKey illustration;
     bool given;
     int waits;

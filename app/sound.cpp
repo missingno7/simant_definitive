@@ -1,5 +1,4 @@
 #include "game.hpp"
-#include <simant/rng.hpp>
 #include <cmath>
 #include <iostream>
 
@@ -39,8 +38,8 @@ struct Stage {
 } // namespace
 
 struct Sound::State {
-  explicit State(uint16_t seed) : random(u16::wrap(seed)) {}
-  SimRng random; // Separate presentation stream (D12).
+  explicit State(uint16_t seed) : random(seed) {}
+  audio::SoundRandom random; // Separate presentation stream (D12).
   Speech speech;
   bool active = true, music = true, effects = true, dummy{};
   uint64_t tick{};
@@ -72,7 +71,7 @@ struct Sound::State {
           return;
         break;
       case A::waitSong:
-        if (!out.mixer.playback().done() && (!value || elapsed < value))
+        if (!out.mixer.done() && (!value || elapsed < value))
           return;
         break;
       case A::picture:
@@ -107,25 +106,25 @@ struct Sound::State {
           return;
         if (action == A::shock) {
           out.play(Kind::effect, 49);
-          random.rand2();
-        } else if (random.rand2())
+          random.below(2);
+        } else if (random.below(2))
           out.play(Kind::effect, 37);
-        random.rand8();
+        random.below(8);
         if (++value < (action == A::shock ? 32 : 6))
           return;
         break;
       case A::payoff:
         // DrawSimPayoff checks DialogAbortOrCont before its 600 deadline.
         if (elapsed < 10 * 18 && value < 20005) {
-          if (out.mixer.playback().done())
+          if (out.mixer.done())
             out.play(Kind::music, value++);
           return;
         }
         break;
       case A::result:
-        if (!out.mixer.playback().done())
+        if (!out.mixer.done())
           return;
-        out.play(Kind::music, 10003 + random.rand2().raw());
+        out.play(Kind::music, 10003 + random.below(2));
         break;
       }
       stages.pop_front();
@@ -162,11 +161,11 @@ void Sound::play(Kind kind, int id) {
   if (kind != Kind::stop_music &&
       (!state->active || !(kind == Kind::music ? state->music : state->effects)))
     return;
-  AudioRequest request{kind, int16_t(id), uint32_t(state->tick)};
+  audio::PlaybackRequest request{kind, id, uint32_t(state->tick)};
   if (trace)
     trace(request);
   if (kind == Kind::effect) {
-    const auto &pcm = bank.samples[i16::wrap(id)];
+    const auto &pcm = bank.sample(id);
     if (effects) {
       check(SDL_ClearAudioStream(effects.get()));
       check(SDL_PutAudioStreamData(effects.get(), pcm.data(), int(pcm.size())));
@@ -223,7 +222,7 @@ void Sound::pump(int ms) {
       ++state->elapsed;
     // A script can advance minutes in one call. Drive the real sequencer
     // from script time without filling the dummy device's buffer.
-    if ((!stream || state->dummy) && !mixer.playback().done()) {
+    if ((!stream || state->dummy) && !mixer.done()) {
       mixer.render_tick();
       mixer.finish_pass();
     }
@@ -312,7 +311,7 @@ void Game::audioRequests(std::span<const Event> events,
     if (!propertyVisible || t.change != Change::changed_activity)
       return;
     if (t.kind == Species::bird && t.activity == Activity::leaving &&
-        !s.random.rand2())
+        !s.random.below(2))
       s.effect(7);
     if (t.kind == Species::cat && t.activity == Activity::fleeing)
       s.effect(14);
@@ -346,7 +345,7 @@ void Game::audioRequests(std::span<const Event> events,
     if (std::holds_alternative<DoorMovement>(e.data) && propertyVisible)
       s.effect(24);
     if (std::holds_alternative<SpiderMealCycle>(e.data) &&
-        state.settings.chatter && !s.random.rand2())
+        state.settings.chatter && !s.random.below(2))
       s.effect(10);
     if (std::holds_alternative<LaserHit>(e.data))
       s.effect(55);
@@ -428,9 +427,10 @@ void Game::audioRequests(std::span<const Event> events,
     if (a.kind == Kind::stop_music)
       sound.play(a.kind, 0);
     else if (a.kind == Kind::music)
-      s.song(a.id);
-    else if (propertyVisible || (a.id != 13 && (a.id < 21 || a.id > 23)))
-      s.effect(a.id);
+      s.song(audio::sound_id(a.cue));
+    else if (propertyVisible || (a.cue != AudioCue::meow && a.cue != AudioCue::bark_one &&
+                                 a.cue != AudioCue::bark_two && a.cue != AudioCue::bark_three))
+      s.effect(audio::sound_id(a.cue));
   }
   consume(events.size(), transitions.size());
   s.service(sound);
@@ -572,9 +572,9 @@ void Game::balloon(Rect a, int z) {
   auto roll = [&](Speaker &speaker, int list, int base, bool wide, bool rare) {
     if (state.paused || s.tick <= speaker.deadline)
       return;
-    auto delay = wide ? s.random.rand64() : s.random.rand32();
-    speaker.deadline = s.tick + uint64_t(base + delay.raw());
-    speaker.wanted = !(rare ? s.random.rand4() : s.random.rand2());
+    auto delay = wide ? s.random.below(64) : s.random.below(32);
+    speaker.deadline = s.tick + uint64_t(base + delay);
+    speaker.wanted = !(rare ? s.random.below(4) : s.random.below(2));
     int size = list == 1210 ? 5 : int(assets.content->lists.at(list).size());
     if (speaker.wanted && ++speaker.line >= size)
       speaker.line = 0;
@@ -625,7 +625,7 @@ void Game::balloon(Rect a, int z) {
       int index = int(found - modes);
       roll(v.spider, 1210, 180, true, false);
       if (v.lastMode != index || index > 4) {
-        v.spider.deadline = s.tick + 30 + uint64_t(s.random.rand32().raw());
+        v.spider.deadline = s.tick + 30 + uint64_t(s.random.below(32));
         v.spider.wanted = false;
         v.lastMode = index;
       } else {

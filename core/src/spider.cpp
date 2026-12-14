@@ -203,7 +203,7 @@ void move_spider(Simulation& g) {
         else
             d = get_dir(x, y, ants.x[spider.target], ants.y[spider.target]);
         spider.direction = g.tables.turn[spider.direction][d - 1];
-        play_sound(g, 47);
+        play_sound(g, AudioCue::spider_move);
         if (spider.reverse) {
             spider.x -= 5 * g.tables.spider_x[spider.direction];
             spider.y -= 5 * g.tables.spider_y[spider.direction];
@@ -266,7 +266,7 @@ void move_spider(Simulation& g) {
             spider.eat_count--;
             if (spider.eat_count % 10 == 0 && g.sim.rand2()) {
                 (void)g.sim.rand256(); // Feeding rolls pitch even when effects are muted.
-                play_sound(g, 44);
+                play_sound(g, AudioCue::eat);
             }
             break;
         }

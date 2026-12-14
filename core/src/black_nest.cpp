@@ -794,7 +794,7 @@ void do_dig_in_b(Simulation& g, i16 x, i16 y, i16 attr, i16 caste) {
         if (dig_tile_them(g, Side::black, nx, ny)) {
             ants.type[g.ant_index] += 0x18;
             ants.mode[g.ant_index] = 5;
-            play_sound(g, 0x11);
+            play_sound(g, AudioCue::black_dig);
         } else {
             ants.mode[g.ant_index] = get_new_mode_b(g, caste);
             return;

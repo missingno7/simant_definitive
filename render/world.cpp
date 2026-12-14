@@ -24,7 +24,6 @@ void WorldArt::draw(Canvas out, const WorldView& view, int left, int top, std::u
     const auto& plane = view.plane;
     if (left >= plane.width*16 || top >= plane.height*16 || left <= -out.width || top <= -out.height)
         return;
-    const auto& ground = pictures.terrain(plane.house);
     auto blit = [&](std::int64_t x, std::int64_t y, const resources::ArtFrame& tile) {
         const auto x0 = std::max<std::int64_t>(0, -x), x1 = std::min<std::int64_t>(16, out.width-x);
         for (auto j = std::max<std::int64_t>(0, -y); j < 16 && j+y < out.height; ++j) {
@@ -38,7 +37,7 @@ void WorldArt::draw(Canvas out, const WorldView& view, int left, int top, std::u
     for (int y = std::max(0, top/16); y < plane.height && 16LL*y-top < out.height; ++y)
         for (int x = std::max(0, left/16); x < plane.width && 16LL*x-left < out.width; ++x) {
             const auto& cell = plane.cells.at(static_cast<std::size_t>(y*plane.width+x));
-            blit(16*x-left, 16*y-top, ground.at(cell.terrain_art));
+            blit(16*x-left, 16*y-top, pictures.terrain(plane.house, cell));
         }
 
     for (const auto& cell : plane.cells) {

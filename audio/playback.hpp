@@ -8,7 +8,7 @@
 #endif
 
 #include "simant/array.hpp"
-#include "simant/audio.hpp"
+#include "simant/cues.hpp"
 
 namespace simant::audio {
 
@@ -53,7 +53,10 @@ struct Playback {
     u16 stage{16}, slow;
     u32 remainder;
 
-    void dispatch(const AudioRequest& request);
+    void dispatch(const PlaybackRequest& request);
+    void dispatch(const AudioRequest& request) {
+        dispatch(PlaybackRequest{request.kind, sound_id(request.cue), request.tick});
+    }
     bool done() const { return state == State::stopped; }
     // One fast PIT period. False means no new DAC write (sample end).
     bool advance(SampleFrame* frame = nullptr);

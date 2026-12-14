@@ -99,7 +99,7 @@ void count_ants(Simulation& g) {
     g.black.castes[3] = g.census[4];
     g.black.castes[4] = g.census[8];
     if (g.black.castes[5] && g.census[12] == 0 && g.just_transferred == 0) {
-        play_song(g, 11020);
+        play_song(g, AudioCue::black_queen_died);
         notify(g, Picture{TextKey::black_queen_died, PictureKey::none, true}, {}, patch_at(g));
         if (g.type <= game_type::quick) {
             notify(g, Picture{TextKey::defeated_by_reds, PictureKey::none, true}, {}, patch_at(g));
@@ -114,7 +114,7 @@ void count_ants(Simulation& g) {
     g.red.castes[3] = g.census[20];
     g.red.castes[4] = g.census[24];
     if (g.red.castes[5] && g.census[28] == 0 && g.just_transferred == 0) {
-        play_song(g, 11021);
+        play_song(g, AudioCue::red_queen_died);
         notify(g, Picture{TextKey::red_queen_died, PictureKey::none, true}, {}, patch_at(g));
         if (g.type <= game_type::quick) {
             notify(g, Picture{TextKey::defeated_reds, PictureKey::none, true}, {}, patch_at(g));

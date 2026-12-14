@@ -13,17 +13,17 @@ simant::render::WorldView view(game, simant::Plane::surface);
 art.draw(canvas, view, left, top, presentation_tick);
 ```
 
-The read-only observations refer to the reconstruction's content catalogue.
+The resource layer maps read-only observations to original artwork.
 
 * `PlaneSnapshot::house` selects `terrain.house` or `terrain.yard` for all
-  three local planes. `CellInfo::terrain_art` is the index in that family
-  after the nest bias. It includes objects, rain, water, remains, entrances,
+  three local planes. `CellInfo::terrain_variant` preserves the stored
+  byte. `WorldPictures::terrain` applies the nest bias. Each stamp includes objects, rain, water, remains, entrances,
   antlions, sowbugs and caterpillar segments. The simulation has already
   applied the neighbour masks in `SmoothEdgesB/R` and selected random floors.
 * Ant occupancy selects the full-colour `life.surface` or `life.nest` banks.
   The player has a separate bank. Load, direction, brood phase and queen
-  part select the pose. `Occupant::unnamed_art` preserves the local slot
-  only for the two unnamed rows and a residual player tail without a queen.
+  part select the pose. `Occupant::mark` distinguishes two unnamed forms.
+  A residual player tail retains its part and heading after a change of caste.
 * `SpiderState::motion_phase` gives the stride phase or dying pose.
   The individual gives heading, activity and control. The spider appears
   when its anchor lies in the viewport, including the right and bottom

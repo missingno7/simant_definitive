@@ -11,7 +11,7 @@ constexpr int yardWidth = 512, yardHeight = 226;
 void boyBalloon(Game &app, render::Canvas scene, int left, int origin,
                 SpeechKey key) {
   render::Renderer art(app.assets.artwork, "font.game.1");
-  auto &bytes = std::get<resources::Strings>(app.shared.at(4, 1200).value).strings.at(size_t(key));
+  auto &bytes = std::get<resources::Strings>(app.shared.at(4, 1200).value).strings.at(size_t(resources::speech_index(key)));
   String message(bytes.begin(), bytes.end());
   std::vector<String> lines;
   int width = 0;
@@ -91,25 +91,25 @@ void actors(Game &app, render::Canvas scene) {
         {&pic, x, y, depth, slot, keep ? old.order : previous.size()});
   };
   auto pose = [&](Slot slot, Species kind, YardPose p) {
-    add(slot, resources::yard_pose(app.assets.artwork, kind, p.phase), p.x, p.y);
+    add(slot, resources::yard_pose(app.assets.artwork, kind, p), p.x, p.y);
   };
 
   if (m.cat)
     pose(cat, Species::cat, *m.cat);
   if (!s.evicted)
     pose(dog, Species::dog, m.dog);
-  bool visible = (app.mode || m.task != HumanTask::inside) && man.phase >= 0;
+  bool visible = (app.mode || m.task != HumanTask::inside) && man.family != YardPose::Family::absent;
   if (visible)
     pose(human, Species::human, man);
   if (env.pushing_mower()) {
-    if (man.phase >= 103 && man.phase <= 105)
+    if (man.family == YardPose::Family::mowing && man.facing == Heading::east)
       add(mower, app.image("actor.yard.mower", 1), man.x, man.y);
-    else if (man.phase >= 109 && man.phase <= 111)
+    else if (man.family == YardPose::Family::mowing && man.facing == Heading::west)
       add(mower, app.image("actor.yard.mower", 2), man.x, man.y);
   } else
     add(mower, app.image("actor.yard.mower"), 98, 181);
   if (m.bird)
-    add(bird, app.image("actor.yard.bird", m.bird->phase), m.bird->x, m.bird->y);
+    pose(bird, Species::bird, *m.bird);
   if (s.evicted)
     add(sign, app.image("actor.yard.sale"), 170, 186);
 
@@ -150,7 +150,7 @@ void actors(Game &app, render::Canvas scene) {
   }
   // win_Recalc: W1.2 top 44 - (W1 top 24 + inset 2) - caption 18 = 0.
   if (visible && env.speech)
-    boyBalloon(app, scene, man.x + resources::yard_pose(app.assets.artwork, Species::human, man.phase).dx + 4, man.y,
+    boyBalloon(app, scene, man.x + resources::yard_pose(app.assets.artwork, Species::human, man).dx + 4, man.y,
                *env.speech);
   if (env.raining)
     for (auto p : rain)
@@ -229,7 +229,7 @@ void yardPrompt(Game &app, int index, int duration, int list = 1010) {
 
 void notice(Game &app, TextKey key) {
   auto &v = app.propertyView;
-  v.notice = int(key);
+  v.notice = resources::text_id(key);
   v.deadline = ticks(app) + 15 * 18; // DialogWaitInit(15)
   app.ui.down.clear();
   app.ui.hot.clear();
@@ -312,9 +312,9 @@ bool Game::yardEvent(const Event &event) {
   if (auto a = std::get_if<Advice>(&event.data)) {
     if (a->message != AdviceKey::clear && state.settings.advice &&
         (a->urgent || v.prompt.empty() || ticks(*this) > v.expiry))
-      yardPrompt(*this, int(a->message), 120, 1020);
+      yardPrompt(*this, resources::advice_index(a->message), 120, 1020);
   } else if (auto p = std::get_if<Prompt>(&event.data))
-    yardPrompt(*this, int(p->message), p->duration_ticks);
+    yardPrompt(*this, resources::prompt_index(p->message), p->duration_ticks);
   else if (std::holds_alternative<ColonyAttack>(event.data) &&
            state.settings.advice &&
            (v.prompt.empty() || ticks(*this) > v.expiry))
@@ -382,13 +382,13 @@ void Game::yardAction(bool placement) {
     }
     return;
   }
-  if (state.black.stored_queens < 1) {
+  if (game.can(BeginPlacement{}) == Admission::no_queens) {
     effect(1);
     yardPrompt(*this, state.type == GameType::full ? 7 : 16, 180);
     return;
   }
-  if (state.settings.automatic_dispersal)
-    apply(SetDispersal{false});
+  if (!apply(BeginPlacement{}))
+    return;
   raise(1);
   ui.hot.clear();
   ui.focus.clear();

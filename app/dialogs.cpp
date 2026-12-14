@@ -1,5 +1,4 @@
 #include "game.hpp"
-#include "../resources/src/reader.hpp"
 #include <sstream>
 
 namespace frontend {
@@ -10,33 +9,6 @@ constexpr int tick = 55;
 constexpr int waitMs(int seconds) { return seconds * 18 * tick; }
 constexpr int delayMs(int mac) { return mac / 3 * tick; }
 constexpr int animationMs(int mac) { return (mac + 2) / 3 * tick; }
-}
-
-// ShowIntro, CustomerIDDialog and DecodeString. Read the installed data
-// segment as bytes only. Never persist the registration or log its contents.
-void Game::registration(const std::filesystem::path &path) {
-  namespace res = resources::detail;
-  auto file = path / "SIMANTW.EXE";
-  auto bytes = res::load(file);
-  res::Reader exe{bytes, file};
-  const auto header = exe.from(exe.from(60).le32());
-  header.from(0).tag("NE");
-  auto alignment = header.from(50).le();
-  header.require(alignment <= 16, "NE segment alignment");
-  auto segment = header.from(header.from(34).le() + 7 * 8);
-  size_t offset = size_t(segment.le()) << alignment;
-  auto name = exe.from(offset).part(segment.le()).from(0x8b3e).take(46);
-  String customer, number(8, '\0');
-  for (auto v : name) {
-    if (!v)
-      break;
-    customer += char((v << 4) | (v >> 4));
-  }
-  for (int i = 0; i < 256; ++i) {
-    auto &c = number[size_t(i % 8)];
-    c = char((c + Sint8(name[size_t(i % 30)]) + i) % 10 + '0');
-  }
-  dialogText[0] = {"", customer, " ", "", number, " "};
 }
 
 void Game::intro() {
@@ -56,10 +28,10 @@ void Game::queueDialog(const EventData &e) {
   };
   if (auto l = std::get_if<LessonGiven>(&e)) {
     lessonOrigin = scrollPosition();
-    dialogs.push_back({Dialog::picture, illustration(int(l->illustration)), int(l->text)});
+    dialogs.push_back({Dialog::picture, illustration(resources::illustration_id(l->illustration)), l->text});
   } else if (auto p = std::get_if<Picture>(&e)) {
     if (p->mandatory || state.settings.pictures)
-      dialogs.push_back({Dialog::picture, illustration(int(p->illustration)), int(p->text)});
+      dialogs.push_back({Dialog::picture, illustration(resources::illustration_id(p->illustration)), resources::text_id(p->text)});
   } else if (std::holds_alternative<Payoff>(e)) {
     dialogs.push_back({Dialog::payoff, &image("scene.payoff")});
   } else if (state.settings.pictures) {
@@ -69,7 +41,7 @@ void Game::queueDialog(const EventData &e) {
       else
         dialogs.push_back({Dialog::lion, &image("scene.antlion")});
     } else if (auto n = std::get_if<Notice>(&e))
-      dialogs.push_back({Dialog::yellow, illustration(int(n->picture)), 23 + int(n->message)});
+      dialogs.push_back({Dialog::yellow, illustration(resources::illustration_id(n->picture)), resources::prompt_index(n->message)});
     else if (std::holds_alternative<Meal>(e))
       dialogs.push_back({Dialog::yellow, &image("scene.eat")});
   }

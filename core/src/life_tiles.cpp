@@ -169,14 +169,14 @@ void set_life(Simulation& g, i16 plane, i16 x, i16 y, i16 value) {
             g.black.nest.life[x][y] = value;
             if (value > 0 && is_diggable(g, plane, x, y) == 1) {
                 dig_my_tile(g, plane, x, y);
-                play_sound(g, 19);
+                play_sound(g, AudioCue::dig);
             }
             break;
         case 3:
             g.red.nest.life[x][y] = value;
             if (value > 0 && is_diggable(g, plane, x, y) == 1) {
                 dig_my_tile(g, plane, x, y);
-                play_sound(g, 19);
+                play_sound(g, AudioCue::dig);
             }
             break;
         }
@@ -412,11 +412,17 @@ void exchange_lives(Simulation& g, i16 a, i16 b, i16 c) {
     record_lesson_action(g);
     if (do_life_exchange(g, a, b, c) == 1) {
         end_selection(g);
-        play_sound(g, 15);
+        play_sound(g, AudioCue::command_ack);
         if (g.player.type == 0x60) {
-            play_song(g, 0x2afe);
+            play_song(g, AudioCue::body_exchange);
         }
-    } else play_sound(g, 1);
+    } else play_sound(g, AudioCue::reject);
+}
+
+// recon: IsItYellow, DoLifeExchange (src/simulation/life_tiles.c)
+bool within_spider_reach(const Simulation& g, i16 x, i16 y) {
+    const auto& s = g.creatures.spider;
+    return u32(get_dis(x * 16 + 8, y * 16 + 8, s.x, s.y)) < 0x200;
 }
 
 // recon: DoLifeExchange (src/simulation/life_tiles.c)
@@ -446,9 +452,7 @@ i16 do_life_exchange(Simulation& g, i16 plane, i16 x, i16 y) {
     life = get_life(g, plane, x, y);
     if (life <= 0) {
         if (plane != 1) return 0;
-        if (u32(get_dis(x * 16 + 8, y * 16 + 8, g.creatures.spider.x, g.creatures.spider.y)) >=
-            0x200)
-            return 0;
+        if (!within_spider_reach(g, x, y)) return 0;
         // Reselecting the controlled spider keeps its current command.
         if (g.player.mode == 1) return 1;
         new_life = (g.player.type & 0x78) >> 3;
@@ -608,7 +612,7 @@ i16 drop_player_egg(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty) {
         g.player.egg_carried = 0xfd;
         set_player_life(g, g.player.plane, g.player.x, g.player.y, g.player.type,
                         g.player.direction, 0xff);
-        play_sound(g, 28);
+        play_sound(g, AudioCue::egg_action);
     }
     return done;
 }
@@ -664,7 +668,7 @@ i16 pickup_player_rock(Simulation& g, i16 plane, i16 x, i16 y) {
             g.player.type = 0x28;
         else
             g.player.type = 0x48;
-        play_sound(g, 30);
+        play_sound(g, AudioCue::rock_action);
     }
     return done;
 }
@@ -695,24 +699,24 @@ i16 find_egg_at(const Simulation& g, i16& index, i16 plane, i16 x, i16 y) {
 
 // recon: EatMyFood (src/simulation/life_tiles.c)
 void eat_player_food(Simulation& g, i16 kind) {
-    auto message = [&](i16 index, i16 duration) {
-        notify(g, Prompt{static_cast<PromptKey>(index.raw()), duration.raw()}, subject(g, identity::player), player_at(g));
+    auto message = [&](PromptKey key, i16 duration) {
+        notify(g, Prompt{key, duration.raw()}, subject(g, identity::player), player_at(g));
     };
     switch (kind.raw()) {
     case 0:
-        play_sound(g, 44);
+        play_sound(g, AudioCue::eat);
         break;
     case 1:
         notify(g, Meal{}, subject(g, identity::player), player_at(g));
-        message(11, 120);
+        message(PromptKey::fed, 120);
         break;
     case 2:
-        message(12, 120);
+        message(PromptKey::food_donation, 120);
         break;
     case 3:
-        play_sound(g, 44);
-        play_sound(g, 10);
-        message(13, 180);
+        play_sound(g, AudioCue::eat);
+        play_sound(g, AudioCue::food_or_wall_action);
+        message(PromptKey::ate_brood, 180);
         break;
     }
     if (kind != 2) {
@@ -742,7 +746,7 @@ i16 pickup_player_egg(Simulation& g, i16 plane, i16 x, i16 y) {
             set_ant_index(g, plane, index, 0, 0, 0, 0, 0);
             if (x != g.player.x || y != g.player.y) set_life(g, plane, x, y, 0);
             if (g.player.health >= 10) {
-                play_sound(g, 28);
+                play_sound(g, AudioCue::egg_action);
                 g.player.egg_carried = egg;
                 g.player.type = 8;
             } else
@@ -841,10 +845,7 @@ i16 is_player_at(const Simulation& g, i16 plane, i16 x, i16 y) {
     if ((plane == 2 || plane == 3) && !valid_nest(x, y)) return 0;
     if (g.player.mode == 1) {
         if (plane > 1) return 0;
-        if (u32(get_dis(x * 16 + 8, y * 16 + 8, g.creatures.spider.x, g.creatures.spider.y)) <
-            0x200)
-            return 1;
-        return 0;
+        return within_spider_reach(g, x, y) ? i16{1} : i16{0};
     }
     switch (plane.raw()) {
     case 0:
@@ -948,7 +949,7 @@ i16 drop_player_food(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty) {
         }
         // Successful placement consumes the food load.
         g.player.type &= 0xf7;
-        play_sound(g, 29);
+        play_sound(g, AudioCue::food_action);
     }
     return done;
 }
@@ -1029,7 +1030,7 @@ i16 drop_player_rock(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty) {
         drop_pebble(g, plane, nx, ny);
         // Both rock carriers revert to their unloaded caste.
         if (g.player.type == 0x28 || g.player.type == 0x48) g.player.type -= 0x18;
-        play_sound(g, 30);
+        play_sound(g, AudioCue::rock_action);
     }
     return done;
 }
@@ -1071,7 +1072,7 @@ i16 pickup_player_food(Simulation& g, i16 plane, i16 x, i16 y) {
     if (eat)
         g.player.food_kind = 0;
     else {
-        play_sound(g, 29);
+        play_sound(g, AudioCue::food_action);
         g.player.type += 8;
     }
     return 1;

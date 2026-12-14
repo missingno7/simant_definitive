@@ -1,4 +1,6 @@
 #include "simant/mixer.hpp"
+#include "playback.hpp"
+#include "simant/rng.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -65,8 +67,38 @@ int volume(resources::Byte sample, u8 attenuation) {
 
 }  // namespace
 
+// recon: SRand2 through SRand64 (src/simulation/random.c).
+int SoundRandom::below(std::int16_t limit) {
+    SimRng rng(u16::wrap(state_));
+    i16 value;
+    switch (limit) {
+    case 2: value = rng.rand2(); break;
+    case 4: value = rng.rand4(); break;
+    case 8: value = rng.rand8(); break;
+    case 16: value = rng.rand16(); break;
+    case 32: value = rng.rand32(); break;
+    case 64: value = rng.rand64(); break;
+    default: throw Fault("Unsupported sound draw range " + std::to_string(limit));
+    }
+    state_ = rng.state().raw();
+    return value.raw();
+}
+
+struct Bank::Data {
+    AudioData data;
+    Array<resources::Bytes, 57> samples;
+};
+
+Bank::~Bank() = default;
+const resources::Bytes& Bank::sample(int id) const {
+    if (id < 0 || static_cast<std::size_t>(id) >= data_->samples.size())
+        throw Fault("Unknown SOUND sample " + std::to_string(id));
+    return data_->samples[i16::wrap(id)];
+}
+
 // recon: snd_load_song_resources, snd_load_sample_resource (src/sound/resource_loading.c)
-Bank::Bank(resources::Database sound) {
+Bank::Bank(resources::Database sound) : data_(std::make_unique<Data>()) {
+    auto& [data, samples] = *data_;
     if (sound.name != "SOUND") throw Fault("expected SOUND database");
     for (auto& record : sound.records) {
         const auto id = i16::wrap(record.key.id);
@@ -95,9 +127,17 @@ Bank::Bank(resources::Database sound) {
     if (data.songs.size() != 33) throw Fault("expected 33 SONG records in SOUND");
 }
 
-Mixer::Mixer(const Bank& bank) : bank_(bank) {
-    playback_.data = &bank.data;
+Mixer::Mixer(const Bank& bank) : bank_(bank), playback_(std::make_unique<Playback>()) {
+    playback_->data = &bank.data_->data;
 }
+
+Mixer::~Mixer() = default;
+void Mixer::dispatch(const AudioRequest& request) { playback_->dispatch(request); }
+void Mixer::dispatch(const PlaybackRequest& request) { playback_->dispatch(request); }
+void Mixer::finish_pass() { playback_->service(); }
+bool Mixer::done() const { return playback_->done(); }
+int Mixer::song() const { return playback_->song.raw(); }
+std::size_t Mixer::frames(std::uint32_t ticks) { return playback_->frames(u32::wrap(ticks)).raw(); }
 
 std::span<const resources::Byte> Mixer::render_tick() {
     auto pcm = std::span(buffer_).first(frames(1));
@@ -105,7 +145,7 @@ std::span<const resources::Byte> Mixer::render_tick() {
     // Resolve a finished song at tick boundaries.
     // Reaping *other* exhausted assignments here would change the next
     // voice tie-break during an uninterrupted fight or predator animation.
-    if (playback_.state == Playback::State::ended) playback_.service();
+    if (playback_->state == Playback::State::ended) playback_->service();
     return pcm;
 }
 
@@ -113,11 +153,11 @@ std::span<const resources::Byte> Mixer::render_tick() {
 void Mixer::mix(std::span<resources::Byte> out) {
     SampleFrame reads;
     for (auto& frame : out) {
-        if (playback_.advance(&reads)) {
+        if (playback_->advance(&reads)) {
             int sum = 0;
             for (const auto& slot : reads) {
                 if (slot.instrument < 0) sum += 128;
-                else sum += volume(bank_.samples[slot.instrument].at(slot.position.raw()), slot.attenuation);
+                else sum += volume(bank_.data_->samples[slot.instrument].at(slot.position.raw()), slot.attenuation);
             }
             last_ = static_cast<resources::Byte>(sum >> 2);
         }

@@ -1,5 +1,6 @@
 #include "check.hpp"
-#include "simant/playback.hpp"
+#include "playback.hpp"
+#include "simant/mixer.hpp"
 #include "simant/controls.hpp"
 #include <utility>
 
@@ -7,6 +8,15 @@ using namespace simant;
 using namespace simant::audio;
 
 int main() try {
+    SoundRandom stream(12345);
+    SimRng expected(12345);
+    for (int n = 0; n < 128; ++n) {
+        CHECK(stream.below(2) == expected.rand2().raw());
+        CHECK(stream.below(64) == expected.rand64().raw());
+    }
+    CHECK(sound_id(AudioCue::ant_theme_two) == 10004);
+    CHECK(sound_id(AudioCue::bark_one) == 21);
+    CHECK(sound_id(AudioCue::meow) == 13 && sound_id(AudioCue::eat) == 44);
     AudioData data;
     data.lengths.fill(2000);
     auto& song = data.songs[10001];
@@ -18,29 +28,27 @@ int main() try {
     Simulation g;
     Playback p;
     auto& v = p.voices;
-    play_sound(g, 1);
+    play_sound(g, AudioCue::reject);
     CHECK(!v[0].playing && g.audio.size() == 1);
     p.data = &data;
     g.audio.clear();
     auto flush = [&] {
         for (const auto& r : std::exchange(g.audio, {})) p.dispatch(r);
     };
-    auto sound = [&](i16 id) {
-        play_sound(g, id);
-        flush();
-    };
-    auto music = [&](i16 id) {
-        play_song(g, id);
-        flush();
-    };
+    // Arbitrary instruments and synthetic songs belong to the backend.
+    auto sound = [&](int id) { p.dispatch(PlaybackRequest{AudioRequest::Kind::effect, id, 0}); };
+    auto music = [&](int id) { p.dispatch(PlaybackRequest{AudioRequest::Kind::music, id, 0}); };
     g.controls.effects = 0;
-    sound(1);
+    play_sound(g, AudioCue::reject);
+    flush();
     CHECK(!v[0].playing && g.audio.empty());
     g.controls.effects = 1;
-    sound(1);
+    play_sound(g, AudioCue::reject);
+    flush();
     CHECK(v[0].playing && v[0].instrument == 1);
     g.controls.music = 0;
-    music(10001);
+    play_song(g, AudioCue::ant_theme_one);
+    flush();
     CHECK(p.done());
     g.controls.effects = g.controls.music = 1;
     sound(2);

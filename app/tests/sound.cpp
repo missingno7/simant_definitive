@@ -11,9 +11,9 @@ void require(bool ok, const String &what) {
 
 void exercise(Game &app) {
   auto &sound = app.sound;
-  require(sound.mixer.playback().song == 10001, "ShowIntro");
-  std::vector<AudioRequest> log;
-  sound.trace = [&](AudioRequest cue) {
+  require(sound.mixer.song() == 10001, "ShowIntro");
+  std::vector<audio::PlaybackRequest> log;
+  sound.trace = [&](audio::PlaybackRequest cue) {
     std::cout << cue.tick << " "
               << (cue.kind == Kind::music ? "song" :
                   cue.kind == Kind::effect ? "effect" : "stop")
@@ -21,7 +21,7 @@ void exercise(Game &app) {
     log.push_back(cue);
   };
   auto expect = [&](std::initializer_list<int> ids, const String &what) {
-    require(std::ranges::equal(log, ids, {}, &AudioRequest::id), what);
+    require(std::ranges::equal(log, ids, {}, &audio::PlaybackRequest::id), what);
     log.clear();
   };
   auto event = [&](EventData value) {
@@ -41,7 +41,7 @@ void exercise(Game &app) {
   sound.play(Kind::music, 20005);
   event(LaserHit{});
   sound.focus(true);
-  require(sound.mixer.playback().done() && app.game.state_hash() == hash,
+  require(sound.mixer.done() && app.game.state_hash() == hash,
           "Activation changed song or simulation");
   event(LaserHit{});
   expect({0, 55}, "Focus");
@@ -214,7 +214,7 @@ void exercise(Game &app) {
 void fight(Game &app) {
   app.start(GameType::quick);
   std::vector<uint32_t> frames;
-  app.sound.trace = [&](AudioRequest cue) {
+  app.sound.trace = [&](audio::PlaybackRequest cue) {
     std::cout << cue.tick << " effect " << cue.id << '\n';
     require(cue.kind == Kind::effect && cue.id == 37, "Fight cue");
     frames.push_back(cue.tick);

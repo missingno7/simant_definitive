@@ -155,7 +155,7 @@ i16 frac_cos(const Simulation& g, i16 angle) { return frac_sin(g, angle + 0x40);
 void add_food(Simulation& g, i16 count, i16 sound) {
     i16 x, y, angle, r, i, radius, cx, cy;
 
-    if (sound == 1) play_sound(g, 32);
+    if (sound == 1) play_sound(g, AudioCue::add_food);
     if (count < 0) {
         cx = 0x40;
         cy = g.sim.below(0x30) + 8;

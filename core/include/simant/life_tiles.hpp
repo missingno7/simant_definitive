@@ -132,6 +132,7 @@ i16 tile_can_be_moved_on(const Simulation& g, i16 plane, i16 x, i16 y, i16 from_
                          i16 from_y, i16 digging);
 i16 is_not_barrier(const Simulation& g, i16 x);
 i16 is_not_obstacle(const Simulation& g, i16 plane, i16 x, i16 y);
+bool within_spider_reach(const Simulation&, i16 x, i16 y);
 i16 is_player_at(const Simulation& g, i16 plane, i16 x, i16 y);
 i16 is_same_plane(const Simulation& g, i16 plane);
 i16 is_liftable(const Simulation& g, i16 plane, i16 x, i16 y);

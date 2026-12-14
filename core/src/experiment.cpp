@@ -26,7 +26,7 @@ void enter(Simulation& g) {
     // Reset movement, alarm and cargo before handing control to the editor.
     init_yellow_ant(g, Cause::edit);
     init_spider(g);
-    play_sound(g, 2);
+    play_sound(g, AudioCue::accept);
 }
 
 // recon: EditToolsMenu (src/ui/editor_menus.c)
@@ -36,7 +36,7 @@ void leave(Simulation& g, i16 plane) {
     g.type = game_type::quick;
     init_yellow_ant(g);
     if (plane == 1) set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0xff);
-    play_song(g, 0x2afb);
+    play_song(g, AudioCue::return_to_ant);
     set_tool(g, 7);
 }
 
@@ -102,11 +102,11 @@ void wall(Simulation& g, i16 x, i16 y, i16 tx, i16 ty, bool remove) {
         } else if (!g.controls.experiment_subtypes[1]) {
             if (tile < 0x50 && !g.surface.life[x][y]) tile = 0x60;
             connect_all(g, x, y);
-            play_sound(g, 0x28);
+            play_sound(g, AudioCue::wall_remove);
         } else {
             if (tile < 0x50 && !g.surface.life[x][y]) tile = g.sim.below(3) + 0x51;
             // Only wall placement draws randomness.
-            play_sound(g, 10);
+            play_sound(g, AudioCue::food_or_wall_action);
         }
         const i16 dir = get_dir(x, y, tx, ty);
         if (g.tables.dx9[dir]) x += g.tables.dx9[dir];
@@ -156,9 +156,9 @@ void dig(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, bool reverse) {
     i16 dir;
     do {
         if (plane == 1) {
-            if (!fill && dig_my_new_hole(g, x, y)) play_sound(g, 0x13);
+            if (!fill && dig_my_new_hole(g, x, y)) play_sound(g, AudioCue::dig);
             else {
-                play_sound(g, 1);
+                play_sound(g, AudioCue::reject);
                 notify(g, DigRefused{fill != 0}, {}, cell_at(plane, x, y));
             }
         } else if (plane == 2 || plane == 3) {
@@ -168,11 +168,11 @@ void dig(Simulation& g, i16 plane, i16 x, i16 y, i16 tx, i16 ty, bool reverse) {
             if (!fill && diggable && y) {
                 dig_tile(g, side, x, y);
                 if (y == 1) make_new_hole(g, side, x);
-                play_sound(g, 0x13);
+                play_sound(g, AudioCue::dig);
             } else if (fill && !diggable && y) {
                 if (nest.life[x][y]) clear_life(g, nest, x, y);
                 fill_dirt(g, nest, x, y);
-                play_sound(g, 0x12);
+                play_sound(g, AudioCue::nest_entrance);
             }
         }
         dir = get_dir(x, y, tx, ty);
@@ -196,7 +196,7 @@ void add_ant(Simulation& g, i16 plane, i16 x, i16 y) {
         const bool enemy = (type > 0x80) != (plane == 3);
         add_nest_ant(g, nest, x, y, type, enemy ? i16{7} : i16{2}, 0);
     }
-    play_sound(g, 28);
+    play_sound(g, AudioCue::egg_action);
 }
 
 // recon: IncFoodHere (src/ui/experiment_tools.c)
@@ -230,9 +230,9 @@ i16 change_food(Simulation& g, i16 plane, i16 x, i16 y, bool remove) {
 // recon: ExpAddFood (src/ui/experiment_tools.c)
 void add_food(Simulation& g, i16 plane, i16 x, i16 y, bool remove) {
     if (!g.controls.experiment_subtypes[4]) {
-        if (change_food(g, plane, x, y, remove)) play_sound(g, 0x1d);
+        if (change_food(g, plane, x, y, remove)) play_sound(g, AudioCue::food_action);
     } else {
-        play_sound(g, 0x20);
+        play_sound(g, AudioCue::add_food);
         for (i16 i = 0; i < 20; ++i) {
             const i16 fx = g.sim.below(9) + x - 4;
             const i16 fy = g.sim.below(9) + y - 4;
@@ -305,7 +305,7 @@ void scent(Simulation& g, i16 plane, i16 x, i16 y, bool decrease) {
     if (v > 255) v = 255;
     set_sm(g, sx, sy, v);
     smooth_many(g, sx, sy);
-    play_sound(g, 0x1b);
+    play_sound(g, AudioCue::scent_tool);
 }
 
 // recon: ExpKillAnts (src/ui/experiment_tools.c)
@@ -319,7 +319,7 @@ void kill(Simulation& g, i16 plane, i16 x, i16 y) {
             ky = g.sim.below(9) + y - 4;
         }
         // Scatter draws two coordinates per attempt. Pitch is fixed.
-        play_sound(g, 9);
+        play_sound(g, AudioCue::experiment_kill);
         if (!valid_location(plane, kx, ky)) continue;
         if (plane == 1) {
             auto& a = g.surface;

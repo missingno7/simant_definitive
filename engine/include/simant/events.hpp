@@ -9,59 +9,35 @@ enum class DeathCause {
     combat, spider, antlion, spider_overwhelmed, spider_left_patch, foot,
     mower, drowning, starvation, spray, electrocution
 };
-// Keys into the decoded prompt, picture, text and human speech tables.
-enum class PromptKey { entered_red_nest = 4, fed = 11, food_donation = 12, ate_brood = 13 };
-enum class PictureKey : int {
-    none = 0,
-    yellow_death_dialog = 9100,
-    yellow_birth_dialog = 9101,
-    death_drowned = 9150,
-    death_insecticide = 9151,
-    death_mower = 9152,
-    death_starved = 9154,
-    death_foot = 9155,
-    death_fight_or_electrocution = 9156
+// recon: include/game_ids.h, PROMPT_* (EatMyFood and EnterNest)
+enum class PromptKey {
+    entered_red_nest, fed, food_donation, ate_brood
 };
-enum class TextKey : int {
-    transfer_full_game_only = 10000,
-    transfer_population_too_low = 10002,
-    no_black_colony = 10004,
-    transfer_to_yard = 10006,
-    transfer_to_house = 10007,
-    black_queen_died = 10010,
-    defeated_by_reds = 10011,
-    red_queen_died = 10012,
-    defeated_reds = 10013,
-    black_queen_starved = 10015,
-    red_queen_starved = 10016,
-    money_is_worthless = 10020,
-    glen_campbell_riddle = 10022,
-    elvis_minus_two = 10024,
-    death_ants = 10026,
-    death_madness = 10028,
-    death_attack_failed = 10030,
-    death_enemy_attack = 10032,
-    death_foot = 10034,
-    death_mower = 10036,
-    death_drowned = 10038,
-    death_starved = 10040,
-    death_insecticide = 10042,
-    death_ant_lion = 10044,
-    death_electrocuted = 10045,
-    spider_killed = 10046,
-    death_spider_drained = 10047,
-    death_spider_venom = 10048,
-    ant_lion_killed = 10050,
-    reds_eliminated_from_yard = 10052,
-    eliminate_reds_to_win = 10053,
-    humans_driven_out = 10054,
-    take_house_to_win = 10055,
-    no_black_breeders = 10056,
-    full_game_won = 10057,
-    select_another_colony = 10058,
-    transferred_to_existing_ant = 10059
+// recon: include/pictures_ids.h, PIC_* (YellowBirth, YellowDeath and GiveLesson)
+enum class PictureKey {
+    none, yellow_death, yellow_birth, death_drowned, death_insecticide, death_mower, death_starved,
+    death_foot, death_fight_or_electrocution, lesson_yellow_ant, lesson_go_outside, lesson_food,
+    lesson_return_to_nest, lesson_pick_up_rock, lesson_open_yard, lesson_open_house,
+    lesson_return_to_patch, lesson_behavior, lesson_help, lesson_colony_bars, lesson_caste,
+    lesson_center_on_ant, lesson_health_setpoint, lesson_map_overview
 };
-enum class SpeechKey : int {}; // offset in the human speech table
+// recon: include/strings_ids.h, STR_* (SHARED messages)
+enum class TextKey {
+    transfer_full_game_only, transfer_population_too_low, no_black_colony, transfer_to_yard,
+    transfer_to_house, black_queen_died, defeated_by_reds, red_queen_died, defeated_reds,
+    black_queen_starved, red_queen_starved, money_is_worthless, glen_campbell_riddle, elvis_minus_two,
+    death_ants, death_madness, death_attack_failed, death_enemy_attack, death_foot, death_mower,
+    death_drowned, death_starved, death_insecticide, death_ant_lion, death_electrocuted, spider_killed,
+    death_spider_drained, death_spider_venom, ant_lion_killed, reds_eliminated_from_yard,
+    eliminate_reds_to_win, humans_driven_out, take_house_to_win, no_black_breeders, full_game_won,
+    select_another_colony, transferred_to_existing_ant
+};
+// recon: include/strings_ids.h, STR_HUMAN_BALLOONS, SHARED list 1200 in SendBoyMsg order
+enum class SpeechKey {
+    rain, needs_mowing, hungry_from_walking, lawn_care, accident, riding_mower, had_enough, hexapod,
+    call_spot, call_rover, llama, suburbia, homework, pacing, time, groceries, eating, starving,
+    outdoors, nice_day, dirty_hands, watch_tv, hate_tv
+};
 enum class AdviceKey { clear = -1, starving, hungry, low_colony_health, start_nest, enlarge_nest };
 enum class PlayerNotice { predation, replacement, founding };
 enum class BirthStage { founding, hatching };
@@ -125,7 +101,8 @@ struct Fight {
     bool operator==(const Fight&) const = default;
 };
 struct LessonGiven {
-    int number; TextKey text; PictureKey illustration;
+    int number; int text; // authored lesson text record, including the alternate ending
+    PictureKey illustration;
     bool operator==(const LessonGiven&) const = default;
 };
 struct Advice {

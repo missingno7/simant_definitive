@@ -19,9 +19,8 @@ using namespace simant;
 
 template<class Blit>
 void tiles(const resources::WorldPictures& pictures, const PlaneSnapshot& map, Blit blit) {
-    const auto& ground = pictures.terrain(map.house);
     for (const auto& cell : map.cells)
-        blit(cell.at, ground.at(cell.terrain_art));
+        blit(cell.at, pictures.terrain(map.house, cell));
     for (const auto& cell : map.cells)
         if (cell.occupant)
             blit(cell.at, pictures.life(cell.at.plane, *cell.occupant));
@@ -33,8 +32,10 @@ terrain already includes objects and stamped creatures. Draw the spider
 separately on the surface. Its origin is in sixteenths of a cell. Get its
 heading from `individual(spider.id)`. `pictures.spider` selects a body by
 heading or a death pose by phase. [Legs and palps](../../render/spider.cpp)
-are procedural. For the Yard use `resources::yard_pose` for cat, dog and
-visible human poses and `art.at("actor.yard.bird")` for bird frames.
+are procedural. For the Yard use `resources::yard_pose(art, species, pose)`
+for each present cat, dog, human or bird. Skip `YardPose::Family::absent`.
+Draw at `pose.x, pose.y` plus the frame offsets. The phase belongs to
+the current family and facing, independent of the next route direction.
 
 ## Keep the supplied drawing code
 
@@ -64,14 +65,14 @@ See [world drawing](../content.md#local-world-artwork).
 Build your own mapping from `terrain`, food, entrances, scent, occupant
 caste, load, heading and brood phase. Use `individuals()` for bodies that
 share cells. The [example's `symbol`](../../tests/example/main.cpp)
-shows how to choose a single character. You may ignore the legacy bank
-slots entirely. If retaining the existing desktop, keep its named frames,
-state order, anchors and hit areas in sync with the [artwork table](../windows-interface.md#artwork-selection).
+shows how to choose a single character. For fine detail, use the stored
+`terrain_variant`, ant `mark` and `part`. If retaining the existing desktop,
+keep its named frames, state order, anchors and hit areas in sync with the [artwork table](../windows-interface.md#artwork-selection).
 
 ## Audio
 
 A silent client still drains `take_audio()`. A custom backend maps
-`AudioRequest::kind` and `id` to effects, music or a music stop. Preserve
+`AudioRequest::kind` and `cue` to effects, music or a music stop. Preserve
 queue order, including ties on `tick`. For the supplied backend link
 `simant_audio`, construct `audio::Bank bank(resources::read_database(dos, "SOUND"));`
 and keep it alive longer than `audio::Mixer mixer(bank);`.
@@ -93,4 +94,4 @@ When synchronising sound with events and transitions, drain all three
 queues together. Each request records how many entries in each other queue
 preceded it (`events_before` and `transitions_before`). These counts
 don't order events against transitions. Keep presentation delays and
-random choices local. See [audio](../audio.md) and [playback tests](../../tests/playback.cpp).
+random choices local. `audio::SoundRandom` offers a separate stream. See [audio](../audio.md) and [playback tests](../../tests/playback.cpp).

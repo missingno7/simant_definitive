@@ -56,7 +56,7 @@ void subtract_food(Simulation& g) {
 void toggle(Simulation& g, i16& flag, i16* health = nullptr) {
     flag = flag ? i16{0} : i16{1};
     if (flag && health) *health = 100;
-    play_sound(g, i16::wrap(flag ? 2 : 1));
+    play_sound(g, flag ? AudioCue::accept : AudioCue::reject);
 }
 
 // recon: MysteryButton (src/ui/view_commands.c)
@@ -71,7 +71,7 @@ bool mystery(Simulation& g, StepInput a) {
         break;
     case 5: add_food(g, 150, 1); break;
     case 6:
-        play_sound(g, 32);
+        play_sound(g, AudioCue::add_food);
         subtract_food(g);
         break;
     case 7: break;
@@ -90,7 +90,7 @@ bool mystery(Simulation& g, StepInput a) {
     case 13: return true;
     case 14:
         g.creatures.spider.command = 8;
-        play_sound(g, 2);
+        play_sound(g, AudioCue::accept);
         break;
     }
     return false;
@@ -112,16 +112,16 @@ bool special_command(Simulation& g, SpecialAction action, i16 side, StepInput a)
         break;
     case SpecialAction::add_food: add_food(g, 150, 1); break;
     case SpecialAction::remove_food:
-        play_sound(g, 32);
+        play_sound(g, AudioCue::add_food);
         subtract_food(g);
         break;
     case SpecialAction::mystery: return mystery(g, a);
     case SpecialAction::red_queen_stock:
-        play_sound(g, 10);
+        play_sound(g, AudioCue::food_or_wall_action);
         g.red.stored_queens += 10;
         break;
     case SpecialAction::restore_player_health: case SpecialAction::reduce_player_health:
-        play_sound(g, 1);
+        play_sound(g, AudioCue::reject);
         set_player_health(g, action == SpecialAction::restore_player_health ? i16{100} : i16{1});
         break;
     case SpecialAction::money_message: return true;
@@ -153,13 +153,13 @@ bool special_command(Simulation& g, SpecialAction action, i16 side, StepInput a)
     case SpecialAction::kill_black_colony: o.always_healthy = g.black.health = 0; break;
     case SpecialAction::black_queen_stock:
         g.black.stored_queens += 10;
-        play_sound(g, 41);
+        play_sound(g, AudioCue::rain);
         break;
     case SpecialAction::invincible_toggle: toggle(g, o.invincible); break;
     case SpecialAction::reverse_spider_toggle: toggle(g, g.creatures.spider.reverse); break;
     case SpecialAction::black_yard_population: case SpecialAction::mixed_yard_population: {
         const bool mixed = action == SpecialAction::mixed_yard_population;
-        play_sound(g, i16::wrap(mixed ? 1 : 2));
+        play_sound(g, mixed ? AudioCue::reject : AudioCue::accept);
         for (i16 x = 0; x < 12; ++x)
             for (i16 y = 0; y < 16; ++y) {
                 if (!mixed || !g.sim.rand2()) {

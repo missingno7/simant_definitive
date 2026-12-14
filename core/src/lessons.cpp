@@ -9,22 +9,23 @@ namespace simant {
 void feedback(Simulation& g, StepInput input) {
     if (g.type == game_type::tutorial) run_tutor(g, input);
     if (!g.controls.messages) return;
-    auto advice = [&](i16 n, i16 mode) {
-        notify(g, Advice{static_cast<AdviceKey>(n.raw()), mode != 0}, n < 2 ? subject(g, identity::player) : IndividualId{}, n < 2 ? player_at(g) : patch_at(g));
+    auto advice = [&](AdviceKey key, i16 mode) {
+        const bool personal = key == AdviceKey::starving || key == AdviceKey::hungry;
+        notify(g, Advice{key, mode != 0}, personal ? subject(g, identity::player) : IndividualId{}, personal ? player_at(g) : patch_at(g));
     };
     const auto& p = g.player;
     if (!p.mode && (p.warn_health > p.health || p.health < 10)) {
         if (p.health < 10)
-            advice(0, 1);
+            advice(AdviceKey::starving, 1);
         else
-            advice(1, 0);
+            advice(AdviceKey::hungry, 0);
     } else if (g.black.health < g.warn_black_health) {
-        advice(2, 0);
+        advice(AdviceKey::low_colony_health, 0);
     } else if (g.black.adults > g.black.nest.dug) {
         if (!p.mode && !p.nest_started && !g.black.nest.dug)
-            advice(3, 0);
+            advice(AdviceKey::start_nest, 0);
         else
-            advice(4, 0);
+            advice(AdviceKey::enlarge_nest, 0);
     } else {
         notify(g, Advice{AdviceKey::clear, false}, {}, patch_at(g));
     }
@@ -50,11 +51,15 @@ void run_tutor(Simulation& g, StepInput input) {
 
 // recon: GiveLesson (src/simulation/tutorial.c)
 LessonContent lesson_content(const Simulation& g, i16 lesson) {
-    constexpr auto pictures = table<i16>({
-        0,17000,0,0,17001,0,0,0,0,0,17014,0,17002,17002,
-        0,0,17013,17003,0,0,17004,0,0,0,0,0,0,0,
-        0,0,0,0,17005,0,0,17006,0,17007,17008,17008,17008,0,
-        17009,17009,17010,17010,17011,17011,0,17012,0,0,0,0,0,0});
+    using enum PictureKey;
+    constexpr auto pictures = table<PictureKey>({
+        none, lesson_yellow_ant, none, none, lesson_go_outside, none, none, none, none, none,
+        lesson_map_overview, none, lesson_food, lesson_food, none, none, lesson_health_setpoint,
+        lesson_return_to_nest, none, none, lesson_pick_up_rock, none, none, none, none, none, none,
+        none, none, none, none, none, lesson_open_yard, none, none, lesson_open_house, none,
+        lesson_return_to_patch, lesson_behavior, lesson_behavior, lesson_behavior, none, lesson_help,
+        lesson_help, lesson_colony_bars, lesson_colony_bars, lesson_caste, lesson_caste, none,
+        lesson_center_on_ant, none, none, none, none, none, none});
     i16 text = 11000 + 2 * (lesson - 1);
     if (lesson == 56 || (lesson == 55 && g.lesson_temp)) text += 2;
     return {pictures[lesson - 1], text};
@@ -69,8 +74,7 @@ void give_lesson(Simulation& g, i16 lesson, StepInput input) {
     if (lesson == 43) lesson = ++g.lesson;
     if (lesson == 23) add_ants(g, Side::black, 10);
     const auto card = lesson_content(g, lesson);
-    notify(g, LessonGiven{lesson.raw(), static_cast<TextKey>(card.text.raw()),
-                          static_cast<PictureKey>(card.picture.raw())}, {}, patch_at(g));
+    notify(g, LessonGiven{lesson.raw(), card.text.raw(), card.picture}, {}, patch_at(g));
     const auto& levels = g.controls.activity.levels;
     switch (lesson.raw()) {
     case 3:

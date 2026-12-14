@@ -1,3 +1,4 @@
+#include "simant/table.hpp"
 #include "simant/world.hpp"
 #include "simant/yard.hpp"
 #include "simant/yellow_ant.hpp"
@@ -129,7 +130,7 @@ void do_ant_move_y(Simulation& g) {
     else
         p.plane = 2;
     set_player_life(g, p.plane, p.x, p.y, p.type, p.direction, 0xff);
-    play_sound(g, 1);
+    play_sound(g, AudioCue::reject);
     if (p.plane == 3) {
         notify(g, Prompt{PromptKey::entered_red_nest, 360}, subject(g, identity::player), player_at(g));
     }
@@ -141,7 +142,7 @@ done:
         result = -1;
     if (result == 0) return;
     if (result == -2) {
-        play_sound(g, 1);
+        play_sound(g, AudioCue::reject);
     } else if (p.command == 3) {
         p.started_fight = 1;
         yellow_fight(g, p.target_plane, p.target_index);
@@ -586,12 +587,12 @@ void set_alarm_drop_state(Simulation& g, i16 state, i16 quiet) {
         if (g.player.plane == 1 && g.player.mode == 0) {
             notify(g, Alarm{true}, subject(g, identity::player), player_at(g));
             g.player.drop_alarm = 1;
-            if (!quiet) play_sound(g, 15);
-        } else if (!quiet) play_sound(g, 1);
+            if (!quiet) play_sound(g, AudioCue::command_ack);
+        } else if (!quiet) play_sound(g, AudioCue::reject);
     } else {
         g.player.drop_alarm = 0;
         notify(g, Alarm{false}, subject(g, identity::player), player_at(g));
-        if (!quiet) play_sound(g, 15);
+        if (!quiet) play_sound(g, AudioCue::command_ack);
     }
 }
 
@@ -613,13 +614,13 @@ void yellow_birth(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 mode) {
         set_player_life(g, p.plane, p.x, p.y, 0x60, p.direction, 0xff);
     }
     if (mode) {
-        play_song(g, 0x4e20);
+        play_song(g, AudioCue::initial_birth);
         notify(g, BirthSong{BirthStage::founding}, subject(g, identity::player), player_at(g));
         set_life(g, plane, x, y, 1);
         child = identity::found(g, plane, x, y);
     }
     g.controls.effects = save;
-    play_sound(g, 28);
+    play_sound(g, AudioCue::egg_action);
     reset_yellow_vars(g, p.plane, p.x, p.y);
     p.nest_started = 1;
     set_player_health(g, 100);
@@ -634,13 +635,13 @@ void yellow_birth(Simulation& g, i16 plane, i16 x, i16 y, i16 type, i16 mode) {
         notify(g, BroodDevelopment{i.raw()}, mode ? child.body.id : subject(g, identity::player), cell_at(plane, x, y));
     }
     if (mode) notify(g, BirthSong{BirthStage::hatching}, child.body.id, cell_at(plane, x, y));
-    play_sound(g, 49);
+    play_sound(g, AudioCue::birth_or_fight);
     finish_birth(g, x, y, type, mode);
     if (mode) identity::control(g, child, Cause::development);
     else identity::refresh(g, identity::player, 0, Cause::development);
-    play_song(g, i16::wrap(mode ? 0x4e21 : 0x2afd));
+    play_song(g, mode ? AudioCue::replacement_birth : AudioCue::yellow_birth);
     notify(g, Birth{scene::ant(g, type, {}).caste, mode != 0}, subject(g, identity::player), player_at(g));
-    notify(g, Notice{mode ? PlayerNotice::founding : PlayerNotice::replacement, PictureKey::yellow_birth_dialog}, subject(g, identity::player), player_at(g));
+    notify(g, Notice{mode ? PlayerNotice::founding : PlayerNotice::replacement, PictureKey::yellow_birth}, subject(g, identity::player), player_at(g));
 }
 
 // recon: YellowDeath (src/ui/yellow_commands.c)
@@ -684,7 +685,11 @@ void yellow_death(Simulation& g, i16 cause) {
     identity::remove(g, identity::player, 0, loss);
     identity::refresh(g, identity::spider);
     // The death animation leaves terrain and bystanders alone.
-    auto song = [&] { play_song(g, g.sim.below(5) + 0x4e27); };
+    auto song = [&] {
+        constexpr auto variations = table<AudioCue>({AudioCue::death_one, AudioCue::death_two,
+            AudioCue::death_three, AudioCue::death_four, AudioCue::death_five});
+        play_song(g, variations[g.sim.below(5)]);
+    };
     auto dialog = [&](PictureKey picture, TextKey text) {
         if (g.controls.picture_dialogs) notify(g, Picture{text, picture, true}, victim, place);
     };
@@ -702,7 +707,7 @@ void yellow_death(Simulation& g, i16 cause) {
         break;
     case 3:
     case 4:
-        play_sound(g, 1);
+        play_sound(g, AudioCue::reject);
         dialog(PictureKey::none, cause == 3 ? TextKey::death_ants : TextKey::death_madness);
         ++g.black.killed;
         break;
@@ -737,7 +742,7 @@ void yellow_death(Simulation& g, i16 cause) {
         dialog(PictureKey::death_fight_or_electrocution, TextKey::death_electrocuted);
         break;
     }
-    if (cause >= 1 && cause <= 2) notify(g, Notice{PlayerNotice::predation, PictureKey::yellow_death_dialog}, victim, place);
+    if (cause >= 1 && cause <= 2) notify(g, Notice{PlayerNotice::predation, PictureKey::yellow_death}, victim, place);
     notify(g, death, victim, place);
     if (!p.mode) clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
     unrecruit(g, 1);

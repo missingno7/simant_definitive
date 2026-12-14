@@ -38,6 +38,9 @@ class Engine {
     Engine& operator=(Engine&&) noexcept;
 
     // Synchronous commands between steps. Refusal changes neither state nor outputs.
+    // Resolve intent at this boundary. Use can/apply for the resulting order, including refusals.
+    Command default_action(Location, Intent = Intent::interact) const;
+    bool player_at(Location) const;
     Admission can(const Command&) const;
     Admission apply(const Command&);
     bool step();

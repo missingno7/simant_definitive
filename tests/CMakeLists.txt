@@ -127,12 +127,19 @@ target_link_libraries(test_world_generation PRIVATE fixture_engine)
 
 simant_test(test_commands engine/test_commands.cpp)
 target_link_libraries(test_commands PRIVATE fixture_engine simant_core)
+# Limit the COFF debug string table for the large Command variant on MinGW.
+if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    foreach(target test_commands client_replay)
+        target_compile_options(${target} PRIVATE "$<$<CONFIG:Debug>:-Og;-g1>")
+    endforeach()
+endif()
 
 simant_test(test_decisions engine/test_decisions.cpp)
 target_link_libraries(test_decisions PRIVATE fixture_engine simant_core)
 
 simant_test(test_audio_logic playback.cpp)
-target_link_libraries(test_audio_logic PRIVATE simant_audio)
+target_link_libraries(test_audio_logic PRIVATE simant_audio simant_core)
+target_include_directories(test_audio_logic PRIVATE ../audio)
 
 simant_test(test_render render.cpp)
 target_link_libraries(test_render PRIVATE simant_render)
@@ -157,7 +164,7 @@ target_link_libraries(test_malformed PRIVATE fixture_engine simant_core)
 simant_test(test_import engine/test_import.cpp)
 target_link_libraries(test_import PRIVATE fixture_engine simant_core)
 target_sources(test_import PRIVATE ../import/src/dos.cpp)
-target_include_directories(test_import PRIVATE ../import/include ../engine/src)
+target_include_directories(test_import PRIVATE ../engine/src)
 target_compile_definitions(test_import PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
 
 simant_test(test_save_v1 engine/test_save_v1.cpp)

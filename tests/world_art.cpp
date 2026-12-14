@@ -1,6 +1,7 @@
 // Pipe decoded banks and actual RGBA output directly to world_art.py.
 #include "simant/decode_content.hpp"
 #include "simant/import.hpp"
+#include "simant/event_content.hpp"
 #include "simant/world_art.hpp"
 
 #include <cstdio>
@@ -46,15 +47,32 @@ void banks(const resources::Database& db) {
 
 // life.surface and life.nest byCaste, plus the replete row. Exercise every
 // heading, all seven brood ages and all three colours on both backgrounds.
-void poses(const Engine& game, const WorldArt& art, const resources::Database& db) {
+void poses(const resources::Artwork& artwork, const Engine& game, const WorldArt& art, const resources::Database& db) {
     using enum Caste;
+    static_assert(resources::illustration_id(PictureKey::lesson_help) == 17009);
+    static_assert(resources::illustration_id(PictureKey::death_foot) == 9155);
+    static_assert(resources::text_id(TextKey::death_electrocuted) == 10045);
+    static_assert(resources::speech_index(SpeechKey::watch_tv) == 21);
+    static_assert(resources::prompt_index(PromptKey::ate_brood) == 13);
+    const resources::WorldPictures pictures(artwork);
     for (bool house : {false,true}) {
+        const auto& ground = artwork.at(house ? "world.house" : "world.yard");
+        for (auto plane : {Plane::surface, Plane::black_nest, Plane::red_nest}) {
+            CellInfo cell{};
+            cell.at.plane = plane;
+            for (int stamp = 0; stamp < 256; ++stamp) {
+                cell.terrain_variant = static_cast<std::uint8_t>(stamp);
+                const auto old_index = static_cast<std::uint8_t>(plane == Plane::surface ? stamp : stamp - 0x70);
+                if (pictures.terrain(house, cell).pixels != ground.at(old_index).pixels)
+                    throw std::logic_error("Changed ground pixels for stamp " + std::to_string(stamp));
+            }
+        }
         WorldView tiles(game,Plane::surface);
         tiles.spider.reset();
         tiles.plane.house = house;
         for (auto& c : tiles.plane.cells) {
             c.occupant.reset();
-            c.terrain_art = static_cast<std::uint8_t>(c.at.y*16+c.at.x);
+            c.terrain_variant = static_cast<std::uint8_t>(c.at.y*16+c.at.x);
         }
         std::vector<Pixel> pixels(256*256);
         art.draw({256,256,pixels},tiles,0,0,0);
@@ -65,6 +83,18 @@ void poses(const Engine& game, const WorldArt& art, const resources::Database& d
             if (crop[i] != pixels[(i/97+27)*256+i%97+13])
                 throw std::logic_error("Incorrect non-aligned crop");
     }
+    Occupant mark{};
+    mark.caste = unknown;
+    mark.heading = Heading::south_east;
+    mark.mark = AntMark::unnamed_a;
+    if (resources::life_slot(mark) != 91) throw std::logic_error("First unnamed ant mark");
+    mark.mark = AntMark::unnamed_b;
+    if (resources::life_slot(mark) != 123) throw std::logic_error("Second unnamed ant mark");
+    mark.mark = AntMark::ordinary;
+    mark.caste = worker;
+    mark.controlled = true;
+    mark.part = Segment::tail;
+    if (resources::life_slot(mark) != 27) throw std::logic_error("Residual player tail");
     constexpr Caste rows[]{brood,worker,worker,worker,male,worker,soldier,soldier,
                            new_queen,soldier,replete,unknown,queen,queen,fight};
     for (const auto plane : {Plane::surface, Plane::black_nest, Plane::red_nest}) {
@@ -74,7 +104,7 @@ void poses(const Engine& game, const WorldArt& art, const resources::Database& d
             for (unsigned row = 0; row < 15; ++row) {
                 for (unsigned d = 0; d < 8; ++d) {
                     auto& c = view.plane.cells.at((colour*15+row)*unsigned(view.plane.width)+d);
-                    c.terrain_art = plane == Plane::surface ? 10 : 144;
+                    c.terrain_variant = plane == Plane::surface ? 10 : 0;
                     c.occupant.reset();
                     if ((row == 0 && !d) || row == 11) continue;
                     Occupant a{};
@@ -117,7 +147,7 @@ void poses(const Engine& game, const WorldArt& art, const resources::Database& d
     for (auto& c : view.plane.cells) {
         c.occupant.reset();
         if (c.at.x >= 7 || c.at.y >= 7) continue;
-        c.terrain_art = static_cast<std::uint8_t>(7*c.at.x+c.at.y);
+        c.terrain_variant = static_cast<std::uint8_t>(7*c.at.x+c.at.y);
         if (c.at.y == 3) {
             Occupant a{};
             a.caste = worker;
@@ -165,7 +195,7 @@ int main(int argc, char** argv) try {
     const WorldArt art(pictures);
     const auto sine = resources::decode_sine(resources::read_database(argv[1], "SHARED"));
     if (mode == "poses") {
-        poses(Engine(GameType::quick, {2,12345,305419896}, sine),art,graphics);
+        poses(pictures, Engine(GameType::quick, {2,12345,305419896}, sine),art,graphics);
         return 0;
     }
     std::vector<std::byte> bytes(48386);

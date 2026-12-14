@@ -9,6 +9,7 @@ namespace simant {
 
 struct NewGame { GameType type; EngineSeeds seeds; };
 struct Pause { bool paused; };
+enum class Intent { travel, interact };
 struct Walk { Location to; };
 struct Stop {};
 struct PickUp { Location at; }; // includes eating when hungry
@@ -49,6 +50,7 @@ struct Patch { int x, y; }; // 12 by 16, zero based
 struct Transfer { Patch patch; };
 struct MatingFlight {};
 struct SetDispersal { bool automatic; };
+struct BeginPlacement {};
 struct PlaceQueen { Patch patch; };
 struct Relocate { std::uint64_t decision; Patch patch; };
 struct Acknowledge { std::uint64_t decision; };
@@ -73,7 +75,7 @@ struct Special { SpecialAction action; Side colony = Side::black; }; // colony f
 using Command = std::variant<NewGame, Pause, Walk, Stop, PickUp, Drop, Dig, Attack, RequestFood,
     Recruit, Release, SetAlarm, QueenDropOrLift, FoundNest, SelectTarget, Exchange, SpiderWalk,
     TargetPrey, ToggleSpider, SetWarning, SetNotification, SetAutomatic, SetPreset, SetBehavior,
-    SetCaste, Transfer, MatingFlight, SetDispersal, PlaceQueen, Relocate, Acknowledge, LessonAction,
+    SetCaste, Transfer, MatingFlight, SetDispersal, BeginPlacement, PlaceQueen, Relocate, Acknowledge, LessonAction,
     EnterExperiment, LeaveExperiment, PaintWall, Excavate, PlaceAnt, PaintFood, PaintScent, Kill,
     Special>;
 

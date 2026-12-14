@@ -26,7 +26,7 @@ two commands so you can see an order in progress.
 
 ```cpp
 issue(game, Recruit{RecruitCount::five});
-issue(game, Walk{{Plane::surface, 82, 15}});
+issue(game, game.default_action({Plane::surface, 82, 15}, Intent::travel));
 if (!game.step()) throw std::runtime_error("Opening step interrupted");
 watch.read(game);
 ```

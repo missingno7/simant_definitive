@@ -1,4 +1,4 @@
-#include "simant/playback.hpp"
+#include "playback.hpp"
 
 #include "simant/table.hpp"
 
@@ -84,7 +84,7 @@ void Playback::play(i16 id) {
 }
 
 // recon: snd_start_configured_effect (src/sound/midi_voices.c)
-void Playback::dispatch(const AudioRequest& request) {
+void Playback::dispatch(const PlaybackRequest& request) {
     if (!data) throw Fault("missing SOUND bank");
     using Kind = AudioRequest::Kind;
     const auto id = i16::wrap(request.id);

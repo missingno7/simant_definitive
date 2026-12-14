@@ -82,12 +82,12 @@ void Game::refresh() {
     editEvent(e);
     if (auto a = std::get_if<Advice>(&e.data))
       if (a->message != AdviceKey::clear && state.settings.advice) {
-        prompt(assets.lineAt(1020, int(a->message)), 120, !a->urgent);
+        prompt(assets.lineAt(1020, resources::advice_index(a->message)), 120, !a->urgent);
         if (a->urgent)
           adviceActive = true;
       }
     if (auto p = std::get_if<Prompt>(&e.data))
-      prompt(dialogText.at(1010).at(size_t(p->message)), p->duration_ticks, true);
+      prompt(dialogText.at(1010).at(size_t(resources::prompt_index(p->message))), p->duration_ticks, true);
     queueDialog(e.data);
     if (std::holds_alternative<ColonyAttack>(e.data))
       prompt(assets.lineAt(1020, 5), 120, true);

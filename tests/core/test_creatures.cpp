@@ -154,7 +154,7 @@ static void feeding_sounds() {
                 move_spider(g);
                 CHECK(spider.eat_count == count - 1 && g.sim == expected);
                 CHECK(g.audio.size() == (sound && enabled ? 1u : 0u));
-                if (!g.audio.empty()) CHECK(g.audio.front().id == 44);
+                if (!g.audio.empty()) CHECK(g.audio.front().cue == AudioCue::eat);
             }
         }
         Simulation g;

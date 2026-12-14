@@ -41,7 +41,7 @@ void meow() {
     CHECK(g.yard.cat_on == 1);
     CHECK(g.sim.state() == 64);
     CHECK(g.audio.size() == 1);
-    if (!g.audio.empty()) CHECK(g.audio.back().id == 13);
+    if (!g.audio.empty()) CHECK(g.audio.back().cue == AudioCue::meow);
 }
 
 void bark() {

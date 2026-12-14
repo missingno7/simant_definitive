@@ -19,6 +19,16 @@ void issue(Engine& game, const Command& command) {
 }
 ```
 
+`game.default_action(at)` resolves an interaction, including a food request,
+attack, dig, pickup or drop. Pass `Intent::travel` to move instead. Both
+honour explicit target selection. Call `game.player_at(at)` for the controlled
+ant's marks or the spider's reach. Choose the gesture and menu locally.
+Use `can` on the returned command, including attempts with a missing target.
+
+Send `BeginPlacement{}` on entry to manual queen placement. Entry with
+stock turns off automatic dispersal. On cancellation simply discard the
+preview. Only `PlaceQueen{patch}` spends a queen. See the [rule and sources](../engine.md#starting-and-driving-a-game).
+
 An accepted `PickUp` may still find an empty cell. Match `OrderEnded` to
 the active ant order and read its `outcome` and final `goal`. For attacks
 and food requests, pass the target ID at issue. The simulation owns
@@ -44,6 +54,24 @@ Each `take_` empties just its own queue. Commands can share a step number.
 Keep emission order within each queue. Drain after construction and at
 each input or time boundary. Distribute those batches to all readers.
 An empty queue after loading is normal. Rebuild views from current state.
+
+## Content references
+
+Use [event_content.hpp](../../resources/include/simant/event_content.hpp)
+for the original illustrations, messages, prompts, notices, advice and
+human lines. [Audio cues](../../audio/include/simant/cues.hpp) have their
+own mapping. Never cast these enums to record numbers. The game retains
+the original speech word privately for native saves and the regression
+digest. Both the active line and the event report the same `SpeechKey`.
+
+* `LessonGiven::number` and `Tutorial::number` identify the exercise.
+  Their `text` fields reference authored SHARED lists 11000 through 11112.
+  `GiveLesson` in `src/simulation/tutorial.c` selects one of two texts for
+  lesson 55. Keep the supplied record even when revisiting a lesson.
+* `Statistics::rating_index` selects a line of list 1900. `ScoreDialog`
+  in `src/ui/scenario_dialogs.c` computes the rank in the authored sequence.
+* Article numbers and embedded illustration links belong to the decoded
+  card catalogue. Preserve those references when resolving article links.
 
 ## Follow the ant or follow the player
 
@@ -77,7 +105,10 @@ Read them together before the next mutation.
 
 * `inspect(at)` reads one local cell. `plane(which)` gives the full surface
   (128 × 64) or a nest (64 × 64), indexed by `y * width + x` from zero.
-  Both return empty for the Yard. Use `yard()[x][y]` for its 12 × 16 patches.
+  `terrain_variant` includes the stored edges and object stamps.
+  `Occupant::mark` distinguishes unnamed forms. Read `part` and `heading`
+  even for a controlled tail without a queen.
+  Both queries return empty for the Yard. Use `yard()[x][y]` for its 12 × 16 patches.
 * A cell can have a creature and an ant. Use `individuals()` for overlapping
   or carried bodies and the spider. Yard motion coordinates differ from
   patch indices.

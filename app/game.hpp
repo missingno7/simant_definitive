@@ -1,6 +1,7 @@
 #pragma once
 #include "ui/ui.hpp"
 #include <simant/decode_content.hpp>
+#include <simant/event_content.hpp>
 #include <simant/world_art.hpp>
 #include <numeric>
 #include <set>
@@ -57,7 +58,7 @@ struct Sound {
       nullptr, SDL_DestroyAudioStream}, effects{nullptr, SDL_DestroyAudioStream};
   Sound(const std::filesystem::path &, uint16_t);
   ~Sound();
-  std::function<void(AudioRequest)> trace;
+  std::function<void(audio::PlaybackRequest)> trace;
   void focus(bool);
   void reset();
   void play(AudioRequest::Kind, int);
@@ -274,7 +275,6 @@ struct Game {
   bool captureQuestion{};
   void finishResult();
   void intro();
-  void registration(const std::filesystem::path &);
   void queueDialog(const EventData &);
   void nextDialog();
   void tickDialog(int);
@@ -303,7 +303,6 @@ struct Game {
   bool mapInput(Input);
   bool viewInput(Input);
   bool holdMenu(Input);
-  bool playerAt(Location) const;
   void orderKey(const Order &);
   void editEvent(const Event &);
   std::vector<Camera::Pose> poses(const Event &, const Individual &, int);

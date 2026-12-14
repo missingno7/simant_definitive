@@ -57,11 +57,11 @@ void tutorial_boundaries() {
         CHECK(engine->step());
         auto lesson = engine->state().tutorial.value();
         CHECK(lesson.number == 44 && lesson.given && lesson.waits == 0);
-        CHECK(lesson.objective == LessonGoal::advance && int(lesson.text) == 11086);
+        CHECK(lesson.objective == LessonGoal::advance && lesson.text == 11086);
         int cards = 0;
         for (auto& ev : engine->take_events())
             if (auto* l = std::get_if<LessonGiven>(&ev.data)) {
-                CHECK(l->number == 44 && int(l->illustration) == 17009);
+                CHECK(l->number == 44 && l->illustration == PictureKey::lesson_help);
                 ++cards;
             }
         CHECK(cards == 1);

@@ -72,7 +72,7 @@ void Game::editTime(int ms) {
   if (pressed && first && !drag && !mapDrag && !held && !human() &&
       !doublePress && !shift && state.player.selection == Selection::none &&
       now - downAt >= 6 * 55 &&
-      (playerAt(*first) || game.inspect(*first)->occupant)) {
+      (game.player_at(*first) || game.inspect(*first)->occupant)) {
     held = true;
     open(*first);
   }
@@ -177,7 +177,7 @@ std::vector<Camera::Pose> Game::poses(const Event &e, const Individual &old, int
   bool shock = cause == DeathCause::electrocution;
   body.caste = fight ? Caste::fight : old.caste;
   body.load = Load::none;
-  auto ground = game.inspect(e.place).value().terrain_art;
+  auto ground = game.inspect(e.place).value().terrain_variant;
   for (int i = 0; i < count; ++i) {
     if (cause == DeathCause::antlion)
       pose.ground = i == 0 ? 0x3b : 0x3c + (1 - (i & 1));

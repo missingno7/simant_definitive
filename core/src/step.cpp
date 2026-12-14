@@ -1,3 +1,4 @@
+#include "simant/table.hpp"
 #include "simant/step.hpp"
 #include "simant/surface_ants.hpp"
 #include "simant/lessons.hpp"
@@ -91,18 +92,18 @@ void do_ant_sim(Simulation& g, StepInput action, const Pending* resume) {
 
 // recon: myBeginSound, myBeginSoundReverse, myBeginSong (src/sound/game_interface.c)
 // Effects use the sample's native pitch and gain in both directions.
-void play_sound(Simulation& g, i16 id) {
-    if (g.controls.effects) g.audio.push_back({AudioRequest::Kind::effect, id.raw(), g.audio_tick().raw(),
+void play_sound(Simulation& g, AudioCue cue) {
+    if (g.controls.effects) g.audio.push_back({AudioRequest::Kind::effect, cue, g.audio_tick().raw(),
                                               g.events.size(), g.identities.events.size()});
 }
 
-void play_song(Simulation& g, i16 id) {
-    if (g.controls.music) g.audio.push_back({AudioRequest::Kind::music, id.raw(), g.audio_tick().raw(),
+void play_song(Simulation& g, AudioCue cue) {
+    if (g.controls.music) g.audio.push_back({AudioRequest::Kind::music, cue, g.audio_tick().raw(),
                                             g.events.size(), g.identities.events.size()});
 }
 
 void stop_music(Simulation& g) {
-    g.audio.push_back({AudioRequest::Kind::stop_music, 0, g.audio_tick().raw(),
+    g.audio.push_back({AudioRequest::Kind::stop_music, AudioCue::silence, g.audio_tick().raw(),
                        g.events.size(), g.identities.events.size()});
 }
 
@@ -180,7 +181,8 @@ void try_theme(Simulation& g) {
     if (i32(g.audio_tick()) < g.theme_time + 0x1c20) return;
     g.theme_time = i32(g.audio_tick());
     if (++g.theme > 2) g.theme = 0;
-    play_song(g, g.theme + 10003);
+    constexpr auto themes = table<AudioCue>({AudioCue::ant_theme_one, AudioCue::ant_theme_two, AudioCue::ant_theme_three});
+    play_song(g, themes[g.theme]);
 }
 
 }  // namespace simant

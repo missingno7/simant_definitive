@@ -41,6 +41,10 @@ if(WIN32)
         COMMAND_EXPAND_LISTS)
 endif()
 if(BUILD_TESTING)
+    add_test(NAME frontend_public_headers COMMAND "${CMAKE_COMMAND}"
+        "-Droot=${PROJECT_SOURCE_DIR}"
+        "-Ddirs=$<TARGET_PROPERTY:simant_frontend,INCLUDE_DIRECTORIES>;$<TARGET_PROPERTY:simant,INCLUDE_DIRECTORIES>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/public_headers.cmake")
     add_executable(test_frontend tests/frontend.cpp)
     target_link_libraries(test_frontend PRIVATE simant_frontend)
     simant_warnings(test_frontend PRIVATE)

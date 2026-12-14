@@ -831,14 +831,14 @@ The frontend owns layout, input and live overlays.
   and `chooser.{quick,full,experiment,cancel,tutorial,load}` for 2500.
   The live Cancel button covers its printed position. Use `about.base` and `about.credits` for 3000/3001,
   `panel.status` for 13000, `panel.population` for 14002, `scene.score` and
-  `scene.payoff` for 16100/16200. Use `illustration(eventPic)` for nonzero
-  PictureKey values passed through **app/game.cpp**. The six payoff eyes use
+  `scene.payoff` for 16100/16200. Use `illustration(resources::illustration_id(key))`
+  for nonempty `PictureKey` values passed through **app/game.cpp**. The six payoff eyes use
   the same `overlay.eyes` sequence at (72,74), (87,66), (175,64), (191,66),
   (159,122), (179,124). For eating, antlion and spider use the matching
   `scene.` base then `overlay.` frames. Repeat only the last two antlion
   layers. See the catalogue's F-dialogs for timing.
 * **app/dialogs.cpp** (`queueDialog`). Resolve each nonzero lesson key with
-  `illustration`, including 17014. Engine keys 17005
+  `illustration`, including 17014. Resource keys 17005
   and 17006 mean Yard and House even though Windows pictures are reversed.
   17010 now always means `lesson.population`.
 * **app/info.cpp** (`book`). Replace the bitmap filter and drawing loop with

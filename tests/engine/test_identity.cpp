@@ -462,6 +462,7 @@ void visitors() {
 // SimKidInside, SimKidOutside, SimDog, SimCat, SimBird (src/simulation/yard.c).
 // Inspect the pose after movement, including a heading changed at the boundary.
 void yard_motion() {
+    using F = YardPose::Family;
     Engine engine(GameType::quick, {123, 12345, 424242}, {});
     auto& g = engine.fixture_state();
     auto& y = g.yard;
@@ -473,7 +474,10 @@ void yard_motion() {
     for (int pose : {7, 8, 900, 901, 902, 6, 7}) {
         sim_kid_inside(g, {});
         const auto m = motion();
-        CHECK(m.human.phase == pose && m.route == 20);
+        CHECK(m.route == 20);
+        CHECK(m.human.family == (pose >= 900 ? F::door : F::walking));
+        CHECK(m.human.phase == pose - (pose >= 900 ? 900 : 6));
+        if (pose < 900) CHECK(m.human.facing == Heading::south);
         CHECK((m.task != HumanTask::inside) == (m.progress > 2));
         if (pose == 900) CHECK(m.human.x == 172 && m.human.y == 73);
     }
@@ -481,7 +485,9 @@ void yard_motion() {
     y.node_count = 0;
     for (int pose : {903, 900, 1, 2}) {
         sim_kid_inside(g, {});
-        CHECK(motion().human.phase == pose);
+        CHECK(motion().human.family == (pose >= 900 ? F::door : F::walking));
+        CHECK(motion().human.phase == (pose >= 900 ? pose - 900 : pose));
+        if (pose < 900) CHECK(motion().human.facing == Heading::north);
     }
     std::vector<bool> door;
     for (const auto& event : engine.take_events())
@@ -489,7 +495,7 @@ void yard_motion() {
     CHECK(door == std::vector<bool>({true, false, true, false}));
     y.node_number = 30;
     sim_kid_inside(g, {});
-    CHECK(motion().human.phase == -1);
+    CHECK(motion().human.family == F::absent);
     y.node_number = 38;
     y.boy_direction = y.boy_here = 1;
     y.boy_turn_count = 12;
@@ -502,7 +508,9 @@ void yard_motion() {
         y.boy_stand_count = 0;
         sim_kid_outside(g, {});
         sim_dog(g, {});
-        CHECK(motion().human.phase == 3 + phase && motion().dog.phase == 9 + phase);
+        CHECK(motion().human.family == F::walking && motion().human.facing == Heading::east);
+        CHECK(motion().dog.family == F::running && motion().dog.facing == Heading::west);
+        CHECK(motion().human.phase == phase && motion().dog.phase == phase);
         ++g.clocks.yard_cycle;
     }
     y.foot_here = 1;
@@ -513,26 +521,27 @@ void yard_motion() {
     y.foot_here = 0;
     y.boy_stand_count = 1;
     sim_kid_outside(g, {});
-    CHECK(motion().human.phase == 21);
+    CHECK(motion().human.family == F::standing && motion().human.facing == Heading::east);
     y.mowing = 1;
     y.boy_here = 3;
     y.last_mow_x = y.boy_patch_x;
     y.last_mow_y = y.boy_patch_y;
     sim_kid_outside(g, {});
-    CHECK(motion().human.phase == 104);
+    CHECK(motion().human.family == F::mowing && motion().human.facing == Heading::east && motion().human.phase == 1);
     for (i16 direction = 4; direction <= 5; ++direction) {
         y.dog_direction = direction;
         for (i16 phase = 0; phase <= 1; ++phase) {
             g.clocks.yard_cycle = phase;
             sim_dog(g, {});
-            CHECK(motion().dog.phase == (direction == 4 ? 100 : 102) + phase.raw());
+            CHECK(motion().dog.family == (direction == 4 ? F::wagging : F::stretching));
+            CHECK(motion().dog.phase == phase.raw());
             CHECK(motion().dog_direction == direction.raw());
         }
     }
     y.cat_on = 3;
     y.cat_frame = 20;
     for (int phase = 20; phase < 30; ++phase) {
-        CHECK(motion().cat && motion().cat->phase == phase);
+        CHECK(motion().cat && motion().cat->family == F::jumping && motion().cat->phase == phase - 20);
         sim_cat(g, {});
     }
     CHECK(!motion().cat);
@@ -541,7 +550,7 @@ void yard_motion() {
     y.bird_y = 50;
     y.bird_frame = 0;
     sim_bird(g);
-    CHECK(motion().bird && motion().bird->phase == 1);
+    CHECK(motion().bird && motion().bird->family == F::flying && motion().bird->phase == 1);
     sim_bird(g);
     CHECK(motion().bird && motion().bird->phase == 0);
     sim_bird(g);

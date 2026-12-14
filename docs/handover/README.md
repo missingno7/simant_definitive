@@ -15,10 +15,9 @@ ant you left behind. Its only project include is `<simant/engine.hpp>`.
 
 ## Independence audit
 
-**A replacement frontend can use the engine unchanged.** The remaining
-[D28](../decisions.md#d28-the-engine-stands-without-our-frontend-simant-itself-is-the-design-reference-owner-2026-12-14)
-concerns involve content encodings and desktop policies. The fixes below
-are proposals for the supervisor. No gameplay or presentation code changed.
+**A replacement frontend can use the engine unchanged.** The fixed rows
+record the [D28](../decisions.md#d28-the-engine-stands-without-our-frontend-simant-itself-is-the-design-reference-owner-2026-12-14)
+boundary changes. Other rows describe choices left to clients.
 
 ### Dependencies and public vocabulary
 
@@ -27,15 +26,15 @@ and `engine/`, the [public headers](../../engine/include/simant), and
 [observation producers](../../engine/src/state.cpp). [Dependency tests](../../tests/core/dependencies.cmake)
 check the link graph. The SDL-free [build](build.md) exercises the public path.
 
-| Boundary | Verdict and evidence | Smallest fix |
+| Boundary | Verdict and evidence | Implementation or next step |
 | --- | --- | --- |
 | Core and engine | **Pass.** No includes, links or symbols from `app/`, `render/`, `audio/`, `resources/` or SDL. Core links nothing. Engine links only core privately. `simant/audio.hpp` belongs to engine. `src/ui` and `src/resources` in provenance comments refer to the reconstruction. | None. Keep the public include and link checks. |
 | Screen and input | **Pass.** No screen pixels, windows, widget IDs, fonts, camera or display scale. `Selection` temporarily changes pause and admission. Lesson focus is an exercise, with no window handles. | Keep these logical actions. Keep inspection selection local. |
-| `terrain_art` | **Leak.** `read_cell` converts stored terrain to a bank index, subtracting `0x70` underground. [Map drawing](../../app/map.cpp) reverses that conversion. Random floors and shaped edges carry information. | Preserve the stored variant and move the bank conversion to `WorldPictures`. Verify all stamped variants before retiring the index. |
-| `unnamed_art` | **Leak.** A Life slot distinguishes two unnamed rows and a residual player tail. `Caste::unknown` alone loses that distinction. | Expose distinct mark variants and orientation. Compute slots only in resources. |
-| `PictureKey`, `TextKey`, `PromptKey`, `SpeechKey` and `AudioRequest::id` | **Content coupling.** [Events](../../engine/include/simant/events.hpp) include original illustration and text numbers, list offsets and dialog names. Audio uses stable cue numbers. These are replaceable but require a mapping. | Prefer named meanings. Move numeric record lookup to resources and document cue IDs. Preserve unknown and lesson variants. |
+| `terrain_art` | **Fixed.** `CellInfo::terrain_variant` carries the stored stamp. Map reads it directly. | [WorldPictures](../../resources/include/simant/world_pictures.hpp) applies the underground bias. [Pixel tests](../../tests/world_art.cpp) cover every byte and all three planes. |
+| `unnamed_art` | **Fixed.** `AntMark` distinguishes the two unnamed forms. Part and heading preserve residual tails. | The resources library computes Life rows and slots. |
+| `PictureKey`, `TextKey`, `PromptKey`, `SpeechKey` and `AudioRequest::id` | **Fixed.** Named event keys and `AudioRequest::cue` replace encoded records. | [Resource lookups](../../resources/include/simant/event_content.hpp), [audio mapping](../../audio/include/simant/cues.hpp) and [content references](observations.md#content-references). |
 | `SpiderState::motion_phase` | **Domain pose.** The [spider cycle](../../core/src/spider.cpp) can reverse or advance twice and supplies the dying pose. A display clock cannot reconstruct it. | Keep the phase. Select images outside the engine. |
-| `Environment::motion` | **Mixed.** [Yard](../../core/src/yard.cpp) origins, task, route and progress describe movement. Raw frame codes also encode poses such as human `900..903` for a door. | Keep the positions and timing. Name the pose families and expose a phase within each, leaving artwork offsets to resources. |
+| `Environment::motion` | **Fixed.** `YardPose` reports family, phase, facing and origin. Task, route and progress are unchanged. | The resources library selects the frame and offsets. [Property captures](../../app/tests/property.py) check three resolutions. |
 | `DoorMovement` and `LaserHit` | **Domain events.** Door opening or closing and the firing origin can be lost across a batch. Laser coordinates are surface-cell sixteenths at firing. `Event::place` is the target cell. | Keep both. Convert world units at draw time. |
 | `retained_history` | **Domain data.** All 64 chronological samples include initial padding. `history` is the shorter scoring interval. | Keep both. Graph scaling stays local. |
 | `practice_colonies` | **Domain scenario.** A populated Full Game exercise has distinct generation and reseeding rules. | Keep the factory. The special filename belongs to the desktop. |
@@ -43,21 +42,21 @@ check the link graph. The SDL-free [build](build.md) exercises the public path.
 
 ### Which pieces can be replaced separately?
 
-| Boundary | Verdict and evidence | Smallest fix |
+| Boundary | Verdict and evidence | Implementation or next step |
 | --- | --- | --- |
 | `render/` inside the desktop | **Conditional.** A compatible implementation can replace it without changing game flow. [`game.hpp`](../../app/game.hpp) stores concrete `WorldArt`, `WorldView` and `Renderer`. `Camera::draw`, `Game::mapRaster` and Yard drawing assume packed RGBA, native sizes and SDL uploads. A different drawing API requires editing those callers. | Keep the existing drawing signatures or adapt just those paint paths. No plugin interface. |
 | Artwork without render | **Pass.** [Artwork](../../resources/include/simant/artwork.hpp) is in standalone `simant_resources`. [WorldPictures](../../resources/include/simant/world_pictures.hpp) adds public engine headers only. | None. Use the [tile example](presentation.md#use-original-frames-in-another-renderer). |
-| Desktop access to internals | **Private headers.** [Sound](../../app/sound.cpp) uses its own `SimRng` via core headers exported by `simant_audio`. [`Game::ribbonArt`](../../app/assets.cpp) and [`registration`](../../app/dialogs.cpp) use private resource readers. | If reusing these features, isolate the random stream in audio and expose the needed data readers in resources. |
+| Desktop access to internals | **Fixed.** [Sound](../../audio/include/simant/mixer.hpp) owns its random stream and hides playback internals. [Windows content](../../resources/include/simant/windows_content.hpp) includes public ribbon and registration readers. | [CMake test](../../app/tests/public_headers.cmake) checks include paths and relative includes. |
 
 ### Game flow a second frontend would have to choose
 
 All functions below are `Game` members. The engine already validates the
 resulting commands. These choices matter when matching desktop behaviour.
 
-| File and function | Verdict and evidence | Smallest fix |
+| File and function | Verdict and evidence | Implementation or next step |
 | --- | --- | --- |
-| [orders.cpp](../../app/orders.cpp) `go`, `orders`, `playerAt` | **Rule duplication.** Context actions choose food request, attack, dig, drop or pickup. Spider picking repeats the engine's distance test. | Expose the default interaction for a location using existing admission logic. Keep gesture and menu policy local. |
-| [property.cpp](../../app/property.cpp) `yardAction`, `transfer`, `yardFocusLost` | **Gameplay difference on cancel.** The desktop sends `SetDispersal{false}` on entry, even if placement is later cancelled. `PlaceQueen` alone disables automatic dispersal only on success. | Decide whether entry must have that effect. If so, expose [`begin_placement`](../../core/src/yard.cpp). Keep preview and repeat gestures local. |
+| [orders.cpp](../../app/orders.cpp) `go`, `orders` | **Fixed.** `Engine::default_action` uses the same dispatch as admission. `player_at` covers the controlled spider and ant marks. | The client chooses gestures, menu entries and focus. |
+| [property.cpp](../../app/property.cpp) `yardAction`, `transfer`, `yardFocusLost` | **Fixed.** Both editions disable automatic dispersal before preview if stock is available. Cancellation keeps it manual. | Send `BeginPlacement` on entry. Only `PlaceQueen` spends stock. [Directed tests](../../tests/engine/test_commands.cpp). |
 | [tutorial.cpp](../../app/tutorial.cpp) `teach`, `pollLesson`, `scrollPosition` | **Shared policy.** Desktop repeats which goals latch and which need samples. Scroll is measured by a camera coordinate sum. | Expose the input kind with each objective. Keep detection of equivalent actions local. |
 | [game.cpp](../../app/game.cpp) `start`, `advance` and [files.cpp](../../app/files.cpp) `commitFile` | **Session policy.** Start reapplies notification choices. Load asks for pause. Menus stop elapsed input. | Document these choices for parity. Keep clock conversion, files and preferences in clients. |
 | [dialogs.cpp](../../app/dialogs.cpp) `queueDialog`, `nextDialog`, `dismissDialog`, `finishResult` | **Client sequencing.** Notices precede relocation, payoff or result. A loaded decision can have no event left. | Use `pending()` as authority. Keep dismissal and timing local. |

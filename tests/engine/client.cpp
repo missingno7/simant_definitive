@@ -175,6 +175,7 @@ void refusals() {
     refuse(game, SetCaste{65535, 65535, 1}, A::invalid_parameter);
     refuse(game, Transfer{{3, 5}}, A::requires_full);
     refuse(game, MatingFlight{}, A::requires_full);
+    refuse(game, BeginPlacement{}, A::no_queens);
     refuse(game, PlaceQueen{{0, 0}}, A::no_queens);
     refuse(game, Relocate{1, {1, 0}}, A::stale_decision);
     refuse(game, Acknowledge{1}, A::stale_decision);
@@ -265,18 +266,20 @@ void refusals() {
     tools(game, {surface}, A::decision_pending);
     refuse(game, NewGame{GameType::quick, seeds}, A::decision_pending);
     refuse(game, Pause{true}, A::decision_pending);
+    refuse(game, BeginPlacement{}, A::decision_pending);
     refuse(game, SetDispersal{false}, A::decision_pending);
     refuse(game, Relocate{result.id, {0, 0}}, A::wrong_decision);
     issue(game, Acknowledge{result.id});
     movement(game, nest, A::game_over);
     tools(game, {surface}, A::game_over);
     refuse(game, Pause{false}, A::game_over);
+    refuse(game, BeginPlacement{}, A::game_over);
     refuse(game, SetDispersal{true}, A::game_over);
 }
 }  // namespace
 
 int main() {
-    static_assert(std::variant_size_v<Command> == 41);
+    static_assert(std::variant_size_v<Command> == 42);
     Engine game(GameType::quick, seeds, {});
     auto bad = static_cast<GameType>(99);
     refuse(game, NewGame{bad, seeds}, A::invalid_parameter);

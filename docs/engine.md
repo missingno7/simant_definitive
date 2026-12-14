@@ -40,6 +40,11 @@ interruption spends its interval and increments game time. Its answer
 can finish that step inside `apply` without increasing an advance count.
 Command variant indices and IDs from a previous game are not stable keys.
 
+* `default_action(at)` resolves the interaction at a local cell using
+  `processEdit` and `processSpider`. Pass `Intent::travel` for ordinary
+  movement. Explicit body and prey selection take precedence. Check the
+  returned command with `can` or send it to `apply` for the usual refusal.
+  `player_at(at)` tests the controlled marks or the spider's picking radius.
 * `Walk`, `PickUp`, `Drop` and `Dig` use the controlled ant. `Stop`
   cancels movement of the ant or a destination set for the spider.
   A surface pickup is an attempt, including eating when hungry. A dig at
@@ -67,9 +72,16 @@ Command variant indices and IDs from a previous game are not stable keys.
   thresholds. `SetNotification` controls pictures, advice, chatter,
   music and effects without changing the schedule.
 * `Transfer` switches patches in Full. `MatingFlight` needs available
-  reproductives. `SetDispersal` controls automatic release. `PlaceQueen`
-  spends one stored queen within three patches on each axis and turns
-  automatic release off. A series is a sequence of placements.
+  reproductives. `SetDispersal` controls automatic release. Send
+  `BeginPlacement` when starting manual placement. With a stored queen
+  this turns automatic release off immediately. Cancellation spends
+  nothing and leaves release manual. Without stock the request is refused
+  and release is unchanged. `PlaceQueen` spends one queen within three
+  patches on each axis and includes entry for direct callers.
+  Both editions agree in `PlaceQueenInYard` (DOS `src/ui/view_commands.c`
+  532-638, Windows `tu_simant_9D04_AddSomeAnts_18_reviewed` 703-818).
+  Each clears the flag before waiting for a patch and exits on lost focus
+  without restoring it. The client owns the preview and repeat gestures.
 * `EnterExperiment` converts Quick. `LeaveExperiment` returns to Quick.
   `PaintWall`, `Excavate`, `PlaceAnt`, `PaintFood`, `PaintScent` and
   `Kill` each take a nonempty ordered stroke on one plane. Wall and scent
@@ -130,17 +142,19 @@ retain emission order. `take_audio()` drains ordered sound and song
 requests. Drain each queue independently, including after construction.
 The third queue, `take_transitions()`, records individual changes.
 
-`TextKey` and `PictureKey` identify decoded text blocks and illustrations,
-including lesson resources. `PictureKey::none` means text only.
-Use the following decoded string lists. Index from zero.
+Event keys describe meanings. Use [event_content.hpp](../resources/include/simant/event_content.hpp)
+for the original records and [cues.hpp](../audio/include/simant/cues.hpp)
+for `AudioRequest::cue`. `PictureKey::none` means text only.
+[Content references](handover/observations.md#content-references) remain numeric.
 
-| Value | List | Index |
+| Value | Original content | Lookup in `resources` |
 | --- | --- | --- |
-| `PromptKey` | 1010 | Key |
-| `PlayerNotice` | 1010 | 23 plus key |
-| `AdviceKey` | 1020 | Key, except `clear` which ends advice |
-| `SpeechKey` | 1200 | Key |
-| `Statistics::rating_index` | 1900 | Rating index |
+| `PictureKey` | Illustration | `illustration_id(key)` |
+| `TextKey` | SHARED text list | `text_id(key)` |
+| `PromptKey` or `PlayerNotice` | List 1010 | `prompt_index(key)` |
+| `AdviceKey` | List 1020 | `advice_index(key)` except `clear`, which ends advice |
+| `SpeechKey` | List 1200 | `speech_index(key)` |
+| `Statistics::rating_index` | List 1900 | Rating index |
 
 `OrderEnded` reports completion or the reason the active ant order ended,
 with the subject and final goal. Match it to the last accepted walk, dig,
@@ -278,7 +292,7 @@ conditions hold. It does not prove a particular game history.
 
 ### DOS import
 
-Link [simant_import](../import/include/simant/import.hpp) and call
+Link [simant_import](../engine/include/simant/import.hpp) and call
 `import_dos(bytes, sine)`. The [converter](../import/src/dos.cpp) builds
 a fresh game. DOS omitted state needed to reproduce the original future.
 Repeated imports of identical bytes with the same tables agree, and
@@ -309,7 +323,9 @@ visibility or display settings enter these queries.
   64). Coordinates start at zero. Other locations return no value.
   Read terrain, food units, pebbles, remains, traversal and digging
   rules, live electrical outlets, flooding, passages and nest exit
-  strengths independently.
+  strengths independently. `terrain_variant` preserves the stored byte
+  including shaped edges, objects and creatures. `WorldPictures::terrain`
+  selects the picture for the plane and house setting.
   An entrance links the nest column to the surface row. A missing
   return coordinate means the nest must make an exit. The four colony
   scents and alarm are unscaled intensities shared by each two by two
@@ -322,14 +338,18 @@ visibility or display settings enter these queries.
 * A cell can report both an ant and a creature. Ant data includes
   colony, caste, load, part, activity, heading and brood phase where
   represented. A queen tail can point to the head's ID. A marker can
-  lack a live owner. Use `individuals()` to find overlapping bodies,
-  carried brood and actors independent of occupancy. Spider position
+  lack a live owner. `Occupant::mark` distinguishes both unnamed forms.
+  A controlled tail can remain after a change of caste. Its `part` and
+  `heading` still describe the mark. Use `individuals()` to find overlapping
+  bodies, carried brood and actors independent of occupancy. Spider position
   uses sixteenths of a surface cell. Environment data includes rain,
   water table, the human footprint, mower, speech and bird destination.
 * `yard()[x][y]` samples one of 12 by 16 patches with independent black
   and red strengths, house and eviction rules, grass, features and
   actors. Yard motion coordinates on individuals are distinct from
-  these patch indices.
+  these patch indices. Each `YardPose` reports its origin, family, phase
+  and optional facing at the current step. This facing can differ from
+  the next direction. Skip the `absent` family.
 * `statistics()` gives the ten recorded series together in chronological
   order, up to 63 samples, and the egg totals, score, component
   percentages and rating index. No graph selection is needed.

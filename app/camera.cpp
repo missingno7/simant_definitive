@@ -116,7 +116,7 @@ void Camera::draw(Ui &ui, const Engine &game, std::optional<Location> cursor) {
         int v[] = {0,          s.alarm,    s.black_home, s.black_trail,
                    s.red_home, s.red_trail};
         if (v[layer] > 16)
-          cell.terrain_art = Uint8(240 + (v[layer] >> 4));
+          cell.terrain_variant = Uint8(240 + (v[layer] >> 4));
       }
     if (pose && pose->at.plane == plane) {
       auto &cells = snapshot->plane.cells;
@@ -138,7 +138,7 @@ void Camera::draw(Ui &ui, const Engine &game, std::optional<Location> cursor) {
         }
       }
       if (pose->ground >= 0)
-        c.terrain_art = Uint8(pose->ground);
+        c.terrain_variant = Uint8(pose->ground);
     }
     int w = snapshot->plane.width * 16, h = 1024;
     if (!texture || texture->w != w) {

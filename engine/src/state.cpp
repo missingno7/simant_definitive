@@ -4,6 +4,7 @@
 #include "simant/creatures.hpp"
 #include "simant/life_tiles.hpp"
 #include "simant/observations.hpp"
+#include "simant/yard.hpp"
 
 namespace simant {
 namespace {
@@ -151,12 +152,42 @@ std::optional<SpiderState> spider_state(const Simulation& g) {
 // recon: SimKidInside, SimKidOutside, SimDog, SimCat, SimBird (src/simulation/yard.c)
 YardMotion yard_motion(const Simulation& g) {
     const auto& y = g.yard;
-    YardMotion motion{{y.boy_x.raw(), y.boy_y.raw(), y.boy_frame.raw()},
-                      {y.dog_x.raw(), y.dog_y.raw(), y.dog_frame.raw()}, {}, {},
-                      static_cast<HumanTask>(y.boy_here.raw()), y.node_number.raw(),
-                      y.node_count.raw(), y.dog_direction.raw()};
-    if (y.cat_on) motion.cat = YardPose{y.cat_x.raw(), y.cat_y.raw(), y.cat_frame.raw()};
-    if (y.bird_on) motion.bird = YardPose{y.bird_x.raw(), y.bird_y.raw(), y.bird_frame.raw()};
+    using F = YardPose::Family;
+    auto stride = [](i16 x, i16 row, i16 step, F family) {
+        return YardPose{x.raw(), row.raw(), family, (step % 3).raw(),
+                        static_cast<Heading>(((step / 3) * 2).raw())};
+    };
+    auto human = [&]() -> YardPose {
+        const auto f = y.boy_frame;
+        const int x = y.boy_x.raw(), row = y.boy_y.raw();
+        if (f == -1) return {x, row, F::absent, 0};
+        if (f >= 0 && f < 12) return stride(y.boy_x, y.boy_y, f, F::walking);
+        if (f >= 20 && f < 24) return {x, row, F::standing, 0, static_cast<Heading>(((f - 20) * 2).raw())};
+        if (f >= 100 && f < 112) return stride(y.boy_x, y.boy_y, f - 100, F::mowing);
+        if (f >= 200 && f < 202) return {x, row, F::indoors, (f - 200).raw()};
+        if (f >= 900 && f < 904) return {x, row, F::door, (f - 900).raw()};
+        throw Fault("Unknown human pose");
+    };
+    auto dog = [&]() -> YardPose {
+        const auto f = y.dog_frame;
+        const int x = y.dog_x.raw(), row = y.dog_y.raw();
+        if (f >= 0 && f < 12) return stride(y.dog_x, y.dog_y, f, F::running);
+        if (f >= 100 && f < 102) return {x, row, F::wagging, (f - 100).raw()};
+        if (f >= 102 && f < 104) return {x, row, F::stretching, (f - 102).raw()};
+        throw Fault("Unknown dog pose");
+    };
+    auto cat = [&]() -> YardPose {
+        const auto f = y.cat_frame;
+        const int x = y.cat_x.raw(), row = y.cat_y.raw();
+        if (f >= 0 && f < 6) return {x, row, F::walking, (f % 3).raw(), f < 3 ? Heading::east : Heading::west};
+        if (f >= 10 && f < 13) return {x, row, F::sitting, (f - 10).raw()};
+        if (f >= 20 && f < 30) return {x, row, F::jumping, (f - 20).raw()};
+        throw Fault("Unknown cat pose");
+    };
+    YardMotion motion{human(), dog(), {}, {}, static_cast<HumanTask>(y.boy_here.raw()),
+                      y.node_number.raw(), y.node_count.raw(), y.dog_direction.raw()};
+    if (y.cat_on) motion.cat = cat();
+    if (y.bird_on) motion.bird = YardPose{y.bird_x.raw(), y.bird_y.raw(), F::flying, y.bird_frame.raw()};
     return motion;
 }
 
@@ -170,7 +201,7 @@ Environment environment(const Simulation& g) {
         result.foot = Footprint{y.foot_x.raw(), y.foot_y.raw(), horizontal ? 16 : 6, horizontal ? 6 : 16};
         if (y.mowing) result.mower = cell_at(1, y.mow_x, y.mow_y);
     }
-    if (y.boy_message) result.speech = static_cast<SpeechKey>(y.boy_message_offset.raw());
+    if (y.boy_message) result.speech = human_speech(y.boy_message_offset);
     if (y.bird_on == 1) result.bird_destination = cell_at(0, y.bird_goal_x, y.bird_goal_y);
     return result;
 }
@@ -179,8 +210,8 @@ Environment environment(const Simulation& g) {
 std::optional<Tutorial> lesson_state(const Simulation& g) {
     if (g.type != game_type::tutorial || g.lesson < 1 || g.lesson > 56) return {};
     const auto card = lesson_content(g, g.lesson);
-    Tutorial result{g.lesson.raw(), lesson_goal(g.lesson), static_cast<TextKey>(card.text.raw()),
-        static_cast<PictureKey>(card.picture.raw()), g.lesson_given != 0, g.lesson_wait.raw(), {}, {}};
+    Tutorial result{g.lesson.raw(), lesson_goal(g.lesson), card.text.raw(),
+        card.picture, g.lesson_given != 0, g.lesson_wait.raw(), {}, {}};
     if (result.given) {
         if (result.objective == LessonGoal::dig_and_stop) result.dig_past = g.lesson_threshold.raw();
         if (result.objective == LessonGoal::move_and_wait || result.objective == LessonGoal::scroll_or_wait)
@@ -197,8 +228,7 @@ void read_cell(const Engine& engine, const Simulation& g, Location at, CellInfo&
     const auto tile = get_map(g, plane, x, y);
     out.at = at;
     out.terrain = terrain(c, tile);
-    // recon: DoCalcTile (src/ui/edit_view.c). SmoothEdgesB/R already wrote the borders.
-    out.terrain_art = u8(plane == 1 ? tile : tile - 0x70).raw();
+    out.terrain_variant = u8(tile).raw();
     if (c.ground.food) out.food = (tile & 3).raw() + 1;
     out.pebble = c.ground.pebble;
     out.obstacle = !is_not_obstacle(g, plane, x, y);
@@ -230,16 +260,15 @@ void read_cell(const Engine& engine, const Simulation& g, Location at, CellInfo&
                                 a.activity, {}, {}, a.player};
         if (a.facing >= 0) out.occupant->heading = static_cast<Heading>(a.facing.raw());
         if (a.caste == Caste::brood && a.phase) out.occupant->brood_phase = a.phase.raw();
-        // recon: DoCalcTile (src/ui/edit_view.c). The two unnamed rows share
-        // Caste::unknown. A residual player tail can also outlive the queen form.
-        if (a.caste == Caste::unknown || (a.player && a.tail && a.caste != Caste::queen)) {
-            const auto& p = g.player;
-            i16 slot = life & 0x7f;
-            if (a.player) {
-                slot = p.type + p.direction;
-                if (a.tail) slot += 8;
-            }
-            out.occupant->unnamed_art = u8(slot).raw();
+        // recon: DoCalcTile (src/ui/edit_view.c), SetMyLife (src/simulation/life_tiles.c).
+        // Preserve the tail mark even when the controlled body has since changed form.
+        if (a.caste == Caste::unknown) {
+            const i16 type = a.player ? g.player.type : life;
+            out.occupant->mark = (type & 0x78) == 0x58 ? AntMark::unnamed_a : AntMark::unnamed_b;
+        }
+        if (a.player && a.tail) {
+            out.occupant->part = Segment::tail;
+            out.occupant->heading = static_cast<Heading>(g.player.direction.raw());
         }
         if (a.player) {
             if (const auto me = engine.individual(id)) out.occupant->activity = me->activity;

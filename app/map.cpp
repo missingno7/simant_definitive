@@ -124,8 +124,7 @@ void Game::mapRaster(Rect dst, bool small) {
       throw std::runtime_error("Missing Map ink for terrain " + to_string(t));
     };
     if (nest) {
-      // CellInfo exposes the Edit art number (engine/src/state.cpp read_cell).
-      t = ((t + 0x70) & 255) >> 2;
+      t >>= 2;
       return lookup(below);
     }
     return house ? lookup(houseTiles) : lookup(yardTiles);
@@ -155,7 +154,7 @@ void Game::mapRaster(Rect dst, bool small) {
     if (c.occupant) {
       index = antInk(*c.occupant, cols == 64);
     } else if (fresh || !trails || scent)
-      index = Uint8(terrain(c.terrain_art, cols == 64, snapshot->house));
+      index = Uint8(terrain(c.terrain_variant, cols == 64, snapshot->house));
 
     int level = -1, ink = index;
     if (!small && c.scent && scent > 0 && scent < 6) {

@@ -47,6 +47,8 @@ std::vector<std::uint64_t> replay(unsigned chunk, unsigned interval, bool observ
                 (void)cell_state(g, g.player.plane, g.player.x, g.player.y);
                 (void)engine.state();
                 (void)engine.statistics();
+                (void)engine.default_action({Plane::surface, 23, 45});
+                (void)engine.player_at({Plane::surface, 23, 45});
                 CHECK(before == engine.state_hash() && g.audio.size() == requests);
                 g.audio.clear();
             }
@@ -80,6 +82,8 @@ void clock_and_hash() {
     input.mac = g.mac_time();
     send_boy_msg(g, input, 1);
     CHECK(g.yard.boy_message_count == 309);
+    CHECK(engine.state().environment.speech == SpeechKey::needs_mowing);
+    CHECK(std::get<HumanMessage>(g.events.back().data).message == SpeechKey::needs_mowing);
     CHECK(engine.advance(33 * 9) == 33 && g.yard.boy_message);
     CHECK(engine.step() && !g.yard.boy_message);
     try { engine.advance(1, 0); CHECK(false); }
@@ -103,9 +107,9 @@ void yard_outputs() {
             engine.take_events();
             engine.take_transitions();
             engine.take_audio();
-            play_sound(g, 1);
+            play_sound(g, AudioCue::reject);
             sim_kid_inside(g, {});
-            play_song(g, 10003);
+            play_song(g, AudioCue::ant_theme_one);
             const auto audio = engine.take_audio();
             const auto events = engine.take_events();
             const auto moves = engine.take_transitions();
@@ -141,8 +145,8 @@ void theme_and_bark() {
     CHECK(g.sim.state() == 2 && g.yard.dog_bark_delay == 21662);
     CHECK(g.audio.size() == 2);
     if (g.audio.size() == 2) {
-        CHECK(g.audio[0].id == 10004 && g.audio[0].tick == 7200);
-        CHECK(g.audio[1].id == 0x15 && g.audio[1].tick == 7200);
+        CHECK(g.audio[0].cue == AudioCue::ant_theme_two && g.audio[0].tick == 7200);
+        CHECK(g.audio[1].cue == AudioCue::bark_one && g.audio[1].tick == 7200);
     }
 }
 
@@ -191,7 +195,7 @@ void layers() {
 }
 
 // SmoothEdgesB/R write the selected mask to the nest before DoCalcTile.
-// Expected bank slots from terrain.yard.mapping.nestBySolidMask.
+// Check the stored variants, before the resource bank conversion.
 void artwork() {
     auto engine = start();
     auto& g = engine.fixture_state();
@@ -207,9 +211,9 @@ void artwork() {
                 t[20][20] = u8::wrap(wet ? 79 : 32);
                 smooth_edges(g,nest,20,20);
                 const auto before = engine.state_hash();
-                const auto art = engine.inspect({plane,20,20})->terrain_art;
-                if (!wet && !mask) CHECK(art >= 144 && art <= 151);
-                else CHECK(art == (wet ? 222 : 175) + mask);
+                const auto variant = engine.inspect({plane,20,20})->terrain_variant;
+                if (!wet && !mask) CHECK(variant <= 7);
+                else CHECK(variant == (wet ? 78 : 31) + mask);
                 CHECK(before == engine.state_hash());
             }
         }
@@ -217,9 +221,16 @@ void artwork() {
     g.surface.terrain_set = 1;
     CHECK(engine.plane(Plane::red_nest)->house);
     g.surface.life[7][8] = 0xdb;
-    CHECK(engine.inspect({Plane::surface,7,8})->occupant->unnamed_art == 91);
+    CHECK(engine.inspect({Plane::surface,7,8})->occupant->mark == AntMark::unnamed_a);
+    CHECK(engine.inspect({Plane::surface,7,8})->occupant->heading == Heading::south_east);
     g.surface.life[7][8] = 0x7b;
-    CHECK(engine.inspect({Plane::surface,7,8})->occupant->unnamed_art == 123);
+    CHECK(engine.inspect({Plane::surface,7,8})->occupant->mark == AntMark::unnamed_b);
+    g.surface.life[7][8] = 0xfe;
+    g.player.type = 0x10;
+    g.player.direction = 5;
+    const auto residual = engine.inspect({Plane::surface,7,8})->occupant.value();
+    CHECK(residual.controlled && residual.caste == Caste::worker && residual.part == Segment::tail);
+    CHECK(residual.heading == Heading::south_west);
     auto& spider = g.creatures.spider;
     spider.enabled = 1;
     spider.mode = 1;

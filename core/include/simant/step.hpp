@@ -19,8 +19,8 @@ void report_order_end(Simulation&, OrderOutcome);
 void notify(Simulation&, EventData, IndividualId, Location);
 void try_theme(Simulation&);
 
-void play_sound(Simulation&, i16 id);
-void play_song(Simulation&, i16 id);
+void play_sound(Simulation&, AudioCue cue);
+void play_song(Simulation&, AudioCue cue);
 void stop_music(Simulation&);
 
 // recon: PauseGame (src/ui/game_menu.c)

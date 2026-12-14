@@ -180,7 +180,7 @@ void do_ant_lions(Simulation& g, i16 interrupted) {
                         nx = x + g.tables.dx[d] * 2;
                         if (is_clear_tile(g, 1, nx, ny = y + g.tables.dy[d] * 2) == 1) {
                             set_map(g, 1, nx, ny, tile);
-                            play_sound(g, 30);
+                            play_sound(g, AudioCue::rock_action);
                             break;
                         }
                     }

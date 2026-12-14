@@ -37,12 +37,13 @@ See [build instructions](build.md).
 | --- | --- |
 | Messages, lessons and articles | `resources::decode_content(shared, graphics)` with DOS `SHARED` and `HCEGANT` databases. Use `information_card(*content, id)` for article text and links. |
 | Original sound | Read DOS `SOUND`. Pass the resulting database to [`audio::Bank`](../../audio/include/simant/mixer.hpp). |
+| Windows menus, ribbons and messages | [windows_content.hpp](../../resources/include/simant/windows_content.hpp) exposes `read_windows_content(windows)`. Use `read_registration(windows)` only for the local introduction. |
 | Windows Help | `resources::read_winhelp(windows)` from [winhelp.hpp](../../resources/include/simant/winhelp.hpp). Links index the returned UTF-8 topics. Resolve picture runs with `art.help(run.value)`. |
 | Graphics and bitmap fonts | [`Artwork`](../../resources/include/simant/artwork.hpp) loads both editions together. See the [complete file list and path defaults](../windows-interface.md#loading-the-artwork). |
 
 DOS string lists retain original encodings. Decode for your chosen text
 system. Use the [event key table](../engine.md#events-and-decisions)
-for prompts, advice, speech and ratings. `PictureKey::none` means text only.
+and `<simant/event_content.hpp>` for prompts, advice, speech and ratings. `PictureKey::none` means text only.
 Report `resources::Error` with its path and reason. A missing required file
 or identity is an installation or content error.
 
@@ -60,7 +61,7 @@ const simant::resources::ArtFrame& surface_button(
 Construct `resources::Artwork art(dos, windows);` once. The default
 constructor reads `SIMANT_ASSETS` and optionally `SIMANT_WINDOWS_ASSETS`.
 Keep it alive for all borrowed references. Query `art.font("font.game.4")`,
-`art.illustration(int(key))` or `art.card(article)` for other content.
+`art.illustration(resources::illustration_id(key))` or `art.card(article)` for other content.
 `art.source(name)` reports which colour policy the mapping chose.
 
 Each frame has top-down straight RGBA pixels. Add `dx, dy` to the anchor

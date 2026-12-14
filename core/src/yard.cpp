@@ -1,3 +1,4 @@
+#include "simant/table.hpp"
 #include "simant/yard.hpp"
 #include "simant/world_generation.hpp"
 #include <algorithm>
@@ -40,6 +41,17 @@ void do_sim_yard(Simulation& g, StepInput input, const Pending* resume) {
     sim_colonies(g);
 }
 
+// recon: SendBoyMsg, SimRain, SimKidOutside, SimKidInside (src/simulation/yard.c).
+// Decode the original saved word without changing save bytes or random ranges.
+SpeechKey human_speech(i16 stored) {
+    using enum SpeechKey;
+    constexpr auto lines = table<SpeechKey>({
+        rain, needs_mowing, hungry_from_walking, lawn_care, accident, riding_mower, had_enough,
+        hexapod, call_spot, call_rover, llama, suburbia, homework, pacing, time, groceries, eating,
+        starving, outdoors, nice_day, dirty_hands, watch_tv, hate_tv});
+    return lines[stored];
+}
+
 // recon: SendBoyMsg (src/simulation/yard.c)
 void send_boy_msg(Simulation& g, StepInput input, i16 message) {
     auto& yard = g.yard;
@@ -47,7 +59,7 @@ void send_boy_msg(Simulation& g, StepInput input, i16 message) {
         yard.boy_message_count = input.mac + i32{300};
         yard.boy_message = 1;
         yard.boy_message_offset = message;
-        notify(g, HumanMessage{static_cast<SpeechKey>(message.raw())}, subject(g, identity::boy), cell_at(0, yard.boy_x, yard.boy_y));
+        notify(g, HumanMessage{human_speech(message)}, subject(g, identity::boy), cell_at(0, yard.boy_x, yard.boy_y));
     }
 }
 
@@ -472,7 +484,7 @@ void sim_kid_inside(Simulation& g, StepInput input) {
 // recon: SimKidInside (src/simulation/yard.c)
 static void spray(Simulation& g) {
     i16 x, i, frame;
-    play_sound(g, 9);
+    play_sound(g, AudioCue::experiment_kill);
     for (x = 0; x < (g.black.adults + g.red.adults) << 3; x++) {
         i = g.sim.rand128();
         frame = g.sim.rand64();
@@ -572,7 +584,7 @@ void sim_cat(Simulation& g, StepInput input) {
             }
             // A walking meow interrupts both sitting and chasing on this turn.
             if (g.sim.rand64() == 0) {
-                play_sound(g, 0xd);
+                play_sound(g, AudioCue::meow);
                 return;
             }
             if (g.sim.rand16() == 0 && yard.cat_cycle > 100 && yard.dog_direction == 2 &&
@@ -700,9 +712,9 @@ void make_bark(Simulation& g, StepInput input, i16 kind) {
     if (input.mac > yard.dog_bark_delay) {
         switch (kind.raw()) {
         case 0:
-        case 2: play_sound(g, 0x17); break;
-        case 1: play_sound(g, 0x15); break;
-        case 3: play_sound(g, 0x16); break;
+        case 2: play_sound(g, AudioCue::bark_three); break;
+        case 1: play_sound(g, AudioCue::bark_one); break;
+        case 3: play_sound(g, AudioCue::bark_two); break;
         }
         const i32 now = input.mac;
         yard.dog_bark_delay = now + g.sim.below(30) + 60;
@@ -714,7 +726,7 @@ void foot_fall(Simulation& g, i16 x, i16 y) {
     auto& yard = g.yard;
     i16 x2, y2;
 
-    play_sound(g, 0x23);
+    play_sound(g, AudioCue::footfall);
     if (yard.boy_direction & 1) {
         x2 = x + 16;
         y2 = y + 6;
@@ -894,7 +906,7 @@ void sim_colonies(Simulation& g) {
     }
     if (g.type != game_type::full) return;
     if (yard.red_colonies == 0 && g.red.previous_colonies != 0) {
-        play_song(g, 0x4e22);
+        play_song(g, AudioCue::reds_eliminated);
         notify(g, Picture{TextKey::reds_eliminated_from_yard, PictureKey::none, true}, {}, patch_at(g));
         if (!yard.for_sale) notify(g, Picture{TextKey::take_house_to_win, PictureKey::none, true}, {}, patch_at(g));
     }
@@ -905,12 +917,12 @@ void sim_colonies(Simulation& g) {
         yard.node_number = 0;
         yard.boy_here = 0;
         yard.boy_frame = -1;
-        play_song(g, 0x4e23);
+        play_song(g, AudioCue::humans_leave);
         notify(g, Picture{TextKey::humans_driven_out, PictureKey::none, true}, {}, patch_at(g));
         if (yard.red_colonies) notify(g, Picture{TextKey::eliminate_reds_to_win, PictureKey::none, true}, {}, patch_at(g));
     }
     if (yard.for_sale != 0 && yard.red_colonies == 0) {
-        play_song(g, 0x4e25);
+        play_song(g, AudioCue::full_game_win);
         notify(g, Picture{TextKey::full_game_won, PictureKey::none, true}, {}, patch_at(g));
         g.over = 1;
         g.black_won = 1;
@@ -991,7 +1003,7 @@ void transfer_patch(Simulation& g, i16 x, i16 y) {
     if (!select_patch(g, x, y)) return;
     if (x == yard.patch[0] && yard.patch[1] == y) return;
     auto reject = [&](TextKey text) {
-        play_sound(g, 1);
+        play_sound(g, AudioCue::reject);
         notify(g, Picture{text, PictureKey::none, true}, {}, cell_at(0, x, y));
     };
     const auto admission = transfer_eligibility(g, x, y);
@@ -1000,7 +1012,7 @@ void transfer_patch(Simulation& g, i16 x, i16 y) {
     if (admission == Admission::no_black_colony) return reject(TextKey::no_black_colony);
 
     report_order_end(g, OrderOutcome::transfer);
-    play_song(g, 0x2afa);
+    play_song(g, AudioCue::patch_transfer);
     yard.patch[0] = x;
     yard.patch[1] = y;
     notify(g, Transferred{}, {}, patch_at(g));
@@ -1027,7 +1039,7 @@ Admission flight_eligibility(const Simulation& g) {
 i16 mating_flight(Simulation& g) {
     const auto admission = flight_eligibility(g);
     if (admission != Admission::allowed) {
-        play_sound(g, 1);
+        play_sound(g, AudioCue::reject);
         return admission == Admission::requires_full ? i16{15} : i16{5};
     }
     g.black.fly_away = 200;
@@ -1060,7 +1072,7 @@ bool within_queen_range(const Simulation& g, i16 x, i16 y) {
 bool place_queen(Simulation& g, i16 x, i16 y) {
     if (!begin_placement(g) || !within_queen_range(g, x, y)) return false;
     select_patch(g, x, y);
-    play_song(g, 0x2afb);
+    play_song(g, AudioCue::return_to_ant);
     --g.black.stored_queens;
     ++g.yard.black[x][y];
     ++g.black.colonies_started;
@@ -1088,10 +1100,10 @@ void begin_relocation(Simulation& g) {
 // recon: SpecialXfer (src/ui/yellow_commands.c)
 i16 relocate(Simulation& g, i16 x, i16 y) {
     if (!is_valid_yard(x, y) || !g.yard.black[x][y]) {
-        play_sound(g, 1);
+        play_sound(g, AudioCue::reject);
         return is_valid_yard(x, y) ? i16{19} : i16{10};
     }
-    play_song(g, 0x2afb);
+    play_song(g, AudioCue::return_to_ant);
     transfer_patch(g, x, y);
     return 0;
 }

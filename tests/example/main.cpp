@@ -110,7 +110,7 @@ void run(const SineTable& sine) {
     watch.read(game); // Consume generation before giving the first order.
 
     issue(game, Recruit{RecruitCount::five});
-    issue(game, Walk{{Plane::surface, 82, 15}});
+    issue(game, game.default_action({Plane::surface, 82, 15}, Intent::travel));
     if (!game.step()) throw std::runtime_error("Opening step interrupted");
     watch.read(game);
 

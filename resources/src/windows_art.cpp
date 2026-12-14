@@ -1,3 +1,4 @@
+#include <simant/windows_content.hpp>
 #include "windows_art.hpp"
 
 namespace simant::resources::detail {
@@ -178,3 +179,77 @@ std::map<int, Font> fixed_fonts(const std::filesystem::path& directory) {
 }
 
 } // namespace simant::resources::detail
+
+namespace simant::resources {
+
+// ShowIntro, CustomerIDDialog and DecodeString. Read the installed data
+// segment as bytes only. Never persist the registration or log its contents.
+Registration read_registration(const std::filesystem::path &path) {
+    auto file = path / "SIMANTW.EXE";
+    auto bytes = detail::load(file);
+    detail::Reader exe{bytes, file};
+    const auto header = exe.from(exe.from(60).le32());
+    header.from(0).tag("NE");
+    auto alignment = header.from(50).le();
+    header.require(alignment <= 16, "NE segment alignment");
+    auto segment = header.from(header.from(34).le() + 7 * 8);
+    std::size_t offset = std::size_t(segment.le()) << alignment;
+    auto name = exe.from(offset).part(segment.le()).from(0x8b3e).take(46);
+    std::string customer, number(8, '\0');
+    for (auto v : name) {
+        if (!v)
+            break;
+        customer += char((v << 4) | (v >> 4));
+    }
+    for (int i = 0; i < 256; ++i) {
+        auto &c = number[std::size_t(i % 8)];
+        c = char((c + std::int8_t(name[std::size_t(i % 30)]) + i) % 10 + '0');
+    }
+    return {customer, number};
+}
+
+WindowsContent read_windows_content(const std::filesystem::path& path) {
+    WindowsContent out;
+    for (const auto& [key, body] : detail::windows_records(path, "SHARED")) {
+        const auto id = key.id;
+        const auto kind = key.kind;
+        if ((kind == 10 && (id == 802 || id == 865)) || (kind == 19 && id == 163)) {
+            auto value = decode(key, body);
+            out.cards[id] = kind == 19 ? std::get<CardTitle>(value).text : std::get<Text>(value).text;
+        } else if (kind == 6 && id == 0) {
+            out.menus = std::get<Menu>(decode(key, body));
+        } else if (kind == 4 && (id == 1700 || id == 1800 || id == 1010 || (id >= 10000 && id <= 11112))) {
+            out.dialogs[id] = std::get<Strings>(decode(key, body));
+        } else if (kind == 10 && (id == 131 || id == 132)) {
+            auto row = body;
+            if (!row.empty() && row.back() == 0) row.pop_back();
+            out.dialogs[id].strings.push_back(std::move(row));
+        }
+    }
+    for (const auto& [key, body] : detail::windows_records(path, "WINGANT")) {
+        if (key.kind == 0 && (key.id == 34 || key.id == 35)) {
+            out.ribbons.at(std::size_t(key.id - 34)) = std::get<Window>(decode({"HCEGANT", 0, key.id}, body));
+        } else if (key.kind == 9 && key.id == 8) {
+            // win_LoadAllWindows: colour desktop taller than 480, WINGANT/9/8.
+            // win_Recalc resolves the right and bottom relative to the origin.
+            constexpr std::size_t children[] = {0, 1, 18, 19, 21, 5};
+            detail::Reader rec{body, path / "WINGANT.DAT", key};
+            for (std::size_t j = 0; j < out.children.size(); ++j) {
+                auto entry = rec.from(children[j] * 8);
+                out.children[j] = {entry.sle(), entry.sle(), entry.sle(), entry.sle()};
+                entry.require(out.children[j][2] > 0 && out.children[j][3] > 0, "positive child size");
+            }
+        }
+    }
+    if (out.children[0][2] <= 0) throw std::runtime_error("Missing WINGANT/9/8 offsets");
+    if (out.menus.titles.strings.size() != 5 || out.menus.items.size() != 5)
+        throw std::runtime_error("Missing or incomplete Windows SHARED/6/0 menu");
+    if (out.dialogs[1010].strings.size() != 27)
+        throw std::runtime_error("Missing or incomplete Windows SHARED/4/1010 prompts");
+    for (std::size_t j = 0; j < out.ribbons.size(); ++j)
+        if (out.ribbons[j].objects.empty())
+            throw std::runtime_error("Missing WINGANT/0/" + std::to_string(34 + j));
+    return out;
+}
+
+} // namespace simant::resources

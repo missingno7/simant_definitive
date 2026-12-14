@@ -6,6 +6,7 @@
 namespace simant {
 
 void do_sim_yard(Simulation& g, StepInput input, const Pending* resume = nullptr);
+SpeechKey human_speech(i16 stored);
 void send_boy_msg(Simulation& g, StepInput input, i16 message);
 void sim_rain(Simulation& g, StepInput input);
 void sim_kid_outside(Simulation& g, StepInput input);
