@@ -167,7 +167,8 @@ std::map<int, Font> fixed_fonts(const std::filesystem::path& directory) {
             auto p = f.from(118 + 4 * (c - 32));
             f.require(p.le() == 8, "eight pixel glyph");
             Glyph g{8, h, {}};
-            for (auto row : f.from(p.le()).take(h))
+            auto rows = f.from(p.le());
+            for (auto row : rows.take(h))
                 for (int x = 7; x >= 0; --x) g.pixels.push_back((row >> x) & 1);
             font.glyphs.push_back(std::move(g));
             font.offset_widths.push_back(8);
