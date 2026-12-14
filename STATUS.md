@@ -17,7 +17,7 @@ the engine equals DOS step for step is the tag `dos-anchor`.
 
 The product is `core/` (simulation), `engine/` (step clock, commands, events, decisions,
 identities), `import/`, `resources/`, `render/`, `audio/`. `python tools/check.py` builds with
-warnings as errors and runs 37 tests. GCC and MSVC both pass.
+warnings as errors and runs 38 tests, 41 with the frontend when SDL3 and SDL3_ttf are found. GCC and MSVC both pass.
 
 ## Convergence (D23)
 
@@ -78,13 +78,16 @@ R researched, D documented, I implemented, V verified, C complete.
 | # | Step | State |
 |---|---|---|
 | 1 | Public API: commands by subject with shared query and execution, reasons on refusal, typed events, domain types throughout | Done |
-| 2 | Semantic world observation at a common step | Done per cell; bulk layers open |
+| 2 | Semantic world observation at a common step | Done: per cell and whole plane; terrain picture, tile family and spider stride added for drawing (hash-neutral) |
 | 3 | Native persistence with exact continuation, verified at diverse boundaries; isolated import of original saves producing valid engine state | Done |
 | 4 | Five small clients on the public API only (D19) | Done (`tests/clients/`); independent review done, its fixes and simplifications are the consolidation pass |
 | 5 | Quality gate: sanitizers, malformed saves, invalid commands, long runs | Done: all tests and the 400-game soak pass under address and undefined-behaviour sanitizers (`tools/sanitize.cmd`) |
 | 6 | Consolidation and maintainability review; report removals | Done once (review, 8 correctness fixes, 17 simplifications); repeated after each later step |
-| 7 | Frontend technology trial (existing painter, Clay, RmlUi, Qt Quick), then the frontend | After 6 |
-| 8 | Gameplay fidelity review from an experienced player's perspective (D24) | Before release |
+| 7 | Frontend technology | Done (D26): SDL3, Clay, SDL3_ttf with HarfBuzz, bundled Noto Sans; foundation in `app/` with English and Czech, script mode and `play.cmd`; world drawn from the original DOS artwork in `render/` |
+| 8 | Faithful interface (D29): the Windows edition's layout, menus and panels with original graphics and DOS colours, standard controls in the Windows manner; integer scaling, resizable, smooth scroll and zoom | First piece in progress (`prototypes/maxis`); then every window, panel, menu and dialog against a checklist taken from the Windows edition: tutorial, Experimental game, property views, card file, saves and import, sound |
+| 9 | Independence and handover (D28): artwork selection usable without our drawing code; six-part handover documentation; engine-only example application | After 8's first piece |
+| 10 | Modern interface | Only after 8 is complete and the owner starts it. Inputs kept: `docs/design/simant-identity.md`, `reference-games.md`, `original-art.md`, the December mock-up |
+| 11 | Gameplay fidelity review from an experienced player's perspective (D24) | Before release, on the faithful interface |
 
 ## Reconstruction
 
