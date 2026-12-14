@@ -110,6 +110,9 @@ static void desktop() {
       case SDL_EVENT_MOUSE_MOTION:
         app.input({Action::hover, {int(e.motion.x), int(e.motion.y)}});
         break;
+      case SDL_EVENT_WINDOW_FOCUS_LOST:
+        app.yardFocusLost();
+        break;
       case SDL_EVENT_WINDOW_MOUSE_LEAVE:
         app.input({Action::hover, {-1, -1}});
         break;
@@ -119,7 +122,7 @@ static void desktop() {
         bool press = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
         if (e.button.button == SDL_BUTTON_RIGHT) {
           if (!press)
-            app.input({Action::context, p});
+            app.input({Action::context, p, e.button.clicks == 2 ? 2 : 0});
         } else if (e.button.button == SDL_BUTTON_MIDDLE ||
                    e.button.button == SDL_BUTTON_LEFT) {
           bool drag = e.button.button == SDL_BUTTON_MIDDLE ||

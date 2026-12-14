@@ -72,6 +72,21 @@ struct PatchInfo {
 using YardMap = std::array<std::array<PatchInfo, 16>, 12>; // [x][y]
 
 struct Footprint { int left, top, width, height; };
+// Motion origins in yard coordinates. The pose is the phase actually reached,
+// which can differ from the next heading after a turn or a planted foot.
+struct YardPose {
+    int x, y, phase;
+    bool operator==(const YardPose&) const = default;
+};
+enum class HumanTask { inside, walking, fetching_mower, mowing, returning_mower, going_home };
+struct YardMotion {
+    YardPose human, dog;
+    std::optional<YardPose> cat, bird;
+    HumanTask task;
+    int route, progress; // indoor actions 0..21, exits 30..37, outside 38
+    int dog_direction; // 0..3 walk, 4 and 5 run
+    bool operator==(const YardMotion&) const = default;
+};
 struct Environment {
     bool raining;
     int rain_remaining, water_table, surface_food;
@@ -81,6 +96,7 @@ struct Environment {
     std::optional<SpeechKey> speech;
     std::optional<Location> bird_destination;
     int antlion_retractions;
+    YardMotion motion;
 };
 enum class SpiderOrder { none, target, hunt, laser };
 struct SpiderState {

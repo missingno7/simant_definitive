@@ -212,6 +212,8 @@ void Game::point(Input in) {
   }
 }
 void Game::shortcut(String key) {
+  if (place || propertyView.notice)
+    return;
   if (layer == Layer::save || layer == Layer::load) {
     fileKey(key);
     return;
@@ -322,6 +324,8 @@ void Game::shortcut(String key) {
     apply(PickUp{*at});
 }
 void Game::input(Input in) {
+  if (yardCapture(in))
+    return;
   using A = Action;
   auto action = in.action;
   if (action == A::shortcut) {
@@ -404,10 +408,7 @@ void Game::input(Input in) {
   if (started && layer == Layer::none && !ui.keyboard && action != A::next &&
       action != A::previous) {
     if (yard) {
-      chosen.x = std::clamp(chosen.x + dx, 0, 11);
-      chosen.y = std::clamp(chosen.y + dy, 0, 15);
-      if (action == A::activate)
-        transfer();
+      yardInput(in);
       return;
     }
     if (!cursor)

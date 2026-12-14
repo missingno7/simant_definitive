@@ -188,6 +188,31 @@ struct Game {
   void balloon(Rect, int);
   void miniMap();
   void yardInput(Input);
+  // WINGANT 7010 is the message surround. DOS 7010 is the button bank.
+  static constexpr int yardStrip = 17010;
+  struct PropertyView {
+    struct LayerOrder {
+      int depth, width, height;
+      size_t order;
+    };
+    std::array<LayerOrder, 6 + 2 * 16> layers{};
+    std::array<std::array<Point, 16>, 2> swarm{};
+    std::optional<unsigned> step;
+    int mode = -1, colonyStamp{};
+    Uint16 random = 1;
+    std::optional<Patch> preview, drawnPreview;
+    String prompt;
+    int expiry{}, retry{}, notice{}, deadline{};
+    Rect dialog{};
+    std::optional<resources::Font> speechFont;
+    Texture surface{nullptr, SDL_DestroyTexture};
+    std::vector<render::Pixel> pixels;
+  } propertyView;
+  void yardAction(bool placement);
+  bool yardEvent(const Event &);
+  bool yardCapture(Input);
+  void yardNotice();
+  void yardFocusLost();
   bool moveChild(Input);
   bool pressChild(Input, int);
   bool menuKey(Action);

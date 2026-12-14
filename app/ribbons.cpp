@@ -152,22 +152,14 @@ void Game::header() {
     for (int j = 0; j < 4; j++)
       picture(
           j + 2, 25, 7 + j, names[j], tr(names[j]),
-          [this, j] { command(j ? 0x21 + j : 0x26); }, j && mode == j);
+          [this, j] { command(j == 1 && mode ? 0x21 : j ? 0x21 + j : 0x26); },
+          j == 1 ? mode < 2 : j > 1 && mode == j);
     picture(
         6, 25, 11, "mate", tr("mate"),
-        [this] {
-          if (apply(MatingFlight{}))
-            notify(assets.lineAt(1010, 6));
-        },
-        false, reason(game.can(MatingFlight{})));
+        [this] { yardAction(false); });
     picture(
         7, 25, 16, "place", tr("place"),
-        [this] {
-          place = !place;
-          if (place)
-            notify(assets.lineAt(1010, 8));
-        },
-        place, state.black.stored_queens ? "" : tr("noQueens"));
+        [this] { yardAction(true); }, place);
     picture(8, 25, 17, "help", tr("help"), helpFn);
     for (int j = 0; j < 2; j++)
       push(

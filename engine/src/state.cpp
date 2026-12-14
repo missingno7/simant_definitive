@@ -148,11 +148,23 @@ std::optional<SpiderState> spider_state(const Simulation& g) {
         s.mode == 5 ? s.cycle.raw() : (s.cycle & 7).raw()};
 }
 
+// recon: SimKidInside, SimKidOutside, SimDog, SimCat, SimBird (src/simulation/yard.c)
+YardMotion yard_motion(const Simulation& g) {
+    const auto& y = g.yard;
+    YardMotion motion{{y.boy_x.raw(), y.boy_y.raw(), y.boy_frame.raw()},
+                      {y.dog_x.raw(), y.dog_y.raw(), y.dog_frame.raw()}, {}, {},
+                      static_cast<HumanTask>(y.boy_here.raw()), y.node_number.raw(),
+                      y.node_count.raw(), y.dog_direction.raw()};
+    if (y.cat_on) motion.cat = YardPose{y.cat_x.raw(), y.cat_y.raw(), y.cat_frame.raw()};
+    if (y.bird_on) motion.bird = YardPose{y.bird_x.raw(), y.bird_y.raw(), y.bird_frame.raw()};
+    return motion;
+}
+
 // recon: SimRain, SimBird, SimKidInside, SimKidOutside, FootFall (src/simulation/yard.c)
 Environment environment(const Simulation& g) {
     const auto& y = g.yard;
     Environment result{y.rain != 0, y.rain_count.raw(), g.water_table.raw(), g.surface.food.raw(),
-                       y.mowing != 0, {}, {}, {}, {}, g.creatures.lions.eaten.raw()};
+                       y.mowing != 0, {}, {}, {}, {}, g.creatures.lions.eaten.raw(), yard_motion(g)};
     if (y.foot_here) {
         const bool horizontal = (y.boy_direction & 1) != 0;
         result.foot = Footprint{y.foot_x.raw(), y.foot_y.raw(), horizontal ? 16 : 6, horizontal ? 6 : 16};

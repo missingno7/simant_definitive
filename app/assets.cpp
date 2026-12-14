@@ -59,7 +59,7 @@ void Game::ribbonArt() {
       auto flags = ndx.byte();
       if (db == "SHARED"
               ? !(kind == 6 && id == 0)
-              : !((kind == 2 && (id == 7200 || (id >= 14300 && id <= 14563))) ||
+              : !((kind == 2 && (id == 7010 || id == 7200 || (id >= 14300 && id <= 14563))) ||
                   (kind == 0 && (id == 34 || id == 35))))
         continue;
       res::detail::Reader data{bytes, path / (db + ".DAT"),
@@ -93,7 +93,7 @@ void Game::ribbonArt() {
       rec.take(2);
       rec.require(rec.byte() == 132, "Windows colour button");
       rec.take(5);
-      auto &im = icons[id];
+      auto &im = icons[id == 7010 ? yardStrip : id];
       im.width = rec.le();
       im.height = rec.le();
       size_t stride = (size_t(im.width) + 7) / 8 * 4;

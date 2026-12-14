@@ -132,6 +132,11 @@ struct HumanMessage {
     SpeechKey message;
     bool operator==(const HumanMessage&) const = default;
 };
+// Keep door crossings observable even when several steps are advanced together.
+struct DoorMovement {
+    bool opening;
+    bool operator==(const DoorMovement&) const = default;
+};
 struct Resting {
     bool operator==(const Resting&) const = default;
 };
@@ -174,7 +179,7 @@ struct Result {
 };
 
 using EventData = std::variant<Prompt, ColonyAttack, Alarm, Meal, Death, Predator, Notice,
-    Picture, BirthSong, BroodDevelopment, Birth, Fight, LessonGiven, Advice, HumanMessage,
+    Picture, BirthSong, BroodDevelopment, Birth, Fight, LessonGiven, Advice, HumanMessage, DoorMovement,
     Resting, EggChatter, QueenChatter, LaserHit, DigRefused, PatchLost, Transferred, Payoff, Result, OrderEnded>;
 
 struct Event {

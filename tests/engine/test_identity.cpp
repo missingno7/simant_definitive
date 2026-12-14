@@ -439,6 +439,106 @@ void visitors() {
     CHECK(!g.yard.bird_on && g.fact(bird, Change::removed, Cause::departure));
 }
 
+// SimKidInside, SimKidOutside, SimDog, SimCat, SimBird (src/simulation/yard.c).
+// Inspect the pose after movement, including a heading changed at the boundary.
+void yard_motion() {
+    Engine engine(GameType::quick, {123, 12345, 424242}, {});
+    auto& g = engine.fixture_state();
+    auto& y = g.yard;
+    auto motion = [&] { return engine.state().environment.motion; };
+    y.patch[0] = 11;
+    y.patch[1] = 15;
+    y.node_number = 20;
+    engine.take_events();
+    for (int pose : {7, 8, 900, 901, 902, 6, 7}) {
+        sim_kid_inside(g, {});
+        const auto m = motion();
+        CHECK(m.human.phase == pose && m.route == 20);
+        CHECK((m.task != HumanTask::inside) == (m.progress > 2));
+        if (pose == 900) CHECK(m.human.x == 172 && m.human.y == 73);
+    }
+    y.node_number = 21;
+    y.node_count = 0;
+    for (int pose : {903, 900, 1, 2}) {
+        sim_kid_inside(g, {});
+        CHECK(motion().human.phase == pose);
+    }
+    std::vector<bool> door;
+    for (const auto& event : engine.take_events())
+        if (auto* move = std::get_if<DoorMovement>(&event.data)) door.push_back(move->opening);
+    CHECK(door == std::vector<bool>({true, false, true, false}));
+    y.node_number = 30;
+    sim_kid_inside(g, {});
+    CHECK(motion().human.phase == -1);
+    y.node_number = 38;
+    y.boy_direction = y.boy_here = 1;
+    y.boy_turn_count = 12;
+    y.boy_x = 250;
+    y.boy_y = 100;
+    y.dog_direction = 3;
+    y.dog_turn_count = 12;
+    g.clocks.yard_cycle = 0;
+    for (int phase : {0, 1, 2, 1}) {
+        y.boy_stand_count = 0;
+        sim_kid_outside(g, {});
+        sim_dog(g, {});
+        CHECK(motion().human.phase == 3 + phase && motion().dog.phase == 9 + phase);
+        ++g.clocks.yard_cycle;
+    }
+    y.foot_here = 1;
+    ++g.clocks.yard_cycle;
+    const auto held = motion().human;
+    sim_kid_outside(g, {});
+    CHECK(motion().human == held);
+    y.foot_here = 0;
+    y.boy_stand_count = 1;
+    sim_kid_outside(g, {});
+    CHECK(motion().human.phase == 21);
+    y.mowing = 1;
+    y.boy_here = 3;
+    y.last_mow_x = y.boy_patch_x;
+    y.last_mow_y = y.boy_patch_y;
+    sim_kid_outside(g, {});
+    CHECK(motion().human.phase == 104);
+    for (i16 direction = 4; direction <= 5; ++direction) {
+        y.dog_direction = direction;
+        for (i16 phase = 0; phase <= 1; ++phase) {
+            g.clocks.yard_cycle = phase;
+            sim_dog(g, {});
+            CHECK(motion().dog.phase == (direction == 4 ? 100 : 102) + phase.raw());
+            CHECK(motion().dog_direction == direction.raw());
+        }
+    }
+    y.cat_on = 3;
+    y.cat_frame = 20;
+    for (int phase = 20; phase < 30; ++phase) {
+        CHECK(motion().cat && motion().cat->phase == phase);
+        sim_cat(g, {});
+    }
+    CHECK(!motion().cat);
+    y.bird_on = 2;
+    y.bird_x = 490;
+    y.bird_y = 50;
+    y.bird_frame = 0;
+    sim_bird(g);
+    CHECK(motion().bird && motion().bird->phase == 1);
+    sim_bird(g);
+    CHECK(motion().bird && motion().bird->phase == 0);
+    sim_bird(g);
+    CHECK(!motion().bird);
+
+    Engine live(GameType::quick, {3, 12345, 305419896}, {});
+    CHECK(live.advance(Engine::normal * 15) == 15);
+    live.take_events();
+    live.take_audio();
+    live.take_transitions();
+    const auto before = live.state_hash();
+    const auto poses = live.state().environment.motion;
+    auto restored = Engine::load(live.save(), {});
+    CHECK(std::get<Engine>(restored).state().environment.motion == poses);
+    CHECK(live.state_hash() == before);
+}
+
 // XferPatch:469-506 regenerates the local world. Yard actors survive.
 // A native checkpoint copy keeps IDs. Unpaired LoadGame cannot recover them.
 void regeneration() {
@@ -489,6 +589,7 @@ int main() {
     partial_exchange();
     losses();
     visitors();
+    yard_motion();
     regeneration();
     return simant_test::result();
 }

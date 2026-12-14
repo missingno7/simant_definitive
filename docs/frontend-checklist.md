@@ -205,26 +205,26 @@ C yard records and the F-sequences sheets. Core already advances the actors. See
 
 | Content or control | Windows and DOS source | State | Engine or observation | Area |
 |---|---|---|---|---|
-| W25 exterior, mode 0 | SetYardMode, Yard draw win_DrawYardWindow, DrawYard, UpdateYard | partial — DOS 7000 + 7003 side by side at x+281, Windows uses width−1 seam and display-specific 7002/3, 512×226 viewport. Missing occlusion and animation | yard, individuals | property |
-| House, mode 1 | SetYardMode, win_DrawYardWindow, H540 | partial — swaps to 7001 but keeps same actors, no indoor action/exit sequence. Windows permits visible indoor poses here | yard, individuals, ENGINE GAP G1 | property |
-| Composition and clipping | Yard draw Draw_SimYard, hanim_AddAnimObject, hanim_SetObjectPos, hanim_RemoveAnimObject, hanim_RenderAnimSet | missing — lifecycle and masking of cat, dog, kid, mower, bird, sign, rain, swarm and balloon objects. Product loops in individual order, clips to client | individuals, environment | property |
-| Man walking, standing and mowing | Yard step DoSimYard, SimKidOutside → Yard draw DrawSimKid | partial — 8000/8100 only. Need 8000+BoyFrame, dirFrame + stepAnim[cycle & 3], foot hold, standing 20+dir and mowing +100, kidX/Y, kidStandX/Y and kidMowX/Y. Hide negative frames and indoor man in exterior | human cell, direction, mowing, ENGINE GAP G1 | property |
-| Man inside and at exits | Yard step SimKidInside → DrawSimKid | missing — node/count poses including actions at 0–15,20,21, exit table 30–38, invisible intervals, speech anchoring. Frames ≥200 use motion origin | human, environment.speech, ENGINE GAP G1 | property |
-| Dog | Yard step SimDog → Yard draw DrawDog | partial — only 8500. Need 8500+DogFrame, four dogC phases per walking direction, two phases for directions 4/5, dogWalkX/Y or dogRunX/Y offsets and suppression on sale | dog cell/direction, evicted, ENGINE GAP G1 | property |
-| Cat | Yard step SimCat → Yard draw DrawSimCat | partial — only 1300. Need east 0→1/2, west 3→4/5, sit 10→11/12, jump 20–29 then hide, catWalk and catJump offsets from 10/20 | cat presence, activity, ENGINE GAP G1 | property |
-| Bird | Yard step SimBird → Yard draw DrawSimBird | partial — only 1250. Alternate 1250/1 at (−10,−3)/(−9,−1), remove on departure | bird, bird_destination, ENGINE GAP G1 | property |
-| Parked and moving mower | Yard draw DrawMower | missing — 8800 at (98,181) outside states 3/4. While mowing 103–105 place 8801 at (+19,+15), 109–111 place 8802 at (−15,+15), otherwise remove. Surface mower coordinate is separate | mowing, human, ENGINE GAP G1 | property |
-| For sale | Yard draw DrawForSale, SimColonies | missing — sign at (170,186) and animal/house state change | evicted, Payoff | property |
-| Rain | Yard draw DrawRain, Draw_SimYard | missing — fourteen animated drops in 400×150 range starting x=50, clear on stop. Keep decorative random draws local | environment.raining | property |
-| Flying queens | Yard draw DrawSwarm, TooFar | missing — up to 16 per side limited by stock, drifting around (178+28x−10y,46+10y) while Yard active | patch, swarm, stored_queens | property |
-| Boy balloon and Yard message | SendBoyMsg, DrawSimKid, MakeBalloon, DrawAnimYardMessage | partial — no timed boy balloon, separate bottom advice strip instead of 1916 hex and original expiry | HumanMessage, speech, Prompt | property |
-| Current patch and selected target | Yard draw InvertPatch, DrawYardCursor, EraseYardCursor, YardArea | partial — gold/white strips instead of inverse patch, hit test uses continuous dy in x rather than row×10, lacks flashing active patch (H539) and captured preview | patch, yard.current | property |
-| Strategic, mode 2 | SetYardMode, DrawSimColonies, TrapFill, H541 | partial — flat short strips over cutaway. Need strategic 7020 or stacked 7022/21/20 by display, full 12×16 patchRgn2 trapezoids, separate fill and edge tables for empty, black, red and both. No walking figures expected | yard.black/red | property |
-| Graphic, mode 3 | SetYardMode, DrawColonyBars, H542 | partial — same wrong backdrop. Both lengths ceil(strength/4) update, but original left 168+28x−10y, baseline 71+10y, width 9, red offset 12 and patterned fill differ | yard.black/red | property |
-| Visit or abandon a patch | YardArea, XferPatch | partial — double click transfers. Missing original modifier handling, silent current-site no-op, refusal pictures and destination transition | can(Transfer), Transferred | property |
-| Forced site choice | YellowDeath, SpecialXfer | partial — switches to strategic and accepts decisions, missing captured retry, correct foreground and no-colony prompt. Long sequence unverified | PatchLost, Decision.relocation, Relocate | property |
-| Fertilize, store and disperse | ProcYardEvent, ProcYardRibbonEvent, SimColonies, MaintainSwarm, H543 | partial — stock and mode work, missing visual flight, eligibility and progress feedback | MatingFlight, SetDispersal, flight_remaining, swarm | property |
-| Place one or repeat with Shift | PlaceQueenInYard | partial — issues command and repeats, no pause, automatic-to-manual change, clipped ±3 preview, out-of-bounds delay, stock exhaustion or focus-loss exit | can(PlaceQueen), PlaceQueen, SetDispersal | property |
+| W25 exterior, mode 0 | SetYardMode, Yard draw win_DrawYardWindow, DrawYard, UpdateYard | done — 512×226, 7000 and 7003 joined at width−1. Checked the seam, clipping and four modes before and after reload at 720p, 1080p and 2160p in [property.py](../app/tests/property.py) | environment.motion | property |
+| House, mode 1 | SetYardMode, win_DrawYardWindow, H540 | done — 7001 cutaway, House ribbon toggle and indoor visibility. Compared seated 8200 at (45,166) with speech at Quick step 61 | environment.motion, speech | property |
+| Composition and clipping | Yard draw Draw_SimYard, hanim_AddAnimObject, hanim_SetObjectPos, hanim_RemoveAnimObject, hanim_RenderAnimSet | done — masked sprites ordered by bottom edge. Equal depths keep insertion order until depth or size changes. Balloon 999 and rain 1000 draw last. Checked removal through jump, departure and dry frames | environment.motion | property |
+| Man walking, standing and mowing | Yard step DoSimYard, SimKidOutside → Yard draw DrawSimKid | done — 8000 + phase with walk, stand and mow offsets. Directed gait, foot hold and standing checks, pixel comparisons at steps 202–205, 374 and 401 | motion.human, motion.task | property |
+| Man inside and at exits | Yard step SimKidInside → DrawSimKid | done — indoor routes and outF use the observed phase and origin, negative poses hide. Checked 20/21 crossings and four door events, hidden 30, and pixels for 8900–02 at steps 196–198 | motion.route/progress, DoorMovement | property |
+| Dog | Yard step SimDog → Yard draw DrawDog | done — 8500 + phase, walk and run offsets. Directed gait and both run directions, matched 8600 and 8601 pixels, checked suppression after sale | motion.dog, dog_direction, evicted | property |
+| Cat | Yard step SimCat → Yard draw DrawSimCat | done — walk 0–5, sit 10–12 and jump offsets from 20. Matched all ten jump frames at steps 196–205 and verified removal | motion.cat | property |
+| Bird | Yard step SimBird → Yard draw DrawSimBird | done — 1250/1 at (−10,−3)/(−9,−1). Directed alternating phase and departure check, captured flight | motion.bird | property |
+| Parked and moving mower | Yard draw DrawMower | done — compared parked 8800 at (98,181), 8801 at (+19,+15) and 8802 at (−15,+15) against catalogue pixels. Traced removal on turns | motion.task, motion.human | property |
+| For sale | Yard draw DrawForSale, SimColonies | done — captured 1260 at (170,186) and dog removal after SimColonies triggered sale | evicted, Payoff | property |
+| Rain | Yard draw DrawRain, Draw_SimYard | done — 14 drops of 7005 per Yard draw, local random stream, x=50–449 and y=0–149. Captured rain and the first dry interval | environment.raining | property |
+| Flying queens | Yard draw DrawSwarm, TooFar | done — traced capped 7006/7 counts, centre and separate TooFar resets. Captured both sides with 22 black and 12 red queens in storage | patch, swarm, stored_queens | property |
+| Boy balloon and Yard message | SendBoyMsg, DrawSimKid, MakeBalloon, DrawAnimYardMessage | done — MakeBalloon masks, original font and speech timing. WINGANT 7010 surrounds W25.22, checked prompt replacement and traced TickCount expiry | HumanMessage, speech, Prompt | property |
+| Current patch and selected target | Yard draw InvertPatch, DrawYardCursor, EraseYardCursor, YardArea | not established — signed row-first hit test, InvertPatch outline and captured preview verified. H539 says the current site flashes. Which Windows call, if any, toggles cursorShown between erase/redraw pairs, and on what interval? | patch, yard.current | property |
+| Strategic, mode 2 | SetYardMode, DrawSimColonies, TrapFill, H541 | done — stacked 7022/21/20, patchRgn2 across 12×16. Captured all four states including the colour TrapFill grey for mixed colonies | yard.black/red | property |
+| Graphic, mode 3 | SetYardMode, DrawColonyBars, H542 | done — checked paired bars on varied populations. Baseline 71+10y, x=168+28x−10y and +12, inclusive right x+9. Colour GBoxFill uses the low nibble of 0x23 | yard.black/red | property |
+| Visit or abandon a patch | YardArea, XferPatch | done — both double-click paths, silent same site, three refusals and destination dialogs traced. Exercised Quick refusal and transfers to house and yard, retaining the selected view | can(Transfer), Transferred | property |
+| Forced site choice | YellowDeath, SpecialXfer | done — forced Strategic to front, captured bounds and empty-site retries, then relocated to (8,6) at the same simulation step | PatchLost, Decision.relocation, Relocate | property |
+| Fertilize, store and disperse | ProcYardEvent, ProcYardRibbonEvent, SimColonies, MaintainSwarm, H543 | done — verified Quick refusal and Full mating prompt, swarm display, stock and automatic/manual controls. Flight duration and storage remain engine-driven | MatingFlight, SetDispersal, flight_remaining, swarm | property |
+| Place one or repeat with Shift | PlaceQueenInYard | done — captured manual switch, clipped preview and delayed Shift retry. Spent 22 queens while held at step 0, checked automatic exit and traced focus loss | can(PlaceQueen), PlaceQueen, SetDispersal | property |
 
 ## Experimental and alternate picture menus
 
@@ -436,7 +436,7 @@ Only the result sheet prints ending. W26 sequences are separate from W30 text.
 | Exchange 3 and spider chase 17 | SetPause, StartLifeTransfer, X | partial — DOS text, missing persistent override and restoration | player.selection | ribbons |
 | Red nest 4, fed 11, donation 12, brood 13 | X, PromptKey, D simulation/life_tiles.c | partial — correct list offsets, ignores duration_ticks | Prompt | game |
 | Mate 5/6 and Full-only 15–16 | X, RibbonToolsMenu, YardArea, H543 | partial — success 6, disabled hover reasons in place of Windows refusals | MatingFlight, can | ribbons |
-| Placement 7–10, no colony 19 and choose 20 | X, PlaceQueenInYard, SpecialXfer | partial — shows 8/9/20, no authored retry and bounds prompts | PlaceQueen, Relocate, can | property |
+| Placement 7–10, no colony 19 and choose 20 | X, PlaceQueenInYard, SpecialXfer | done — exercised stock exhaustion, repeat placement, invalid target and empty colony. Verified 7–10, 19 and 20 in W25.22 | PlaceQueen, Relocate, can | property |
 | Continue 14, click to continue 18, empty 26 | X 1010, ScoreDialog | missing — no corresponding instruction regions, DOS list ends at 25. Verify each live use before adding | Local | dialogs |
 | Dig refusal 21–22 | ExpDig, X | partial — correct pair, missing shortened text and 180/120 timing | DigRefused | experiment |
 | Advice 1020.0–4 | Feedback, EditMessage | partial — critical below 10, hungry, low colony health, start or enlarge nest shown, no urgency override, 120 tick arbitration or separate map deadline | Advice, settings.advice | game |
@@ -461,7 +461,7 @@ Only the result sheet prints ending. W26 sequences are separate from W30 text.
 | W26 eating | EatMyFood → YellowDialog | missing — 9110 then 9111 overlay at YellowEatPnt with two 45 waits and effects | Meal, settings.pictures | dialogs |
 | W26 killed, reborn or worker 1010.23–25 | YellowDeath, YellowBirth → YellowDialog | partial — prompt alone. Missing 9100/9101, display-type guard, Events gate, 300 delay, flush and capture | Notice, Birth | dialogs |
 | N10059 existing ant | YellowDeath | partial — no forced transfer acknowledgement before rebirth | Picture, Birth | dialogs |
-| N10058 choose another colony | YellowDeath → SpecialXfer | partial — opens relocation, appended explanation never shown there | Picture, Decision.relocation | property |
+| N10058 choose another colony | YellowDeath → SpecialXfer | done — captured mandatory text over Strategic, dismissed it and retried before choosing a live site | Picture, Decision.relocation | property |
 | N10052 last red colony gone, 10055 take house next | SimColonies | partial — no separate forced stops, combined victory can swallow these at payoff | Picture, yard | dialogs |
 | N10054 evict occupants above 24 house colonies, 10053 eliminate remaining reds | SimColonies | partial — no separate forced stops or synchronized sale change | Picture, evicted | dialogs |
 | N10056 no breeders left | YellowDeath, SimColonies | partial — explanation folded into end screen | Picture, Result | dialogs |
@@ -510,7 +510,7 @@ these. There is no separate spoken narration switch in the menu.
 | 42 first bite and 45 follow-up or spider loop | YellowDialog, SpiderDialog | missing — no two-stage effects or every fourth spider frame | Meal, Predator | sound |
 | Reverse 32, lists 0/1 and section 38 | MysteryButton, CheatKeys, DoAntLions, myBeginSoundReverse, myBeginSoundList, myBeginSoundSection | partial — Windows forwards reverse unchanged, list and section handlers empty. Check DOS special-action differences before enabling any extra sounds | Special, take_audio | sound |
 | Balloon layout and suppression | DrawCurBalloons, AddMsgBalloon, BalloonIsVisible, MakeBalloon, DrawBalloons, C F-speech | partial — one plain two-line box for 2100 ms chosen by step modulo list length, missing masks, tail, scent suppression, independent clocks and first-visible arbitration | settings.chatter, Event.place | sound |
-| 1200 boy | SendBoyMsg, DrawSimKid | missing — 300 tick message at character offset, including indoor and departure lines | HumanMessage, environment.speech | property |
+| 1200 boy | SendBoyMsg, DrawSimKid | done — traced the 300 Mac-tick deadline, pose visibility and character-relative origin. Captured indoor and mower speech, compared 1200/4 including text and tail pixel by pixel | HumanMessage, environment.speech | property |
 | 1210 spider | DrawSpider | missing — five lines per mode, idle, walk, pursue, eat and flee groups. Half chance after 180 + rand64, reset after 30 + rand32 | spider, individual | sound |
 | 1220 black and 1230 red | DrawCurBalloons | partial — Fight parity chooses one side. Each should have independent half chance after 60 + rand32 and cycle its own lines | Fight | sound |
 | 1240 egg | DrawCurBalloons | partial — no quarter chance after 170 + rand32 or independent index | EggChatter | sound |
@@ -523,16 +523,12 @@ These are requirements for parity, pending engine review under D12 and D13. They
 not simulation changes in this move. The Windows-only cases need a decision before
 changing a tested DOS rule. No renderer needs writable simulation state.
 
-* **G1 — Yard actions and phase.** [Individual](../engine/include/simant/individual.hpp)
-  has coordinates, partial headings and coarse activities. [Environment](../engine/include/simant/state.hpp)
-  gives mowing and local impact geometry. Neither supplies the action in progress and its
-  phase at an arbitrary observation, especially after load or several steps per frame.
-  Expose indoors, outdoors, hidden and exit state, walking, planted foot, standing,
-  pushing or mowing and indoor action progress for the man. Include indoor action changes
-  for sound 24, both dog run directions and gait, cat walk/sit/jump phase and bird wing
-  phase. See BoyHere, BoyFrame, NodeNum/NodeCnt, DogDir 4/5, DogFrame, CatFrame and
-  BirdFrame in the Yard sources above. Keep offset tables, sprite IDs, balloon placement,
-  mowing sound on redraw and rain and swarm decoration in the frontend.
+* **G1 — Yard actions and phase.** Done. [Environment::motion](../engine/include/simant/state.hpp)
+  reports the human task, route and progress, dog direction and actual motion origins
+  and phases for the human, dog, cat and bird. [DoorMovement](../engine/include/simant/events.hpp)
+  preserves all four SimKidInside transitions across batched steps. [Directed checks](../tests/engine/test_identity.cpp)
+  cover the planted foot, hidden interval, gaits, crossings, departures and reload.
+  Offsets, art, sound 24/36, balloon, rain and swarm drawing remain in the frontend.
 * **G2 — Full graph history.** Windows drawHistGraph scales over HistCnt but draws all
   64 points from HistStart. [history_update](../core/src/step.cpp) caps count at 63.
   [Engine::statistics](../engine/src/state.cpp) returns precisely that count, excluding

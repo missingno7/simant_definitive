@@ -56,6 +56,8 @@ void Game::refresh() {
   actor = human() ? std::nullopt : game.individual(state.player.body);
   audioRequests();
   for (auto &e : game.take_events()) {
+    if (yardEvent(e))
+      continue;
     if (auto a = std::get_if<Advice>(&e.data))
       advice = a->message == AdviceKey::clear
                    ? ""
@@ -90,7 +92,6 @@ void Game::refresh() {
     }
     chatter(e);
     if (std::holds_alternative<Transferred>(e.data)) {
-      yard = false;
       place = false;
       tracking = true;
       for (auto &m : marks)
@@ -108,9 +109,13 @@ void Game::refresh() {
     if (state.decision->kind == Decision::Kind::relocation) {
       yard = true;
       mode = 2;
+      propertyView.step.reset();
+      propertyView.preview.reset();
+      propertyView.prompt.clear();
       children[1].open = true;
       chosen = state.patch;
       close();
+      raise(1);
     } else
       show(Layer::finish);
   }
@@ -150,6 +155,7 @@ void Game::start(GameType type) {
     m.reset();
   mini = false;
   yard = place = false;
+  propertyView = {};
   tracking = true;
   lesson = mode = scent = tool = variant = credit = messageTime = eventTime =
       cueTime = speechTime = 0;
@@ -175,7 +181,8 @@ void Game::start(GameType type) {
     focusPlayer();
 }
 void Game::step(unsigned count) {
-  while (started && count-- && !game.pending() && !game.over()) {
+  while (started && count-- && !place && !propertyView.notice &&
+         !game.pending() && !game.over()) {
     bool ok = game.step();
     if (ok || game.pending())
       refresh();
@@ -184,8 +191,8 @@ void Game::step(unsigned count) {
   }
 }
 void Game::advance(int ms) {
-  if (!started || state.decision || game.over() || layer != Layer::none ||
-      drop >= 0)
+  if (!started || place || propertyView.notice || state.decision || game.over() ||
+      layer != Layer::none || drop >= 0)
     return;
   credit += ms * 5463;
   unsigned ticks = unsigned(credit / 100000);
@@ -241,6 +248,7 @@ void Game::frame() {
   if (started) {
     yardSize();
     play();
+    yardNotice();
   } else if (layer == Layer::none)
     title();
   else {

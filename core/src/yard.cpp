@@ -428,6 +428,12 @@ void sim_kid_inside(Simulation& g, StepInput input) {
     yard.boy_x = x;
     yard.boy_y = y;
     yard.boy_frame = frame;
+    // recon: SimKidInside (src/simulation/yard.c). Visibility and sound belong to the client.
+    const bool opening = (yard.node_number == 20 && yard.node_count == 3 && frame == 900) ||
+                         (yard.node_number == 21 && yard.node_count == 1 && frame == 903);
+    if (opening || (yard.node_number == 20 && yard.node_count == 6 && frame == 6) ||
+        (yard.node_number == 21 && yard.node_count == 3 && frame == 1))
+        notify(g, DoorMovement{opening}, subject(g, identity::boy), cell_at(0, x, y));
     yard.boy_patch_y = (yard.boy_y - 38) / 10;
     yard.boy_patch_x = (yard.boy_x + yard.boy_y - 200) / 28;
     yard.foot_here = 0;
