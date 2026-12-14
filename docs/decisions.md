@@ -553,6 +553,22 @@ as inspiration before generic icons and widgets are invented.
 These findings go into the running design round ([design/simant-identity.md](design/simant-identity.md))
 and the prototypes; they are not a separate documentation project.
 
+## D29. The interface follows the Windows edition, with original graphics and DOS colours (owner, 2026-12-14)
+
+The design round of D27 is closed without building the alternative directions. The owner
+chose one: rebuild the layout of the Windows edition of SimAnt exactly (its menu bar with
+ordinary drop-down menus, its view windows, its separate control panels), using the
+original button and panel graphics as they are, in the DOS edition's artwork and
+16-colour palette where both editions have the same element. Original pictures are the
+controls themselves: they are not wrapped in new buttons, labelled, restyled or redrawn.
+
+Removed limitations, and nothing else: the interface scales by a whole factor, the
+window is freely resizable and the views use the space, scrolling and zooming are smooth
+with crisp pixels. The requirements of D26 (Unicode, Czech, localisable text, keyboard
+use) and D28 (engine independence) stand. D6's freedom to redesign the presentation is
+narrowed accordingly; the December mock-up and the baseline frame built from it are
+reference only.
+
 ## Owner decisions
 
 D1 (language), D6 (presentation), D7 (logical view), D8 (desktop first, chatter default), D9 (one sound-independent timeline), D10 (audio boundary) and D11 to D22 (engine-first direction, engine contract, causal verification, layer closure and source-driven method, 2026-12-13) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
