@@ -605,6 +605,22 @@ supervisor decides individual elements without asking, and records each choice t
 departs from both editions, or picks one over the other for a reason, in
 `docs/windows-interface.md`.
 
+## D30. Artwork from both editions, chosen per element behind semantic identities (owner, 2026-12-14)
+
+Every element of the Windows interface is mapped against the DOS artwork and function:
+whether both editions have it, how they differ (appearance, colours, dimensions,
+function, interaction), which has states or art the other lacks, and which serves
+Definitive better. The images are compared visually and decided one by one, keeping a
+coherent whole. The richer, more colourful DOS artwork is generally preferred where it
+fits; Windows artwork is used where it is better or has what DOS lacks, and no DOS
+replacement is forced on a Windows-specific control. Definitive may require the data
+files of both editions.
+
+The choice lives in a shared resource layer: the frontend asks for a button, icon,
+illustration or animation by semantic identity and does not know which edition supplies
+it. The existing catalogue (`tools/art_catalogue.py`) and `docs/windows-interface.md`
+are extended; no second inventory is made.
+
 ## Owner decisions
 
 D1 (language), D6 (presentation), D7 (logical view), D8 (desktop first, chatter default), D9 (one sound-independent timeline), D10 (audio boundary) and D11 to D22 (engine-first direction, engine contract, causal verification, layer closure and source-driven method, 2026-12-13) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
