@@ -476,6 +476,39 @@ the same visible quality; Clay ships almost nothing and has no licence obligatio
 
 This closes D16's open question. No further technology evaluation.
 
+## D27. The interface is designed as a game, from gameplay situations (owner, 2026-12-14)
+
+The owner rejected the technology trial's screen (inspector, transition log, statistics
+dashboard) as any basis for the product: "It looks like an internal simulation debugging
+and monitoring tool, not a polished modern game." That screen tested toolkits only; its
+layout, components and information hierarchy are not carried forward. The technical
+choice of D26 does not constrain the artistic direction.
+
+* The world is the main attraction. The interface feels like part of a game and gives
+  SimAnt its own coherent visual identity, in which the original artwork and the modern
+  elements belong together.
+* Information is presented by its importance to the player, not by its availability in
+  the engine API. Common actions are immediately understandable. Detailed statistics and
+  inspectors are contextual or on demand.
+* Identities, simulation steps, raw coordinates and transition logs belong to optional
+  developer tools only.
+* Typography, iconography, colour, spacing, animation and composition are used
+  deliberately. No generic dashboard look.
+* The design is reconsidered from the ground up, informed by how established games
+  organise information, contextual actions, world interaction, hierarchy, overlays,
+  progression, feedback and attention (Empires of the Undergrowth, Oxygen Not Included,
+  Against the Storm, Factorio and comparable colony and simulation games), without
+  reproducing them.
+* Several genuinely different directions are developed as interactive prototypes on the
+  live simulation and renderer, each shown in the same gameplay situations: starting and
+  developing a colony, controlling the yellow ant, exploring the surface, managing the
+  nest, observing and influencing colony behaviour, fighting the red colony, expanding
+  across the property, responding to threats and events. They are judged on player
+  experience, visual coherence, usability and SimAnt's identity.
+* No prolonged theoretical exercise. The earlier mock-up rounds
+  ([design/selection.md](design/selection.md)), which the owner found considerably
+  better than the trial screen, are input to this work, not its conclusion.
+
 ## Owner decisions
 
 D1 (language), D6 (presentation), D7 (logical view), D8 (desktop first, chatter default), D9 (one sound-independent timeline), D10 (audio boundary) and D11 to D22 (engine-first direction, engine contract, causal verification, layer closure and source-driven method, 2026-12-13) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,
