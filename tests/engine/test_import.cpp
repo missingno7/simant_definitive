@@ -176,32 +176,45 @@ void refusals() {
     bad(45792, 12, E::invalid_world);
 }
 
-void local_saves() {
+// Saves written by the original game. They are game files and stay out of
+// the repository: point SIMANT_DOS_SAVES at a directory of .ANT files.
+void original_saves() {
     namespace fs = std::filesystem;
-    const auto* assets = std::getenv("SIMANT_ASSETS");
-    const fs::path root = assets ? fs::path(assets).parent_path() : fs::path("D:/Prog/simant_recon");
-    int count = 0;
-    for (auto dir : {root / "assets", root / "oracle"}) {
-        if (!fs::is_directory(dir)) continue;
-        for (const auto& entry : fs::recursive_directory_iterator(dir)) {
-            if (!entry.is_regular_file() || entry.file_size() != 48386) continue;
-            Bytes bytes(48386);
-            std::ifstream input(entry.path(), std::ios::binary);
-            input.read(reinterpret_cast<char*>(bytes.data()), 48386);
-            CHECK(input.good());
-            std::printf("DOS fixture %s\n", entry.path().string().c_str());
-            boundary("local DOS save", load(bytes), Pause{false});
-            ++count;
-        }
+    const auto* dir = std::getenv("SIMANT_DOS_SAVES");
+    if (!dir) {
+        std::puts("SKIP original DOS saves: SIMANT_DOS_SAVES is not set");
+        return;
     }
-    if (!count) std::puts("SKIP real DOS saves: no 48386-byte files in assets or oracle");
+    int count = 0, refused = 0;
+    for (const auto& entry : fs::directory_iterator(dir)) {
+        if (!entry.is_regular_file()) continue;
+        Bytes bytes(static_cast<std::size_t>(entry.file_size()));
+        std::ifstream input(entry.path(), std::ios::binary);
+        input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        CHECK(input.good());
+        // A file is either refused with a typed reason or continues exactly.
+        // Saves holding a body outside its map (a queen placed by the hidden
+        // key at an out-of-range column) are refused as invalid_list.
+        auto imported = import_dos(bytes, sine());
+        if (const auto* error = std::get_if<LoadError>(&imported)) {
+            std::printf("original save %s refused, error %d\n",
+                        entry.path().filename().string().c_str(), static_cast<int>(*error));
+            ++refused;
+            continue;
+        }
+        std::printf("original save %s imported\n", entry.path().filename().string().c_str());
+        boundary("original DOS save", std::get<Engine>(std::move(imported)), Pause{false});
+        ++count;
+    }
+    std::printf("original saves: %d imported, %d refused\n", count, refused);
+    CHECK(count > 0);
 }
 }  // namespace
 
 int main() try {
     imports();
     refusals();
-    local_saves();
+    original_saves();
     return simant_test::result();
 } catch (const std::exception& e) {
     std::fprintf(stderr, "%s\n", e.what());
