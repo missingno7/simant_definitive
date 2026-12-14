@@ -89,7 +89,7 @@ def sprite(label, picture, x, y, *, above=False):
 
 
 # Offscreen layout from Game::resize / child, centred 512 x (226 + 29).
-origins = {1280: (128, 204, 2), 1920: (192, 257, 3), 3840: (384, 512, 6)}
+origins = {1280: (128, 163, 2), 1920: (192, 257, 3), 3840: (384, 512, 6)}
 for display in [(1280, 720, 100), (1920, 1080, 100), (3840, 2160, 200)]:
     replay(*display)
 

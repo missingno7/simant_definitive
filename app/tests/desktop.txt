@@ -1,38 +1,38 @@
 display 1280 720 100 en
 click quick
 desktop front 0
-desktop left 867
-press 531 710
-release 531 710
-desktop left 899
+desktop left 715
+press 836 710
+release 836 710
+desktop left 747
 key panLeft
-desktop left 867
-press 269 710
+desktop left 715
+press 420 710
 hover 0 710
-desktop left 867
+desktop left 715
 release 0 710
 desktop left 0
-press 450 710
-release 450 710
-desktop left 512
+press 700 710
+release 700 710
+desktop left 832
 key Ctrl+G
-press 269 710
+press 420 710
 hover 0 710
 desktop left 0
 release 0 710
 key Ctrl+G
-press 545 697
-release 545 697
+press 849 282
+release 849 282
 # Resize using the lower right grip, then restore the normal bounds.
-press 549 716
-release 513 682
-desktop width 518
+press 851 716
+release 815 682
+desktop width 820
 key Ctrl+Z
 key Ctrl+Z
-desktop width 518
-press 513 682
-release 549 716
-desktop width 554
+desktop width 820
+press 815 682
+release 851 716
+desktop width 856
 key Shift+F1
 click user0
 desktop topic 64839
@@ -75,7 +75,7 @@ click mark1
 desktop front 0
 desktop yard 1
 key Ctrl+8
-hover 380 147
+hover 510 83
 key Insert
 desktop paused 1
 wait 60
@@ -111,23 +111,23 @@ cancel
 key Ctrl+G
 key Ctrl+K
 ctrl 1
-press 52 150
-hover 64 200
-release 64 200
+press 346 84
+hover 352 110
+release 352 110
 desktop mapSlot 0
 desktop yardSlot 0
 shift 1
-press 52 150
-hover 67 229
-release 67 229
+press 346 84
+hover 353 125
+release 353 125
 desktop mapSlot 1
 desktop yardSlot 0
-press 52 150
+press 346 84
 release 2 2
 desktop mapSlot 1
 profile save
-press 52 150
-release 64 280
+press 346 84
+release 352 150
 desktop mapSlot 2
 ctrl 0
 shift 0
@@ -143,14 +143,14 @@ desktop x 8
 desktop mapSlot 1
 desktop yardSlot 0
 # PointInRect includes the left edge. Warning controls are inside the graph.
-press 1136 48
-release 1136 48
-press 1136 107
-release 1136 107
+press 888 34
+release 888 34
+press 888 63
+release 888 63
 desktop player 0
 desktop black 0
-press 1172 158
-release 1172 158
+press 906 88
+release 906 88
 desktop population 1
 cancel
 key Ctrl+5
@@ -168,24 +168,24 @@ click patch
 desktop plane 1
 click yard
 desktop yard 2
-press 1200 48
-release 1200 48
-press 1200 107
-release 1200 107
+press 920 34
+release 920 34
+press 920 63
+release 920 63
 desktop player 50
 desktop black 50
 # Quick refuses Mate. Press its disabled picture for the refusal prompt.
-press 424 62
-release 424 62
+press 532 40
+release 532 40
 desktop message 1
 wait 14905
 desktop message 0
 click patch
 hover 100 130
 right
-desktop pointerX 116
+desktop pointerX 108
 down
-desktop pointerY 146
+desktop pointerY 138
 type X
 desktop paused 1
 type X
@@ -210,5 +210,5 @@ desktop mapSlot 1
 click menu1
 click item26
 desktop x 0
-desktop width 554
+desktop width 856
 desktop front 0

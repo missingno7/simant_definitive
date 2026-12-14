@@ -15,12 +15,12 @@ int Game::width(const String &s, int size, bool bold) {
   return ui.fonts.measure(s, px(size), bold).x;
 }
 void Game::text(Rect b, const String &s, int size, Ink color, int align,
-                bool bold) {
+                bool bold, int artScale) {
   if (s.empty() || b.w <= 0 || b.h <= 0)
     return;
-  int h = px(size);
+  int h = artScale ? size * artScale : px(size);
   auto m = ui.fonts.measure(s, h, bold);
-  while ((m.x > b.w || m.y > b.h + px(3)) && h > px(8))
+  while ((m.x > b.w || m.y > b.h + (artScale ? 2 * artScale : px(3))) && h > (artScale ? 5 : px(8)))
     m = ui.fonts.measure(s, --h, bold);
   int x = b.x + (align < 0 ? 0 : align > 0 ? b.w - m.x : (b.w - m.x) / 2);
   ui.fonts.draw(s, h, bold, {x, b.y + (b.h - m.y) / 2},
@@ -108,9 +108,9 @@ Rect Game::piece(Rect b, std::string_view name) const {
 
 void Game::hotPicture(Rect b, std::string_view name, String id,
                       String titleText, std::function<void()> fn, bool on,
-                      String tip, bool disabled) {
+                      String tip, bool disabled, int scale) {
   auto &im = image(name);
-  int k = name.starts_with("plate.") || name.starts_with("button.allocation") ? panelScale : u;
+  int k = scale ? scale : u;
   Rect dest = sub(b, im.dx, im.dy, im.width, im.height, k);
   control(dest, id, titleText, fn, on, tip, disabled);
   auto &w = ui.widgets().back();

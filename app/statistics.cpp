@@ -19,7 +19,8 @@ void Game::history(Rect b) {
   constexpr const char *series[] = {
       "blackPopulation", "redPopulation", "blackFood", "redFood", "blackHealth",
       "redHealth", "surfaceFood", "eaten", "expired", "killed"};
-  pic("panel.history", b, u);
+  int k = panelScale(4);
+  pic(panel(4), b, k);
   for (int j = 0; j < 10; ++j) {
     auto selected = std::ranges::find(graphs, field(j), &Graph::series);
     hotPicture(b, String("button.history.") + series[j], "series" + to_string(j),
@@ -36,11 +37,11 @@ void Game::history(Rect b) {
       while (std::ranges::find(graphs, c, &Graph::colour) != graphs.end())
         ++c;
       graphs.push_front({n, c});
-    }, selected != graphs.end());
+    }, selected != graphs.end(), {}, false, k);
   }
   hotPicture(b, "button.history.help", "histHelp", tr("help"),
-             [this] { helpContext(0x1500); });
-  auto g = sub(b, 4, 4, 311, 129, u); // W21.14
+             [this] { helpContext(0x1500); }, false, {}, false, k);
+  auto g = sub(b, 4, 4, 311, 129, k); // W21.14
   control(g, "plot", tr("hist"), [] {});
   bool numbers = ui.down == "plot";
   check(SDL_SetRenderClipRect(r, &g));
@@ -52,8 +53,8 @@ void Game::history(Rect b) {
     int x, y;
   };
   std::vector<EndLabel> labels;
-  int size = u > dpi ? 14 : 9;
-  int line = ui.fonts.measure("Ag", px(size), false).y;
+  int size = k == 1 ? 9 : 7;
+  int line = ui.fonts.measure("Ag", size * k, false).y;
   int offset = 0;
   for (auto [n, c] : graphs) {
     auto value = fields[n];
@@ -61,7 +62,7 @@ void Game::history(Rect b) {
     for (auto &point : stats.history)
       high = std::max({high, point.*value, point.*fields[alternate[n]]});
     int mul = 1, div = 1;
-    int h = g.h / u - 16;
+    int h = g.h / k - 16;
     if (high > 0) {
       while (high * mul < h)
         ++mul;
@@ -79,17 +80,17 @@ void Game::history(Rect b) {
     check(SDL_SetRenderDrawColor(r, Uint8(colour >> 16), Uint8(colour >> 8),
                                  Uint8(colour), 255));
     for (int j = 1; j < 64; ++j) {
-      int xx = j * (g.w / u - 64) / 64 + offset, yy = ordinate(j);
-      for (int dy = 0; dy < u; ++dy)
-        for (int dx = 0; dx < u; ++dx)
-          check(SDL_RenderLine(r, float(g.x + x * u + dx), float(g.y + y * u + dy),
-                               float(g.x + xx * u + dx), float(g.y + yy * u + dy)));
+      int xx = j * (g.w / k - 64) / 64 + offset, yy = ordinate(j);
+      for (int dy = 0; dy < k; ++dy)
+        for (int dx = 0; dx < k; ++dx)
+          check(SDL_RenderLine(r, float(g.x + x * k + dx), float(g.y + y * k + dy),
+                               float(g.x + xx * k + dx), float(g.y + yy * k + dy)));
       x = xx;
       y = yy;
     }
     auto name = numbers ? to_string(stats.retained_history.back().*value)
                         : assets.lineAt(1050, n);
-    labels.push_back({name, colour, g.x + x * u, g.y + y * u});
+    labels.push_back({name, colour, g.x + x * k, g.y + y * k});
     ++offset;
   }
 
@@ -99,18 +100,18 @@ void Game::history(Rect b) {
                    [](auto &a, auto &other) { return a.y < other.y; });
   // Four ties still need four complete boxes at minimum scale. Fit
   // the label gutter independently of the desktop font setting.
-  line = std::min(line, g.h / 4 - 4 * u);
-  int pitch = line + 4 * u;
-  int top = g.y + 2 * u, bottom = top + g.h - pitch * int(labels.size());
+  line = std::min(line, g.h / 4 - 4 * k);
+  int pitch = line + 4 * k;
+  int top = g.y + 2 * k, bottom = top + g.h - pitch * int(labels.size());
   for (auto &label : labels) {
     int y = std::clamp(label.y - line / 2, top, bottom);
-    Rect box{g.x + 256 * u, y, g.w - 258 * u, line};
+    Rect box{g.x + 256 * k, y, g.w - 258 * k, line};
     auto ink = label.colour;
     check(SDL_SetRenderDrawColor(r, Uint8(ink >> 16), Uint8(ink >> 8), Uint8(ink), 255));
-    check(SDL_RenderLine(r, float(label.x), float(label.y), float(box.x - u),
+    check(SDL_RenderLine(r, float(label.x), float(label.y), float(box.x - k),
                          float(middle(box).y)));
-    text(box, label.name, size, ink);
-    fillBox(inset(box, -u), ink, u);
+    text(box, label.name, size, ink, 0, false, k);
+    fillBox(inset(box, -k), ink, k);
     top = y + pitch;
     bottom += pitch;
   }

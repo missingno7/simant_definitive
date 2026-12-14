@@ -11,17 +11,33 @@ void Game::resize(int w, int h, float density, int scale) {
   H = ui.height = h;
   displayScale = std::clamp(scale ? scale / 100 : int(std::round(density)), 1,
                             std::max(1, std::min(w / 640, h / 480)));
-  dpi = displayScale;
-  ui.scale = dpi * 100;
-  int margin = ui.fonts.measure("Ag", px(14), false).y + px(10);
-  u = std::clamp(manualScale ? manualScale : 2 * dpi, 1,
-                 std::max(1, std::min(w / 636, (h - 3 * margin) / 251)));
-  // Two native art pixels per logical picture pixel at normal desktop DPI.
-  // Keep the text readable even when the smallest art size is requested.
-  if (manualScale) {
-    ui.scale = std::max(85, u * 50);
-    dpi = std::max(1, (ui.scale + 50) / 100);
+  // Budget the caption rows at the candidate scale, not the current one.
+  // Leave room for a complete 4 x 4 Map raster and the larger of the panels.
+  maxScale = std::clamp(W / 636, 1, 7);
+  for (; maxScale > 1; --maxScale) {
+    ui.scale = maxScale * 50;
+    int row = ui.fonts.measure("Ag", px(14), false).y;
+    if (H >= (73 + panel(2).height) * maxScale + 256 + 3 * row +
+             px(7) + 2 * (px(6) + (maxScale + 1) / 2))
+      break;
   }
+  int oldScale = u;
+  u = std::min(manualScale ? manualScale : 2 * displayScale, maxScale);
+  // Recreate picture textures when crossing scale steps. On the SDL
+  // software renderer reusing a 1x Info layer can lose the scaled blit.
+  if (oldScale != u)
+    pictures.clear();
+  if ((initial || oldScale != u) && SDL_GetRenderWindow(r)) {
+    arrowCursor.reset(makeCursor(image("cursor.arrow")));
+    check(SDL_SetCursor(arrowCursor.get()));
+    busyCursor.reset(makeCursor(image("cursor.wait")));
+    pointers.clear();
+    questionCursor.reset();
+    if (helpArmed)
+      armHelp(true);
+  }
+  ui.scale = std::max(85, u * 50);
+  dpi = (u + 1) / 2;
   int line = ui.fonts.measure("Ag", px(14), false).y;
   cap = line + px(6);
   menuH = line + px(7);
@@ -33,62 +49,47 @@ void Game::resize(int w, int h, float density, int scale) {
     tile();
 }
 
-// The square nests and the wide surface have different usable footprints.
-// Keep the full 4x4 scent dither per cell where possible. Reserve the rest
-// of the desktop for Edit, including any fractional map scale step.
+const resources::ArtFrame &Game::panel(int i) const {
+  return image(i == 2 ? "panel.behavior" : i == 3 ? "panel.caste" : "panel.history");
+}
+
+int Game::panelScale(int i) const {
+  return (children[i].rect.w - 2 * dpi) / panel(i).width;
+}
+
 void Game::tile() {
   tiledYard = yard;
   tiledNest = !yard && world.plane != Plane::surface;
   const int height = H - bar, frame = cap + dpi;
-  const int panelW = image("panel.behavior").width, panelH = image("panel.behavior").height;
-  const int cols = tiledNest ? 64 : 128;
-  const bool beside = tiledNest && W >= height + panelW + W / 3;
-  const bool tall = height >= W;
-  const int rows = beside || tall ? 2 : 1;
-  const int available = beside ? height : height - frame - 256;
-  const int limit = tall ? W / 2 : W / 4;
-  panelScale = std::max(1, std::min((available / rows - frame) / panelH,
-                                   (limit - 2 * dpi) / panelW));
-  int pw = panelW * panelScale + 2 * dpi;
-  int ph = panelH * panelScale + frame;
-  int mapH = height - frame - (beside ? 0 : rows * ph);
-  int mapW = (beside ? W - pw : W * 5 / 9) - 2 * dpi;
-  int rasterH = yard ? 226 + image("property.legend").height : 256;
-  int k = std::min(mapH / rasterH, mapW / (cols * 4));
-  // With the panels beside Map, the two views share the same height
-  // budget. Step down until Edit has the larger area.
-  while (beside && k > 1) {
-    int width = cols * 4 * k + 2 * dpi;
-    if ((W - pw - width) * height > width * (rasterH * k + frame))
-      break;
+  const int pw = panel(2).width * u + 2 * dpi, ph = panel(2).height * u + frame;
+  const int rasterW = tiledNest ? 256 : 512;
+  const int rasterH = yard ? 226 + image("property.legend").height : 256;
+  // Pack against the right edge. Stack the panels if that saves a column
+  // without reducing the Map. Keep Edit larger than any individual child.
+  int k = std::max(1, std::min((height - ph - frame) / rasterH,
+                              (W * 5 / 9 - 2 * dpi) / rasterW));
+  if (yard)
+    k = std::min(k, u);
+  while (k > 1 && (W - rasterW * k - 2 * dpi) * height <=
+                       (rasterW * k + 2 * dpi) * (rasterH * k + frame))
     --k;
-  }
-  int mw = cols * 4 * std::max(1, k) + 2 * dpi;
-  int mh = rasterH * std::max(1, k) + frame;
-  if (k <= 0 && !yard) {
-    // Below the supported desktop range use whole cells.
-    int dotSize = std::max(1, std::min(mapH / 64, mapW / cols));
-    mw = cols * dotSize + 2 * dpi;
+  int mw = rasterW * k + 2 * dpi, mh = rasterH * k + frame;
+  if (!yard && height < ph + mh) {
+    // At very small host heights even 1x cannot fit a full dither.
+    int dotSize = std::max(1, (height - ph - frame) / 64);
+    mw = rasterW / 4 * dotSize + 2 * dpi;
     mh = 64 * dotSize + frame;
   }
-  int side = beside ? mw + pw : std::max(mw, tall ? pw : 2 * pw);
+  bool stackPanels = height >= mh + 2 * ph && mw < 2 * pw;
+  int side = std::max(mw, stackPanels ? pw : 2 * pw);
   int left = W - side;
   tiles[0] = {0, bar, left, height};
-  if (beside) {
-    tiles[1] = {left, bar + (height - mh) / 2, mw, mh};
-    tiles[2] = {W - pw, bar, pw, height / 2};
-    tiles[3] = {W - pw, bar + height / 2, pw, height - height / 2};
-  } else {
-    tiles[1] = {left + (side - mw) / 2, bar, mw, mh};
-    int split = tall ? (height - mh) / 2 : side / 2;
-    if (tall) {
-      tiles[2] = {left, bar + mh, side, split};
-      tiles[3] = {left, bar + mh + split, side, height - mh - split};
-    } else {
-      tiles[2] = {left, bar + mh, split, height - mh};
-      tiles[3] = {left + split, bar + mh, side - split, height - mh};
-    }
-  }
+  int rows = stackPanels ? 2 : 1;
+  bool mapFirst = mw == side;
+  int panelsY = bar + (mapFirst ? mh : 0);
+  tiles[1] = {W - mw, bar + (mapFirst ? 0 : rows * ph), mw, mh};
+  tiles[2] = {W - (stackPanels ? pw : 2 * pw), panelsY, pw, ph};
+  tiles[3] = {W - pw, panelsY + (rows - 1) * ph, pw, ph};
   auto &im = image("panel.history");
   int hw = im.width * u + 2 * dpi;
   int iw = 320 * u + px(20) + 2 * dpi;
@@ -109,10 +110,22 @@ void Game::tile() {
 }
 
 void Game::sizeChild(int i, Rect &b, int w, int h) const {
+  if (i >= 2 && i <= 4) {
+    auto &im = panel(i);
+    int limit = std::min((W - 2 * dpi) / im.width, (H - bar - cap - dpi) / im.height);
+    int k = std::clamp((w - 2 * dpi + im.width / 2) / im.width, 1, std::max(1, limit));
+    b.w = k * im.width + 2 * dpi;
+    b.h = k * im.height + cap + dpi;
+    b.x = std::min(b.x, W - b.w);
+    b.y = std::min(b.y, H - b.h);
+    return;
+  }
   int minW = px(160), minH = px(100);
   if (i == 1 && yard) {
     minW = 512 + 2 * dpi;
     minH = 226 + image("property.legend").height + cap + dpi;
+  } else if (i == 1) {
+    minW = std::min(minW, 256 + 2 * dpi);
   } else if (i == 5) {
     minW = std::max(minW, 320 + 2 * dpi);
     minH = std::max(minH, 201 + cap + dpi);
@@ -128,7 +141,12 @@ void Game::fitChild(int i) {
     auto scale = [&](int v) { return (v * u + c.scale / 2) / c.scale; };
     b.x = scale(c.normal.x);
     b.y = bar + scale(c.normal.y);
-    if (i < 2 || i == 5) {
+    if (i >= 2 && i <= 4) {
+      // Scale art steps independently of caption and border rounding.
+      auto &im = panel(i);
+      int steps = c.normal.w / im.width;
+      b.w = scale(steps) * im.width + 2 * dpi;
+    } else {
       b.w = scale(c.normal.w);
       b.h = scale(c.normal.h);
     }
@@ -214,7 +232,7 @@ int Game::frontChild() const {
 }
 int Game::over(Point p) const {
   for (auto i = stack.rbegin(); i != stack.rend(); i++)
-    if (children[*i].open && contains(children[*i].rect, p))
+    if (children[*i].open && (contains(children[*i].rect, p) || (*i == 0 && world.visible(p))))
       return *i;
   return -1;
 }
@@ -241,8 +259,18 @@ void Game::play() {
     snapshot = game.plane(world.plane);
   header();
   auto b = children[0].rect;
-  world.resize(
-      {b.x + dpi, b.y + cap, b.w - 2 * dpi - px(15), b.h - cap - dpi - px(15)});
+  Rect viewport{b.x + dpi, b.y + cap, b.w - 2 * dpi - px(15), b.h - cap - dpi - px(15)};
+  world.extra[0] = world.extra[1] = {};
+  if (SDL_RectsEqual(&b, &tiles[0]) && SDL_RectsEqual(&children[1].rect, &tiles[1]) &&
+      SDL_RectsEqual(&children[2].rect, &tiles[2]) && SDL_RectsEqual(&children[3].rect, &tiles[3])) {
+    auto m = tiles[1], p = tiles[2];
+    int x = viewport.x + viewport.w;
+    int y = std::max(m.y, p.y);
+    int end = std::max(m.y + m.h, tiles[3].y + tiles[3].h);
+    world.extra[0] = {x, y, std::max(m.x, p.x) - x, end - y};
+    world.extra[1] = {x, end, W - x, H - end};
+  }
+  world.resize(viewport);
   for (int i : stack)
     if (children[i].open)
       child(i);
@@ -271,18 +299,24 @@ void Game::child(int i) {
                     tr("controlCaste"),
                     tr("hist"),
                     cardTitle()};
-  Rect sys{b.x + dpi, b.y + dpi, cap - dpi, cap - dpi};
+  // A 1x panel or nest can be narrower than three high-DPI buttons.
+  int buttonW = std::min(cap, b.w / 6);
+  Rect sys{b.x + dpi, b.y + dpi, buttonW - dpi, cap - dpi};
   control(sys, "system" + to_string(i), tr("windowMenu"), [this, i] { systemChild = i; });
   if (ui.widgets().back().hovered)
     fillBox(sys, 0xd4e7fc);
   fillBox({middle(sys).x - px(5), middle(sys).y - dpi, px(10), dpi * 2}, pen);
-  int buttonsWidth = (i < 2 || i == 5 ? 3 : 2) * cap;
-  text({b.x + cap, b.y, b.w - buttonsWidth - px(2), cap}, names[i], 14,
-       active ? pen : 0x555555, -1);
+  int buttonsWidth = (i < 2 || i == 5 ? 3 : 2) * buttonW;
+  Rect title{b.x + buttonW, b.y, b.w - buttonsWidth - px(2), cap};
+  if (title.w > 0) {
+    check(SDL_SetRenderClipRect(r, &title));
+    text(title, names[i], 14, active ? pen : 0x555555, -1);
+    check(SDL_SetRenderClipRect(r, nullptr));
+  }
   auto id = to_string(i);
   auto caption = [&](int n, String action, String glyph,
                      std::function<void()> fn) {
-    Rect a{b.x + b.w - dpi - (n + 1) * cap, b.y + dpi, cap, cap - dpi};
+    Rect a{b.x + b.w - dpi - (n + 1) * buttonW, b.y + dpi, buttonW, cap - dpi};
     control(a, action + id, tr(action), fn);
     auto &w = ui.widgets().back();
     if (w.pressed || (flashTime && flash == w.id))
@@ -319,12 +353,9 @@ void Game::child(int i) {
       property();
     else
       overview();
-  } else if (i <= 3) {
-    auto &im = image(i == 2 ? "panel.behavior" : "panel.caste");
-    int w = im.width * panelScale, h = im.height * panelScale;
-    triangle({client.x + (client.w - w) / 2, client.y + (client.h - h) / 2, w, h},
-             i - 2);
-  } else if (i == 4)
+  } else if (i <= 3)
+    triangle(client, i - 2);
+  else if (i == 4)
     history(client);
   else
     book(inset(client, px(10)));
@@ -342,7 +373,24 @@ bool Game::moveChild(Input in) {
       auto &b = children[i].rect;
       int dx = p.x - origin.x, dy = p.y - origin.y;
       if (moving >= 10) {
-        sizeChild(i, b, beginRect.w + dx, beginRect.h + dy);
+        b = beginRect;
+        if (i >= 2 && i <= 4) {
+          auto &im = panel(i);
+          // The more strongly dragged axis selects the nearest art step.
+          double sx = (resizeEdges & 1 ? -dx : dx) / double(im.width);
+          double sy = (resizeEdges & 4 ? -dy : dy) / double(im.height);
+          if (!(resizeEdges & 3))
+            sx = 0;
+          if (!(resizeEdges & 12))
+            sy = 0;
+          int steps = int(std::round(std::abs(sx) >= std::abs(sy) ? sx : sy));
+          sizeChild(i, b, b.w + steps * im.width, b.h + steps * im.height);
+          if (resizeEdges & 1)
+            b.x = std::max(0, beginRect.x + beginRect.w - b.w);
+          if (resizeEdges & 4)
+            b.y = std::max(bar, beginRect.y + beginRect.h - b.h);
+        } else
+          sizeChild(i, b, b.w + dx, b.h + dy);
       } else {
         b.x = std::clamp(beginRect.x + dx, 0, std::max(0, W - b.w));
         b.y = std::clamp(beginRect.y + dy, bar, std::max(bar, H - b.h));
@@ -365,17 +413,36 @@ bool Game::pressChild(Input in, int front) {
     auto b = children[front].rect;
     raise(front);
     beginRect = b;
+    int buttonW = std::min(cap, b.w / 6);
     bool sizable = front < 2 || front == 5;
+    if (!sizable) {
+      int grip = px(16);
+      int x = p.x - b.x, y = p.y - b.y;
+      int edge = px(4);
+      resizeEdges = 0;
+      if (!ui.hit(p)) {
+        resizeEdges = (x < edge ? 1 : x >= b.w - edge ? 2 : 0) |
+                      (y < edge ? 4 : y >= b.h - edge ? 8 : 0);
+        if (y >= b.h - grip && (x < grip || x >= b.w - grip))
+          resizeEdges = (x < grip ? 1 : 2) | 8;
+      }
+      if (resizeEdges) {
+        moving = 10 + front;
+        return true;
+      }
+    }
     if (children[front].saved.w && p.y < b.y + cap && in.delta == 2 &&
-        p.x >= b.x + cap && p.x < b.x + b.w - 2 * cap) {
+        p.x >= b.x + buttonW && p.x < b.x + b.w - 2 * buttonW) {
       activate("max" + to_string(front));
       return true;
     }
+    if (front == 0 && !contains(b, p))
+      return false;
     if (!children[front].saved.w && sizable && p.x > b.x + b.w - px(16) && p.y > b.y + b.h - px(16)) {
       moving = 10 + front;
       return true;
     }
-    if (!children[front].saved.w && p.y < b.y + cap && p.x >= b.x + cap && p.x < b.x + b.w - (sizable ? 2 : 1) * cap) {
+    if (!children[front].saved.w && p.y < b.y + cap && p.x >= b.x + buttonW && p.x < b.x + b.w - (sizable ? 2 : 1) * buttonW) {
       if (sizable && in.delta == 2)
         activate("max" + to_string(front));
       else
@@ -406,6 +473,9 @@ void Game::editScroll(int axis, int cells) {
 void Game::scrollBar(int axis, bool input, bool release) {
   auto a = world.area;
   int d = px(15), span = axis ? a.h : a.w;
+  int viewport = span;
+  if (axis && world.extra[0].w)
+    span = world.extra[0].y - a.y;
   auto &b = scrolls[axis];
   b = axis ? Rect{a.x + a.w, a.y, d, span} : Rect{a.x, a.y + a.h, span, d};
   auto strip = [&](int pos, int n) {
@@ -413,10 +483,10 @@ void Game::scrollBar(int axis, bool input, bool release) {
   };
   int cells = axis || world.plane != Plane::surface ? 64 : 128;
   double unit = 16 * world.scale;
-  int pageCells = std::max(1, int(span / unit));
+  int pageCells = std::max(1, int(viewport / unit));
   int track = std::max(0, span - 2 * d);
   int size = std::clamp(track * pageCells / cells, std::min(track, px(10)), track);
-  double range = std::max(0., cells * unit - span);
+  double range = std::max(0., cells * unit - viewport);
   double value = axis ? world.top : world.left;
   int start = d + (range ? int(std::round(value / range * (track - size))) : 0);
   int pos = axis ? pointer.y - b.y : pointer.x - b.x;
@@ -506,7 +576,7 @@ void Game::childMenu() {
   ui.modal();
   box(list, white);
   String sysItems[] = {"restore", "moveWindow", "sizeWindow", "max", "close", "nextWindow"};
-  bool enabledItems[] = {bool(c.saved.w), !c.saved.w, sizable && !c.saved.w,
+  bool enabledItems[] = {bool(c.saved.w), !c.saved.w, !c.saved.w,
                          sizable && !c.saved.w, true, true};
   for (int j = 0; j < 6; j++) {
     auto titleText = tr(sysItems[j]);

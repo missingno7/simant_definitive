@@ -75,6 +75,45 @@ void exercise(Game &app) {
     click("helpClose");
   }
 
+  // Both panels retain their own scale. Grow from the left edge, then
+  // drag beyond the limit and shrink back. Every hit uses art coordinates.
+  for (int id : {2, 3}) {
+    app.raise(id);
+    String name = id == 2 ? "behavior" : "caste";
+    auto &ratios = id == 2 ? app.state.settings.behavior : app.state.settings.caste;
+    auto resize = [&](int steps, int expected) {
+      auto b = app.children[id].rect;
+      Point from{b.x, middle(b).y}, to{b.x - steps * 210, middle(b).y};
+      app.input({A::press, from, 0, {}});
+      app.input({A::release, to, 0, {}});
+      app.frame();
+      auto after = app.children[id].rect;
+      require(after.w == 210 * expected + 2 * app.dpi &&
+              after.h == 170 * expected + app.cap + app.dpi, "Snapped panel bounds");
+    };
+    for (int k : {1, 2, 3}) {
+      if (k > 1)
+        resize(1, k);
+      click(name + "automatic");
+      require(ratios.automatic, "Scaled Auto");
+      click(name + "manual");
+      click(name + "1");
+      require(!ratios.automatic && ratios.preset == 0, "Scaled Manual or Set");
+      bool previous = app.counts[id - 2];
+      click(name + "count2");
+      require(app.counts[id - 2] != previous, "Scaled plate");
+      auto well = app.wells[id - 2];
+      require(well.w == (id == 2 ? 111 : 109) * k && well.h == 96 * k, "Scaled well");
+      app.input({A::press, middle(well), 0, {}});
+      app.input({A::release, {well.x + 50 * k - 1, well.y + 48 * k - 1}, 0, {}});
+      require(ratios.shares[0] == 32767 && ratios.shares[2] == (id == 2 ? 13107 : 13702),
+              "Scaled allocation");
+    }
+    resize(5, 3);
+    resize(-6, 1);
+    app.command(0x1a);
+    app.frame();
+  }
   key("Ctrl+H");
   for (int n = 0; n < 10; ++n) {
     click("series" + to_string(n));

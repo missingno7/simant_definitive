@@ -155,7 +155,7 @@ bool Game::apply(Command c) {
 // The desktop loop restores the appropriate pointer before the next frame.
 void Game::busy() {
   if (busyCursor)
-    check(SDL_SetCursor(busyCursor));
+    check(SDL_SetCursor(busyCursor.get()));
 }
 void Game::start(GameType type) {
   busy();
@@ -184,8 +184,14 @@ void Game::start(GameType type) {
   dialogs.clear();
   speed = 1;
   cursor.reset();
-  world.zoom = std::clamp(children[0].rect.w / 300, 2, 10);
+  // Account for the wider terrain below the tiled windows when choosing
+  // the initial close-up (about 30 cells across the whole desktop).
+  int initialZoom = children[0].rect.w / 300;
+  if (!children[0].scale)
+    initialZoom = std::max(initialZoom, W / (30 * 16));
+  world.zoom = std::clamp(initialZoom, 2, 10);
   world.scale = world.goal = world.zoom;
+  world.extra[0] = world.extra[1] = {};
   world.resize(children[0].rect);
   resetEdit();
   mapScale = mapGoal = 1;
@@ -248,9 +254,9 @@ void Game::animate(int ms) {
     if (moving >= 20 && scrollPart && now >= repeatAt)
       scrollBar(moving - 20, true);
     if (edgePan && over(pointer) == 0 && !pressed && moving < 0 && drop < 0 &&
-        contains(world.area, pointer) && !ui.keyboard) {
+        world.visible(pointer) && !ui.keyboard) {
       int d = px(7);
-      int dx = int(pointer.x >= world.area.x + world.area.w - d) -
+      int dx = int(!world.visible({pointer.x + d, pointer.y})) -
                int(pointer.x < world.area.x + d);
       int dy = int(pointer.y >= world.area.y + world.area.h - d) -
                int(pointer.y < world.area.y + d);

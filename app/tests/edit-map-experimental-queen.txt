@@ -1,10 +1,10 @@
 display 1280 720 100 en
 # Slide to Dig Hole, descend, then start the first brood.
 click full
-press 375 451
+press 376 412
 wait 330
-hover 414 471
-release 414 471
+hover 396 422
+release 396 422
 step 2
 aim 34 5
 key G

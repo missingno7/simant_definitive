@@ -34,7 +34,7 @@ bool Game::enabled(int id) const {
   if (id == 0x41)
     return game.can(Pause{!state.paused}) == Admission::allowed;
   if (id >= 0x38 && id <= 0x3e)
-    return id - 0x37 <= std::min(W / 636, (H - 3 * cap) / 251);
+    return id - 0x37 <= maxScale;
   return true;
 }
 void Game::command(int id) {
@@ -161,7 +161,7 @@ void Game::systemMenu() {
   }
   if (drop == 3) {
     rows.push_back("---");
-    for (int n = 1; n <= std::min(7, W / 636); ++n)
+    for (int n = 1; n <= maxScale; ++n)
       rows.push_back(tr("scale") + " " + to_string(n) + "x");
   }
   int w = 0, h = px(6), row = cap;

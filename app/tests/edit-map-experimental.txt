@@ -2,11 +2,11 @@ display 1280 720 100 en
 # Hold the worker menu, slide to Recruit 10, then hold Shift on release.
 click quick
 expect 0 blackNest 35 10 empty 0
-press 269 451
+press 421 412
 wait 330
-hover 308 505
+hover 441 439
 shift 1
-release 308 505
+release 441 439
 shift 0
 expect 0 blackNest 35 10 empty 1
 key 4
@@ -14,15 +14,15 @@ key Ctrl+2
 expect 0 blackNest 35 10 empty 1
 # Drag the mini-map while paused, then move the Map lens and zoom.
 key Ctrl+8
-press 441 95
-hover 441 220
-release 441 220
+press 540 57
+hover 540 120
+release 540 120
 click mini
 advance 1000
 expect 0 blackNest 35 10 empty 1
-press 410 214
-hover 450 250
-release 450 250
+press 525 117
+hover 545 135
+release 545 135
 cancel
 key Ctrl+G
 press 850 310
@@ -46,10 +46,10 @@ step 2
 expect 2 surface 65 30 empty 1
 key Tab+J
 key Home
-press 375 451
+press 376 412
 wait 330
-hover 416 471
-release 416 471
+hover 396 422
+release 396 422
 key P
 key X
 key P

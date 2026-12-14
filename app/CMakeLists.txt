@@ -69,7 +69,7 @@ if(BUILD_TESTING)
     add_test(NAME frontend_panels COMMAND test_panels)
     set(frontend_tests frontend_layout frontend_timeline frontend_play frontend_panels
         frontend_desktop frontend_flow frontend_sound)
-    foreach(script edit-map-experimental edit-map-experimental-queen
+    foreach(script panels-size edit-map-experimental edit-map-experimental-queen
                    edit-map-experimental-tools edit-map-experimental-walk)
         add_test(NAME frontend_${script} COMMAND simant --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/${script}.txt")
         list(APPEND frontend_tests frontend_${script})

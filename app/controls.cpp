@@ -22,12 +22,13 @@ Ink Game::panelInk(int index) const {
 void Game::triangle(Rect b, int id) {
   constexpr const char *plates[][3] = {{"forage", "dig", "nurse"},
                                        {"breeders", "workers", "soldiers"}};
-  pic(id ? "panel.caste" : "panel.behavior", b, panelScale);
+  int k = panelScale(id + 2);
+  pic(panel(id + 2), b, k);
   auto group = AllocationKind(id);
   const auto &v = id ? state.settings.caste : state.settings.behavior;
   String key = id ? "caste" : "behavior";
   auto t = triangles[id];
-  auto tri = wells[id] = sub(b, t.x, t.y, t.w, t.h, panelScale);
+  auto tri = wells[id] = sub(b, t.x, t.y, t.w, t.h, k);
   control(tri, key, tr(key), [this, id] { change(id, middle(wells[id])); },
           false, tr("knob"));
   if (ui.widgets().back().focused)
@@ -35,7 +36,7 @@ void Game::triangle(Rect b, int id) {
   auto p = project(t, v);
   const auto &im = image("allocation.knob");
   pic(im, sub(tri, p.x - im.width / 2, p.y - im.height / 2,
-                im.width, im.height, panelScale), panelScale);
+                im.width, im.height, k), k);
 
   for (int j = 0; j < 5; j++) {
     String slotName = j < 2 ? (j ? "manual" : "automatic") : to_string(j - 1);
@@ -50,10 +51,10 @@ void Game::triangle(Rect b, int id) {
             apply(SetPreset{group, j - 2});
         },
         j < 2 ? v.automatic == (j == 0) : !v.automatic && v.preset == j - 2,
-        j < 2 ? tr("knob") : tr("preset"));
+        j < 2 ? tr("knob") : tr("preset"), false, k);
   }
   hotPicture(b, "button.allocation.help", key + "Help", tr("help"),
-             [this, id] { helpContext(id ? 0x1300 : 0x1200); });
+             [this, id] { helpContext(id ? 0x1300 : 0x1200); }, false, {}, false, k);
 
   // DrawControlLevels uses CastePopB[0] (brood), not the adult census.
   int total = id ? state.black.census_brood
@@ -65,41 +66,42 @@ void Game::triangle(Rect b, int id) {
   for (int j = 0; j < 3; j++) {
     int level = v.shares[size_t(j)];
     auto field = crop(18 + id, 2, 9 + j);
-    Rect a = sub(b, field.x, field.y, field.w, field.h, panelScale);
+    Rect a = sub(b, field.x, field.y, field.w, field.h, k);
     auto scaled = [level](int n) {
       return to_string((level * 1LL * n + 0x3fff) / 65535);
     };
-    text(a, counts[id] ? scaled(total) : scaled(100) + "%", panelScale > dpi ? 14 : 9,
-         panelInk(15));
+    text(a, counts[id] ? scaled(total) : scaled(100) + "%", k == 1 ? 9 : 7,
+         panelInk(15), 0, false, k);
     int h = level * barArea.h / 65535;
     if (h > 1) {
       auto r0 = sub(b, barArea.x + 2 * w * j,
-                    barArea.y + barArea.h - 1 - h, w, h + 1, panelScale);
+                    barArea.y + barArea.h - 1 - h, w, h + 1, k);
       fillBox(r0, panelInk(colours[id][j]));
-      fillBox(r0, panelInk(15), panelScale);
+      fillBox(r0, panelInk(15), k);
     }
     hotPicture(b, "plate." + key + "." + plates[id][j], key + "count" + to_string(j),
                tr("toggle"), [this, id] { counts[id] = !counts[id]; },
-               false, tr("toggle") + " " + scaled(total));
+               false, tr("toggle") + " " + scaled(total), false, k);
   }
 }
 
 void Game::change(int i, Point p) {
   auto b = wells[i];
   auto t = triangles[i];
+  int k = b.w / t.w;
   int mid = t.w / 2;
   auto left = [&](int y, int h) { return mid * (h - y) / h; };
   auto right = [&](int y, int h) { return mid + (t.w - mid) * y / h; };
   // IsPointInIsoTri tests the initial press. BoundPointToTri uses one
   // fewer row while captured, including on motion outside the window.
   if (!ui.keyboard) {
-    int x0 = (origin.x - b.x) / panelScale, y0 = (origin.y - b.y) / panelScale;
+    int x0 = (origin.x - b.x) / k, y0 = (origin.y - b.y) / k;
     if (!contains(b, origin) || x0 < left(y0, t.h) || x0 > right(y0, t.h))
       return;
   }
   int h = t.h - 1;
-  int y = std::clamp((p.y - b.y) / panelScale, 0, h);
-  int x = std::clamp((p.x - b.x) / panelScale, left(y, h), right(y, h));
+  int y = std::clamp((p.y - b.y) / k, 0, h);
+  int x = std::clamp((p.x - b.x) / k, left(y, h), right(y, h));
 
   // GetTriLatDist. With odd widths the first row below the apex has
   // at least three pixels, so the narrow-row branch is the apex.

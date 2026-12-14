@@ -4,10 +4,10 @@ click quick
 click surface
 click tools
 click experimentMode
-press 710 99
-hover 695 228
-hover 851 228
-release 851 228
+press 675 59
+hover 667 124
+hover 745 124
+release 745 124
 press 215 322
 hover 433 345
 hover 441 535
@@ -64,9 +64,9 @@ click addFood
 click scatter
 key Ctrl+M
 shift 1
-press 980 374
-hover 998 380
-release 998 380
+press 980 292
+hover 998 298
+release 998 298
 shift 0
 key Ctrl+E
 click tools

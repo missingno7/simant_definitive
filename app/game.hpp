@@ -72,6 +72,12 @@ struct Camera {
   std::optional<render::WorldView> snapshot;
   Plane plane = Plane::surface;
   Rect area{};
+  // The full-height rectangle is the guaranteed visible area used by
+  // centring and Map. Tiling can expose more terrain along its right edge.
+  Rect extra[2]{};
+  bool visible(Point p) const {
+    return contains(area, p) || contains(extra[0], p) || contains(extra[1], p);
+  }
   double left{}, top{}, scale = 3, goal = 3;
   int zoom = 3;
   Point anchor{};
@@ -144,7 +150,10 @@ struct Game {
   void fitChild(int);
   void sizeChild(int, Rect &, int, int) const;
   bool tiledNest{}, tiledYard{};
-  int panelScale = 1;
+  int maxScale = 1;
+  int resizeEdges{};
+  const resources::ArtFrame &panel(int) const;
+  int panelScale(int) const;
   Rect tiles[6]{};
   void rememberChild(int);
   int frontChild() const;
@@ -229,7 +238,7 @@ struct Game {
   Rect crop(int, int, int) const;
   Rect piece(Rect, std::string_view) const;
   void hotPicture(Rect, std::string_view, String, String, std::function<void()>,
-                  bool = false, String = {}, bool = false);
+                  bool = false, String = {}, bool = false, int scale = 0);
   Rect popup(int, int, Point);
 
   void label(Rect, String, int, Ink);
@@ -403,7 +412,7 @@ struct Game {
   void fillBox(Rect, Ink, int = 0, int = 255);
   void box(Rect, Ink, bool = false);
   int width(const String &, int, bool = false);
-  void text(Rect, const String &, int, Ink = pen, int = 0, bool = false);
+  void text(Rect, const String &, int, Ink = pen, int = 0, bool = false, int artScale = 0);
   std::vector<String> wrap(const String &, int, int);
   const resources::ArtFrame &image(std::string_view name, int stateIndex = 0) const {
     return assets.artwork.at(name).at(size_t(stateIndex));
@@ -413,7 +422,8 @@ struct Game {
   void pic(std::string_view name, Rect b, int k, int index = 0) {
     pic(image(name, index), b, k);
   }
-  SDL_Cursor *busyCursor{};
+  std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)> arrowCursor{nullptr, SDL_DestroyCursor},
+      busyCursor{nullptr, SDL_DestroyCursor};
   void busy();
   SDL_Cursor *makeCursor(const resources::ArtFrame &);
   Texture texture(int, int, const std::vector<render::Pixel> &);

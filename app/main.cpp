@@ -161,22 +161,15 @@ static void desktop() {
 #ifdef _WIN32
   HostIcons host(window.get());
 #endif
-  std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)> arrow(
-      app.makeCursor(app.image("cursor.arrow")), SDL_DestroyCursor);
-  std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)> busy(
-      app.makeCursor(app.image("cursor.wait")), SDL_DestroyCursor);
-  app.busyCursor = busy.get();
-  check(SDL_SetCursor(arrow.get()));
   auto profile = std::filesystem::path(reinterpret_cast<const char8_t *>(SDL_GetBasePath())) / "Desktop.ini";
   app.profile(profile, false);
   auto size = [&] {
     int w{}, h{};
     check(SDL_GetWindowSizeInPixels(window.get(), &w, &h));
     if (w && h) {
-      auto cursor = SDL_GetCursor();
-      check(SDL_SetCursor(busy.get()));
+      app.busy();
       app.resize(w, h, SDL_GetWindowDisplayScale(window.get()));
-      check(SDL_SetCursor(cursor));
+      check(SDL_SetCursor(app.arrowCursor.get()));
     }
   };
   size();
@@ -212,11 +205,11 @@ static void desktop() {
         break;
       case SDL_EVENT_WINDOW_FOCUS_GAINED:
         app.focus(true);
-        check(SDL_SetCursor(arrow.get()));
+        check(SDL_SetCursor(app.arrowCursor.get()));
         break;
       case SDL_EVENT_WINDOW_FOCUS_LOST:
         app.focus(false);
-        check(SDL_SetCursor(busy.get()));
+        app.busy();
         break;
       case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
       case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
@@ -258,7 +251,7 @@ static void desktop() {
       }
     }
     if (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_INPUT_FOCUS)
-      check(SDL_SetCursor(app.helpArmed ? app.questionCursor.get() : arrow.get()));
+      check(SDL_SetCursor(app.helpArmed ? app.questionCursor.get() : app.arrowCursor.get()));
     app.frame();
     SDL_Delay(14);
   }

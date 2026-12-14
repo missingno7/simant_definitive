@@ -2,9 +2,15 @@
 #include <cmath>
 
 namespace frontend {
-static int minimumZoom(Plane plane, Rect area) {
-  int width = plane == Plane::surface ? 2048 : 1024;
-  return std::max({1, (area.w + width - 1) / width, (area.h + 1023) / 1024});
+static int minimumZoom(const Camera &camera, Rect area) {
+  int width = camera.plane == Plane::surface ? 2048 : 1024;
+  // Keep the focus in the unobstructed rectangle. A centred view must
+  // have enough terrain on its right for the wider rows below the tiles.
+  int span = area.w;
+  for (auto band : camera.extra)
+    if (band.h > 0)
+      span = std::max(span, 2 * (band.x + band.w - area.x) - area.w);
+  return std::max({1, (span + width - 1) / width, (area.h + 1023) / 1024});
 }
 
 void Camera::clamp() {
@@ -17,7 +23,7 @@ void Camera::clamp() {
 void Camera::resize(Rect b) {
   // A larger viewport may outgrow even the entire plane at the old zoom.
   // Keep the focal point in world coordinates when raising the minimum.
-  double minimum = minimumZoom(plane, b);
+  double minimum = minimumZoom(*this, b);
   double next = std::max(scale, minimum);
   left = (left + area.w * .5) * next / scale - b.w * .5;
   top = (top + area.h * .5) * next / scale - b.h * .5;
@@ -75,7 +81,7 @@ void Camera::pan(double dx, double dy) {
 }
 void Camera::magnify(double d, Point p) {
   anchor = {p.x - area.x, p.y - area.y};
-  goal = std::clamp(goal + d, double(minimumZoom(plane, area)), 16.);
+  goal = std::clamp(goal + d, double(minimumZoom(*this, area)), 16.);
   zoomTime = 0;
 }
 void Camera::animate(int ms) {
@@ -99,7 +105,7 @@ Point Camera::project(Location at) const {
 std::optional<Location> Camera::pick(Point p) const {
   double x = (p.x - area.x + std::round(left)) / (16 * scale),
          y = (p.y - area.y + std::round(top)) / (16 * scale);
-  if (!contains(area, p) || x < 0 || y < 0 ||
+  if (!visible(p) || x < 0 || y < 0 ||
       x >= (plane == Plane::surface ? 128 : 64) || y >= 64)
     return {};
   return Location{plane, int(x), int(y)};
@@ -159,12 +165,24 @@ void Camera::draw(Ui &ui, const Engine &game, std::optional<Location> cursor) {
       laser->draw(canvas, false);
     SDL_UnlockTexture(texture.get());
   }
+  // Submit only the whole texels touching each strip. The software
+  // renderer would otherwise scale the entire plane for each clip.
+  int x = area.x - int(std::round(left)), y = area.y - int(std::round(top));
+  for (auto band : {area, extra[0], extra[1]}) {
+    if (band.w <= 0 || band.h <= 0)
+      continue;
+    check(SDL_SetRenderClipRect(r, &band));
+    fill(r, band, night);
+    int sx = (band.x - x) / zoom, sy = (band.y - y) / zoom;
+    int right = std::min(texture->w, (band.x + band.w - x + zoom - 1) / zoom);
+    int bottom = std::min(texture->h, (band.y + band.h - y + zoom - 1) / zoom);
+    if (right <= sx || bottom <= sy)
+      continue;
+    auto src = fr({sx, sy, right - sx, bottom - sy});
+    auto dst = fr({x + sx * zoom, y + sy * zoom, (right - sx) * zoom, (bottom - sy) * zoom});
+    check(SDL_RenderTexture(r, texture.get(), &src, &dst));
+  }
   check(SDL_SetRenderClipRect(r, &area));
-  fill(r, area, night);
-  SDL_FRect dst{float(area.x - std::round(left)),
-                float(area.y - std::round(top)), float(texture->w * scale),
-                float(1024 * scale)};
-  check(SDL_RenderTexture(r, texture.get(), nullptr, &dst));
   if (cursor) {
     auto p = project(*cursor);
     int rad = int(8 * scale);

@@ -46,7 +46,7 @@ void Game::point(Input in) {
   if (started && (holdMenu(in) || mapInput(in)))
     return;
   int front = over(p);
-  edgePan = in.action == A::hover && front == 0 && contains(world.area, p) &&
+  edgePan = in.action == A::hover && front == 0 && world.visible(p) &&
             !pressed && layer == Layer::none;
   if (in.action == A::press) {
     downAt = now;
@@ -144,7 +144,7 @@ void Game::point(Input in) {
       mapGoal = std::clamp(mapGoal + in.delta, 1., 5.);
       mapAX = p.x - map.x;
       mapAY = p.y - map.y;
-    } else if (front == 0 && contains(world.area, p)) {
+    } else if (front == 0 && world.visible(p)) {
       tracking = false;
       world.following = false;
       world.magnify(in.delta, p);
@@ -421,6 +421,11 @@ void Game::input(Input in) {
         b.x = std::clamp(b.x + dx, 0, W - b.w);
         b.y = std::clamp(b.y + dy, bar, H - b.h);
       } else {
+        if (i >= 2 && i <= 4) {
+          int step = (dx + dy) / (8 * dpi);
+          dx = step * panel(i).width;
+          dy = step * panel(i).height;
+        }
         sizeChild(i, b, b.w + dx, b.h + dy);
       }
     }

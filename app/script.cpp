@@ -31,7 +31,7 @@ void script(const char *path) {
   int w{}, h{}, scale{};
   String header, language;
   if (!(file >> header >> w >> h >> scale >> language) || header != "display" ||
-      (language != "en" && language != "cs") || scale < 75 || scale > 250 ||
+      (language != "en" && language != "cs") || scale < 75 || scale > 300 ||
       scale % 25 || w < 1280 * scale / 100 || h < 720 * scale / 100)
     throw std::invalid_argument(String(path) +
                                 " needs display WIDTH HEIGHT SCALE en|cs");
@@ -70,7 +70,12 @@ void script(const char *path) {
       app.intro();
     else if (op == "desktop" && read >> arg >> n) {
       auto &edit = app.children[0];
+      auto share = [&](size_t i) {
+        return (app.state.settings.behavior.shares[i] * 100 + 0x3fff) / 65535;
+      };
       const std::map<String, int> values{
+          {"scale", app.u}, {"behaviorScale", app.panelScale(2)}, {"casteScale", app.panelScale(3)},
+          {"historyScale", app.panelScale(4)}, {"forage", share(0)}, {"dig", share(1)}, {"nurse", share(2)},
           {"tool", app.tool}, {"inspecting", app.layer == Game::Layer::orders && app.actions.empty()},
           {"dialog", app.dialogs.empty() ? -1 : app.dialogs.front().list},
           {"trails", app.trails}, {"flight", app.state.black.flight_remaining},
@@ -92,7 +97,7 @@ void script(const char *path) {
         throw std::runtime_error(lineText + " got " + to_string(values.at(arg)));
     } else if (op == "profile" && read >> arg && (arg == "save" || arg == "load")) {
       auto filePath = std::filesystem::path(reinterpret_cast<const char8_t *>(SDL_GetBasePath())) /
-                      "desktop-test.ini";
+                      (std::filesystem::path(path).stem().string() + "-test.ini");
       app.profile(filePath, arg == "save");
       if (arg == "load") {
         app.resize(w, h, 1, scale);

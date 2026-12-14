@@ -189,27 +189,33 @@ void Game::extendStroke(Input in, std::optional<Location> at) {
 
 // SDL monochrome data and mask preserve the inspect lens destination XOR.
 SDL_Cursor *Game::makeCursor(const resources::ArtFrame &im) {
+  int w = im.width * u, h = im.height * u;
+  auto source = [&](int i) {
+    return size_t((i / w / u) * im.width + i % w / u);
+  };
   if (im.invert.empty()) {
-    Surface surface(SDL_CreateSurfaceFrom(im.width, im.height, SDL_PIXELFORMAT_RGBA32,
-                                          const_cast<resources::Rgba *>(im.pixels.data()), im.width * 4),
+    std::vector<resources::Rgba> pixels(size_t(w * h));
+    for (int i = 0; i < w * h; ++i)
+      pixels[size_t(i)] = im.pixels[source(i)];
+    Surface surface(SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, pixels.data(), w * 4),
                     SDL_DestroySurface);
     check(bool(surface));
-    auto cur = SDL_CreateColorCursor(surface.get(), -im.dx, -im.dy);
+    auto cur = SDL_CreateColorCursor(surface.get(), -im.dx * u, -im.dy * u);
     check(cur != nullptr);
     return cur;
   }
-  if (im.width % 8)
+  if (w % 8)
     throw std::logic_error("Cursor width must be byte aligned");
-  resources::Bytes data(im.pixels.size() / 8), mask(data.size());
-  for (size_t i = 0; i < im.pixels.size(); ++i) {
-    auto ink = im.pixels[i];
+  resources::Bytes data(size_t(w * h / 8)), mask(data.size());
+  for (int i = 0; i < w * h; ++i) {
+    auto ink = im.pixels[source(i)];
     auto bit = Uint8(128 >> (i % 8));
     if (ink.a)
-      mask[i / 8] |= bit;
-    if ((ink.a && !ink.r) || im.invert[i])
-      data[i / 8] |= bit;
+      mask[size_t(i / 8)] |= bit;
+    if ((ink.a && !ink.r) || im.invert[source(i)])
+      data[size_t(i / 8)] |= bit;
   }
-  auto cur = SDL_CreateCursor(data.data(), mask.data(), im.width, im.height, -im.dx, -im.dy);
+  auto cur = SDL_CreateCursor(data.data(), mask.data(), w, h, -im.dx * u, -im.dy * u);
   check(cur != nullptr);
   return cur;
 }
@@ -241,7 +247,7 @@ void Game::toolCursor() {
     if (!window) {
       // A software script has no system cursor. Apply the same AND/XOR
       // masks at the hotspot so captures also exercise inverse pixels.
-      Rect area{pointer.x + im.dx, pointer.y + im.dy, im.width, im.height};
+      Rect area{pointer.x + im.dx * u, pointer.y + im.dy * u, im.width * u, im.height * u};
       Rect screen{0, 0, W, H}, clip{};
       if (!SDL_GetRectIntersection(&area, &screen, &clip))
         return;
@@ -249,7 +255,7 @@ void Game::toolCursor() {
       check(bool(pixels));
       for (int y = 0; y < clip.h; ++y)
         for (int x = 0; x < clip.w; ++x) {
-          auto bit = size_t((y + clip.y - area.y) * im.width + x + clip.x - area.x);
+          auto bit = size_t((y + clip.y - area.y) / u * im.width + (x + clip.x - area.x) / u);
           auto pixel = im.pixels[bit];
           bool invert = !im.invert.empty() && im.invert[bit];
           if (!pixel.a && !invert)

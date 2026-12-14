@@ -145,8 +145,8 @@ void desktop(Game& app) {
             for (int j = 0; j < i; ++j)
                 require(!SDL_HasRectIntersection(&a, &app.children[j].rect), "Default window overlap");
             if (i >= 2)
-                require(a.w >= 210 * app.panelScale + 2 * app.dpi &&
-                        a.h >= 170 * app.panelScale + app.cap + app.dpi, "Allocation control clipped");
+                require(a.w == 210 * app.u + 2 * app.dpi &&
+                        a.h == 170 * app.u + app.cap + app.dpi, "Allocation control clipped");
         }
         for (int i : {4, 5})
             require(!contains(app.children[i].rect, middle(edit)), "Reference covers Edit centre");
@@ -174,6 +174,17 @@ void desktop(Game& app) {
         app.command(view);
         app.frame();
         verify();
+        int covered = 0;
+        for (int i = 0; i < 4; ++i)
+            covered += app.children[i].rect.w * app.children[i].rect.h;
+        for (auto band : app.world.extra) {
+            require(band.w > 0 && band.h > 0 && app.over(middle(band)) == 0 &&
+                    app.pick(middle(band)).has_value(), "Unused desktop beside Map or controls");
+            for (int j = 1; j < 4; ++j)
+                require(!SDL_HasRectIntersection(&band, &app.children[j].rect), "Edit extension overlap");
+            covered += (band.x + band.w - app.children[0].rect.w) * band.h;
+        }
+        require(covered == app.W * (app.H - app.bar), "Untiled desktop");
         if (!app.yard) {
             auto m = app.map;
             require(m.w + 2 * app.dpi == app.children[1].rect.w, "Map did not fill window");
@@ -182,6 +193,9 @@ void desktop(Game& app) {
                         Location{app.world.plane, view == 0x27 ? 63 : 127, 63}, "Map corners");
         }
     }
+    // Keep scale constant to isolate the position clamp. At 720p the
+    // complete Map and panel row only fit with the 1x ribbon.
+    app.manualScale = 1;
     app.resize(1920, 1080, 1);
     auto& edit = app.children[0].rect;
     app.beginRect = edit;
@@ -195,12 +209,51 @@ void desktop(Game& app) {
     app.command(0x1a);
     verify();
 
+    app.manualScale = 0;
+    app.resize(1920, 1080, 1);
+    require(app.u == 2, "Default desktop scale");
+    app.resize(1280, 720, 1);
+    require(app.u == 1, "Constrained desktop scale");
     app.command(0x27);
     app.resize(3840, 720, 1);
     app.frame();
     app.world.magnify(-16, middle(app.world.area));
     app.animate(1000);
     require(app.world.zoom * 1024 >= app.world.area.w, "Exposed nest margin after resizing");
+    app.resize(2560, 1440, 2);
+    app.frame();
+    require(app.pick({2559, 1439}).has_value(), "High-DPI close-up stops before the desktop edge");
+}
+
+void cardScale(Game& app) {
+    click(app, "quick");
+    Surface original(nullptr, SDL_DestroySurface);
+    for (int k : {1, 2, 3}) {
+        app.command(0x37 + k);
+        app.command(0x16);
+        app.frame();
+        auto link = app.ui.find("article2");
+        require(link && app.u == k, "Anatomy link at selected scale");
+        Surface pixels(SDL_RenderReadPixels(app.r, &link->rect), SDL_DestroySurface);
+        check(bool(pixels));
+        if (k == 1) {
+            original = std::move(pixels);
+        } else {
+            require(pixels->w == original->w * k && pixels->h == original->h * k, "Info hit size");
+            for (int y = 0; y < pixels->h; ++y)
+                for (int x = 0; x < pixels->w; ++x) {
+                    auto pixel = [](SDL_Surface *s, int i, int j) {
+                        Uint8 r{}, g{}, b{}, a{};
+                        check(SDL_ReadSurfacePixel(s, i, j, &r, &g, &b, &a));
+                        return (int(r) << 16) | (int(g) << 8) | b;
+                    };
+                    require(pixel(pixels.get(), x, y) == pixel(original.get(), x / k, y / k),
+                            "Info art lost when changing scale");
+                }
+        }
+        click(app, "close5");
+        click(app, "surface");
+    }
 }
 
 struct Display {
@@ -255,6 +308,7 @@ void suite(String mode) {
     Display displays[]{{1280, 720, 100}, {1920, 1080, 100}, {1920, 1080, 150}, {3840, 2160, 200}};
     if (mode == "layout") {
         run(assets, displays[0], false, desktop);
+        run(assets, {2560, 1440, 100}, false, cardScale);
         for (auto d : displays)
             for (bool cs : {false, true})
                 run(assets, d, cs, exercise);

@@ -68,6 +68,8 @@ String Game::cardTitle() {
 void Game::book(Rect b) {
   const auto &data = std::get<res::Card>(shared.at(17, int16_t(card)).value);
   int k = std::max(1, std::min(client.w / data.width, client.h / data.height));
+  if (manualScale && children[5].saved.w)
+    k = std::min(k, u);
   fillBox(client, white);
   Rect body{middle(b).x - data.width * k / 2, middle(b).y - data.height * k / 2,
             data.width * k, data.height * k};

@@ -245,6 +245,8 @@ void Game::property() {
   auto &v = propertyView;
   int height = yardHeight + image("property.legend").height;
   int k = std::max(1, std::min(client.w / yardWidth, client.h / height));
+  if (manualScale && children[1].saved.w)
+    k = std::min(k, u);
   garden = {middle(client).x - yardWidth * k / 2,
             middle(client).y - height * k / 2, yardWidth * k, yardHeight * k};
   v.pixels.resize(yardWidth * yardHeight);

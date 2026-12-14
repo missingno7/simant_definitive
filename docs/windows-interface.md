@@ -54,16 +54,18 @@ For current implementation status see the [completion checklist](frontend-checkl
 ### Departures
 
 * Centre the intact 636 by 73 ribbon in a full-width strip so controls stay together and within reach on wide displays.
-* Replace WINGANT/9/8 overlapping defaults with full-height Edit and a fitted Map, so the four initially open windows remain usable together.
-* Scale Behavior and Caste together to the available space and stack them beside square nests or below Map on tall clients, so the controls stay visible at whole picture scales.
+* Pack Map and the two controls against the right edge, widest row first, and extend the playable close-up into the remaining space. Keep the full-height part of Edit for centring and the Map locator.
+* Start Behavior, Caste and History at ribbon scale. Offer whole scales that fit the ribbon, measured captions, a control row and a complete Map raster.
+* Drag a panel border or lower corner, or use its system menu's Size command, to snap independently to whole art sizes from 1× to the largest that fits. Save the bounds relative to interface scale.
+* Scale cursor pixels, inverse masks and hotspots with the ribbon, including the experimental tools and Help pointer.
 * Use the actual 64 or 128 columns for Map drawing and picking to remove the nest's empty side bands while preserving the original mini-map locator.
-* Include the 29-pixel message strip when fitting and centring the Yard family's 512 by 226 scene, so every view and prompt fits at the largest available whole scale.
+* Fit the Yard family's 512 by 226 scene and 29-pixel message strip together at up to ribbon scale when tiled. Maximized Yard and Info use the largest whole scale that fits, capped at the player's explicit Options scale.
 * Place History, Info and the modal Status over the Map side first so players can still see the centre of Edit.
 * Reserve separate measured rows and colour-matched leaders for History endpoints so tied lines and held values remain readable.
 * Use measured compact captions and reserve only the buttons each child has to leave space for titles and whole map scale steps.
 * Retile untouched windows on resize and map shape changes, keeping player-adjusted bounds in the existing scale-relative Desktop.ini profile so temporary clamping loses no saved placement.
-* Add Window > Arrange after the eight SHARED/6/0 Window entries because moving, sizing or closing children otherwise leaves no way to recover the fitted desktop.
-* Limit Edit zoom-out to the smallest integer that fills the viewport so resizing or maximizing cannot expose space beyond the terrain.
+* Window > Arrange resets sizes, positions and visibility together to recover the default desktop. Windows SHARED/6/0 has no Arrange command and wf_SetDefaultWindows only opens the default views.
+* Limit Edit zoom-out to the smallest integer that fills the centred viewport including its wider rows. Keep the last column reachable in the full-height area when panning to the edge of the world.
 
 ## Artwork selection
 

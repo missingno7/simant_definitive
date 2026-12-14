@@ -1,0 +1,47 @@
+display 1920 1080 100 en
+click quick
+desktop scale 2
+desktop behaviorScale 2
+click menu3
+click item56
+desktop scale 1
+desktop behaviorScale 1
+desktop casteScale 1
+desktop historyScale 1
+remember
+# Pull Behavior's lower left corner one art width to the left.
+press 1499 1076
+hover 1289 1076
+release 1289 1076
+desktop behaviorScale 2
+desktop casteScale 1
+identical
+click behaviormanual
+# Well origin (1383,815), release in the last subpixel of (49,47).
+press 1493 911
+hover 1482 910
+release 1482 910
+desktop forage 50
+desktop dig 30
+desktop nurse 20
+key Ctrl+H
+key Ctrl+Space
+click sys2
+right
+activate
+desktop historyScale 2
+click close4
+profile save
+click menu1
+click item26
+desktop behaviorScale 1
+desktop historyScale 1
+profile load
+desktop behaviorScale 2
+desktop historyScale 2
+desktop casteScale 1
+click menu3
+click item57
+desktop behaviorScale 4
+desktop casteScale 2
+desktop historyScale 4
