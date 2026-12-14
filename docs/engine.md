@@ -358,6 +358,11 @@ visibility or display settings enter these queries.
   return coordinate means the nest must make an exit. The four colony
   scents and alarm are unscaled intensities shared by each two by two
   block on the surface.
+* `plane(which)` returns a complete local plane as an independent
+  snapshot with width, height and one contiguous array of the same
+  `CellInfo` values. Read cell (x, y) at `cells[y * width + x]`. For
+  the yard or an invalid plane it returns no value. A client can keep a
+  snapshot across frames or share it between views at the same step.
 * A cell can report both an ant and a creature. Ant data includes
   colony, caste, load, part, activity, heading and brood phase where
   represented. A queen tail can point to the head's ID. A marker can
@@ -397,7 +402,8 @@ Yard animals and the boy use yard motion coordinates. A `regenerated`
 fact has no subject and gives the old and new patch indices. Interpolate
 `moved` within one plane. Cut on `relocated`, `changed_plane` or
 `regenerated`. A plane change also identifies a change of ant list.
-`changed_form` includes changes of caste, load, colony or carrier.
+`changed_form` includes changes of caste, load, colony, carrier or
+brood phase. Each transition reports the body's optional brood phase.
 A carried egg names its carrier. Control belongs to a body independently
 of these attributes.
 
@@ -452,6 +458,15 @@ refusals for every command and verifies that queries and rejected
 commands leave the game and outputs intact. [Command
 tests](../tests/engine/test_commands.cpp) check source operations,
 including delayed execution, target loss, tool strokes and new games.
+
+The [five D19 clients](../tests/clients) each have a build check for
+their include paths and source directives. A separate CTest fixture
+decodes the sine table from `SIMANT_ASSETS`. Run
+`ctest --test-dir build/check -R "^client_" -V` for the automated
+player, two simultaneous text views, identity history, native replay
+and four-frame interpolation with colony statistics. The viewer times
+whole-plane reads and checks every field against individual inspections.
+The timing is diagnostic. There is no machine-dependent pass threshold.
 
 [Rule tests](../tests/engine/test_rules.cpp) cover the gameplay contracts
 and their interactions. [Decision tests](../tests/engine/test_decisions.cpp)

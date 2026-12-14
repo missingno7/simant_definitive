@@ -12,11 +12,13 @@ enum class Terrain {
 enum class Segment { whole, head, body, tail };
 struct Scents {
     int black_home, black_trail, red_home, red_trail, alarm; // 0..255 per 2 by 2 area
+    bool operator==(const Scents&) const = default;
 };
 struct Entrance {
     Side colony;
     int nest_column;
     std::optional<int> surface_x; // absent if the nest must make an exit
+    bool operator==(const Entrance&) const = default;
 };
 struct Occupant {
     IndividualId id; // sometimes only an occupancy mark remains
@@ -28,12 +30,14 @@ struct Occupant {
     std::optional<Heading> heading;
     std::optional<int> brood_phase;
     bool controlled;
+    bool operator==(const Occupant&) const = default;
 };
 struct CreaturePart {
     Species species;
     IndividualId id;
     Segment part;
     int phase;
+    bool operator==(const CreaturePart&) const = default;
 };
 struct CellInfo {
     Location at;
@@ -47,6 +51,11 @@ struct CellInfo {
     std::optional<int> exit_strength;
     std::optional<Occupant> occupant;
     std::optional<CreaturePart> creature;
+    bool operator==(const CellInfo&) const = default;
+};
+struct PlaneSnapshot {
+    int width, height;
+    std::vector<CellInfo> cells; // rows from top to bottom, x increasing within a row
 };
 
 enum class PatchKind { yard, kitchen, sink, tiles, carpet, floor };

@@ -45,6 +45,7 @@ class Engine {
     Statistics statistics() const;
     YardMap yard() const;
     std::optional<CellInfo> inspect(Location) const;
+    std::optional<PlaneSnapshot> plane(Plane) const; // local planes only, see yard() for patches
     std::optional<Decision> pending() const;
     bool over() const;
     bool black_won() const;

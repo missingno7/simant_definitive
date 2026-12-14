@@ -68,6 +68,7 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME test_num_arms
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test_num_arms.py")
 add_subdirectory(resources)
+add_subdirectory(clients)
 
 foreach(contract IN ITEMS orders nests creatures sim_base surface_ants yard world_generation)
     simant_test(test_${contract} core/test_${contract}.cpp)

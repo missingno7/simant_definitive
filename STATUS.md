@@ -17,7 +17,7 @@ the engine equals DOS step for step is the tag `dos-anchor`.
 
 The product is `core/` (simulation), `engine/` (step clock, commands, events, decisions,
 identities), `resources/`, `render/`, `audio/`. `python tools/check.py` builds with
-warnings as errors and runs 30 tests; GCC and MSVC both pass.
+warnings as errors and runs 36 tests; GCC and MSVC both pass.
 
 ## Convergence (D23)
 
@@ -73,7 +73,7 @@ R researched, D documented, I implemented, V verified, C complete.
 | 1 | Public API: commands by subject with shared query and execution, reasons on refusal, typed events, domain types throughout | Done |
 | 2 | Semantic world observation at a common step | Done per cell; bulk layers open |
 | 3 | Native persistence with exact continuation, verified at diverse boundaries; isolated import of original saves producing valid engine state | Done; import awaits a real original file |
-| 4 | Five small clients on the public API only (D19) | Next, with an independent review of the product code |
+| 4 | Five small clients on the public API only (D19) | Done (`tests/clients/`); independent review done, its fixes and simplifications are the consolidation pass |
 | 5 | Quality gate: sanitizers, malformed saves, invalid commands, long runs | Alongside 3 and 4 |
 | 6 | Consolidation and maintainability review; report removals | After each step, and before 7 |
 | 7 | Frontend technology trial (existing painter, Clay, RmlUi, Qt Quick), then the frontend | After 6 |

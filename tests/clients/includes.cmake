@@ -1,0 +1,12 @@
+if(NOT includes STREQUAL public)
+    message(FATAL_ERROR "Client include paths must contain only ${public}, got ${includes}")
+endif()
+# An include relative to the source could still bypass the target's search path.
+foreach(source IN LISTS sources)
+    file(STRINGS "${source}" directives REGEX "^[ \t]*#[ \t]*include")
+    foreach(line IN LISTS directives)
+        if(NOT line MATCHES "^[ \t]*#[ \t]*include[ \t]*<([a-z0-9_]+|simant/[a-z_]+[.]hpp)>$")
+            message(FATAL_ERROR "${source} includes a non-public header: ${line}")
+        endif()
+    endforeach()
+endforeach()

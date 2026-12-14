@@ -232,6 +232,17 @@ void brood(bool black) {
     if (black) sim_egg_b(g, 5, 9);
     else for (int n = 0; n < 6; ++n) sim_egg_r(g, 5, 9);
     CHECK(g.body(egg).caste != Caste::brood && g.fact(egg, Change::changed_form, Cause::development));
+    if (!black) {
+        int next_phase = 3;
+        for (const auto& t : g.identities.events) {
+            if (t.subject != egg || t.change != Change::changed_form) continue;
+            CHECK(t.cause == Cause::development);
+            if (next_phase < 8) CHECK(t.caste == Caste::brood && t.brood_phase == next_phase);
+            else CHECK(t.caste != Caste::brood && !t.brood_phase);
+            ++next_phase;
+        }
+        CHECK(next_phase == 9);
+    }
     CHECK(!g.fact(egg, Change::created));
 }
 

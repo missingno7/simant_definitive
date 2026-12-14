@@ -7,7 +7,8 @@ namespace simant {
 
 enum class Side { black, red };
 
-enum class Species { ant, spider, cat, dog, human, bird, mower, foot, sale_sign, swarm, antlion, sowbug, caterpillar };
+// Values 6..9 are reserved in native saves. Only individual actors have a species.
+enum class Species { ant, spider, cat, dog, human, bird, antlion = 10, sowbug, caterpillar };
 enum class Caste { none, brood, worker, soldier, male, new_queen, queen, replete, fight, unknown };
 enum class Load { none, egg, food, dirt, pebble };
 enum class Activity { random, nesting, foraging, returning_food, digging_in, digging_out,
@@ -67,6 +68,7 @@ struct Transition {
     std::optional<Side> colony;
     Caste caste;
     Load load;
+    std::optional<int> brood_phase{};
     friend bool operator==(const Transition&, const Transition&) = default;
 };
 

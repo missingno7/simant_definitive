@@ -23,7 +23,7 @@ Tag& extend(Simulation& g, i16 row, i16 i) {
 void emit(Simulation& g, const Individual& a, Change change, Cause cause, Location from) {
     g.identities.events.push_back({u32(g.clocks.game_time).raw(), change, cause, a.id, from,
                                    a.cell, a.direction, a.activity, a.form, a.carrier,
-                                   a.kind, a.colony, a.caste, a.load});
+                                   a.kind, a.colony, a.caste, a.load, a.brood_phase});
 }
 
 void end(Simulation& g, Individual& a, Cause cause) {
@@ -51,7 +51,7 @@ void update(Simulation& g, Individual& old, Individual a, Cause cause) {
             emit(g, a, cut ? Change::relocated : Change::moved, cause, old.cell);
         }
         if (a.form != old.form || a.caste != old.caste || a.load != old.load ||
-            a.colony != old.colony || a.carrier != old.carrier)
+            a.colony != old.colony || a.carrier != old.carrier || a.brood_phase != old.brood_phase)
             emit(g, a, Change::changed_form, cause, old.cell);
         if (a.direction != old.direction) emit(g, a, Change::turned, cause, old.cell);
         if (a.activity != old.activity) emit(g, a, Change::changed_activity, cause, old.cell);

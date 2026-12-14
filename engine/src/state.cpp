@@ -174,19 +174,19 @@ std::optional<Tutorial> lesson_state(const Simulation& g) {
     }
     return result;
 }
-}  // namespace
+
+int plane_width(Plane plane) {
+    if (plane == Plane::surface) return 128;
+    if (plane == Plane::black_nest || plane == Plane::red_nest) return 64;
+    return 0;
+}
 
 // recon: MagnifyMenu (src/ui/editor_menus.c), DeadAntHere (src/simulation/surface_ants.c)
-std::optional<CellInfo> Engine::inspect(Location at) const {
-    if (at.plane < Plane::surface || at.plane > Plane::red_nest ||
-        at.x < 0 || at.x >= (at.plane == Plane::surface ? 128 : 64) || at.y < 0 || at.y >= 64)
-        return {};
-    const auto& g = *game_;
+void read_cell(const Engine& engine, const Simulation& g, Location at, CellInfo& out) {
     const auto plane = i16::wrap(static_cast<int>(at.plane));
     const auto x = i16::wrap(at.x), y = i16::wrap(at.y);
     const auto c = cell_state(g, plane, x, y);
     const auto tile = get_map(g, plane, x, y);
-    CellInfo out{};
     out.at = at;
     out.terrain = terrain(c, tile);
     if (c.ground.food) out.food = (tile & 3).raw() + 1;
@@ -220,11 +220,30 @@ std::optional<CellInfo> Engine::inspect(Location at) const {
         if (a.facing >= 0) out.occupant->heading = static_cast<Heading>(a.facing.raw());
         if (a.caste == Caste::brood && a.phase) out.occupant->brood_phase = a.phase.raw();
         if (a.player) {
-            if (const auto me = individual(id)) out.occupant->activity = me->activity;
+            if (const auto me = engine.individual(id)) out.occupant->activity = me->activity;
         }
     }
     if (c.creature) out.creature = creature_part(g, c);
+}
+}  // namespace
+
+std::optional<CellInfo> Engine::inspect(Location at) const {
+    if (at.x < 0 || at.x >= plane_width(at.plane) || at.y < 0 || at.y >= 64) return {};
+    CellInfo out{};
+    read_cell(*this, *game_, at, out);
     return out;
+}
+
+// recon: MagnifyMenu (src/ui/editor_menus.c)
+std::optional<PlaneSnapshot> Engine::plane(Plane which) const {
+    const int width = plane_width(which);
+    if (!width) return {};
+    PlaneSnapshot result{width, 64, {}};
+    result.cells.reserve(static_cast<std::size_t>(result.width * result.height));
+    for (int y = 0; y < result.height; ++y)
+        for (int x = 0; x < result.width; ++x)
+            read_cell(*this, *game_, {which, x, y}, result.cells.emplace_back());
+    return result;
 }
 
 // recon: SimColonies, NotMowed (src/simulation/yard.c), MakeHousePatch (src/simulation/map_patches.c)
