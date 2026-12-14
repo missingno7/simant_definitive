@@ -1,8 +1,9 @@
 # Architecture
 
-The six C++20 libraries build with the standard library alone. The root
-[CMake file](../CMakeLists.txt) selects the libraries and, with
-`BUILD_TESTING`, their tests. The desktop prototypes and DOS comparison
+The six engine and content libraries build with the C++20 standard library alone.
+The root [CMake file](../CMakeLists.txt) also selects the [desktop frontend](frontend.md)
+when SDL3 and SDL3_ttf are available, and tests with `BUILD_TESTING`.
+The desktop prototypes and DOS comparison
 tools live in [archive](../archive/README.md) outside the target graph.
 
 | Library | Responsibility | Direct library dependencies |
@@ -13,6 +14,8 @@ tools live in [archive](../archive/README.md) outside the target graph.
 | `simant_resources` | Reads databases, decodes graphics, sound data, text, sine words and Windows Help | None |
 | `simant_render` | Drawing primitives, local world artwork, scaling, text and palette operations | resources, engine public headers |
 | `simant_audio` | Sample bank, voices, sequencing and mixing | core, resources |
+| `simant_frontend` | Desktop screens, camera, commands, layout, widgets and shaped text | engine, render, resources, SDL3, SDL3_ttf, Clay |
+| `simant` | Desktop window, input, clock and offscreen script runner | frontend |
 
 ## Ownership
 

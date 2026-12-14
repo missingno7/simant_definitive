@@ -1,0 +1,19 @@
+display 1280 720 100 en
+next
+activate
+click surface
+cell 55 54
+step 40
+expect 40 surface 55 54 empty 0
+context 55 54
+click pickOrder
+step 1
+expect 41 surface 55 54 food 0
+context 24 32
+click enterOrder
+step 31
+expect 72 blackNest 32 1 food 0
+key 1
+step 1
+expect 73 blackNest 32 1 food 1
+report
