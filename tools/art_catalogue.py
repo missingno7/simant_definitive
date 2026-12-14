@@ -181,7 +181,7 @@ def describe(db, k, n, variant, note):
 index, groups = [], defaultdict(list)
 lookup = {}
 for line in records:
-    if line.startswith("pair "):
+    if line.startswith(("pair ", "rect ", "card ")):
         continue
     db, k, n, variant, file, note = line.split("\t")
     k, n = int(k), int(n)
@@ -455,3 +455,8 @@ for ref in [*doc["unassigned"], *(r for v in catalogue.values() for r in v.get("
         raise ValueError(f"Raster size mismatch {ref}")
 (out / "index.json").write_text(json.dumps(index, indent=2, ensure_ascii=False), "utf8")
 
+
+from art_compare import compare
+from art_mapping import mapping
+
+compare(out, index, records, mapping())

@@ -1,6 +1,6 @@
 #include <simant/winhelp.hpp>
 
-#include "reader.hpp"
+#include "windows_art.hpp"
 
 #include <charconv>
 #include <map>
@@ -385,6 +385,48 @@ std::vector<HelpTopic> winhelp(Reader file) {
     return topics;
 }
 } // namespace
+
+std::map<int, ArtFrame> detail::help_images(const std::filesystem::path& dir) {
+    auto raw = detail::load(dir / "SIMANT.HLP");
+    Directory directory({raw, dir / "SIMANT.HLP"});
+    std::map<int, ArtFrame> pictures;
+    for (auto [key, s] : directory.streams)
+        if (key.starts_with("bm")) {
+            int id = std::stoi(key.substr(2));
+            s.key = Key{"SIMANT.HLP", 6, short(id)};
+            s.require(s.le() == 0x706c && s.le() == 1 && s.le32() == 8, "one SHG bitmap");
+            s.require(s.le() == 0x106 && s.le32() == 0x00c000c0 && s.le() == 0x802, "RLE4 96 dpi");
+            const unsigned w = s.le() / 2, h = s.le() / 2;
+            s.require(s.le32() == 32, "16 colour table");
+            const unsigned bytes = s.le() / 2;
+            s.require(s.le() == 0 && s.le32() == 92 && s.le32() == 0, "DIB offset");
+            std::array<Rgba, 16> colours{};
+            for (auto &p : colours) {
+                auto b = s.byte(), g = s.byte(), r = s.byte();
+                s.byte();
+                p = {r, g, b};
+            }
+            Bytes data;
+            auto rle = s.part(bytes);
+            while (!rle.data.empty()) {
+                unsigned n = rle.byte();
+                if (n & 128) {
+                    auto src = rle.take(n & 127);
+                    data.insert(data.end(), src.begin(), src.end());
+                } else
+                    data.insert(data.end(), n, rle.byte());
+            }
+            const unsigned stride = (w + 7u) / 8 * 4;
+            s.require(w && h && data.size() == h * stride, "SHG scanlines");
+            auto& image = pictures[id];
+            image.width = static_cast<int>(w);
+            image.height = static_cast<int>(h);
+            for (unsigned y = h; y > 0; --y)
+                for (unsigned x = 0; x < w; ++x)
+                    image.pixels.push_back(colours[(data[(y-1)*stride+x/2] >> (x%2 ? 0 : 4)) & 15]);
+        }
+    return pictures;
+}
 
 std::vector<HelpTopic> read_winhelp(const std::filesystem::path& windows_directory) {
     const auto file = windows_directory / "SIMANT.HLP";

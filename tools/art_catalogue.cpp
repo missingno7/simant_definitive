@@ -1,7 +1,8 @@
 // Native half of art_catalogue.py. Emit lossless specimens and their source keys.
 #include "simant/decode_content.hpp"
 #include "simant/world_art.hpp"
-#include "reader.hpp"
+#include "windows_art.hpp"
+#include "simant/winhelp.hpp"
 #include "catalogue_png.hpp"
 
 #include <iostream>
@@ -33,6 +34,15 @@ struct Sheet {
                   << '\n';
     }
 };
+
+Sheet sheet(const ArtFrame &frame) {
+    Sheet pic(frame.width, frame.height);
+    for (size_t j = 0; j < pic.data.size(); ++j) {
+        auto p = frame.pixels.at(j);
+        pic.data[j] = {p.r, p.g, p.b, p.a};
+    }
+    return pic;
+}
 
 string str(const Bytes &b) {
     string s(b.begin(), b.end());
@@ -123,6 +133,8 @@ void cards(const Renderer &r, const Database &shared, const Database &graphics) 
             for (auto &chunk : c->chunks) {
                 if (auto p = std::get_if<CardPicture>(&chunk.body)) {
                     if (drawn++ == article.illustrations.size()) break;
+                    std::cout << "card D " << id << ' ' << p->bitmap << ' ' << p->rect[1]
+                              << ' ' << p->rect[0] << '\n';
                     try {
                         r.picture(page, p->rect[1], p->rect[0], p->bitmap);
                     } catch (const Error &) {
@@ -263,6 +275,9 @@ void controls(const Database &g, const Renderer &r) {
             int id = rec.key.id;
             for (size_t j = 0; j < w->objects.size(); j++) {
                 auto &o = w->objects[j];
+                std::cout << "rect D " << id << ' ' << j;
+                for (auto v : o.bounds) std::cout << ' ' << v;
+                std::cout << '\n';
                 if (o.type == 5) text_button(r, id, j, o, str(o.text.value()));
                 if (o.type == 17) {
                     text_button(r, id, j, o, "LOAD", "load");
@@ -496,28 +511,18 @@ void win_tiles(string db, int id, View bytes) {
 }
 // Win16 DATs share the container and LZSS but also carry packed DIBs.
 void windows(const fs::path &dir, std::string name, const Database &art, const Database &shared) {
-    auto index = res::detail::load(dir / (name + ".NDX")), data = res::detail::load(dir / (name + ".DAT"));
-    res::detail::Reader ndx{index, dir / (name + ".NDX")};
-    int count = ndx.le();
-    ndx.take(18);
     std::map<int, Image> and_masks;
-    while (count--) {
-        auto offset = ndx.le32();
-        auto id = ndx.sle();
-        auto kind = ndx.byte(), flags = ndx.byte();
-        res::detail::Reader src{data, dir / (name + ".DAT"), Key{name, kind, id}};
-        auto record = src.from(14 + offset + 6);
-        auto size = record.le();
-        record.take(2);
-        record = record.part(size);
-        Bytes body;
-        if (size && (flags & 1)) {
-            int length = record.le();
-            body = res::detail::lzss(record, length);
-        } else
-            body = record.rest();
-
+    for (auto &[key, body] : res::detail::windows_records(dir, name)) {
+        auto [database, kind, id] = key;
+        res::detail::Reader src{body, dir / (name + ".DAT"), key};
         string db = name == "SHARED" ? "WIN-SHARED" : name;
+        if (kind == 17) {
+            auto card = std::get<Card>(decode(*src.key, body));
+            for (auto &chunk : card.chunks)
+                if (auto p = std::get_if<CardPicture>(&chunk.body))
+                    std::cout << "card W " << id << ' ' << p->bitmap << ' ' << p->rect[1]
+                              << ' ' << p->rect[0] << '\n';
+        }
         if (kind == 0 && id < 128) {
             // Type 13 payload words at 40 and 42, win_SetButtonBitmaps.
             res::detail::Reader win{body, src.file, src.key};
@@ -525,6 +530,12 @@ void windows(const fs::path &dir, std::string name, const Database &art, const D
             win.take(44 + 4 * n);
             for (int j = 0; j < n; j++) {
                 auto obj = win.part(win.from(34).le());
+                if (db == "WINGANT") {
+                    std::cout << "rect W " << id << ' ' << j;
+                    auto bounds = obj;
+                    for (int i = 0; i < 4; ++i) std::cout << ' ' << bounds.sle();
+                    std::cout << '\n';
+                }
                 if (obj.data[33] == 13) {
                     auto pair = obj.from(40);
                     std::cout << "pair " << db << ' ' << id << ' ' << j << ' ' << pair.le() << ' '
@@ -565,154 +576,20 @@ void windows(const fs::path &dir, std::string name, const Database &art, const D
         if (kind == 15)
             swatches(db, id, palette(std::get<Palette>(decode(*src.key, body))), "stored PC palette");
         if (kind != 2) continue;
-        res::detail::Reader image{body, src.file, src.key};
-        if (image.le() == 0xffff) {
-            int length = image.le();
-            body = res::detail::lzss(image, length);
-        }
-        image.data = body;
-        auto type = image.le();
-        int depth = image.byte();
-        image.take(5);
-        int w = image.le(), h = image.le();
-        Sheet pic(w, h);
-        auto colours = rgb();
-        if (depth == 132) {
-            int stride = (w + 7) / 8 * 4;
-            image.require(image.data.size() == size_t(h * stride), "packed DIB");
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++) {
-                    int n = (image.data[(h - y - 1) * stride + x / 2] >> (x % 2 ? 0 : 4)) & 15;
-                    if (type != 3 || n != 13) pic.at(x, y) = colours[n];
-                }
-        } else {
-            if (db == "MWINNT" && depth == 0 && body.size() == 12u + (w + 7) / 8 * h) body[2] = depth = 1;
-            auto im = std::get<res::Picture>(decode(*src.key, body)).image;
-            for (size_t j = 0; j < im.pixels.size(); j++) {
-                int ink = im.pixels[j];
-                if (ink != 255)
-                    pic.data[j] =
-                        depth == 1 ? ((ink != 0) != (name == "SHARED" || name == "WINGANT") ? white : black)
-                                   : colours[ink];
-            }
-        }
-        pic.save(db, kind, id);
-    }
-}
-
-// The product exposes picture stream names. Keep the HC30 directory reader
-// local to this executable, without adding extraction API to the game.
-#include "winhelp.cpp"
-
-// FONTRES.FON has two fixed-pitch Windows 2.x FNT resources.
-void fon(const fs::path &dir, const Database &art, const Database &shared) {
-    auto bytes = res::detail::load(dir / "FONTRES.FON");
-    res::detail::Reader src{bytes, dir / "FONTRES.FON"};
-    auto ne = src.from(src.from(60).le32());
-    auto table = ne.from(ne.from(36).le());
-    auto shift = table.le();
-    table.require(shift < 16, "NE alignment");
-    while (int kind = table.le()) {
-        int n = table.le();
-        table.take(4);
-        while (n--) {
-            auto record = table.part(12);
-            if (kind != 0x8008) continue;
-            int id = record.from(6).le() & 32767;
-            auto offset = record.le() << shift;
-            auto f = src.from(offset).part(record.le() << shift);
-            int h = f.from(88).le();
-            f.require(f.from(0).le() == 0x200 && f.from(86).le() == 8 && f.data[95] == 32 &&
-                          f.data[96] == 255 && h <= 16,
-                      "fixed Windows font");
-            Bytes bank(32 * h);
-            for (int c = 32; c < 256; c++) {
-                auto p = f.from(118 + 4 * (c - 32));
-                f.require(p.le() == 8, "eight pixel glyph");
-                auto row = f.from(p.le()).take(h);
-                bank.insert(bank.end(), row.begin(), row.end());
-            }
-            specimen("FONTRES", 8, id, fixed(bank, h), art, shared);
-        }
+        sheet(res::detail::windows_picture({body, src.file, src.key}, db == "MWINNT")).save(db, kind, id);
     }
 }
 
 void help(const fs::path &dir) {
-    auto raw = res::detail::load(dir / "SIMANT.HLP");
-    res::Directory directory({raw, dir / "SIMANT.HLP"});
     std::map<string, string> titles;
     for (auto &topic : read_winhelp(dir))
         for (auto &para : topic.paragraphs)
             for (auto &run : para)
                 if (run.kind == HelpRun::Kind::picture) titles.emplace(run.value, topic.title);
-    for (auto [key, s] : directory.streams)
-        if (key.starts_with("bm")) {
-            int id = std::stoi(key.substr(2));
-            s.key = Key{"SIMANT.HLP", 6, short(id)};
-            s.require(s.le() == 0x706c && s.le() == 1 && s.le32() == 8, "one SHG bitmap");
-            s.require(s.le() == 0x106 && s.le32() == 0x00c000c0 && s.le() == 0x802, "RLE4 96 dpi");
-            int w = s.le() / 2, h = s.le() / 2;
-            s.require(s.le32() == 32, "16 colour table");
-            int bytes = s.le() / 2;
-            s.require(s.le() == 0 && s.le32() == 92 && s.le32() == 0, "DIB offset");
-            Colours colours;
-            for (auto &p : colours) {
-                auto b = s.byte(), g = s.byte(), r = s.byte();
-                s.byte();
-                p = {r, g, b};
-            }
-            Bytes data;
-            auto rle = s.part(bytes);
-            while (!rle.data.empty()) {
-                int n = rle.byte();
-                if (n & 128) {
-                    auto src = rle.take(n & 127);
-                    data.insert(data.end(), src.begin(), src.end());
-                } else
-                    data.insert(data.end(), n, rle.byte());
-            }
-            int stride = (w + 7) / 8 * 4;
-            s.require(int(data.size()) == h * stride, "SHG scanlines");
-            Sheet image(w, h);
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                    image.at(x, y) = colours[(data[(h - 1 - y) * stride + x / 2] >> (x % 2 ? 0 : 4)) & 15];
-            image.save("SIMANT.HLP", 6, id, "", titles.contains(key) ? titles.at(key) : "unassigned");
-        }
-}
-
-// SIMANTW.RC payloads. These cursors have a zero directory height,
-// so take the true extent from the DIB header including both planes.
-void icon(const fs::path &path, int id, string name) {
-    auto bytes = res::detail::load(path);
-    res::detail::Reader src{bytes, path};
-    auto cur = src.from(2).le() == 2;
-    auto r = src.from(src.from(18).le32());
-    r.require(r.le32() == 40 && r.le32() == 32 && r.le32() == 64 && r.le() == 1, "32-square icon");
-    auto depth = r.le();
-    r.require(depth == 1 || depth == 4, "indexed icon");
-    r.take(24);
-    Colours colours;
-    for (int i = 0; i < 1 << depth; i++) {
-        Byte b = r.byte(), g = r.byte(), red = r.byte();
-        r.byte();
-        colours[i] = {red, g, b};
+    for (auto &[id, frame] : res::detail::help_images(dir)) {
+        auto key = "bm" + to_string(id);
+        sheet(frame).save("SIMANT.HLP", 6, id, "", titles.contains(key) ? titles.at(key) : "unassigned");
     }
-    auto xor_plane = r.take(128 * depth), mask = r.take(128);
-    Sheet picture(32, 32), invert(32, 32);
-    bool dynamic = false;
-    for (int j = 0; j < 1024; j++) {
-        int c = (xor_plane[j * depth / 8] >> (8 - depth - (j * depth) % 8)) & ((1 << depth) - 1);
-        if (!(mask[j / 8] & (128 >> (j % 8))))
-            picture.at(j % 32, 31 - j / 32) = colours[c];
-        else if (c) {
-            r.require(c == (1 << depth) - 1, "inverting XOR pixel");
-            invert.at(j % 32, 31 - j / 32) = white;
-            dynamic = true;
-        }
-    }
-    if (dynamic) invert.save("SIMANTW", cur ? 1 : 3, id, "xor", name + " / invert destination");
-    picture.save("SIMANTW", cur ? 1 : 3, id, "", name);
 }
 
 // QuickDraw BitsRect / PackBitsRect and region-masked variants. V1 documents
@@ -833,12 +710,31 @@ int main(int argc, char **argv) try {
     std::ranges::sort(pictures);
     for (auto &path : pictures) mac(path);
     dos(argv[1], art, shared);
-    fon(argv[2], art, shared);
+    for (auto &[id, font] : res::detail::fixed_fonts(argv[2])) {
+        font.first = 0;
+        font.glyphs.insert(font.glyphs.begin(), 32, Glyph{});
+        font.offset_widths.insert(font.offset_widths.begin(), 32, 8);
+        specimen("FONTRES", 8, id, font, art, shared);
+    }
+    for (unsigned i = 1; i <= 4; ++i) {
+        auto a = read_font(argv[1], i), b = read_font(argv[2], i);
+        if (a.image != b.image || a.locations != b.locations || a.offset_widths != b.offset_widths)
+            throw std::runtime_error("FONT" + to_string(i) + " glyphs differ between editions");
+    }
     help(argv[2]);
     int id;
     string file, name;
-    while (std::cin >> id >> file >> name)
-        icon(fs::path(argv[2]).parent_path() / "src/resources/payloads" / file, id, name);
+    auto icons = res::detail::shell_images(argv[2]);
+    while (std::cin >> id >> file >> name) {
+        auto &frame = icons.at(id);
+        if (!frame.invert.empty()) {
+            Sheet mask(32, 32);
+            for (size_t i = 0; i < frame.invert.size(); ++i)
+                if (frame.invert[i]) mask.data[i] = white;
+            mask.save("SIMANTW", 1, id, "xor", name + " / invert destination");
+        }
+        sheet(frame).save("SIMANTW", file.ends_with(".CUR") ? 1 : 3, id, "", name);
+    }
     swatches("WIN16", 0, rgb(), "packed DIB");
     for (auto name : {"WINGANT", "MWINNT", "SHARED"}) windows(argv[2], name, art, shared);
 } catch (const std::exception &e) {
