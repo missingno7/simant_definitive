@@ -152,8 +152,11 @@ static void high_modes() {
             CHECK(g.sim.state() == 1);
             const auto mode = ants.mode[0];
             g.black.swarm_x[0] = 255;
-            if (x == 93 && type == 147) CHECK_FAULT(do_ant_sim_a(g));
-            else do_ant_sim_a(g);
+            do_ant_sim_a(g);
+            if (x == 93 && type == 147) {
+                CHECK(g.black.swarm_x[0] == 255 && !g.black.swarm_x[1]);
+                for (auto count : g.red.mode_counts) CHECK(!count);
+            }
             CHECK(ants.mode[0] == mode && ants.type[0] == type && ants.status[0] == 120);
             CHECK(g.sim.state() == 2 && g.ant_index == 0);
             CHECK(g.creatures.sow_y[2] == (x == 93 && type == 19 ? i16{1} : i16{0}));

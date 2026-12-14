@@ -861,12 +861,9 @@ i16 is_player_at(const Simulation& g, i16 plane, i16 x, i16 y) {
     case 2:
         life = nest_life_byte(g, Side::black, x, y);
         break;
-    case 3:
+    default: // IsSamePlane leaves only the red nest.
         life = nest_life_byte(g, Side::red, x, y);
         break;
-    default:
-        // stop: excluded IsItYellow.invalid-plane
-        throw Fault("IsItYellow.invalid-plane: unsupported plane");
     }
     return is_yellow_ant(life);
 }
@@ -1152,10 +1149,6 @@ i16 try_player_drop_or_lift(Simulation& g, i16 plane, i16 x, i16 y) {
         if (dir > 0)
             move_player_life(g, g.player.plane, g.player.x, g.player.y, g.player.type, dir - 1);
         if (g.player.food_kind >= 0) {
-            // No in-game writer can supply an unsupported delayed action.
-            if (g.player.food_kind > 3)
-                // stop: excluded EatMyFood.invalid-kind
-                throw Fault("EatMyFood.invalid-kind: unsupported MeFoodInType");
             eat_player_food(g, g.player.food_kind);
             g.player.food_kind = -1;
         }

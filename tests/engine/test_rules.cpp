@@ -4,6 +4,7 @@
 #include "simant/creatures.hpp"
 #include "simant/experiment.hpp"
 #include "simant/life_tiles.hpp"
+#include "simant/lessons.hpp"
 #include "simant/orders.hpp"
 #include "simant/world_generation.hpp"
 #include "simant/digging.hpp"
@@ -165,6 +166,12 @@ void tool_sounds() {
     for (int i = 0; i < 16; ++i) sequence.rand8();
     CHECK(g.sim == sequence);
     CHECK(g.audio.size() == 9);
+    // ExpKillAnts can encounter the terrain code without a live pit.
+    g.controls.experiment_subtypes[6] = 1;
+    g.surface.terrain[30][20] = 0x38;
+    experiment::kill(g, 1, 30, 20);
+    CHECK(g.surface.terrain[30][20] == 0x38 && !g.creatures.lions.end);
+    CHECK(g.sim == sequence);
 }
 
 void chatter() {
@@ -512,6 +519,12 @@ void death_and_control() {
 }  // namespace
 
 int main() {
+    {
+        auto g = world();
+        g.player.plane = 1;
+        g.player.x = -1;
+        CHECK(!lesson_done(g, 13, {}));
+    }
     meow();
     bark();
     crossing();

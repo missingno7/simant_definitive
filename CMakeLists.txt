@@ -18,6 +18,7 @@ endfunction()
 
 add_subdirectory(core)
 add_subdirectory(engine)
+add_subdirectory(import)
 add_subdirectory(resources)
 add_subdirectory(audio)
 add_subdirectory(render)

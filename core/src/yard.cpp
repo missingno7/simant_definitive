@@ -286,9 +286,6 @@ void sim_kid_inside(Simulation& g, StepInput input) {
     i16 i;
 
     if (yard.for_sale == 1) return;
-    if (yard.node_number < 0 || (yard.node_number >= 22 && yard.node_number < 30))
-        // stop: excluded SimKidInside.invalid-node
-        throw Fault("SimKidInside.invalid-node: no length for node");
     if (yard.node_number < 30 && g.tables.node_len[yard.node_number] < ++yard.node_count) {
         yard.node_count = 0;
         switch (g.sim.below(3).raw()) {
@@ -298,12 +295,9 @@ void sim_kid_inside(Simulation& g, StepInput input) {
         case 1:
             frame = g.tables.node_next1[yard.node_number];
             break;
-        case 2:
+        default: // draw 2
             frame = g.tables.node_next2[yard.node_number];
             break;
-        default:
-            // stop: excluded SimKidInside.invalid-node
-            throw Fault("SimKidInside.invalid-node: invalid successor draw");
         }
         yard.node_number = frame;
         switch (frame.raw()) {
@@ -411,29 +405,22 @@ void sim_kid_inside(Simulation& g, StepInput input) {
             x = g.tables.kid_x20[yard.node_count];
             y = g.tables.kid_y20[yard.node_count];
             break;
-        case 21:
+        default: // node 21, the only other indoor route
             frame = g.tables.kid_f21[yard.node_count];
             x = g.tables.kid_x21[yard.node_count];
             y = g.tables.kid_y21[yard.node_count];
             break;
-        default:
-            // stop: excluded SimKidInside.invalid-node
-            throw Fault("SimKidInside.invalid-node: no frame table for node");
         }
-    } else if (yard.node_number < 39) {
+    } else { // exit nodes 30..35 and 38
         i = yard.node_number - 30;
         frame = g.tables.out_f[i];
         x = g.tables.out_x[i];
         y = g.tables.out_y[i];
-        // stop: excluded SimKidInside.invalid-node
-        if (!g.tables.out_chance[i]) throw Fault("SimKidInside.invalid-node: zero exit divisor");
         if (g.sim.below(g.tables.out_chance[i]) == 0) {
             yard.node_number = g.tables.out_next[i];
             yard.node_count = 0;
         }
-    } else
-        // stop: excluded SimKidInside.invalid-node
-        throw Fault("SimKidInside.invalid-node: node outside indoor route");
+    }
     yard.boy_here = 0;
     if (yard.node_number == 38) yard.boy_here = yard.boy_direction = 1;
     if (yard.node_number == 20 && yard.node_count > 2) yard.boy_here = 1;

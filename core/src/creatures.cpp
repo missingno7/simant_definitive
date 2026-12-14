@@ -104,7 +104,7 @@ void init_sow(Simulation& g) {
             i--;
             start = g.sim.state();
         } else if (start == g.sim.state()) {
-            // stop: missing Can InitSow repeat a nonzero S state with no MapA[x][y] < 16 on a generated patch?
+            // Generated yard patches always have room. See docs/engine.md.
             throw Fault("InitSow: repeated S state with no available placement");
         }
     }
@@ -319,12 +319,9 @@ void do_pillar(Simulation& g) {
     case 2:
         life = pill_get_life(g, c.pillar_x, c.pillar_y + 1);
         break;
-    case 3:
+    default: // direction 3, west
         life = pill_get_life(g, c.pillar_x - 1, c.pillar_y);
         break;
-    default:
-        // stop: excluded PillDir.invalid
-        throw Fault("PillDir.invalid: DoPillar heading outside 0..3");
     }
     if (life) {
         if (is_pill_dead(g) == 1) {

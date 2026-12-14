@@ -80,6 +80,19 @@ void replay(i16 type, unsigned index, const std::uint64_t (&hashes)[std::size(ch
             engine.take_transitions();
         }
         const auto actual = engine.state_hash();
+        auto checkpoint = engine;
+        checkpoint.take_events();
+        checkpoint.take_audio();
+        checkpoint.take_transitions();
+        auto loaded = Engine::load(checkpoint.save(), sine);
+        if (const auto* error = std::get_if<LoadError>(&loaded)) {
+            std::fprintf(stderr, "mode %d seed %u step %u load error %d\n",
+                         type.raw(), seed.raw(), n, static_cast<int>(*error));
+            CHECK(false);
+        } else {
+            CHECK(std::get<Engine>(loaded).state_hash() == actual);
+            CHECK(std::get<Engine>(loaded).individuals() == engine.individuals());
+        }
         if (actual != hashes[column]) {
             std::fprintf(stderr, "%s seed %u step %u expected %016llx got %016llx\n",
                          type == game_type::quick ? "Quick" : "Full", seed.raw(), n, hashes[column], actual);

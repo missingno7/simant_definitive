@@ -223,8 +223,8 @@ void do_ant_sim_a(Simulation& g, const Pending* resume) {
         // DoAntSimA.high-mode. QEEN overwrites surface modes with its head
         // and tail. Count the surviving ant, then fall through the switch.
         if (mode == 226) {
-            if (t & 0x80) throw Fault("DoAntSimA: invalid displaced red mode");
-            else ++g.creatures.sow_y[2];
+            // There is no defined red counter for this corrupt stamp.
+            if (!(t & 0x80)) ++g.creatures.sow_y[2];
         } else if (mode == 234) {
             if (t & 0x80) {
                 auto& bytes = g.black.swarm_x;

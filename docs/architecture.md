@@ -1,6 +1,6 @@
 # Architecture
 
-The five C++20 libraries build with the standard library alone. The root
+The six C++20 libraries build with the standard library alone. The root
 [CMake file](../CMakeLists.txt) selects the libraries and, with
 `BUILD_TESTING`, their tests. The desktop prototypes and DOS comparison
 tools live in [archive](../archive/README.md) outside the target graph.
@@ -9,6 +9,7 @@ tools live in [archive](../archive/README.md) outside the target graph.
 |---|---|---|
 | `simant_core` | Simulation state, rules, commands, observations, identity and step operations | None |
 | `simant_engine` | Owns one game, validates commands, admits steps, reports state and resolves decisions | core |
+| `simant_import` | Converts DOS saves through the private validated construction interface | engine, core |
 | `simant_resources` | Reads databases, decodes graphics, sound data, text, sine words and Windows Help | core |
 | `simant_render` | Drawing primitives, scaling, text and palette operations | resources |
 | `simant_audio` | Sample bank, voices, sequencing and mixing | core, resources |

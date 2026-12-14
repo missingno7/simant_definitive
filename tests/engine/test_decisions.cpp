@@ -1,6 +1,6 @@
 #include <algorithm>
 #include <type_traits>
-#include "access.hpp"
+#include "continuation.hpp"
 #include "check.hpp"
 #include "simant/ant_lists.hpp"
 #include "simant/life_tiles.hpp"
@@ -32,6 +32,7 @@ void lion() {
     const auto id = subject(g, identity::player);
     CHECK(id != IndividualId{});
     auto& pits = g.creatures.lions;
+    identity::reset(g, identity::pit, identity::pit, Cause::generation);
     pits.end = 2;
     pits.mode[0] = 1;
     pits.hold[0] = 50;
@@ -39,11 +40,15 @@ void lion() {
     pits.x[1] = g.player.x;
     pits.y[1] = g.player.y;
     pits.mode[1] = 0;
+    identity::refresh(g, identity::pit, 0);
+    identity::refresh(g, identity::pit, 1);
+    engine.take_transitions();
     g.surface.terrain[g.player.x][g.player.y] = 0x38;
     CHECK(engine.advance(21) == 0);
     const auto wait = engine.pending();
     CHECK(wait.has_value());
     if (!wait) return;
+    persistence_test::boundary("lion", engine);
     CHECK(wait->kind == Decision::Kind::relocation && wait->cause == DeathCause::antlion && wait->subject == id);
     CHECK(wait->place == patch_at(g) && !g.yard.black[11][8]);
     CHECK(g.pending->slot == 1 && g.pending->resume == Pending::Resume::lion);
@@ -93,6 +98,7 @@ void exhausted() {
     const auto wait = engine.pending();
     CHECK(wait && wait->cause == DeathCause::starvation);
     if (!wait) return;
+    persistence_test::boundary("health", engine);
     CHECK(engine.apply(Relocate{wait->id, {8, 6}}) == Admission::allowed);
     // The health phase and creature dispatch have already run.
     CHECK(g.player.health == 100 && !g.creatures.spider.cycle2 && g.clocks.game_time == 1);
@@ -115,6 +121,7 @@ void footprint() {
     const auto wait = engine.pending();
     CHECK(wait && wait->cause == DeathCause::foot);
     if (!wait) return;
+    persistence_test::boundary("outdoor foot", engine);
     CHECK(g.pending->foot.scan && !g.pending->foot.inside);
     CHECK(g.pending->x == 62 && g.pending->y == 37);
     CHECK(engine.apply(Relocate{wait->id, {8, 6}}) == Admission::allowed);
@@ -132,10 +139,12 @@ void feeding() {
     spider.x = 16 * 45;
     spider.y = 16 * 31;
     g.creatures.lions.end = g.creatures.lions.initial = 0;
+    identity::reset(g, identity::pit, identity::pit, Cause::generation);
     CHECK(!engine.step());
     const auto wait = engine.pending();
     CHECK(wait && wait->cause == DeathCause::spider);
     if (!wait) return;
+    persistence_test::boundary("spider feeding", engine);
     CHECK(g.pending->x == 45 && g.pending->y == 31);
     CHECK(engine.apply(Relocate{wait->id, {8, 6}}) == Admission::allowed);
     CHECK(spider.target == -2 && spider.eat_count == 49 && !spider.mode);
@@ -159,6 +168,7 @@ void player_attack() {
     const auto wait = engine.pending();
     CHECK(wait && wait->cause == DeathCause::combat && wait->subject == id);
     if (!wait) return;
+    persistence_test::boundary("combat movement", engine);
     CHECK(g.pending->resume == Pending::Resume::movement && p.started_fight);
     CHECK(engine.apply(Relocate{wait->id, {8, 6}}) == Admission::allowed);
     CHECK(!p.started_fight && !p.move && !p.command && p.plane == 2);
@@ -179,11 +189,13 @@ void victory() {
     auto wait = engine.pending();
     CHECK(wait && wait->kind == Decision::Kind::payoff);
     if (!wait) return;
+    persistence_test::boundary("payoff", engine);
     CHECK(engine.apply(Relocate{wait->id, {8, 6}}) != Admission::allowed);
     CHECK(engine.apply(Acknowledge{wait->id}) == Admission::allowed);
     CHECK(engine.apply(Acknowledge{wait->id}) != Admission::allowed);
     wait = engine.pending();
     CHECK(wait && wait->kind == Decision::Kind::result);
+    persistence_test::boundary("result", engine);
     CHECK(engine.over() && engine.black_won() && g.clocks.game_time == 1);
     const auto events = engine.take_events();
     CHECK(std::ranges::count_if(events, [](const Event& e) { return std::holds_alternative<Result>(e.data); }) == 1);
@@ -193,7 +205,7 @@ void victory() {
 }
 }  // namespace
 
-int main() {
+int main() try {
     lion();
     exhausted();
     footprint();
@@ -201,4 +213,8 @@ int main() {
     player_attack();
     victory();
     return simant_test::result();
+}
+catch (const std::exception& e) {
+    std::fprintf(stderr, "%s\n", e.what());
+    return 1;
 }

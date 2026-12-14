@@ -236,9 +236,7 @@ i16 lesson_done(Simulation& g, i16 lesson, StepInput input) {
         return result(input.lesson.navigation != g.lesson_temp ||
                       input.mac > g.lesson_threshold);
     case LessonGoal::reach_food:
-        if (p.plane == 1 && !valid_surface(p.x, p.y))
-            throw Fault("LessonDone: MeLocX/MeLocY outside MapA");
-        return result(p.plane == 1 && lesson_food_target(g, p.x, p.y));
+        return result(p.plane == 1 && valid_surface(p.x, p.y) && lesson_food_target(g, p.x, p.y));
     case LessonGoal::health_above_90:
         return result(p.health > 0x5a);
     case LessonGoal::carry_food:

@@ -92,3 +92,13 @@ target_link_libraries(test_render PRIVATE simant_render)
 add_executable(test_public_api engine/client.cpp)
 target_link_libraries(test_public_api PRIVATE simant_engine)
 add_test(NAME test_public_api COMMAND test_public_api)
+
+simant_test(test_persistence engine/test_persistence.cpp)
+target_link_libraries(test_persistence PRIVATE simant_engine simant_core simant_resources)
+
+simant_test(test_malformed engine/test_malformed.cpp)
+target_link_libraries(test_malformed PRIVATE simant_engine simant_core)
+
+simant_test(test_import engine/test_import.cpp)
+target_link_libraries(test_import PRIVATE simant_import simant_core)
+target_compile_definitions(test_import PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)

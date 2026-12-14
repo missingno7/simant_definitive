@@ -733,7 +733,6 @@ void yellow_death(Simulation& g, i16 cause) {
             }
             return;
         }
-        if (g.type != game_type::experimental) throw Fault("YellowDeath: unknown game type");
         // Without a replacement the experiment continues in editor mode.
         p.mode = 2;
         reset_yellow_vars(g, p.plane, p.x, p.y);

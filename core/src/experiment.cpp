@@ -337,7 +337,10 @@ void kill(Simulation& g, i16 plane, i16 x, i16 y) {
             const auto& s = g.creatures.spider;
             if ((s.x >> 4) == kx && (s.y >> 4) == ky) kill_spider(g);
             const i16 tile = a.terrain[kx][ky];
-            if (tile >= 0x38 && tile <= 0x3e) kill_ant_lion(g, find_in_lion_list(g, kx, ky));
+            if (tile >= 0x38 && tile <= 0x3e) {
+                const auto pit = find_in_lion_list(g, kx, ky);
+                if (pit >= 0) kill_ant_lion(g, pit);
+            }
         } else if (plane == 2 || plane == 3) {
             auto& nest = plane == 2 ? g.black.nest : g.red.nest;
             auto& life = nest.life[kx][ky];

@@ -89,7 +89,6 @@ void count_ants(Simulation& g) {
         if (v) g.census[v >> 3]++;
     }
     if (g.player.mode == 0) {
-        if (g.player.type < 0 || g.player.type > 255) throw Fault("CountAnts: MeType outside census");
         if (g.player.color == 0)
             g.census[g.player.type >> 3]++;
         else

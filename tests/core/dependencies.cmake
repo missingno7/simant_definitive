@@ -17,6 +17,7 @@ file(GLOB_RECURSE sources
     "${CMAKE_CURRENT_LIST_DIR}/.././*.hpp"
     "${CMAKE_CURRENT_LIST_DIR}/.././*.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../core/*.cpp" "${CMAKE_CURRENT_LIST_DIR}/../../core/*.hpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../import/*.cpp" "${CMAKE_CURRENT_LIST_DIR}/../../import/*.hpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../engine/*.cpp" "${CMAKE_CURRENT_LIST_DIR}/../../engine/*.hpp")
 foreach(source IN LISTS sources)
     file(STRINGS "${source}" includes REGEX "^ *# *include.*(archive|reference)/")
