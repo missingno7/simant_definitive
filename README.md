@@ -49,6 +49,9 @@ and [completion checklist](docs/frontend-checklist.md) for what still differs.
 
 ## Engine
 
+To build a new frontend, start with the [developer handover](docs/handover/README.md)
+and its [engine-only example](tests/example/main.cpp).
+
 The build produces the [engine](docs/engine.md), core simulation,
 DOS save converter, resource decoders, drawing and audio libraries, tests and a headless
 soak executable. The [archive](archive/README.md) preserves the

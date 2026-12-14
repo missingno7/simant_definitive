@@ -188,9 +188,9 @@ auto bytes = game.save();
 or a `LoadError`. The client supplies the same 64 sine samples and handles
 file I/O. With the same subsequent commands, answers and logical time,
 the restored game produces the same state hashes, individuals, events,
-audio and transitions. Each brush command is an entire stroke. The first
-sample replaces the previous position on every call. Loading a game
-between commands cannot continue a held stroke.
+audio and transitions. A brush command can also continue a stroke. The
+client supplies the previously processed cell followed by new samples
+with `continuation = true`. The client owns the held gesture across a load.
 
 ### Native version 1
 

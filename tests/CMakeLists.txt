@@ -109,6 +109,15 @@ add_test(NAME test_num_arms
 add_subdirectory(resources)
 add_subdirectory(clients)
 
+# Reuse the clients' input fixture. Only the decoder needs the resource library.
+add_executable(simant_example example/main.cpp)
+target_link_libraries(simant_example PRIVATE simant_engine)
+target_compile_definitions(simant_example PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
+add_dependencies(simant_example decode_client_sine)
+add_test(NAME simant_example COMMAND simant_example)
+set_tests_properties(simant_example PROPERTIES FIXTURES_REQUIRED samples SKIP_RETURN_CODE 77
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/clients")
+
 foreach(contract IN ITEMS orders nests creatures sim_base surface_ants yard world_generation)
     simant_test(test_${contract} core/test_${contract}.cpp)
     target_link_libraries(test_${contract} PRIVATE simant_core)

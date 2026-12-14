@@ -3,8 +3,8 @@
 ## Local world artwork
 
 Construct [WorldArt](../render/include/simant/world_art.hpp) once from
-`resources::read_database(directory, "HCEGANT")`. It owns the decoded
-art and uses the mode 8 VGA palette, expanded from six bits per channel.
+[Artwork](handover/assets.md). Keep the artwork alive while the drawer
+borrows its frames and palette.
 Refresh the view after each step or command. The canvas dimensions select
 the rectangle in native pixels. Cells are 16 pixels square.
 
