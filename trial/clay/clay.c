@@ -1,0 +1,2 @@
+#define CLAY_IMPLEMENTATION
+#include CLAY_HEADER_PATH

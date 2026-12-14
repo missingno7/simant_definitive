@@ -1,0 +1,15 @@
+find_package(SDL3 3.4.16 EXACT CONFIG REQUIRED)
+find_package(Freetype REQUIRED)
+
+add_library(clay_ui STATIC clay.c layout.cpp paint.cpp text.cpp input.cpp data.cpp)
+target_compile_definitions(clay_ui PUBLIC CLAY_HEADER_PATH="${TRIAL_CLAY}")
+target_link_libraries(clay_ui PUBLIC trial_common SDL3::SDL3 PRIVATE Freetype::Freetype)
+target_compile_options(clay_ui PRIVATE
+    $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Werror;-Wno-missing-field-initializers>)
+foreach(program shots bench)
+    add_executable(clay_${program} ${program}.cpp)
+    set_target_properties(clay_${program} PROPERTIES OUTPUT_NAME ${program})
+    target_link_libraries(clay_${program} PRIVATE clay_ui)
+    target_compile_definitions(clay_${program} PRIVATE SHOT_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+endforeach()
+add_test(NAME clay_controls COMMAND clay_shots --test)
