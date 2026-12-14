@@ -6,6 +6,7 @@
 #include "check.hpp"
 #include "simant/engine.hpp"
 #include "simant/ant_lists.hpp"
+#include "simant/digging.hpp"
 #include "simant/food_water_counts.hpp"
 #include "simant/life_tiles.hpp"
 #include "simant/observations.hpp"
@@ -151,6 +152,46 @@ void layers() {
     CHECK(engine.inspect(contact)->terrain == Terrain::house_obstacle);
 }
 
+// SmoothEdgesB/R write the selected mask to the nest before DoCalcTile.
+// Expected bank slots from terrain.yard.mapping.nestBySolidMask.
+void artwork() {
+    auto engine = start();
+    auto& g = engine.fixture_state();
+    for (auto plane : {Plane::black_nest,Plane::red_nest}) {
+        auto& nest = plane == Plane::black_nest ? g.black.nest : g.red.nest;
+        auto& t = nest.terrain;
+        for (int mask = 0; mask < 16; ++mask) {
+            t[20][19] = u8::wrap(mask & 1 ? 32 : 0);
+            t[21][20] = u8::wrap(mask & 2 ? 79 : 0);
+            t[20][21] = u8::wrap(mask & 4 ? 47 : 0);
+            t[19][20] = u8::wrap(mask & 8 ? 94 : 0);
+            for (bool wet : {false,true}) {
+                t[20][20] = u8::wrap(wet ? 79 : 32);
+                smooth_edges(g,nest,20,20);
+                const auto before = engine.state_hash();
+                const auto art = engine.inspect({plane,20,20})->terrain_art;
+                if (!wet && !mask) CHECK(art >= 144 && art <= 151);
+                else CHECK(art == (wet ? 222 : 175) + mask);
+                CHECK(before == engine.state_hash());
+            }
+        }
+    }
+    g.surface.terrain_set = 1;
+    CHECK(engine.plane(Plane::red_nest)->house);
+    g.surface.life[7][8] = 0xdb;
+    CHECK(engine.inspect({Plane::surface,7,8})->occupant->unnamed_art == 91);
+    g.surface.life[7][8] = 0x7b;
+    CHECK(engine.inspect({Plane::surface,7,8})->occupant->unnamed_art == 123);
+    auto& spider = g.creatures.spider;
+    spider.enabled = 1;
+    spider.mode = 1;
+    spider.cycle = 513;
+    CHECK(engine.state().spider->motion_phase == 1);
+    spider.mode = 5;
+    spider.cycle = 3;
+    CHECK(engine.state().spider->motion_phase == 3);
+}
+
 // HistUpdate caps at 63 samples. The oldest of 70 observations is number 8.
 void statistics() {
     auto engine = start();
@@ -207,6 +248,7 @@ int main() {
     clock_and_hash();
     theme_and_bark();
     layers();
+    artwork();
     statistics();
     pause_walk();
     return simant_test::result();

@@ -11,7 +11,7 @@ tools live in [archive](../archive/README.md) outside the target graph.
 | `simant_engine` | Owns one game, validates commands, admits steps, reports state and resolves decisions | core |
 | `simant_import` | Converts DOS saves through the private validated construction interface | engine, core |
 | `simant_resources` | Reads databases, decodes graphics, sound data, text, sine words and Windows Help | None |
-| `simant_render` | Drawing primitives, scaling, text and palette operations | resources |
+| `simant_render` | Drawing primitives, local world artwork, scaling, text and palette operations | resources, engine public headers |
 | `simant_audio` | Sample bank, voices, sequencing and mixing | core, resources |
 
 ## Ownership

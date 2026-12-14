@@ -63,7 +63,7 @@ void Screen::activate(int c) {
 
 void Screen::panZoom(int delta,Clay_Vector2 cursor) {
     auto r=bounds(world);
-    int zoom=std::clamp(view.zoom+delta*px(4),int(px(8)),int(px(64)));
+    int zoom=trial::zoom_by(view.zoom,delta);
     auto offset=[&](int origin,float anchor) {
         return int(std::round((origin+anchor)*zoom/view.zoom-anchor));
     };

@@ -20,7 +20,7 @@ Id Screen::hit(Pixel p) const {
 
 void Screen::zoom(int delta,Pixel anchor) {
     auto v=view;
-    int z=std::clamp(v.zoom+delta*px(4),px(8),px(64));
+    int z=trial::zoom_by(v.zoom,delta);
     auto scale=[&](int origin,int cursor) {
         return int(std::round(double(origin+cursor)*z/v.zoom))-cursor;
     };

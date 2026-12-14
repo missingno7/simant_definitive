@@ -144,7 +144,8 @@ std::optional<SpiderState> spider_state(const Simulation& g) {
     if (s.mode == 2 || s.mode == 3)
         prey = s.target == -1 ? subject(g, identity::player) : target(g, 1, s.target, s.target_life);
     return SpiderState{subject(g, identity::spider), s.x.raw(), s.y.raw(), order, prey,
-        s.mode == 3 ? s.eat_count.raw() : 0, s.mode == 5 ? s.death_count.raw() : 0, s.reverse != 0};
+        s.mode == 3 ? s.eat_count.raw() : 0, s.mode == 5 ? s.death_count.raw() : 0, s.reverse != 0,
+        s.mode == 5 ? s.cycle.raw() : (s.cycle & 7).raw()};
 }
 
 // recon: SimRain, SimBird, SimKidInside, SimKidOutside, FootFall (src/simulation/yard.c)
@@ -184,6 +185,8 @@ void read_cell(const Engine& engine, const Simulation& g, Location at, CellInfo&
     const auto tile = get_map(g, plane, x, y);
     out.at = at;
     out.terrain = terrain(c, tile);
+    // recon: DoCalcTile (src/ui/edit_view.c). SmoothEdgesB/R already wrote the borders.
+    out.terrain_art = u8(plane == 1 ? tile : tile - 0x70).raw();
     if (c.ground.food) out.food = (tile & 3).raw() + 1;
     out.pebble = c.ground.pebble;
     out.obstacle = !is_not_obstacle(g, plane, x, y);
@@ -209,11 +212,23 @@ void read_cell(const Engine& engine, const Simulation& g, Location at, CellInfo&
     }
     if (c.occupant) {
         const auto& a = *c.occupant;
-        const auto id = occupant_id(g, c, get_life(g, plane, x, y));
+        const auto life = get_life(g, plane, x, y);
+        const auto id = occupant_id(g, c, life);
         out.occupant = Occupant{id, a.colony.value(), a.caste, a.load, static_cast<Segment>(a.segment),
                                 a.activity, {}, {}, a.player};
         if (a.facing >= 0) out.occupant->heading = static_cast<Heading>(a.facing.raw());
         if (a.caste == Caste::brood && a.phase) out.occupant->brood_phase = a.phase.raw();
+        // recon: DoCalcTile (src/ui/edit_view.c). The two unnamed rows share
+        // Caste::unknown. A residual player tail can also outlive the queen form.
+        if (a.caste == Caste::unknown || (a.player && a.tail && a.caste != Caste::queen)) {
+            const auto& p = g.player;
+            i16 slot = life & 0x7f;
+            if (a.player) {
+                slot = p.type + p.direction;
+                if (a.tail) slot += 8;
+            }
+            out.occupant->unnamed_art = u8(slot).raw();
+        }
         if (a.player) {
             if (const auto me = engine.individual(id)) out.occupant->activity = me->activity;
         }
@@ -233,7 +248,7 @@ std::optional<CellInfo> Engine::inspect(Location at) const {
 std::optional<PlaneSnapshot> Engine::plane(Plane which) const {
     const int width = plane_width(which);
     if (!width) return {};
-    PlaneSnapshot result{width, 64, {}};
+    PlaneSnapshot result{width, 64, {}, game_->surface.terrain_set == 1};
     result.cells.reserve(static_cast<std::size_t>(result.width * result.height));
     for (int y = 0; y < result.height; ++y)
         for (int x = 0; x < result.width; ++x)

@@ -27,7 +27,15 @@ No install or download is required. Set both SDL driver spellings before initial
 Keep software rendering and offscreen Qt even for tests and failures. Never open a visible
 window, fall back to another video driver, or capture the desktop. Capture the application's
 own buffer. Do not copy fonts, original assets or decoded data into the repository.
-The sample and tests require `SIMANT_ASSETS` for the SHARED sine table.
+The sample and tests require `SIMANT_ASSETS` for the SHARED sine table and
+HCEGANT artwork. After building, run all candidates offscreen with
+
+```powershell
+foreach ($name in 'painter','clay','rmlui','qtquick') {
+    & "build/trial/$name/shots.exe"
+    & "build/trial/$name/bench.exe"
+}
+```
 
 ## Candidate build
 
@@ -42,7 +50,7 @@ target_compile_definitions(painter_shots PRIVATE SHOT_DIR="${CMAKE_CURRENT_BINAR
 ```
 
 Use the same directory for bench.json. Link your toolkit privately. `trial_common`
-exports its headers and links only simant_engine and simant_resources. Never include
+exports its headers and links simant_engine, simant_resources and simant_render. Never include
 core headers or use private engine state, fixtures or archive headers.
 
 * Use `find_package(SDL3 3.4.16 EXACT CONFIG REQUIRED)` and `SDL3::SDL3`,
@@ -113,18 +121,19 @@ availability from `can`.
 
 ## World and input
 
-Flat tiles and markers are intentional. The public snapshot and decoder lack the
-bindings for original terrain variants, sprite frames, masks and anchors.
+The [product drawer](../../docs/content.md#local-world-artwork) paints the DOS
+world in native pixels. The trial supplies the step as presentation tick,
+interpolates movement and adds the pin ring after nearest-neighbour scaling.
 `View{plane,left,top,width,height,zoom}` uses physical pixels, with an integer
-number of pixels per cell and the top-left offset measured from plane origin.
+multiple of 16 pixels per cell and the top-left offset measured from plane origin.
 `render` overwrites exactly width × height × 4 bytes, tightly packed top-down RGBA8.
 `project` returns the cell centre in the buffer. `pick` takes buffer-local pixels
-and returns optional cell and topmost marker ID, including the pin highlight.
-It uses the same motion and clipping as drawing. Motions share the step equally,
+and returns the optional cell and individual in a cell-centred hit circle.
+The pin ring has priority. Motions share the step equally,
 cutting on plane changes and relocations. Fractions 0 and 1 are the endpoints.
 Use `camera` for scripted views, with the actual world region dimensions and scale
-percent. It follows the pin at 24 pixels per cell at 100%, clamped at map edges.
-Pan by changing the offsets and zoom by changing the cell size. Use `centered`
+percent. It follows the pin at 32 pixels per cell at 100%, clamped at map edges.
+Pan by changing the offsets and use `zoom_by` for 1× to 8× zoom. Use `centered`
 for either nest or the surface.
 
 For shots iterate `shots` and `moments`. Use a fresh Session and fresh controls

@@ -27,7 +27,7 @@ function(simant_warnings target scope)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
 endfunction()
 set(BUILD_TESTING OFF)
-foreach(lib core engine resources)
+foreach(lib core engine resources render)
     add_subdirectory(../${lib} ${lib})
 endforeach()
 enable_testing()
@@ -35,7 +35,7 @@ enable_testing()
 add_library(trial_common STATIC common/scenario.cpp common/world.cpp
     common/strings.cpp common/script.cpp common/output.cpp)
 target_include_directories(trial_common PUBLIC common)
-target_link_libraries(trial_common PUBLIC simant_engine simant_resources)
+target_link_libraries(trial_common PUBLIC simant_engine simant_resources simant_render)
 target_compile_options(trial_common PRIVATE -Wall -Wextra -Wpedantic -Werror)
 target_compile_definitions(trial_common PUBLIC
     TRIAL_FONT_REGULAR="${TRIAL_FONT_DIR}/segoeui.ttf"

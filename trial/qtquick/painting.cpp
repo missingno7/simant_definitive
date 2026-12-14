@@ -21,7 +21,7 @@ trial::View World::view() const {
     auto origin = [v](int x, int length, int zoom) {
         return qRound((x + length/2.) * zoom / v.zoom - length/2.);
     };
-    const int z = v.zoom + qRound(level*4*dpr);
+    const int z = trial::zoom_by(v.zoom, level);
     v.left = origin(v.left, v.width, z) + offset.x();
     v.top = origin(v.top, v.height, z) + offset.y();
     v.zoom = z;
@@ -45,7 +45,7 @@ void World::reset() {
 
 void World::zoom(int direction) {
     const int previousZoom = view().zoom;
-    level = std::clamp(level + direction, -4, 10);
+    level += (trial::zoom_by(previousZoom, direction) - previousZoom) / 16;
     offset *= double(view().zoom) / previousZoom;
     update();
 }

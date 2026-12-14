@@ -1,6 +1,7 @@
 #pragma once
 
 #include "scenario.hpp"
+#include <algorithm>
 
 namespace trial {
 
@@ -16,6 +17,7 @@ struct Hit {
     std::optional<simant::IndividualId> individual;
 };
 
+inline int zoom_by(int zoom, int steps) { return std::clamp(zoom + steps*16, 16, 128); }
 View centered(simant::Location, int width, int height, int zoom);
 View camera(const Session&, int width, int height, int scale_percent);
 Pixel project(View, simant::Location); // cell centre

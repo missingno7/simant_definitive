@@ -82,7 +82,7 @@ struct Screen final : Rml::EventListener {
     }
     void zoom(Pixel centre, bool in) {
         auto v = view();
-        int scale = std::clamp(v.zoom + (in ? 4 : -4), 4, 128);
+        int scale = trial::zoom_by(v.zoom, in ? 1 : -1);
         v.left = (v.left + centre.x)*scale/v.zoom - centre.x;
         v.top = (v.top + centre.y)*scale/v.zoom - centre.y;
         v.zoom = scale;

@@ -30,6 +30,8 @@ struct Occupant {
     std::optional<Heading> heading;
     std::optional<int> brood_phase;
     bool controlled;
+    // Bank-local life.surface / life.nest slot only for marks with no named form.
+    std::optional<std::uint8_t> unnamed_art{};
     bool operator==(const Occupant&) const = default;
 };
 struct CreaturePart {
@@ -42,6 +44,7 @@ struct CreaturePart {
 struct CellInfo {
     Location at;
     Terrain terrain;
+    std::uint8_t terrain_art; // terrain.yard or terrain.house, including stored edges and objects
     int food; // 0..4 units
     bool pebble, obstacle, barrier, diggable, liftable, flooded;
     bool tutorial_food_target;
@@ -56,6 +59,7 @@ struct CellInfo {
 struct PlaneSnapshot {
     int width, height;
     std::vector<CellInfo> cells; // rows from top to bottom, x increasing within a row
+    bool house; // active terrain family, also applies underground
 };
 
 enum class PatchKind { yard, kitchen, sink, tiles, carpet, floor };
@@ -86,6 +90,7 @@ struct SpiderState {
     IndividualId prey;
     int feeding_remaining, dying_remaining;
     bool reversed;
+    int motion_phase; // stride phase 0..7, or death pose while dying
 };
 struct PlayerInfo {
     IndividualId body;

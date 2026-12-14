@@ -85,8 +85,8 @@ void Screen::toolbar(Box r) {
     if (row.w>=title+plane+number) label(row.column(title),tr(Label::title),20,mint,true);
     if (row.w>=plane+number) label(row.column(plane),tr(view.plane),15,sub);
     label(row,step,15,fg,false,right);
-    button(minus,dec,"",view.zoom>px(8));
-    button(plus,inc,"",view.zoom<px(64));
+    button(minus,dec,"",view.zoom>16);
+    button(plus,inc,"",view.zoom<128);
     for (auto b : {dec,inc}) line(b.cx()-px(5),b.cy(),b.cx()+px(5),b.cy(),fg);
     line(inc.cx(),inc.cy()-px(5),inc.cx(),inc.cy()+px(5),fg);
     button(reset,restore,tr(Label::reset));

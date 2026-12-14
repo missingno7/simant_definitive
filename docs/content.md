@@ -1,4 +1,47 @@
-# Windows Help for the Guide
+# Original content
+
+## Local world artwork
+
+Construct [WorldArt](../render/include/simant/world_art.hpp) once from
+`resources::read_database(directory, "HCEGANT")`. It owns the decoded
+art and uses the mode 8 VGA palette, expanded from six bits per channel.
+Refresh the view after each step or command. The canvas dimensions select
+the rectangle in native pixels. Cells are 16 pixels square.
+
+```cpp
+simant::render::WorldView view(game, simant::Plane::surface);
+art.draw(canvas, view, left, top, presentation_tick);
+```
+
+The read-only observations refer to the reconstruction's content catalogue.
+
+* `PlaneSnapshot::house` selects `terrain.house` or `terrain.yard` for all
+  three local planes. `CellInfo::terrain_art` is the index in that family
+  after the nest bias. It includes objects, rain, water, remains, entrances,
+  antlions, sowbugs and caterpillar segments. The simulation has already
+  applied the neighbour masks in `SmoothEdgesB/R` and selected random floors.
+* Ant occupancy selects the full-colour `life.surface` or `life.nest` banks.
+  The player has a separate bank. Load, direction, brood phase and queen
+  part select the pose. `Occupant::unnamed_art` preserves the local slot
+  only for the two unnamed rows and a residual player tail without a queen.
+* `SpiderState::motion_phase` gives the stride phase or dying pose.
+  The individual gives heading, activity and control. The spider appears
+  when its anchor lies in the viewport, including the right and bottom
+  boundaries. In active modes the palps use the original S(4) recurrence
+  on a separate presentation sequence starting at seed one, indexed by
+  the supplied tick (D12). Drawing consumes no simulation randomness.
+
+Optional offsets translate occupied ants and the spider in native pixels.
+Terrain stamps remain in their cells. The drawer leaves pixels outside
+the plane untouched for the caller's background. DOS window controls,
+messages, scent display and event overlays are outside this layer.
+
+With `SIMANT_ASSETS`, `test_world_art` repacks decoded rows and masks for
+comparison with the catalogue's payload hashes. It checks rendered poses
+against the reconstruction's `render.py` compositor. With `SIMANT_DOS_SAVES`
+it also checks all three planes of each recognised save at tick zero.
+
+## Windows Help for the Guide
 
 Call `resources::read_winhelp(windows_directory)` from `simant/winhelp.hpp` to
 load `SIMANT.HLP` independently of a DOS session. The caller supplies the
@@ -15,7 +58,7 @@ from `0x103` through `0x13c`. Paragraphs preserve blank lines. Runs carry text,
 a tab or a picture stream name, with bold and an optional jump or popup.
 Picture links matter because all 11 popups are attached to pictures.
 
-## Reading this edition
+### Reading this edition
 
 The container and phrase reader follow `simant_recon/evidence/semantic/content/winhelp.py`.
 The [WinHelp format notes](https://bitplane.net/dev/python/winhlp/helpfile)

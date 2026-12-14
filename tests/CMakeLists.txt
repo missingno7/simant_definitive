@@ -128,6 +128,12 @@ target_link_libraries(test_audio_logic PRIVATE simant_audio)
 simant_test(test_render render.cpp)
 target_link_libraries(test_render PRIVATE simant_render)
 
+add_executable(world_art world_art.cpp)
+target_link_libraries(world_art PRIVATE simant_render simant_import)
+add_test(NAME test_world_art COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/world_art.py" "$<TARGET_FILE:world_art>")
+set_tests_properties(test_world_art PROPERTIES SKIP_RETURN_CODE 77)
+
 # Production consumers get only the engine include directory.
 add_executable(test_public_api engine/client.cpp)
 target_link_libraries(test_public_api PRIVATE simant_engine)
