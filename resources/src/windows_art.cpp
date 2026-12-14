@@ -1,17 +1,21 @@
 #include "windows_art.hpp"
 
 namespace simant::resources::detail {
-namespace {
 // Win16 rgb[16] table for packed DIBs.
-Rgba colour(int index) {
-    auto channel = [index](int bit) -> Byte {
-        if (index == 8) return 192;
-        if (!(index & bit)) return 0;
-        return index > 8 ? 255 : 128;
-    };
-    return {channel(1), channel(2), channel(4)};
+Inks windows_palette() {
+    Inks inks;
+    for (unsigned index = 0; index < inks.size(); ++index) {
+        auto channel = [index](unsigned bit) -> Byte {
+            if (index == 8) return 192;
+            if (!(index & bit)) return 0;
+            return index > 8 ? 255 : 128;
+        };
+        inks[index] = {channel(1), channel(2), channel(4)};
+    }
+    return inks;
 }
 
+namespace {
 // Read the numeric resources directly. No module loading or extracted .CUR/.ICO files.
 void resources_in(const std::filesystem::path& path, auto visit) {
     const auto data = load(path);
@@ -63,7 +67,7 @@ std::vector<WindowsRecord> windows_records(const std::filesystem::path& dir, con
     return records;
 }
 
-ArtFrame windows_picture(Reader image, bool mono) {
+ArtFrame windows_picture(Reader image, bool mono, const Inks& inks) {
     Bytes expanded;
     if (image.from(0).le() == 0xffff) {
         image.take(2);
@@ -87,9 +91,9 @@ ArtFrame windows_picture(Reader image, bool mono) {
             if (ink == 255)
                 result.pixels.push_back({0, 0, 0, 0});
             else if (im.depth == 1)
-                result.pixels.push_back(colour((ink != 0) == mono ? 15 : 0));
+                result.pixels.push_back(inks[(ink != 0) == mono ? 15 : 0]);
             else
-                result.pixels.push_back(colour(ink));
+                result.pixels.push_back(inks.at(ink));
         }
         return result;
     }
@@ -102,8 +106,8 @@ ArtFrame windows_picture(Reader image, bool mono) {
     result.height = static_cast<int>(h);
     for (unsigned y = h; y > 0; --y)
         for (unsigned x = 0; x < w; ++x) {
-            int n = (image.data[(y - 1) * stride + x / 2] >> (x % 2 ? 0 : 4)) & 15;
-            result.pixels.push_back(type == 3 && n == 13 ? Rgba{0, 0, 0, 0} : colour(n));
+            unsigned n = (image.data[(y - 1) * stride + x / 2] >> (x % 2 ? 0 : 4)) & 15;
+            result.pixels.push_back(type == 3 && n == 13 ? Rgba{0, 0, 0, 0} : inks[n]);
         }
     return result;
 }

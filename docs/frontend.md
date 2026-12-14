@@ -6,7 +6,7 @@ with HarfBuzz. Set `CMAKE_PREFIX_PATH` to both SDK prefixes or set
 Clay 0.14 and its licence are in [third_party/clay](../third_party/clay).
 Set `SIMANT_ASSETS` to the DOS data directory including SHARED, HCEGANT,
 SOUND and the fonts. Set `SIMANT_WINDOWS_ASSETS` to the Windows directory
-containing SHARED, WINGANT and SIMANT.HLP. By default the game looks for
+with the [required Windows files](windows-interface.md#windows-dependencies). By default the game looks for
 `simantw_recon/assets` beside the DOS checkout. Set both variables for tests.
 
 From PowerShell run `.\play.cmd` to build and launch, or `.\play.cmd build`
@@ -20,8 +20,8 @@ The [checklist](frontend-checklist.md) tracks implementation and open questions.
 dispatches each frame, applies commands and refreshes observations. Use the
 same command for `game.can` and `apply`. Drain events, audio requests and
 transitions only in the refresh path. Camera, layout and focus are local.
-[assets.cpp](../app/assets.cpp) reads the Windows menu, ribbons, buttons
-and Help alongside DOS data. [sound.cpp](../app/sound.cpp) dispatches
+[assets.cpp](../app/assets.cpp) loads text and layout alongside one shared
+[Artwork](../resources/include/simant/artwork.hpp) for all pictures and bitmap fonts. [sound.cpp](../app/sound.cpp) dispatches
 audio and paints speech.
 
 [desktop.cpp](../app/desktop.cpp) arranges the child frames. Each view

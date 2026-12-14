@@ -11,11 +11,16 @@ tools live in [archive](../archive/README.md) outside the target graph.
 | `simant_core` | Simulation state, rules, commands, observations, identity and step operations | None |
 | `simant_engine` | Owns one game, validates commands, admits steps, reports state and resolves decisions | core |
 | `simant_import` | Converts DOS saves through the private validated construction interface | engine, core |
-| `simant_resources` | Reads databases, decodes graphics, sound data, text, sine words and Windows Help | None |
+| `simant_resources` | Reads databases, selects artwork and decodes graphics, sound data, text, sine words and Windows Help | None |
 | `simant_render` | Drawing primitives, local world artwork, scaling, text and palette operations | resources, engine public headers |
 | `simant_audio` | Sample bank, voices, sequencing and mixing | core, resources |
 | `simant_frontend` | Windows-edition desktop, ribbons, views, dialogs, commands, sound and shared UI | engine, render, resources, audio, SDL3, SDL3_ttf, Clay |
 | `simant` | Desktop window, input, clock and offscreen script runner | frontend |
+
+[WorldPictures](../resources/include/simant/world_pictures.hpp) is a header-only
+consumer of the public engine observations and [Artwork](../resources/include/simant/artwork.hpp).
+A renderer can borrow the same terrain, life, spider and Yard frames without
+linking the drawing library. See [artwork selection](windows-interface.md#artwork-selection).
 
 The [desktop](../app/game.hpp) uses one SDL host. Child frames, the
 interchangeable ribbons and modal surfaces live in the client. The

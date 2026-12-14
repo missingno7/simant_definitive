@@ -11,7 +11,8 @@ using namespace simant;
 using namespace ui;
 struct Assets {
     SineTable sine;
-    resources::Database graphics;
+    resources::Artwork artwork;
+    resources::Database graphics, shared;
     std::shared_ptr<const resources::Content> content;
     Assets();
     String lineAt(int key, int index) const;
@@ -42,6 +43,7 @@ inline SDL_FRect fr(Rect b) {
 inline const char *planes[] = {"yard", "surface", "blackNest", "redNest"};
 inline const char *smells[] = {"off",     "alarm",    "blackHome", "blackTrail",
                                "redHome", "redTrail", "trails"};
+inline const char *toolNames[] = {"inspect", "wall", "dig", "ant", "food", "scent", "spray", "return"};
 inline const char *tools[] = {"antInfo", "barriers",   "excavate",   "addAnts",
                               "addFood", "dropTrails", "insecticide"};
 inline const char *loads[] = {"empty", "egg", "food", "dirt", "stone"};
@@ -93,7 +95,7 @@ struct Camera {
     void draw(render::Canvas, bool map) const;
   };
   std::optional<Laser> laser;
-  explicit Camera(const resources::Database &db) : art(db) {}
+  explicit Camera(const resources::Artwork &pictures) : art(pictures) {}
   void invalidate() { snapshot.reset(); }
   void clamp();
   void show(Location, bool = false);
@@ -123,14 +125,13 @@ struct Game {
   EngineSeeds seeds;
   bool randomize;
   std::filesystem::path dir;
-  resources::Database shared;
-  resources::Font font;
+  const resources::Database &shared;
   render::Renderer art;
   Sound sound;
-  std::map<int, Texture> pictures;
-  resources::Window ribbons[3];
+  // One stable address per (identity, state) in the immutable Assets bank.
+  std::map<const resources::ArtFrame *, Texture> pictures;
+  resources::Window ribbons[2];
   Rect authored[6]{};
-  std::filesystem::path windowsAssets;
   bool autoTrack{}, trails{}, assigning{}, adviceActive{}, menuFocus{};
   int heading{}, systemChild = -1, adjusting = -1, scrollPart{}, scrollGrab{}, repeatAt{};
   int flashTime{};
@@ -179,12 +180,9 @@ struct Game {
   std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)> questionCursor{
       nullptr, SDL_DestroyCursor};
   void armHelp(bool);
-  std::map<String, Texture> helpPictures;
   std::optional<int> helpPopup;
   Point helpAnchor{};
   std::map<int, String> cardText;
-  std::map<int, Texture> cardPictures;
-  void loadCards();
   String cardTitle();
   unsigned cardIndex{};
   Rect definitionAnchor{};
@@ -226,7 +224,8 @@ struct Game {
   void push(Rect, String, String, std::function<void()>, bool = false,
             String = {}, bool = false);
   Rect crop(int, int, int) const;
-  void hotPicture(Rect, int, int, int, String, String, std::function<void()>,
+  Rect piece(Rect, std::string_view) const;
+  void hotPicture(Rect, std::string_view, String, String, std::function<void()>,
                   bool = false, String = {}, bool = false);
   Rect popup(int, int, Point);
 
@@ -262,7 +261,8 @@ struct Game {
   Rect little{};
   struct Dialog {
     enum Type { intro, picture, spiderBite, lion, yellow, payoff } type;
-    int art{}, list{};
+    const resources::ArtFrame *art{};
+    int list{};
   };
   std::deque<Dialog> dialogs;
   std::map<int, std::vector<String>> dialogText;
@@ -323,8 +323,6 @@ struct Game {
   int lastScent = -1;
   Plane lastPlane{};
   void yardInput(Input);
-  // WINGANT 7010 is the message surround. DOS 7010 is the button bank.
-  static constexpr int yardStrip = 17010;
   struct PropertyView {
     struct LayerOrder {
       int depth, width, height;
@@ -340,7 +338,6 @@ struct Game {
     bool advice{};
     int expiry{}, retry{}, notice{}, deadline{};
     Rect dialog{};
-    std::optional<resources::Font> speechFont;
     Texture surface{nullptr, SDL_DestroyTexture};
     std::vector<render::Pixel> pixels;
   } propertyView;
@@ -358,7 +355,6 @@ struct Game {
   void assignButton();
   void statistics(Rect);
   void ribbonArt();
-  std::map<int, resources::Image> icons;
   Point pointer{-1, -1}, origin{}, last{};
   Patch chosen{};
   String advice, message, speech, definition;
@@ -404,8 +400,15 @@ struct Game {
   int width(const String &, int, bool = false);
   void text(Rect, const String &, int, Ink = pen, int = 0, bool = false);
   std::vector<String> wrap(const String &, int, int);
-  const resources::Image &image(int) const;
-  void pic(int, Rect, int = 0, Rect = {});
+  const resources::ArtFrame &image(std::string_view name, int stateIndex = 0) const {
+    return assets.artwork.at(name).at(size_t(stateIndex));
+  }
+  SDL_Texture *texture(const resources::ArtFrame &);
+  void pic(const resources::ArtFrame &, Rect, int);
+  void pic(std::string_view name, Rect b, int k, int index = 0) {
+    pic(image(name, index), b, k);
+  }
+  SDL_Cursor *makeCursor(const resources::ArtFrame &);
   Texture texture(int, int, const std::vector<render::Pixel> &);
   void control(Rect, String, String, std::function<void()>, bool = false,
                String = {}, bool = false);

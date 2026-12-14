@@ -16,10 +16,13 @@ int field(int button) { return button % 2 * 5 + button / 2; }
 } // namespace
 
 void Game::history(Rect b) {
-  pic(16000, b, u);
+  constexpr const char *series[] = {
+      "blackPopulation", "redPopulation", "blackFood", "redFood", "blackHealth",
+      "redHealth", "surfaceFood", "eaten", "expired", "killed"};
+  pic("panel.history", b, u);
   for (int j = 0; j < 10; ++j) {
     auto selected = std::ranges::find(graphs, field(j), &Graph::series);
-    hotPicture(b, 21, 2, j + 3, "series" + to_string(j),
+    hotPicture(b, String("button.history.") + series[j], "series" + to_string(j),
                assets.lineAt(1050, field(j)), [this, n = field(j)] {
       // ToggleHistButton keeps newest first and reuses the lowest free colour.
       auto it = std::ranges::find(graphs, n, &Graph::series);
@@ -35,7 +38,7 @@ void Game::history(Rect b) {
       graphs.push_front({n, c});
     }, selected != graphs.end());
   }
-  hotPicture(b, 21, 2, 13, "histHelp", tr("help"),
+  hotPicture(b, "button.history.help", "histHelp", tr("help"),
              [this] { helpContext(0x1500); });
   auto g = sub(b, 4, 4, 311, 129, u); // W21.14
   control(g, "plot", tr("hist"), [] {});

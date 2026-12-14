@@ -54,46 +54,19 @@ Texture Game::texture(int w, int h, const std::vector<render::Pixel> &data) {
   check(SDL_UpdateTexture(t.get(), nullptr, data.data(), w * 4));
   return t;
 }
-const resources::Image &Game::image(int id) const {
-  if (icons.contains(id))
-    return icons.at(id);
-  if (id == 7200 || (id >= 14300 && id <= 14563))
-    throw std::runtime_error("Missing WINGANT/2/" + to_string(id));
-  return std::get<resources::Picture>(art.ui(2, int16_t(id))).image;
+SDL_Texture *Game::texture(const resources::ArtFrame &im) {
+  auto it = pictures.find(&im);
+  if (it == pictures.end())
+    it = pictures.emplace(&im, texture(im.width, im.height, im.pixels)).first;
+  return it->second.get();
 }
-void Game::pic(int id, Rect b, int k, Rect crop) {
-  auto &im = image(std::abs(id));
-  if (!pictures.contains(id)) {
-    std::vector<render::Pixel> data(size_t(im.width) * im.height, {0, 0, 0, 0});
-    if (icons.contains(std::abs(id))) {
-      for (size_t i = 0; i < data.size(); ++i) {
-        int v = im.pixels[i];
-        auto ch = [v](int bit) {
-          return Uint8(v == 8 ? 192 : (v & bit) ? v > 8 ? 255 : 128 : 0);
-        };
-        data[i] = {ch(1), ch(2), ch(4)};
-        if (id < 0)
-          data[i] = {Uint8(255 - ch(1)), Uint8(255 - ch(2)), Uint8(255 - ch(4))};
-      }
-    } else {
-      render::Canvas canvas{im.width, im.height, data};
-      art.picture(canvas, 0, 0, int16_t(std::abs(id)));
-      if (id < 0)
-        for (int y = 0; y < im.height; ++y)
-          for (int x = 0; x < im.width; ++x)
-            art.invert(canvas, x, y);
-    }
-    pictures.emplace(id, texture(im.width, im.height, data));
-  }
-  if (!crop.w)
-    crop = {0, 0, im.width, im.height};
-  if (!k)
-    k = std::max(1, std::min(b.w / crop.w, b.h / crop.h));
-  int w = k * crop.w, h = k * crop.h;
-  auto src = fr(crop),
-       dst = fr({b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h});
-  check(SDL_RenderTexture(r, pictures.at(id).get(), &src, &dst));
+
+void Game::pic(const resources::ArtFrame &im, Rect b, int k) {
+  int w = k * im.width, h = k * im.height;
+  auto dst = fr({b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h});
+  check(SDL_RenderTexture(r, texture(im), nullptr, &dst));
 }
+
 void Game::control(Rect b, String id, String label, std::function<void()> fn,
                    bool selected, String tip, bool disabled) {
   if (tip.empty())
@@ -128,21 +101,21 @@ Rect Game::crop(int win, int base, int j) const {
   auto ref = list.at(size_t(base)).bounds;
   return {x - ref[0], y - ref[1], a - x, b - y};
 }
-void Game::hotPicture(Rect b, int win, int base, int j, String id,
+Rect Game::piece(Rect b, std::string_view name) const {
+  auto &im = image(name);
+  return sub(b, im.dx, im.dy, im.width, im.height, u);
+}
+
+void Game::hotPicture(Rect b, std::string_view name, String id,
                       String titleText, std::function<void()> fn, bool on,
                       String tip, bool disabled) {
-  auto &q =
-      std::get<resources::Window>(assets.graphics.at(0, int16_t(win)).value)
-          .objects.at(size_t(base))
-          .payload;
-  int img = q[0] + 256 * q[1];
-  Rect piece = crop(win, base, j);
-  int k = win == 18 || win == 19 ? panelScale : u;
-  Rect dest = sub(b, piece.x, piece.y, piece.w, piece.h, k);
+  auto &im = image(name);
+  int k = name.starts_with("plate.") || name.starts_with("button.allocation") ? panelScale : u;
+  Rect dest = sub(b, im.dx, im.dy, im.width, im.height, k);
   control(dest, id, titleText, fn, on, tip, disabled);
   auto &w = ui.widgets().back();
   if (w.pressed || on)
-    pic(-img, dest, k, piece);
+    pic(name, dest, k, 1);
   if (w.focused)
     fillBox(dest, royal, dpi);
 }

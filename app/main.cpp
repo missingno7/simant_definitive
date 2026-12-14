@@ -94,10 +94,10 @@ static BOOL CALLBACK findRoot(HWND hwnd, LPARAM result) {
 }
 struct HostIcons {
   HWND host;
-  HICON icons[11]{};
+  SDL_Window *window;
   int current = -1;
   Uint64 deadline{};
-  explicit HostIcons(SDL_Window *window) {
+  explicit HostIcons(SDL_Window *target) : window(target) {
     host = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(window),
                                                    SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
     if (!host || !SetPropW(host, rootProperty, host))
@@ -115,24 +115,17 @@ struct HostIcons {
                            : 1 + int(SDL_rand_bits() & 7);
     if (n == current)
       return;
-    if (!icons[n]) {
-      auto name = String(n < 2 ? "R0" : "R") + to_string(8 + n) + ".ICO";
-      auto path = app.windowsAssets.parent_path() / "src/resources/payloads" / name;
-      icons[n] = static_cast<HICON>(LoadImageW(nullptr, path.c_str(), IMAGE_ICON, 0, 0, LR_LOADFROMFILE));
-      if (!icons[n])
-        throw std::runtime_error("Cannot load SimAnt icon " + path.string());
-    }
-    for (auto size : {ICON_SMALL, ICON_BIG})
-      SendMessageW(host, WM_SETICON, WPARAM(size), reinterpret_cast<LPARAM>(icons[n]));
+    auto &im = app.image(!n ? "icon.game" : n <= 8 ? "icon.running" :
+                         n == 9 ? "icon.red" : "icon.black", n && n <= 8 ? n - 1 : 0);
+    Surface surface(SDL_CreateSurfaceFrom(im.width, im.height, SDL_PIXELFORMAT_RGBA32,
+                                          const_cast<resources::Rgba *>(im.pixels.data()), im.width * 4),
+                    SDL_DestroySurface);
+    check(bool(surface));
+    check(SDL_SetWindowIcon(window, surface.get()));
     current = n;
   }
   ~HostIcons() {
     RemovePropW(host, rootProperty);
-    for (auto size : {ICON_SMALL, ICON_BIG})
-      SendMessageW(host, WM_SETICON, WPARAM(size), 0);
-    for (auto icon : icons)
-      if (icon)
-        DestroyIcon(icon);
   }
 };
 #endif
@@ -168,9 +161,11 @@ static void desktop() {
 #ifdef _WIN32
   HostIcons host(window.get());
 #endif
+  std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)> arrow(
+      app.makeCursor(app.image("cursor.arrow")), SDL_DestroyCursor);
   std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)> busy(
-      SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_WAIT), SDL_DestroyCursor);
-  check(bool(busy));
+      app.makeCursor(app.image("cursor.wait")), SDL_DestroyCursor);
+  check(SDL_SetCursor(arrow.get()));
   auto profile = std::filesystem::path(reinterpret_cast<const char8_t *>(SDL_GetBasePath())) / "Desktop.ini";
   app.profile(profile, false);
   auto size = [&] {
@@ -216,7 +211,7 @@ static void desktop() {
         break;
       case SDL_EVENT_WINDOW_FOCUS_GAINED:
         app.sound.focus(true);
-        check(SDL_SetCursor(SDL_GetDefaultCursor()));
+        check(SDL_SetCursor(arrow.get()));
         break;
       case SDL_EVENT_WINDOW_FOCUS_LOST:
         app.sound.focus(false);
@@ -270,7 +265,7 @@ static void desktop() {
       }
     }
     if (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_INPUT_FOCUS)
-      check(SDL_SetCursor(app.helpArmed ? app.questionCursor.get() : SDL_GetDefaultCursor()));
+      check(SDL_SetCursor(app.helpArmed ? app.questionCursor.get() : arrow.get()));
     app.frame();
     SDL_Delay(14);
   }

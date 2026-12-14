@@ -114,7 +114,9 @@ void exercise(Game &app) {
   require(app.topic == int(*browse->next), "Next browse topic");
   click("helpPrev");
   require(app.topic == from, "Previous browse topic");
-  require(app.helpPictures.size() == 66 && app.topics.size() == 339, "Help catalogue");
+  require(std::ranges::count_if(app.assets.artwork.entries(), [](const auto &entry) {
+            return entry.first.starts_with("help.");
+          }) == 66 && app.topics.size() == 339, "Help catalogue");
   // Exercise all authored paragraphs, including tabs and bitmap targets,
   // without repeatedly painting the underlying world.
   for (app.topic = 0; app.topic < int(app.topics.size()); ++app.topic) {
@@ -187,7 +189,10 @@ void exercise(Game &app) {
       app.definition.clear();
     }
   }
-  require(app.cardPictures.size() == 18, "Missing Windows card illustrations");
+  require(std::ranges::count_if(app.assets.artwork.entries(), [&](const auto &entry) {
+            return entry.first.starts_with("info.") &&
+                   app.assets.artwork.source(entry.first) == resources::ArtSource::native;
+          }) == 18, "Missing Windows card illustrations");
   app.card = 163;
   require(app.cardTitle() == "Trophallaxis", "Windows spelling");
 }

@@ -69,8 +69,35 @@ void swatches(const string &db, int id, const Colours &colours, string mode) {
     row.save(db, 15, id, "", mode);
 }
 
+// Only the survey needs to paint unselected DOS records and historical font slots.
+struct SurveyRenderer : Renderer {
+    const Database &graphics, &shared;
+    SurveyRenderer(const Database &g, const Database &s, const Font &a, const Font &b,
+                   const Font &c, const Font &d, const Font &bios)
+        : Renderer(::palette(std::get<Palette>(g.at(15, 0).value)), a, b, c, d, bios),
+          graphics(g), shared(s) {}
+    const Value &ui(Byte kind, SignedWord id) const;
+    void picture(Canvas out, int x, int y, SignedWord id) const {
+        const auto &im = std::get<res::Picture>(ui(2, id)).image;
+        ArtFrame frame{im.width, im.height, 0, 0, {}, {}};
+        for (auto ink : im.pixels)
+            frame.pixels.push_back(ink == 255 ? clear : colour(im.depth == 1 && ink ? 15 : ink));
+        Renderer::picture(out, x, y, frame);
+    }
+};
+
+const res::Value& SurveyRenderer::ui(res::Byte kind, res::SignedWord id) const {
+    const auto key = std::pair{kind, id};
+    const auto it = std::ranges::lower_bound(graphics.records, key, {}, [](const res::Record& r) {
+        return std::pair{r.key.kind, r.key.id};
+    });
+    if (it != graphics.records.end() && it->key.kind == kind && it->key.id == id)
+        return it->value;
+    return shared.at(kind, id).value;
+}
+
 // DisplayCard / win_PrintStyleTextInRect (src/ui/info_cards.c).
-void paragraph(const Renderer &r, Canvas page, const CardText &box, short id) {
+void paragraph(const SurveyRenderer &r, Canvas page, const CardText &box, short id) {
     auto text = str(std::get<Text>(r.ui(10, id)).text);
     std::vector<Run> runs;
     if (id != 865) runs = std::get<Style>(r.ui(21, id)).runs;
@@ -120,7 +147,7 @@ void paragraph(const Renderer &r, Canvas page, const CardText &box, short id) {
     }
 }
 
-void cards(const Renderer &r, const Database &shared, const Database &graphics) {
+void cards(const SurveyRenderer &r, const Database &shared, const Database &graphics) {
     auto content = decode_content(shared, graphics);
     const auto &win = std::get<Window>(r.ui(0, 5));
     auto [x, y, right, bottom] = win.objects.at(2).bounds;
@@ -181,7 +208,7 @@ Font fixed(View bytes, int height) {
 }
 
 void specimen(string db, int kind, int id, const Font &f, const Database &art, const Database &shared) {
-    Renderer r(art, shared, f, f, f, f, f);
+    SurveyRenderer r(art, shared, f, f, f, f, f);
     int w = std::ranges::max(f.glyphs, {}, &Glyph::width).width + 3, h = f.rect_height + 2;
     string sample = "The quick brown fox jumps over the lazy dog. 0123456789";
     int columns = 32;
@@ -199,7 +226,7 @@ void specimen(string db, int kind, int id, const Font &f, const Database &art, c
 }
 
 // MakeBalloon (src/graphics/balloons.c). Read its original 8x8 edge masks from stdin.
-void speech(const Renderer &r) {
+void speech(const SurveyRenderer &r) {
     int mask[11][16];
     for (auto &tile : mask)
         for (int &v : tile)
@@ -245,7 +272,7 @@ void speech(const Renderer &r) {
 }
 
 // win_DrawButtonBorder and win_DrawObjectI (src/window/drawing.c).
-void text_button(const Renderer &r, int id, int j, const Object &o, string text, string suffix = "") {
+void text_button(const SurveyRenderer &r, int id, int j, const Object &o, string text, string suffix = "") {
     const auto &rows = std::get<WindowColors>(r.ui(0, 129)).rows;
     const auto &edge = rows.at(o.normal);
     auto [x, y, u, v] = o.bounds;
@@ -269,7 +296,7 @@ void text_button(const Renderer &r, int id, int j, const Object &o, string text,
 
 // Type 1 hot regions over menu and panel bitmaps. win_DrawObjectI
 // (src/window/drawing.c) applies GRectInv to the selected rectangle.
-void controls(const Database &g, const Renderer &r) {
+void controls(const Database &g, const SurveyRenderer &r) {
     for (auto &rec : g.records)
         if (auto w = std::get_if<Window>(&rec.value)) {
             int id = rec.key.id;
@@ -307,8 +334,9 @@ void controls(const Database &g, const Renderer &r) {
         }
 }
 
-void spider(const Database &graphics, const Database &shared) {
-    WorldArt art(graphics);
+void spider(const Database &shared) {
+    const Artwork pictures;
+    WorldArt art(pictures);
     Engine session(GameType::quick, {2, 12345, 305419896}, decode_sine(shared));
     WorldView view(session, Plane::surface);
     view.plane = {};
@@ -359,7 +387,7 @@ void tiles(const Tiles &bank, int id, const Colours &colours) {
 }
 
 // YellowDialog, SpiderDialog, AntLionDialog and DrawSimPayoff.
-void scenes(const Renderer &r) {
+void scenes(const SurveyRenderer &r) {
     for (short id : {9110, 9200, 12000, 16200}) {
         auto &im = std::get<res::Picture>(r.ui(2, id)).image;
         Sheet frame(im.width, im.height);
@@ -380,7 +408,7 @@ void scenes(const Renderer &r) {
 
 // menu_printf_label, menu_set_state_colours. Compare the three text
 // treatments on identical labels, independent of session availability.
-void menus(const Renderer &r) {
+void menus(const SurveyRenderer &r) {
     auto &bar = std::get<Menu>(r.ui(6, 0));
     for (size_t j = 0; j < bar.items.size(); j++) {
         auto &list = bar.items[j].strings;
@@ -405,7 +433,7 @@ void menus(const Renderer &r) {
 void dos(const fs::path &dir, const Database &art, const Database &shared) {
     auto bios = read_bios_font(dir);
     auto a = read_font(dir, 1), b = read_font(dir, 2), c = read_font(dir, 3), d = read_font(dir, 4);
-    Renderer r(art, shared, a, b, c, d, bios);
+    SurveyRenderer r(art, shared, a, b, c, d, bios);
     auto vga = palette(std::get<Palette>(art.at(15, 0).value));
     auto ega = palette(std::get<Palette>(art.at(15, 1).value));
     swatches("HCEGANT", 0, vga, "mode 8 VGA DAC");
@@ -474,7 +502,7 @@ void dos(const fs::path &dir, const Database &art, const Database &shared) {
     scenes(r);
     cards(r, shared, art);
     controls(art, r);
-    spider(art, shared);
+    spider(shared);
 }
 
 // Win16 rgb[16] (packed DIBs), XferLifeTileColor and XferLifeTileMono.

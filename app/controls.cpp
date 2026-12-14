@@ -20,7 +20,9 @@ Ink Game::panelInk(int index) const {
 }
 
 void Game::triangle(Rect b, int id) {
-  pic(id ? 4620 : 4600, b, panelScale);
+  constexpr const char *plates[][3] = {{"forage", "dig", "nurse"},
+                                       {"breeders", "workers", "soldiers"}};
+  pic(id ? "panel.caste" : "panel.behavior", b, panelScale);
   auto group = AllocationKind(id);
   const auto &v = id ? state.settings.caste : state.settings.behavior;
   String key = id ? "caste" : "behavior";
@@ -31,8 +33,8 @@ void Game::triangle(Rect b, int id) {
   if (ui.widgets().back().focused)
     fillBox(tri, royal, dpi);
   auto p = project(t, v);
-  const auto &im = image(1400);
-  pic(1400, sub(tri, p.x - im.width / 2, p.y - im.height / 2,
+  const auto &im = image("allocation.knob");
+  pic(im, sub(tri, p.x - im.width / 2, p.y - im.height / 2,
                 im.width, im.height, panelScale), panelScale);
 
   for (int j = 0; j < 5; j++) {
@@ -49,7 +51,7 @@ void Game::triangle(Rect b, int id) {
          j < 2 ? v.automatic == (j == 0) : !v.automatic && v.preset == j - 2,
          j < 2 ? tr("knob") : tr("preset"));
   }
-  hotPicture(b, 18 + id, 2, 3, key + "Help", tr("help"),
+  hotPicture(b, "button.allocation.help", key + "Help", tr("help"),
              [this, id] { helpContext(id ? 0x1300 : 0x1200); });
 
   // DrawControlLevels uses CastePopB[0] (brood), not the adult census.
@@ -75,7 +77,7 @@ void Game::triangle(Rect b, int id) {
       fillBox(r0, panelInk(colours[id][j]));
       fillBox(r0, panelInk(15), panelScale);
     }
-    hotPicture(b, 18 + id, 2, 15 + j, key + "count" + to_string(j),
+    hotPicture(b, "plate." + key + "." + plates[id][j], key + "count" + to_string(j),
                tr("toggle"), [this, id] { counts[id] = !counts[id]; },
                false, tr("toggle") + " " + scaled(total));
   }

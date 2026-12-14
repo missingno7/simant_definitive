@@ -37,10 +37,8 @@ struct Stage {
 } // namespace
 
 struct Sound::State {
-  explicit State(uint16_t seed, const std::filesystem::path &path)
-      : random(u16::wrap(seed)), font(resources::read_font(path, 1)) {}
+  explicit State(uint16_t seed) : random(u16::wrap(seed)) {}
   SimRng random; // Separate presentation stream (D12).
-  resources::Font font;
   Speech speech;
   bool active = true, music = true, effects = true, dummy{};
   uint64_t tick{};
@@ -136,7 +134,7 @@ struct Sound::State {
 };
 
 Sound::Sound(const std::filesystem::path &path, uint16_t seed)
-    : state(std::make_unique<State>(seed, path)),
+    : state(std::make_unique<State>(seed)),
       bank(resources::read_database(path, "SOUND")), mixer(bank) {
   SDL_AudioSpec spec{SDL_AUDIO_U8, 1, 5576};
   if (SDL_InitSubSystem(SDL_INIT_AUDIO))
@@ -457,8 +455,7 @@ void Game::chatter(const Event &e) {
 // the two monochrome planes as opaque black runs with white interiors.
 // DrawBalloons selects font slot 2 (FONT1), tail 0 for all six voices.
 static Texture makeBalloon(Game &app, const String &caption) {
-  render::Renderer font(app.assets.graphics, app.shared, app.sound.state->font,
-                        app.font, app.font, app.font, app.font);
+  render::Renderer font(app.assets.artwork, "font.game.1");
   std::vector<String> lines;
   int w = 0;
   for (size_t i = 0;;) {

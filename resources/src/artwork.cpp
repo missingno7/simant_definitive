@@ -9,15 +9,18 @@ namespace {
 namespace fs = std::filesystem;
 using namespace std::string_literals;
 
+enum class Press { none, index, rgb };
+
 struct Rule {
     const char* name;
     char source;
     SignedWord id, window;
     unsigned object;
-    bool invert;
+    Press press;
     int width, height;
     unsigned count;
     int dx, dy, content_key;
+    ArtSource policy;
 };
 
 constexpr Rule rules[] = {
@@ -26,6 +29,17 @@ constexpr Rule rules[] = {
 
 constexpr Rgba clear{0, 0, 0, 0};
 using Palette16 = std::array<Rgba, 16>;
+
+// DIB nibbles are system indices. SHG pictures carry their own RGB tables.
+Palette16 ribbon_palette(const Palette16& vga) {
+    constexpr unsigned slots[] = {
+#include "art_palette.inc"
+    };
+    static_assert(std::size(slots) == 16);
+    Palette16 inks;
+    for (unsigned i = 0; i < inks.size(); ++i) inks[i] = vga.at(slots[i]);
+    return inks;
+}
 
 Palette16 palette(const Database& db, SignedWord id) {
     const auto& p = std::get<Palette>(db.at(15, id).value);
@@ -61,7 +75,7 @@ ArtFrame crop(const ArtFrame& image, const Window& window, const Rule& rule) {
     for (int j = 0; j < result.height; ++j)
         for (int i = 0; i < result.width; ++i) {
             auto p = image.pixels.at(static_cast<std::size_t>((j + result.dy) * image.width + i + result.dx));
-            if (rule.invert && rule.source == 'W') {
+            if (rule.press == Press::rgb) {
                 p.r ^= 255;
                 p.g ^= 255;
                 p.b ^= 255;
@@ -123,15 +137,21 @@ Artwork::Artwork(const fs::path& dos, fs::path windows) {
     const auto graphics = read_database(dos, "HCEGANT");
     const auto shared = read_database(dos, "SHARED");
     const auto vga = palette(graphics, 0), ega = palette(graphics, 1);
+    const auto system = detail::windows_palette(), ribbon = ribbon_palette(vga);
     std::map<int, Window> layouts;
     std::map<int, Card> cards;
     std::map<std::pair<char, int>, ArtFrame> pictures;
     for (auto [source, db] : {std::pair{'W', "WINGANT"}, {'A', "SHARED"}, {'M', "MWINNT"}}) {
         for (const auto& [key, body] : detail::windows_records(windows, db)) {
-            if (key.kind == 2 &&
-                std::ranges::any_of(rules, [&](auto& r) { return r.source == source && r.id == key.id; }))
+            if (key.kind == 2) {
+                auto selected = std::ranges::find_if(rules, [&](auto& r) {
+                    return r.source == source && r.id == key.id;
+                });
+                if (selected == std::end(rules)) continue;
+                const auto& inks = selected->policy == ArtSource::vga ? ribbon : system;
                 pictures[{source, key.id}] =
-                    detail::windows_picture({body, windows / (db + ".DAT"s), key}, source == 'M');
+                    detail::windows_picture({body, windows / (db + ".DAT"s), key}, source == 'M', inks);
+            }
             if (source == 'W' && key.kind == 0 && std::ranges::any_of(rules, [&](auto& r) {
                     return r.source == source && r.object && r.window == key.id;
                 }))
@@ -146,7 +166,9 @@ Artwork::Artwork(const fs::path& dos, fs::path windows) {
     // Compose cards only after all referenced illustrations have resolved.
     for (bool compose : {false, true})
         for (const auto& r : rules) {
-            if ((r.source == 'P') != compose) continue;
+            if ((r.source == 'P' || r.source == 'K') != compose) continue;
+            if (sources.emplace(r.name, r.policy).first->second != r.policy)
+                throw Error(r.name, {}, "same source and palette for all states");
             auto& dest = images[r.name];
             auto start = dest.size();
             auto id = r.id;
@@ -186,9 +208,11 @@ Artwork::Artwork(const fs::path& dos, fs::path windows) {
                 dest.push_back(std::move(frame));
                 break;
             }
+            case 'S':
             case 'D': {
-                auto image = std::get<Picture>(graphics.at(2, id).value).image;
-                if (r.invert)
+                const auto& db = r.source == 'S' ? shared : graphics;
+                auto image = std::get<Picture>(db.at(2, id).value).image;
+                if (r.press == Press::index)
                     for (auto& ink : image.pixels)
                         if (ink != 255) ink ^= 15;
                 auto frame = raster(image, id == 28000 ? ega : vga);
@@ -215,6 +239,16 @@ Artwork::Artwork(const fs::path& dos, fs::path windows) {
             case 'H':
                 streams.emplace("bm" + std::to_string(id), name);
                 dest.push_back(require(help_pictures, id, name));
+                if (r.policy == ArtSource::vga)
+                    for (auto& ink : dest.back().pixels) {
+                        auto found = std::ranges::find(system, ink);
+                        if (found == system.end()) throw Error(name, {}, "Win16 system ink in Help");
+                        ink = ribbon.at(static_cast<std::size_t>(found - system.begin()));
+                    }
+                break;
+            case 'K':
+                articles.emplace(id, name);
+                dest.push_back(card_layer(*this, std::get<Card>(shared.at(17, id).value)));
                 break;
             case 'P':
                 articles.emplace(id, name);
@@ -241,6 +275,9 @@ Artwork::Artwork(const fs::path& dos, fs::path windows) {
         }
 }
 
+ArtSource Artwork::source(std::string_view identity) const {
+    return require(sources, identity, std::string(identity));
+}
 const Frames& Artwork::at(std::string_view identity) const {
     return require(images, identity, std::string(identity));
 }

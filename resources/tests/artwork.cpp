@@ -1,4 +1,5 @@
 #include <simant/artwork.hpp>
+#include "../src/windows_art.hpp"
 #include "../../tests/check.hpp"
 
 #include <algorithm>
@@ -8,14 +9,42 @@
 namespace {
 using namespace simant::resources;
 
+enum class Press { none, index, rgb };
 struct Expectation {
     const char* name;
     char source;
-    int id, window, object, inverted, width, height, count, dx, dy, key;
+    int id, window, object;
+    Press press;
+    int width, height, count, dx, dy, key;
+    ArtSource policy;
 };
 constexpr Expectation table[] = {
 #include "art_table.inc"
 };
+
+// Compare every pixel of the base and a bevel pair with the original bottom-up DIBs.
+// Read indices independently of windows_picture and the generated palette.
+void ribbons(const Artwork& art, const std::filesystem::path& windows) {
+    const auto& palette = art.at("palette.world").front().pixels;
+    constexpr unsigned expected[] = {15, 3, 9, 11, 6, 5, 7, 13, 12, 3, 8, 1, 6, 4, 7, 0};
+    unsigned checked = 0;
+    for (const auto& [key, body] : detail::windows_records(windows, "WINGANT")) {
+        if (key.kind != 2 || (key.id != 14301 && key.id != 14417 && key.id != 14467)) continue;
+        const auto& frame = key.id == 14301 ? art.at("ribbon.patch").front()
+                                            : art.at("button.view.surface").at(key.id == 14467);
+        CHECK(body.at(2) == 132);
+        const auto width = static_cast<unsigned>(frame.width), height = static_cast<unsigned>(frame.height);
+        unsigned stride = ((width + 7) / 8) * 4;
+        for (unsigned y = 0; y < height; ++y)
+            for (unsigned x = 0; x < width; ++x) {
+                unsigned packed = body.at(12 + (height - y - 1) * stride + x / 2);
+                unsigned index = (packed >> (x % 2 ? 0 : 4)) & 15;
+                CHECK(frame.pixels.at(y * width + x) == palette.at(expected[index]));
+            }
+        ++checked;
+    }
+    CHECK(checked == 3);
+}
 
 void missing(const std::filesystem::path& dos, const std::filesystem::path& windows, const char* file) {
     try {
@@ -35,8 +64,29 @@ int main() try {
     missing(dos / "missing-dos", dos, "HCEGANT.NDX");
     missing(dos, dos / "missing-windows", "WINGANT.NDX");
     Artwork art;
+    const auto* env_windows = std::getenv("SIMANT_WINDOWS_ASSETS");
+    ribbons(art, env_windows && *env_windows
+                     ? std::filesystem::path(reinterpret_cast<const char8_t*>(env_windows))
+                     : dos.parent_path().parent_path() / "simantw_recon" / "assets");
+    CHECK_THROWS(art.source("unknown"), Error);
+    CHECK(art.source("button.view.surface") == ArtSource::vga);
+    CHECK(art.source("help.menu.worker") == ArtSource::vga);
+    CHECK(art.source("cursor.inspect") == ArtSource::native);
+    CHECK(art.source("panel.caste") == ArtSource::dos);
+    CHECK(art.source("info.anatomy") == ArtSource::dos);
+    CHECK(art.source("info.mouth") == ArtSource::native);
+    CHECK(art.source("card.AntAnatomy") == ArtSource::dos);
+    CHECK(art.source("card.Mouth") == ArtSource::native);
+    for (auto name : {"menu.worker.five", "button.history.redFood", "assign.center"}) {
+        const auto& pair = art.at(name);
+        for (std::size_t i = 0; i < pair[0].pixels.size(); ++i) {
+            auto up = pair[0].pixels[i], down = pair[1].pixels[i];
+            CHECK(up.r + down.r == 255 && up.g + down.g == 255 && up.b + down.b == 255 && up.a == down.a);
+        }
+    }
     std::map<std::string, std::size_t> counts;
     for (const auto& e : table) {
+        CHECK(art.source(e.name) == e.policy);
         const auto& frames = art.at(e.name);
         for (int j = 0; j < e.count; ++j) {
             const auto& frame = frames.at(counts[e.name]++);

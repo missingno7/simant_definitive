@@ -6,12 +6,10 @@ using namespace simant::render;
 namespace res = resources;
 
 int main() {
-    res::Database db;
-    res::Palette palette{16, 0, {}, {}};
-    for (res::Byte i = 0; i < 16; ++i) palette.values.insert(palette.values.end(), {i, i, i});
-    db.records.push_back({{"HCEGANT", 15, 0}, 0, {}, palette});
+    std::array<Pixel, 16> palette;
+    for (res::Byte i = 0; i < 16; ++i) palette[i] = {i, i, i};
     const res::Font font{};
-    Renderer r(db, db, font, font, font, font, font);
+    Renderer r(palette, font, font, font, font, font);
     std::vector<Pixel> pixels(256 * 128);
     Canvas c{256, 128, pixels};
     auto at = [&](unsigned x, unsigned y) { return pixels.at(y*256+x).r; };

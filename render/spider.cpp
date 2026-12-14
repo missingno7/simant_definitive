@@ -79,26 +79,12 @@ unsigned jitter(std::uint32_t tick) {
 // recon: DrawSpider, DrawLegs, DrawPalps (src/ui/edit_view.c)
 void WorldArt::draw_spider(Canvas out, const SpiderState& spider, const Individual& body,
                            int x, int y, std::uint32_t tick) const {
-    constexpr Point origin[] = {{-6,-10}, {-20,-8}, {-25,-6}, {-20,-20}, {-6,-26}, {-8,-20},
-                                {-10,-6}, {-9,-9}, {-27,-25}, {-21,-15}, {-14,-10}, {-14,-10}};
     if (!body.direction || !body.activity) throw std::logic_error("Missing spider heading or activity");
     const auto dir = static_cast<unsigned>(*body.direction);
     const bool dying = body.activity == Activity::dying;
     const auto phase = static_cast<unsigned>(spider.motion_phase);
     if (dir >= 8 || phase >= (dying ? 4u : 8u)) throw std::logic_error("Invalid spider pose");
-    const auto frame = dying ? 8 + phase : dir;
-    const auto& image = bodies[frame];
-    for (unsigned j = 0; j < image.height; ++j) {
-        const int v = y + origin[frame].y + static_cast<int>(j);
-        if (v < 0 || v >= out.height) continue;
-        for (unsigned i = 0; i < image.width; ++i) {
-            const int u = x + origin[frame].x + static_cast<int>(i);
-            const auto ink = image.pixels[j*image.width+i];
-            if (ink != 0xff && u >= 0 && u < out.width)
-                out.pixels[static_cast<std::size_t>(v)*static_cast<unsigned>(out.width)+static_cast<unsigned>(u)] =
-                    palette.at(ink);
-        }
-    }
+    Renderer::picture(out, x, y, pictures.spider(dying, dir, phase));
     if (dying) return;
 
     const bool diagonal = dir % 2;

@@ -1,5 +1,4 @@
 #include "game.hpp"
-#include <fstream>
 
 namespace frontend {
 // RibbonToolsMenu has no Tutorial case. The ribbon anchor is the centre
@@ -62,18 +61,18 @@ bool Game::holdMenu(Input in) {
 }
 
 void Game::palette() {
-  int img = human() ? 5000 : state.type == GameType::quick ? 5010 : 5011;
+  String img = human() ? "menu.tools" : state.type == GameType::quick ? "menu.quick" : "menu.full";
   int x = ribbonCentre(10);
   auto b = popup(image(img).width, image(img).height,
                  {x - image(img).width * u / 2, bar});
   pic(img, b, u);
-  if (img == 5011) {
+  if (img == "menu.full") {
     control(b, "dismiss", tr("dismiss"), [this] { close(); });
     return;
   }
-  if (img == 5010) {
+  if (img == "menu.quick") {
     hotPicture(
-        b, 10, 1, 2, "experimentMode", tr("experimentMode"),
+        b, "menu.quick.switch", "experimentMode", tr("experimentMode"),
         [this] {
           close();
           apply(EnterExperiment{});
@@ -84,14 +83,13 @@ void Game::palette() {
   // MAINWNDPROC tracks the proximate item and opens the corresponding
   // flyout at its top right, leaving the parent visible and captured.
   for (int j = 0; j < 8; ++j) {
-    auto c = crop(9, 1, 2 + j);
-    if (contains(sub(b, c.x, c.y, c.w, c.h, u), pointer))
+    if (contains(piece(b, img + "." + toolNames[j]), pointer))
       flyout = j;
   }
   for (int j = 0; j < 8; ++j) {
     String id = j == 7 ? "returnAnt" : tools[j];
     hotPicture(
-        b, 9, 1, 2 + j, id, tr(id),
+        b, img + "." + toolNames[j], id, tr(id),
         [this, j] {
           if (j == 7) {
             close();
@@ -109,24 +107,26 @@ void Game::palette() {
   }
   if (flyout <= 0 || flyout >= 7)
     return;
-  constexpr int wins[] = {0, 12, 15, 16, 17, 13, 14};
-  int win = wins[flyout];
-  auto a = crop(9, 1, 2 + flyout);
-  auto &im = image(5000 + flyout);
-  auto subMenu =
-      popup(im.width, im.height, {b.x + (a.x + a.w) * u, b.y + a.y * u});
-  pic(5000 + flyout, subMenu, u);
+  constexpr const char *rows[][5] = {
+      {}, {"connected", "pebbles"}, {"open", "fill"}, {"black", "red"},
+      {"single", "scatter"}, {"blackNest", "blackTrail", "redNest", "redTrail", "alarm"},
+      {"scatter", "single"}};
+  auto a = piece(b, img + "." + toolNames[flyout]);
+  String menuName = String("menu.") + (flyout == 5 ? "trail" : toolNames[flyout]);
+  auto &im = image(menuName);
+  auto subMenu = popup(im.width, im.height, {a.x + a.w, a.y});
+  pic(im, subMenu, u);
+  auto row = [&](int j) { return menuName + "." + rows[flyout][j]; };
   auto labels = variants(flyout);
   int selected = variantsByTool[flyout];
   for (int j = 0; j < int(labels.size()); ++j) {
-    auto c = crop(win, 1, 2 + j);
-    if (contains(sub(subMenu, c.x, c.y, c.w, c.h, u), pointer))
+    if (contains(piece(subMenu, row(j)), pointer))
       selected = j;
   }
   for (int j = 0; j < int(labels.size()); ++j) {
     auto id = labels[size_t(j)];
     hotPicture(
-        subMenu, win, 1, j + 2, win == 13 ? "paint" + id : id, tr(id),
+        subMenu, row(j), flyout == 5 ? "paint" + id : id, tr(id),
         [this, j, choice = flyout] {
           tool = choice;
           variant = variantsByTool[tool] = j;
@@ -187,9 +187,33 @@ void Game::extendStroke(Input in, std::optional<Location> at) {
   }
 }
 
-// RC MAGCURSOR through SPRAYCURSOR. The eight 32x32 monochrome RT_CURSOR
-// records in the supplied SIMANTW.EXE start at 500736, spaced by 512.
-// Each includes a hotspot, BITMAPINFOHEADER, two RGBQUADs, XOR and AND.
+// SDL monochrome data and mask preserve the inspect lens destination XOR.
+SDL_Cursor *Game::makeCursor(const resources::ArtFrame &im) {
+  if (im.invert.empty()) {
+    Surface surface(SDL_CreateSurfaceFrom(im.width, im.height, SDL_PIXELFORMAT_RGBA32,
+                                          const_cast<resources::Rgba *>(im.pixels.data()), im.width * 4),
+                    SDL_DestroySurface);
+    check(bool(surface));
+    auto cur = SDL_CreateColorCursor(surface.get(), -im.dx, -im.dy);
+    check(cur != nullptr);
+    return cur;
+  }
+  if (im.width % 8)
+    throw std::logic_error("Cursor width must be byte aligned");
+  resources::Bytes data(im.pixels.size() / 8), mask(data.size());
+  for (size_t i = 0; i < im.pixels.size(); ++i) {
+    auto ink = im.pixels[i];
+    auto bit = Uint8(128 >> (i % 8));
+    if (ink.a)
+      mask[i / 8] |= bit;
+    if ((ink.a && !ink.r) || im.invert[i])
+      data[i / 8] |= bit;
+  }
+  auto cur = SDL_CreateCursor(data.data(), mask.data(), im.width, im.height, -im.dx, -im.dy);
+  check(cur != nullptr);
+  return cur;
+}
+
 void Game::toolCursor() {
   if (helpArmed)
     return;
@@ -210,29 +234,14 @@ void Game::toolCursor() {
     // SetFancyCursor has no non-experimental target cursor. The class
     // pointer stays in use during exchange and chase.
   }
-  if (id < 0) {
-    if (window && !pointers.empty() &&
-        SDL_GetCursor() != SDL_GetDefaultCursor())
-      check(SDL_SetCursor(SDL_GetDefaultCursor()));
+  if (id < 0)
     return;
-  }
   if (!pointers.contains(id)) {
-    std::ifstream file(windowsAssets / "SIMANTW.EXE", std::ios::binary);
-    Uint8 bytes[308]{}, data[128]{}, mask[128]{};
-    file.seekg(501248 + id * 512);
-    if (!file.read(reinterpret_cast<char *>(bytes), sizeof(bytes)) ||
-        bytes[4] != 40 || bytes[8] != 32 || bytes[12] != 64 || bytes[18] != 1)
-      throw std::runtime_error("Missing SIMANTW.EXE cursor R0" +
-                               to_string(id + 1));
-    for (int i = 0; i < 128; ++i) {
-      int src = 52 + (31 - i / 4) * 4 + i % 4;
-      mask[i] = Uint8(~bytes[src + 128]);
-      data[i] = mask[i] ^ bytes[src];
-    }
+    const auto &im = image(String("cursor.") + toolNames[id]);
     if (!window) {
       // A software script has no system cursor. Apply the same AND/XOR
       // masks at the hotspot so captures also exercise inverse pixels.
-      Rect area{pointer.x - bytes[0], pointer.y - bytes[2], 32, 32};
+      Rect area{pointer.x + im.dx, pointer.y + im.dy, im.width, im.height};
       Rect screen{0, 0, W, H}, clip{};
       if (!SDL_GetRectIntersection(&area, &screen, &clip))
         return;
@@ -240,14 +249,13 @@ void Game::toolCursor() {
       check(bool(pixels));
       for (int y = 0; y < clip.h; ++y)
         for (int x = 0; x < clip.w; ++x) {
-          int bit = (y + clip.y - area.y) * 32 + x + clip.x - area.x;
-          int value = 128 >> (bit & 7);
-          bool m = (mask[bit / 8] & value) != 0,
-               d = (data[bit / 8] & value) != 0;
-          if (!m && !d)
+          auto bit = size_t((y + clip.y - area.y) * im.width + x + clip.x - area.x);
+          auto pixel = im.pixels[bit];
+          bool invert = !im.invert.empty() && im.invert[bit];
+          if (!pixel.a && !invert)
             continue;
-          Ink ink = d ? 0 : white;
-          if (!m) {
+          Ink ink = pixel.r ? white : 0;
+          if (invert) {
             Uint8 red{}, green{}, blueChannel{}, alpha{};
             check(SDL_ReadSurfacePixel(pixels.get(), x, y, &red, &green,
                                        &blueChannel, &alpha));
@@ -257,8 +265,7 @@ void Game::toolCursor() {
         }
       return;
     }
-    auto cur = SDL_CreateCursor(data, mask, 32, 32, bytes[0], bytes[2]);
-    check(cur != nullptr);
+    auto cur = makeCursor(im);
     pointers.emplace(id,
                      std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)>(
                          cur, SDL_DestroyCursor));

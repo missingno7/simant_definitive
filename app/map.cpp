@@ -18,31 +18,7 @@ void Game::mapMotion(int ms) {
 int Game::lifeRow(const Occupant &a) const {
   if (a.controlled)
     return 15;
-  if (a.unnamed_art)
-    return *a.unnamed_art >> 3;
-  switch (a.caste) {
-  case Caste::brood:
-    return 0;
-  case Caste::worker:
-    return a.load == Load::egg    ? 1
-           : a.load == Load::none ? 2
-           : a.load == Load::food ? 3
-                                  : 5;
-  case Caste::male:
-    return 4;
-  case Caste::soldier:
-    return a.load == Load::none ? 6 : a.load == Load::food ? 7 : 9;
-  case Caste::new_queen:
-    return 8;
-  case Caste::replete:
-    return 10;
-  case Caste::queen:
-    return a.part == Segment::tail ? 13 : 12;
-  case Caste::fight:
-    return 14;
-  default:
-    throw std::logic_error("Unknown Life row on Map");
-  }
+  return int(resources::life_row(a));
 }
 
 void Game::miniMap() {
@@ -181,13 +157,13 @@ void Game::mapRaster(Rect dst, bool small) {
       }
     }
   }
-  // DrawMapSpider and DrawMapFoot use top-left anchors, with no centering.
+  // ArtFrame carries the offset from each map anchor.
   if (!small && cols == 128 && scent != 6) {
     if (state.spider) {
       auto &s = *state.spider;
       auto direction = game.individual(s.id).value().direction.value();
       art.picture(canvas, (s.x_sixteenths >> 4) * 4, (s.y_sixteenths >> 4) * 4,
-                  int16_t(1100 + int(direction)));
+                  image("actor.map.spider", int(direction)));
     }
     if (auto foot = state.environment.foot) {
       auto all = game.individuals();
@@ -196,9 +172,9 @@ void Game::mapRaster(Rect dst, bool small) {
         throw std::logic_error("Missing human heading during footfall");
       int direction = int(*man->direction) / 2;
       art.picture(canvas, foot->left * 4, foot->top * 4,
-                  int16_t(1200 + (direction & 3)));
+                  image("actor.map.foot", direction & 3));
       if (auto m = state.environment.mower)
-        art.picture(canvas, m->x * 4, m->y * 4, int16_t(1210 + (~direction & 1)));
+        art.picture(canvas, m->x * 4, m->y * 4, image("actor.map.mower", ~direction & 1));
     }
   }
   int thickness = small ? 1 : 2;

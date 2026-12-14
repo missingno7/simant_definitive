@@ -56,14 +56,15 @@ void scale(Canvas dest, Canvas source, int factor, int left, int top) {
     }
 }
 
-// recon: IBMInitStuff / win_SetPalette, mode 8 (content/colour.hardware)
-Renderer::Renderer(const res::Database& art, const res::Database& strings, const res::Font& font1,
-                   const res::Font& font2, const res::Font& font3, const res::Font& font4, const res::Font& bios)
-    : graphics(art), shared(strings), fonts{&bios, &font1, &font2, &font3, &font4} {
-    const auto& dac = std::get<res::Palette>(graphics.at(15, 0).value);
-    if (dac.type || dac.count != 16) throw std::logic_error("HCEGANT 15/0: expected 16 VGA RGB triples");
-    for (std::size_t i = 0; i < palette.size(); ++i)
-        palette[i] = {dac.values.at(i * 3), dac.values.at(i * 3 + 1), dac.values.at(i * 3 + 2)};
+Renderer::Renderer(const res::Artwork& art, std::string_view face)
+    : Renderer(art.at("palette.world").front().pixels, art.font(face), art.font(face),
+               art.font(face), art.font(face), art.font(face)) {}
+
+Renderer::Renderer(std::span<const Pixel> inks, const res::Font& font1, const res::Font& font2,
+                   const res::Font& font3, const res::Font& font4, const res::Font& bios)
+    : fonts{&bios, &font1, &font2, &font3, &font4} {
+    if (inks.size() != palette.size()) throw std::logic_error("Expected sixteen palette inks");
+    std::ranges::copy(inks, palette.begin());
 }
 
 Pixel Renderer::colour(int index) const {
@@ -71,25 +72,15 @@ Pixel Renderer::colour(int index) const {
     return palette[static_cast<unsigned>(index)];
 }
 
-const res::Value& Renderer::ui(res::Byte kind, res::SignedWord id) const {
-    const auto key = std::pair{kind, id};
-    const auto it = std::ranges::lower_bound(graphics.records, key, {}, [](const res::Record& r) {
-        return std::pair{r.key.kind, r.key.id};
-    });
-    if (it != graphics.records.end() && it->key.kind == kind && it->key.id == id)
-        return it->value;
-    return shared.at(kind, id).value;
-}
-
-void Renderer::picture(Canvas c, int x, int y, res::SignedWord id) const {
-    const auto& pic = std::get<res::Picture>(ui(2, id)).image;
+void Renderer::picture(Canvas c, int x, int y, const res::ArtFrame& pic) {
+    x += pic.dx;
+    y += pic.dy;
     for (int j = 0; j < pic.height; ++j) {
         if (y+j < 0 || y+j >= c.height) continue;
         for (int i = 0; i < pic.width; ++i) {
             if (x+i < 0 || x+i >= c.width) continue;
             const auto ink = pic.pixels[offset(j, pic.width, i)];
-            // win_DrawBitMap uses GPutImg for a monochrome bitmap.
-            if (ink != 0xff) c.pixels[offset(y+j, c.width, x+i)] = colour(pic.depth == 1 && ink ? 15 : ink);
+            if (ink.a) c.pixels[offset(y+j, c.width, x+i)] = ink;
         }
     }
 }

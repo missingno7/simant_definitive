@@ -6,59 +6,12 @@ namespace {
 // buffer. Apply a pose offset once, before sorting and scaling the whole scene.
 constexpr int yardWidth = 512, yardHeight = 226;
 
-Point humanOffset(int phase) {
-  constexpr Point walk[] = {{3, 2}, {3, 0}, {1, 2}, {0, 3}, {3, 2}, {0, 3},
-                            {1, 2}, {4, 0}, {4, 2}, {3, 3}, {7, 2}, {2, 3}};
-  constexpr Point stand[] = {{4, 0}, {5, 2}, {4, 0}, {6, 2}};
-  constexpr Point mow[] = {{0, 1}, {3, 0}, {2, 1}, {1, 1}, {5, 0}, {0, 1},
-                           {0, 1}, {0, 0}, {0, 1}, {0, 1}, {0, 0}, {0, 1}};
-  if (phase >= 0 && phase < 12)
-    return walk[phase];
-  if (phase >= 20 && phase < 24)
-    return stand[phase - 20];
-  if (phase >= 100 && phase < 112)
-    return mow[phase - 100];
-  if (phase >= 200)
-    return {};
-  throw std::logic_error("Unknown human pose " + to_string(phase));
-}
-
-Point dogOffset(int phase) {
-  constexpr Point walk[] = {{1, 0}, {0, 1}, {1, 0}, {2, 1}, {0, 2}, {1, 1},
-                            {2, 2}, {2, 0}, {2, 0}, {1, 1}, {0, 2}, {1, 1}};
-  constexpr Point run[] = {{2, 1}, {0, 1}, {2, 3}, {0, 3}};
-  if (phase >= 0 && phase < 12)
-    return walk[phase];
-  if (phase >= 100 && phase < 104)
-    return run[phase - 100];
-  throw std::logic_error("Unknown dog pose " + to_string(phase));
-}
-
-Point catOffset(int phase) {
-  constexpr Point sit[] = {{-10, -21}, {-9, -19}, {-10, -18}};
-  constexpr Point jump[] = {{0, 0},   {2, -16},  {4, -23},  {6, -24},
-                            {8, -22}, {10, -18}, {12, -10}, {14, -10},
-                            {16, -4}, {18, -2}};
-  if (phase >= 0 && phase < 6)
-    return {};
-  if (phase >= 10 && phase < 13)
-    return sit[phase - 10];
-  if (phase >= 20 && phase < 30)
-    return jump[phase - 20];
-  throw std::logic_error("Unknown cat pose " + to_string(phase));
-}
-
 // MakeBalloon, tail 0 (GR_MODULE 59E4). Each row is ink followed by mask.
 // Font slot 2 uses FONT1 in the DOS art catalogue.
 void boyBalloon(Game &app, render::Canvas scene, int left, int origin,
                 SpeechKey key) {
-  auto &font = app.propertyView.speechFont;
-  if (!font)
-    font = resources::read_font(app.dir, 1);
-  render::Renderer art(app.assets.graphics, app.shared, *font, *font, *font,
-                       *font, *font);
-  auto &bytes =
-      std::get<resources::Strings>(art.ui(4, 1200)).strings.at(size_t(key));
+  render::Renderer art(app.assets.artwork, "font.game.1");
+  auto &bytes = std::get<resources::Strings>(app.shared.at(4, 1200).value).strings.at(size_t(key));
   String message(bytes.begin(), bytes.end());
   std::vector<String> lines;
   int width = 0;
@@ -118,7 +71,8 @@ void actors(Game &app, render::Canvas scene) {
   auto &v = app.propertyView;
   auto man = m.human;
   struct Sprite {
-    int id, x, y, depth;
+    const resources::ArtFrame *frame;
+    int x, y, depth;
     size_t slot, order;
   };
   // hanim_SetObjectPos keeps an object's place among its peers until its
@@ -127,38 +81,37 @@ void actors(Game &app, render::Canvas scene) {
   auto previous = v.layers;
   v.layers = {};
   std::vector<Sprite> sprites;
-  auto add = [&](size_t slot, int id, int x, int y) {
-    auto &pic = app.image(id);
+  auto add = [&](size_t slot, const resources::ArtFrame &pic, int x, int y) {
     auto &old = previous[slot];
-    int depth = y + pic.height;
+    int depth = y + pic.dy + pic.height;
     bool keep = old.depth == depth && old.height == pic.height &&
                 old.width == (pic.width & ~7);
     v.layers[slot] = {depth, pic.width & ~7, pic.height, 0};
     sprites.push_back(
-        {id, x, y, depth, slot, keep ? old.order : previous.size()});
+        {&pic, x, y, depth, slot, keep ? old.order : previous.size()});
   };
-  auto pose = [&](Slot slot, int base, YardPose p, Point d) {
-    add(slot, base + p.phase, p.x + d.x, p.y + d.y);
+  auto pose = [&](Slot slot, Species kind, YardPose p) {
+    add(slot, resources::yard_pose(app.assets.artwork, kind, p.phase), p.x, p.y);
   };
 
   if (m.cat)
-    pose(cat, 1300, *m.cat, catOffset(m.cat->phase));
+    pose(cat, Species::cat, *m.cat);
   if (!s.evicted)
-    pose(dog, 8500, m.dog, dogOffset(m.dog.phase));
+    pose(dog, Species::dog, m.dog);
   bool visible = (app.mode || m.task != HumanTask::inside) && man.phase >= 0;
   if (visible)
-    pose(human, 8000, man, humanOffset(man.phase));
+    pose(human, Species::human, man);
   if (env.pushing_mower()) {
     if (man.phase >= 103 && man.phase <= 105)
-      add(mower, 8801, man.x + 19, man.y + 15);
+      add(mower, app.image("actor.yard.mower", 1), man.x, man.y);
     else if (man.phase >= 109 && man.phase <= 111)
-      add(mower, 8802, man.x - 15, man.y + 15);
+      add(mower, app.image("actor.yard.mower", 2), man.x, man.y);
   } else
-    add(mower, 8800, 98, 181);
+    add(mower, app.image("actor.yard.mower"), 98, 181);
   if (m.bird)
-    pose(bird, 1250, *m.bird, m.bird->phase ? Point{-9, -1} : Point{-10, -3});
+    add(bird, app.image("actor.yard.bird", m.bird->phase), m.bird->x, m.bird->y);
   if (s.evicted)
-    add(sign, 1260, 170, 186);
+    add(sign, app.image("actor.yard.sale"), 170, 186);
 
   // DrawRain, DrawSwarm and TooFar. Only a new Yard draw moves the particles.
   // D12 isolates all of these draws from both simulation streams.
@@ -180,7 +133,7 @@ void actors(Game &app, render::Canvas scene) {
         d = side ? Point{} : Point{draw(16) - 10, draw(16) - 10};
       d.x += draw(3) - 1;
       d.y += draw(3) - 1;
-      add(queens + side * 16 + size_t(i), side ? 7007 : 7006,
+      add(queens + side * 16 + size_t(i), app.image(side ? "actor.yard.swarm.red" : "actor.yard.swarm.black"),
           178 + 28 * s.patch.x - 10 * s.patch.y + d.x,
           46 + 10 * s.patch.y + d.y);
     }
@@ -193,15 +146,15 @@ void actors(Game &app, render::Canvas scene) {
   size_t order = 0;
   for (auto p : sprites) {
     v.layers[p.slot].order = order++;
-    app.art.picture(scene, p.x, p.y, int16_t(p.id));
+    app.art.picture(scene, p.x, p.y, *p.frame);
   }
   // win_Recalc: W1.2 top 44 - (W1 top 24 + inset 2) - caption 18 = 0.
   if (visible && env.speech)
-    boyBalloon(app, scene, man.x + humanOffset(man.phase).x + 4, man.y,
+    boyBalloon(app, scene, man.x + resources::yard_pose(app.assets.artwork, Species::human, man.phase).dx + 4, man.y,
                *env.speech);
   if (env.raining)
     for (auto p : rain)
-      app.art.picture(scene, p.x, p.y, 7005);
+      app.art.picture(scene, p.x, p.y, app.image("actor.yard.rain"));
 }
 
 void colonies(Game &app, render::Canvas scene) {
@@ -210,11 +163,8 @@ void colonies(Game &app, render::Canvas scene) {
   // SetYardMode writes 7022,21,20 into a bottom-up DIB. The decoded art
   // is top-down. Its first grid line is at row 65 of the viewport.
   scene.fill(0, 0, scene.width, scene.height, art.colour(13));
-  int top = yardHeight;
-  for (int id : {7022, 7021, 7020}) {
-    top -= app.image(id).height;
-    art.picture(scene, 0, top, int16_t(id));
-  }
+  for (const auto &frame : app.assets.artwork.at("property.grid"))
+    art.picture(scene, 0, 0, frame);
   for (int x = 0; x < 12; ++x)
     for (int y = 0; y < 16; ++y) {
       auto &patch = land[size_t(x)][size_t(y)];
@@ -293,7 +243,7 @@ bool relocating(const Game &app) {
 
 void Game::property() {
   auto &v = propertyView;
-  int height = yardHeight + image(yardStrip).height;
+  int height = yardHeight + image("property.legend").height;
   int k = std::max(1, std::min(client.w / yardWidth, client.h / height));
   garden = {middle(client).x - yardWidth * k / 2,
             middle(client).y - height * k / 2, yardWidth * k, yardHeight * k};
@@ -318,8 +268,8 @@ void Game::property() {
     if (mode <= 1) {
       if (!v.step || v.mode != mode)
         v.layers = {};
-      art.picture(scene, 0, 0, int16_t(7000 + mode));
-      art.picture(scene, image(7000 + mode).width - 1, 0, 7003);
+      art.picture(scene, 0, 0, image(mode ? "property.house" : "property.yard"));
+      art.picture(scene, 0, 0, image("property.right"));
       actors(*this, scene);
     } else
       colonies(*this, scene);
@@ -345,7 +295,7 @@ void Game::property() {
 
   // W25.5 and W25.22 (0x1916), relative to the background and strip.
   auto strip = sub(garden, 0, yardHeight, yardWidth, height - yardHeight, k);
-  pic(yardStrip, strip, k);
+  pic("property.legend", strip, k);
   auto field = sub(strip, 136, 6, 245, 15, k);
   if (ticks(*this) > v.expiry)
     v.prompt.clear();

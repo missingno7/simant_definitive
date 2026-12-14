@@ -161,7 +161,8 @@ int main(int argc, char** argv) try {
         banks(graphics);
         return 0;
     }
-    const WorldArt art(graphics);
+    const resources::Artwork pictures(argv[1]);
+    const WorldArt art(pictures);
     const auto sine = resources::decode_sine(resources::read_database(argv[1], "SHARED"));
     if (mode == "poses") {
         poses(Engine(GameType::quick, {2,12345,305419896}, sine),art,graphics);

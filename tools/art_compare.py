@@ -1,4 +1,5 @@
-"""Pair specimens from art_catalogue using the same rows as the resource library."""
+"""Compare specimens from art_catalogue using the same rows as the resource library."""
+from art_mapping import vga_slots
 from collections import defaultdict
 import re
 
@@ -32,17 +33,31 @@ def compare(out, index, records, mapping):
         with Image.open(files[db, kind, n, variant]) as image:
             return image.convert("RGBA")
 
-    def page(side, n):
+    vga = list(load("HCEGANT", 15, 0).getdata())
+    win16 = list(load("WIN16", 15, 0).getdata())
+    conversion = {ink: vga[slot] for ink, slot in zip(win16, vga_slots)}
+
+    # The shell icon I8 carries one private magenta in addition to the system inks.
+    # This is a preview only. The app keeps the original shell palette.
+    conversion[191, 0, 191, 255] = vga[4]
+
+    def recolour(pic):
+        result = pic.copy()
+        result.putdata([conversion[p] if p[3] else p for p in pic.getdata()])
+        return result
+
+    def page(side, n, remap):
         pic = Image.new("RGBA", (320, 201), "white")
         for j, x, y in cards[side, n]:
             db = ("D" if side == "D" else "W") if j >= 21004 else ("S" if side == "D" else "A")
             if side == "D" and (*sources[db], j, "") not in files:
                 # Missing DOS pictures are itemised by cards() in records.log.
                 continue
-            pic.alpha_composite(load(*sources[db], j), (x, y))
+            piece = load(*sources[db], j)
+            pic.alpha_composite(recolour(piece) if remap else piece, (x, y))
         return pic
 
-    def specimen(ref):
+    def specimen(ref, remap=False):
         code, number, win, obj, inv = re.fullmatch(r"([A-Z])(\d+)(?:/(\d+)\.(\d+))?(!?)", ref).groups()
         pic = load(*sources[code], int(number))
         if win:
@@ -54,10 +69,11 @@ def compare(out, index, records, mapping):
             if min(box) < 0 or box[2] > pic.width or box[3] > pic.height:
                 raise ValueError(f"{ref} outside picture {box} {pic.size}")
             pic = pic.crop(box)
+        if remap:
+            pic = recolour(pic)
         if inv:
             if code == "D":
-                palette = list(load("HCEGANT", 15, 0).getdata())
-                inverse = dict(zip(palette, reversed(palette)))
+                inverse = dict(zip(vga, reversed(vga)))
                 pic.putdata([inverse[p] for p in pic.getdata()])
             else:
                 pic = ImageOps.invert(pic.convert("RGB")).convert("RGBA")
@@ -65,7 +81,7 @@ def compare(out, index, records, mapping):
 
     font = ImageFont.truetype("consola.ttf", 12)
     heading = ImageFont.truetype("segoeuib.ttf", 14)
-    width, limit = 1460, 1490
+    width, limit = 2190, 1490
     count = 0
 
     def save():
@@ -77,13 +93,15 @@ def compare(out, index, records, mapping):
         sheet = Image.new("RGB", (width, limit), "#edf1f4")
         d = ImageDraw.Draw(sheet)
         d.rectangle((0, 0, width, 25), fill="#1e3343")
-        d.text((8, 3), f"{count+1:02}    DOS   |   Windows       native pixels     /     ! inverted     /     -- absent     /     states in reading order", fill="white", font=heading)
+        d.text((8, 3), f"{count+1:02}    DOS   |   Windows   |   Windows drawing in DOS colours      native pixels     /     ! inverted     /     -- absent     /     states in reading order", fill="white", font=heading)
         return sheet, 4, 30, 0
 
     canvas, left, top, height = start()
 
     def add(name, sides, scale=None):
         nonlocal canvas, left, top, height
+        if len(sides) == 2:
+            sides.append([(ref, recolour(pic)) for ref, pic in sides[1]])
         size = max(max(pic.size) for items in sides for _, pic in items)
         scale = scale or (3 if size <= 42 else 2 if size <= 120 else 1)
         widths = []
@@ -99,7 +117,7 @@ def compare(out, index, records, mapping):
             vertical = sum(w for _, _, w in block) > 708
             widths.append(max(w for _, _, w in block) if vertical else sum(w for _, _, w in block))
             stacks.append((vertical, block))
-        w = max(sum(widths)+4, int(heading.getlength(name))+60)
+        w = max(sum(widths)+7, int(heading.getlength(name))+60)
         h = max((sum if v else max)((p.height*scale if p else 0)+21 for _, p, _ in block)
                 for v, block in stacks)+23
         if w+10 > width or h+40 > limit:
@@ -118,7 +136,7 @@ def compare(out, index, records, mapping):
             for label, p, cell in block:
                 cw = widths[side] if v else cell
                 ch = (p.height*scale if p else 0)+21 if v else h-21
-                d.rectangle((x, y, x+cw-1, y+ch-1), fill=("#e6dfd3", "#d0dce5")[side])
+                d.rectangle((x, y, x+cw-1, y+ch-1), fill=("#e6dfd3", "#d0dce5", "#cce5d8")[side])
                 if p:
                     image = p.resize((scale*p.width, scale*p.height), Image.Resampling.NEAREST)
                     canvas.paste(image, (x+(cw-image.width)//2, y+(ch-image.height-17)//2), image)
@@ -127,28 +145,54 @@ def compare(out, index, records, mapping):
                     y += ch
                 else:
                     x += cw
-            x = left+widths[0]+3
+            x = left+sum(widths[:side+1])+3*(side+1)
         left += w+5
         height = max(height, h)
 
-    for name, dos, win, _ in mapping:
+    def classify(a, b, c):
+        if not a or not b:
+            return "unpaired"
+        if a.size != b.size:
+            return "size"
+        if a.tobytes() == c.tobytes():
+            return "exact"
+        pairs = set(zip(a.getdata(), b.getdata()))
+        if not any(x[3] != y[3] for x, y in pairs):
+            if len({y for x, y in pairs}) == len(pairs):
+                return "local LUT"
+            if len({x for x, y in pairs}) == len(pairs):
+                return "merged inks"
+        return "different"
+
+    report = ["identity\tDOS\tWindows\tcomparison"]
+    for name, dos, win, _, policy in mapping:
         if name == "palette.world":
             save()
             canvas, left, top, height = start()
         sides = []
-        for side in (dos, win):
+        for col, side in enumerate((dos, win, win)):
             items = []
             for word in side:
                 ref, dimensions = word.split(":")
+                # Show the historical DOS press even when Definitive chooses RGB inversion.
+                ref = ref.replace("~", "!")
                 if ref[0] in "KP":
-                    pic = page("D" if ref[0] == "K" else "W", int(ref[1:]))
+                    pic = page("D" if ref[0] == "K" else "W", int(ref[1:]), col == 2)
                 else:
-                    pic = specimen(ref)
+                    pic = specimen(ref, col == 2)
                 if "*" not in dimensions and dimensions.split("@")[0] != "%dx%d" % pic.size:
                     raise ValueError(f"{name}: {word} disagrees with {pic.size}")
                 items.append((ref, pic))
             sides.append(items)
-        add(name, sides, 24 if name == "palette.world" else None)
+        labels = []
+        for j in range(max(map(len, sides))):
+            (dr, a), (wr, b), (_, c) = [items[j] if j < len(items) else ("-", None) for items in sides]
+            verdict = classify(a, b, c)
+            report.append("\t".join((name, dr, wr, verdict)))
+            if verdict not in labels:
+                labels.append(verdict)
+        add(f"{name}   [{policy}]   {', '.join(labels)}", sides, 24 if name == "palette.world" else None)
+    (folder / "pixels.tsv").write_text("\n".join(report) + "\n", encoding="utf8")
     add("cursor.inspect / destination invert", [[], [("R1 xor", load("SIMANTW", 1, 1, "xor"))]])
     save()
     canvas, left, top, height = start()

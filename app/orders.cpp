@@ -302,7 +302,8 @@ bool Game::viewInput(Input in) {
 void Game::menu() {
   auto at = *target;
   bool own = actor && actor->cell == at;
-  int id = !own ? 4510 : founder() ? 4502 : spider() ? 4504 : 4500;
+  String id = !own ? "panel.inspect" : founder() ? "menu.queen"
+                                : spider() ? "menu.spider" : "menu.worker";
   auto &im = image(id);
   Point p = held ? origin : world.project(at);
   if (!own) {
@@ -317,14 +318,17 @@ void Game::menu() {
   auto b = popup(im.width, im.height, p);
   pic(id, b, u);
   if (own) {
-    int win = founder() ? 8 : spider() ? 32 : 7;
+    constexpr const char *worker[] = {"five", "ten", "release", "all", "exchange", "help"};
+    constexpr const char *queen[] = {"digHole", "startBrood", "help"};
+    constexpr const char *hunter[] = {"target", "hunt", "exchange", "help"};
+    auto rows = founder() ? queen : spider() ? hunter : worker;
     int n = founder() ? 2 : spider() ? 3 : 5;
     for (int j = 0; j <= n; ++j) {
-      auto a = crop(win, 1, 2 + j);
-      bool overItem = contains(sub(b, a.x, a.y, a.w, a.h, u), pointer);
+      auto key = id + "." + rows[j];
+      bool overItem = contains(piece(b, key), pointer);
       if (j == n) {
         hotPicture(
-            b, win, 1, n + 2, "askHelp", tr("help"),
+            b, key, "askHelp", tr("help"),
             [this] {
               held = false;
               helpContext(spider() ? 0x20100 : founder() ? 0x30100 : 0x10100);
@@ -334,7 +338,7 @@ void Game::menu() {
       }
       auto o = actions.at(size_t(!founder() && !spider() && j == 4 ? 5 : j));
       hotPicture(
-          b, win, 1, 2 + j, o.id + "Order", o.label,
+          b, key, o.id + "Order", o.label,
           [this, o] {
             bool all = o.id == "r10" && shift;
             close();

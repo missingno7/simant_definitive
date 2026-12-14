@@ -84,10 +84,8 @@ def sprite(label, picture, x, y, *, above=False):
                 pixel = art.getpixel((i, j))
                 if pixel[3]:
                     p = left + k*(x+i), top + k*(y+j)
-                    # Catalogue expands the six-bit DAC with v*255//63.
-                    # Renderer uses the raw HCEGANT 15/0 bytes directly.
-                    raw = tuple(c | 3 if c else 0 for c in pixel[:3])
-                    assert frame.getpixel(p)[:3] == raw, (label, picture, p)
+                    # Artwork and the independent catalogue both expand the six-bit DAC.
+                    assert frame.getpixel(p)[:3] == pixel[:3], (label, picture, p)
 
 
 # Offscreen layout from Game::resize / child, centred 512 x (226 + 29).

@@ -40,7 +40,7 @@ void Game::tile() {
   tiledYard = yard;
   tiledNest = !yard && world.plane != Plane::surface;
   const int height = H - bar, frame = cap + dpi;
-  const int panelW = image(4600).width, panelH = image(4600).height;
+  const int panelW = image("panel.behavior").width, panelH = image("panel.behavior").height;
   const int cols = tiledNest ? 64 : 128;
   const bool beside = tiledNest && W >= height + panelW + W / 3;
   const bool tall = height >= W;
@@ -53,7 +53,7 @@ void Game::tile() {
   int ph = panelH * panelScale + frame;
   int mapH = height - frame - (beside ? 0 : rows * ph);
   int mapW = (beside ? W - pw : W * 5 / 9) - 2 * dpi;
-  int rasterH = yard ? 226 + image(yardStrip).height : 256;
+  int rasterH = yard ? 226 + image("property.legend").height : 256;
   int k = std::min(mapH / rasterH, mapW / (cols * 4));
   // With the panels beside Map, the two views share the same height
   // budget. Step down until Edit has the larger area.
@@ -89,7 +89,7 @@ void Game::tile() {
       tiles[3] = {left + split, bar + mh, side - split, height - mh};
     }
   }
-  auto &im = image(16000);
+  auto &im = image("panel.history");
   int hw = im.width * u + 2 * dpi;
   int iw = 320 * u + px(20) + 2 * dpi;
   // Open reference material over Map first, leaving the colony controls
@@ -112,7 +112,7 @@ void Game::sizeChild(int i, Rect &b, int w, int h) const {
   int minW = px(160), minH = px(100);
   if (i == 1 && yard) {
     minW = 512 + 2 * dpi;
-    minH = 226 + image(yardStrip).height + cap + dpi;
+    minH = 226 + image("property.legend").height + cap + dpi;
   } else if (i == 5) {
     minW = std::max(minW, 320 + 2 * dpi);
     minH = std::max(minH, 201 + cap + dpi);
@@ -323,7 +323,7 @@ void Game::child(int i) {
       scent = overlayMode;
     }
   } else if (i <= 3) {
-    auto &im = image(i == 2 ? 4600 : 4620);
+    auto &im = image(i == 2 ? "panel.behavior" : "panel.caste");
     int w = im.width * panelScale, h = im.height * panelScale;
     triangle({client.x + (client.w - w) / 2, client.y + (client.h - h) / 2, w, h},
              i - 2);

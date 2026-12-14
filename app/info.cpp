@@ -1,5 +1,4 @@
 #include "game.hpp"
-#include "../resources/src/reader.hpp"
 
 namespace frontend {
 namespace {
@@ -60,70 +59,13 @@ std::vector<CardLine> words(String bytes, std::vector<res::Run> styles) {
 }
 } // namespace
 
-// Windows SHARED. All artwork shared with DOS comes from Game::pic.
-// The remaining monochrome PICTs use the Win16 polarity (art_catalogue).
-void Game::loadCards() {
-  auto env = SDL_getenv("SIMANT_WINDOWS_ASSETS");
-  auto path = env ? std::filesystem::path(reinterpret_cast<const char8_t *>(env))
-                  : dir.parent_path().parent_path() / "simantw_recon" / "assets";
-  auto index = res::detail::load(path / "SHARED.NDX");
-  auto bytes = res::detail::load(path / "SHARED.DAT");
-  res::detail::Reader ndx{index, path / "SHARED.NDX"};
-  int count = ndx.le();
-  ndx.take(18);
-  while (count--) {
-    auto offset = ndx.le32();
-    auto id = ndx.sle();
-    auto kind = ndx.byte(), flags = ndx.byte();
-    bool picture = kind == 2 && (id == 151 || (id >= 161 && id <= 169) ||
-                   id == 171 || id == 211 || id == 212 || id == 430 || id == 570 ||
-                   id == 860 || id == 875 || id == 877);
-    if (!picture && !(kind == 19 && id == 163) &&
-        !(kind == 10 && (id == 802 || id == 865)))
-      continue;
-    res::Key key{"SHARED", kind, id};
-    auto rec = res::detail::Reader{bytes, path / "SHARED.DAT", key}.from(offset + 20u);
-    auto length = rec.le();
-    rec.take(2);
-    rec = rec.part(length);
-    res::Bytes payload;
-    if (flags & 1) {
-      auto size = rec.le();
-      payload = res::detail::lzss(rec, size);
-      rec.data = payload;
-    }
-    auto data = res::decode(key, rec.data);
-    if (picture) {
-      auto &im = std::get<res::Picture>(data).image;
-      rec.require(im.depth == 1, "Windows monochrome Info picture");
-      std::vector<render::Pixel> pixels;
-      for (auto bit : im.pixels)
-        pixels.push_back(bit == 255 ? render::Pixel{0, 0, 0, 0}
-                                    : art.colour(bit ? 15 : 0));
-      cardPictures.emplace(id, texture(im.width, im.height, pixels));
-    } else {
-      auto &s = kind == 19 ? std::get<res::CardTitle>(data).text
-                           : std::get<res::Text>(data).text;
-      cardText[id].assign(s.begin(), s.end());
-    }
-  }
-  auto &titleText = cardText.at(163);
-  std::erase(titleText, '\0');
-  std::replace(titleText.begin(), titleText.end(), '_', ' ');
-}
-
 String Game::cardTitle() {
-  if (card == 163) {
-    if (cardText.empty())
-      loadCards();
+  if (card == 163)
     return cardText.at(163);
-  }
   return assets.content->articles.at(card).title;
 }
 
 void Game::book(Rect b) {
-  if (cardText.empty())
-    loadCards();
   const auto &data = std::get<res::Card>(shared.at(17, int16_t(card)).value);
   int k = std::max(1, std::min(client.w / data.width, client.h / data.height));
   fillBox(client, white);
@@ -230,17 +172,10 @@ void Game::book(Rect b) {
         link({at.x, at.y, f.width, h}, -f.target, f.word);
     }
   };
+  auto &layerImage = assets.artwork.card(card);
+  pic(layerImage, sub(body, 0, 0, layerImage.width, layerImage.height, k), k);
   for (auto &chunk : data.chunks) {
     if (auto p = std::get_if<res::CardPicture>(&chunk.body)) {
-      auto a = rect(p->rect);
-      if (auto it = cardPictures.find(p->bitmap); it != cardPictures.end()) {
-        auto tex = it->second.get();
-        SDL_FRect dst{float(a.x), float(a.y), float(tex->w * k), float(tex->h * k)};
-        check(SDL_RenderTexture(r, tex, nullptr, &dst));
-      } else {
-        auto &im = image(p->bitmap);
-        pic(p->bitmap, {a.x, a.y, im.width * k, im.height * k}, k);
-      }
       for (auto &hot : p->links) {
         auto it = assets.content->articles.find(hot.target);
         link(rect(hot.rect), hot.target, it != assets.content->articles.end()

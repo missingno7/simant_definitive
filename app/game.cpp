@@ -4,13 +4,11 @@
 namespace frontend {
 Game::Game(SDL_Renderer *renderer, const Assets &data, EngineSeeds initial,
            bool random)
-    : ui(renderer), world(data.graphics), r(renderer), assets(data),
+    : ui(renderer), world(data.artwork), r(renderer), assets(data),
       game(GameType::quick, initial, data.sine), seeds(initial),
       randomize(random),
       dir(reinterpret_cast<const char8_t *>(SDL_getenv("SIMANT_ASSETS"))),
-      shared(resources::read_database(dir, "SHARED")),
-      font(resources::read_font(dir, 4)),
-      art(data.graphics, shared, font, font, font, font, font), sound(dir, initial.simulation) {
+      shared(data.shared), art(data.artwork, "font.game.4"), sound(dir, initial.simulation) {
   ui.childAt = [this](Point p) { return over(p); };
   ribbonArt();
   refresh();
@@ -137,7 +135,7 @@ bool Game::apply(Command c) {
     if (std::holds_alternative<Transfer>(c) &&
         (a == Admission::requires_full || a == Admission::colony_too_small ||
          a == Admission::no_black_colony)) {
-      dialogs.push_back({Dialog::picture, 0, a == Admission::requires_full ? 10000 :
+      dialogs.push_back({Dialog::picture, nullptr, a == Admission::requires_full ? 10000 :
                           a == Admission::colony_too_small ? 10002 : 10004});
       nextDialog();
     } else

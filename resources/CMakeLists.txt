@@ -1,11 +1,12 @@
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(art_table "${CMAKE_CURRENT_BINARY_DIR}/art_table.inc")
-add_custom_command(OUTPUT "${art_table}"
-    COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/art_mapping.py" "${art_table}"
+set(art_palette "${CMAKE_CURRENT_BINARY_DIR}/art_palette.inc")
+add_custom_command(OUTPUT "${art_table}" "${art_palette}"
+    COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/art_mapping.py" "${art_table}" "${art_palette}"
     DEPENDS ../tools/art_mapping.py ../docs/windows-interface.md
     VERBATIM)
 add_library(simant_resources
-    "${art_table}"
+    "${art_table}" "${art_palette}"
     src/artwork.cpp
     src/windows_art.cpp
     src/database.cpp

@@ -1,94 +1,8 @@
 #include "game.hpp"
-#include "../resources/src/reader.hpp"
 
 namespace frontend {
 namespace {
 namespace res = resources;
-using res::detail::Reader;
-
-// HC30 SHG pictures. The game ships a single directory leaf and one
-// 96-dpi RLE4 image per bm stream (tools/art_catalogue.cpp, help).
-void loadPictures(Game &app) {
-  auto path = app.windowsAssets / "SIMANT.HLP";
-  auto raw = res::detail::load(path);
-  Reader file{raw, path};
-  auto stream = [&](Uint32 offset) {
-    auto entry = file.from(offset);
-    entry.le32();
-    auto size = entry.le32();
-    entry.byte();
-    return entry.part(size);
-  };
-  auto tree = stream(file.from(4).le32());
-  tree.require(tree.from(0).le() == 0x293b && tree.from(30).le() == 1,
-               "HC30 directory leaf");
-  auto leaf = tree.from(38);
-  leaf.le();
-  int count = leaf.le();
-  leaf.take(4);
-  while (count--) {
-    auto bytes = leaf.cstring();
-    String key(bytes.begin(), bytes.end());
-    auto s = stream(leaf.le32());
-    if (!key.starts_with("bm"))
-      continue;
-    s.key = res::Key{"SIMANT.HLP", 6, int16_t(std::stoi(key.substr(2)))};
-    s.require(s.le() == 0x706c && s.le() == 1 && s.le32() == 8, "one SHG bitmap");
-    s.require(s.le() == 0x106 && s.le32() == 0x00c000c0 && s.le() == 0x802,
-              "Help RLE4 96 dpi");
-    int w = s.le() / 2, h = s.le() / 2;
-    s.require(s.le32() == 32, "Help palette");
-    int length = s.le() / 2;
-    s.require(s.le() == 0 && s.le32() == 92 && s.le32() == 0, "Help DIB offset");
-    render::Pixel palette[16];
-    for (auto &p : palette) {
-      auto blueByte = s.byte(), greenByte = s.byte(), redByte = s.byte();
-      s.byte();
-      p = {redByte, greenByte, blueByte};
-    }
-    auto rle = s.part(size_t(length));
-    res::Bytes data;
-    while (!rle.data.empty()) {
-      int n = rle.byte();
-      if (n & 128) {
-        auto src = rle.take(n & 127);
-        data.insert(data.end(), src.begin(), src.end());
-      } else
-        data.insert(data.end(), size_t(n), rle.byte());
-    }
-    int stride = (w + 7) / 8 * 4;
-    s.require(int(data.size()) == h * stride, "Help bitmap scanlines");
-    std::vector<render::Pixel> pixels;
-    for (int y = h - 1; y >= 0; --y)
-      for (int x = 0; x < w; ++x)
-        pixels.push_back(palette[(data[size_t(y * stride + x / 2)] >>
-                                  (x % 2 ? 0 : 4)) & 15]);
-    app.helpPictures.emplace(key, app.texture(w, h, pixels));
-  }
-}
-
-// The HELPCURSOR group in SIMANTW.RC refers to RT_CURSOR 1. Read the
-// original NE resource as data, including its two hotspot words.
-Reader helpCursor(Reader file) {
-  auto ne = file.from(file.from(0x3c).le32());
-  ne.from(0).tag("NE");
-  auto table = ne.from(ne.from(0x24).le());
-  auto shift = table.le();
-  table.require(shift <= 16, "NE resource alignment");
-  while (auto kind = table.le()) {
-    int count = table.le();
-    table.take(4);
-    while (count--) {
-      auto record = table.part(12);
-      if (kind == 0x8001 && record.from(6).le() == 0x8001) {
-        size_t offset = size_t(record.le()) << shift;
-        return file.from(offset).part(size_t(record.le()) << shift);
-      }
-    }
-  }
-  throw res::Error(file.file, {}, "HELPCURSOR (RT_CURSOR 1)");
-}
-
 // DoEvent and data_23_ant_edit_state. Authored Help IDs are independent
 // of button captions and of the command used when help mode is off.
 unsigned pointerContext(const Game &app, Point p) {
@@ -141,29 +55,8 @@ String fold(String s) {
 } // namespace
 
 void Game::armHelp(bool on) {
-  if (on && !questionCursor) {
-    // SIMANTW.RC HELPCURSOR, bottom-up monochrome XOR and AND planes.
-    auto path = windowsAssets / "SIMANTW.EXE";
-    auto bytes = res::detail::load(path);
-    auto dib = helpCursor({bytes, path});
-    int hotX = dib.le(), hotY = dib.le();
-    dib.require(dib.le32() == 40 && dib.le32() == 32 && dib.le32() == 64 &&
-                dib.le() == 1 && dib.le() == 1, "HELPCURSOR 32x32 monochrome");
-    dib.take(32);
-    auto bits = dib.take(128), mask = dib.take(128);
-    Uint8 data[128], opaque[128];
-    for (int i = 0; i < 128; ++i) {
-      size_t src = size_t((31 - i / 4) * 4 + i % 4);
-      opaque[i] = Uint8(~mask[src]);
-      data[i] = Uint8(bits[src] ^ opaque[i]);
-    }
-    if (String(SDL_GetCurrentVideoDriver()) != "dummy") {
-      questionCursor.reset(SDL_CreateCursor(data, opaque, 32, 32, hotX, hotY));
-      check(bool(questionCursor));
-    }
-  }
-  if (questionCursor)
-    check(SDL_SetCursor(on ? questionCursor.get() : SDL_GetDefaultCursor()));
+  if (on && !questionCursor && String(SDL_GetCurrentVideoDriver()) != "dummy")
+    questionCursor.reset(makeCursor(image("cursor.help")));
   helpArmed = on;
 }
 
@@ -266,8 +159,7 @@ bool Game::panelInput(const Input &in) {
 }
 void Game::help() {
   using Run = res::HelpRun;
-  if (helpPictures.empty())
-    loadPictures(*this);
+  auto picture = [&](const String &key) { return texture(assets.artwork.help(key).front()); };
   auto &t = topics.at(size_t(topic));
   auto visit = [this](int dest) {
     helpBack.push_back(topic);
@@ -368,7 +260,7 @@ void Game::help() {
         continue;
       }
       if (run.kind == Run::Kind::picture) {
-        auto tex = helpPictures.at(run.value).get();
+        auto tex = picture(run.value);
         int scale = std::max(1, std::min(u, area.w / tex->w));
         int w = tex->w * scale, height = tex->h * scale;
         if (x + w > area.w)
@@ -420,7 +312,7 @@ void Game::help() {
       continue;
     if (run.kind == Run::Kind::picture) {
       auto dst = fr(a);
-      check(SDL_RenderTexture(r, helpPictures.at(run.value).get(), nullptr, &dst));
+      check(SDL_RenderTexture(r, picture(run.value), nullptr, &dst));
     } else {
       text(a, piece.label, 14, run.link ? 0x006600 : pen, -1, run.bold);
       if (run.link)
@@ -450,7 +342,7 @@ void Game::help() {
     // All popup links in SIMANT.HLP point to the captioned ant plates
     // (topics 455..465), each with one bitmap.
     auto &targetTopic = topics.at(size_t(*helpPopup));
-    auto tex = helpPictures.at(targetTopic.paragraphs.at(2).at(0).value).get();
+    auto tex = picture(targetTopic.paragraphs.at(2).at(0).value);
     int k = std::max(1, std::min(u, (area.h - cap - px(16)) / tex->h));
     int w = std::max(tex->w * k, width(targetTopic.title, 14, true)) + px(16);
     int height = tex->h * k + cap + px(12);

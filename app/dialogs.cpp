@@ -51,24 +51,27 @@ void Game::intro() {
 // Keep the engine's ordering, including pictures ahead of a decision.
 // A mandatory Picture is never filtered a second time by the Events switch.
 void Game::queueDialog(const EventData &e) {
+  auto illustration = [&](int key) {
+    return key ? &assets.artwork.illustration(key).front() : nullptr;
+  };
   if (auto l = std::get_if<LessonGiven>(&e)) {
     lessonOrigin = scrollPosition();
-    dialogs.push_back({Dialog::picture, int(l->illustration), int(l->text)});
+    dialogs.push_back({Dialog::picture, illustration(int(l->illustration)), int(l->text)});
   } else if (auto p = std::get_if<Picture>(&e)) {
     if (p->mandatory || state.settings.pictures)
-      dialogs.push_back({Dialog::picture, int(p->illustration), int(p->text)});
+      dialogs.push_back({Dialog::picture, illustration(int(p->illustration)), int(p->text)});
   } else if (std::holds_alternative<Payoff>(e)) {
-    dialogs.push_back({Dialog::payoff, 16200});
+    dialogs.push_back({Dialog::payoff, &image("scene.payoff")});
   } else if (state.settings.pictures) {
     if (auto predator = std::get_if<Predator>(&e)) {
       if (predator->cause == DeathCause::spider)
-        dialogs.push_back({Dialog::spiderBite, 12000});
+        dialogs.push_back({Dialog::spiderBite, &image("scene.spider")});
       else
-        dialogs.push_back({Dialog::lion, 9200});
+        dialogs.push_back({Dialog::lion, &image("scene.antlion")});
     } else if (auto n = std::get_if<Notice>(&e))
-      dialogs.push_back({Dialog::yellow, int(n->picture), 23 + int(n->message)});
+      dialogs.push_back({Dialog::yellow, illustration(int(n->picture)), 23 + int(n->message)});
     else if (std::holds_alternative<Meal>(e))
-      dialogs.push_back({Dialog::yellow, 9110});
+      dialogs.push_back({Dialog::yellow, &image("scene.eat")});
   }
 }
 
@@ -94,7 +97,7 @@ void Game::nextDialog() {
       show(Layer::finish);
       return;
     case Decision::Kind::payoff:
-      dialogs.push_back({Dialog::payoff, 16200});
+      dialogs.push_back({Dialog::payoff, &image("scene.payoff")});
       break;
     }
   }
@@ -125,7 +128,7 @@ void Game::dismissDialog() {
   if (d.type == Dialog::picture)
     sound.pictureDone();
   if (d.type == Dialog::spiderBite) {
-    dialogs.push_front({Dialog::picture, 12000, 10047 + SDL_rand(2)});
+    dialogs.push_front({Dialog::picture, &image("scene.spider"), 10047 + SDL_rand(2)});
     dialogMs = 0;
     ui.down.clear();
     return;
@@ -167,10 +170,10 @@ void Game::tickDialog(int ms) {
       dismissDialog();
     break;
   case Dialog::yellow: {
-    if (d.art == 9110 && !frameIndex && dialogMs >= delayMs(45)) {
+    if (d.art == &image("scene.eat") && !frameIndex && dialogMs >= delayMs(45)) {
       frameIndex = 1;
     }
-    if (dialogMs >= delayMs(d.art == 9110 ? 90 : 300) + waitMs(3))
+    if (dialogMs >= delayMs(d.art == &image("scene.eat") ? 90 : 300) + waitMs(3))
       dismissDialog();
     break;
   }
@@ -198,44 +201,42 @@ void Game::notices() {
   if (d.type == Dialog::intro) {
     int z = std::min({u, W / 512, (H - menuH) / 372});
     overlay = centered(512 * z, 372 * z);
-    pic(2000, sub(overlay, 0, 0, 512, 172, z), z);
-    pic(2001, sub(overlay, 0, 172, 512, 200, z), z);
+    pic("title.upper", sub(overlay, 0, 0, 512, 172, z), z);
+    pic("title.lower", sub(overlay, 0, 172, 512, 200, z), z);
   } else if (d.type == Dialog::payoff && dialogMs < delayMs(150)) {
     overlay = {0, 0, W, H};
-  } else if (d.type != Dialog::picture || d.art == 12000) {
-    auto &im = image(d.art);
+  } else if (d.type != Dialog::picture || d.art == &image("scene.spider")) {
+    auto &im = *d.art;
     auto b = overlay = centered(im.width * u, im.height * u);
     box(inset(b, -2 * u), silver);
-    pic(d.art, b, u);
-    auto draw = [&](int id, int x, int y) {
-      auto &frame = image(id);
-      pic(id, sub(b, x, y, frame.width, frame.height, u), u);
+    pic(*d.art, b, u);
+    auto draw = [&](std::string_view key, int index, Point originAt = {}) {
+      auto &frame = image(key, index);
+      pic(frame, sub(b, originAt.x + frame.dx, originAt.y + frame.dy, frame.width, frame.height, u), u);
     };
-    if (d.art == 12000 && (frameIndex || d.type == Dialog::picture)) {
-      constexpr int frames[] = {12001, 12002, 12003, 12002};
-      draw(frames[frameIndex % 4], 46, 77);
-    }
+    if (d.art == &image("scene.spider") && (frameIndex || d.type == Dialog::picture))
+      draw("overlay.spider", (frameIndex + 3) % 4);
     if (d.type == Dialog::lion && frameIndex) {
-      draw(9201, 38, 39);
+      draw("overlay.antlion", 0);
       if (frameIndex > 1)
-        draw(9202 + frameIndex % 2, 38, 52);
+        draw("overlay.antlion", 1 + frameIndex % 2);
     }
-    if (d.art == 9110 && frameIndex)
-      draw(9111, 72, 62);
-    if (d.art == 9101)
+    if (d.art == &image("scene.eat") && frameIndex)
+      draw("overlay.eat", 0);
+    if (d.art == &image("scene.birth"))
       text(sub(b, 0, -1, im.width, 16, u), dialogText.at(1010).at(size_t(d.list)), 15);
     if (d.type == Dialog::payoff && frameIndex)
       for (Point p : {Point{72,74}, {87,66}, {175,64}, {191,66}, {159,122}, {179,124}})
-        draw(16210 + frameIndex % 3, p.x, p.y);
+        draw("overlay.eyes", (frameIndex - 1) % 3, p);
   }
   if (d.type == Dialog::picture) {
     const auto &lines = dialogText.at(d.list);
     int line = ui.fonts.measure("Ag", px(16), false).y;
     int w = 50 * u, h = int(lines.size()) * line + 8 * u;
     int ih = 0;
-    if (d.art && d.art != 12000) {
-      ih = image(d.art).height * u;
-      w = std::max(w, image(d.art).width * u);
+    if (d.art && d.art != &image("scene.spider")) {
+      ih = d.art->height * u;
+      w = std::max(w, d.art->width * u);
       h += ih + 2 * u;
     }
     for (auto &s : lines)
@@ -243,7 +244,7 @@ void Game::notices() {
     auto b = overlay = centered(std::min(W, w + 8 * u), h);
     box(b, white, true);
     if (ih)
-      pic(d.art, {b.x, b.y + dpi, b.w, ih}, u);
+      pic(*d.art, {b.x, b.y + dpi, b.w, ih}, u);
     int y = b.y + ih + 2 * u;
     for (auto &s : lines) {
       text({b.x + 4 * u, y, b.w - 8 * u, line}, s, 16);
@@ -257,13 +258,13 @@ void Game::notices() {
 void Game::credits() {
   const auto &lines = dialogText.at(1700);
   auto b = popup(320, 200, {(W - 320 * u) / 2, (H - 200 * u) / 2});
-  pic(3000, b, u);
+  pic("about.base", b, u);
   auto area = sub(b, 33, 61, 254, 110, u);
   int line = ui.fonts.measure("Ag", px(15), false).y;
   int pixels = (int(lines.size()) * line + u - 1) / u;
   int elapsed = dialogMs / tick % (90 + 54 + pixels);
   if (elapsed < 90)
-    pic(3001, area, u);
+    pic("about.credits", area, u);
   else {
     check(SDL_SetRenderClipRect(r, &area));
     int y = area.y - std::max(0, elapsed - 90 - 54) * u;
@@ -279,7 +280,7 @@ void Game::credits() {
 
 void Game::result() {
   auto b = popup(320, 200, {(W - 320 * u) / 2, (H - 200 * u) / 2});
-  pic(16100, b, u);
+  pic("scene.score", b, u);
   auto stats = game.statistics();
   text(sub(b, 49, 92, 221, 12, u), assets.lineAt(1001, int(state.type)), 18);
   text(sub(b, 49, 104, 221, 14, u), to_string(stats.score), 20);
@@ -302,24 +303,26 @@ void Game::title() {
     systemMenu();
   }
   ui.modal();
-  auto &im = image(2500);
+  auto &im = image("chooser");
   auto b = popup(im.width, im.height,
                  {(W - im.width * u) / 2, (H + menuH - im.height * u) / 2});
-  pic(2500, b, u);
-  auto choice = [&](int obj, String id, GameType type) {
-    hotPicture(b, 2, 1, obj, id, tr(id), [this, type] { start(type); });
+  pic("chooser", b, u);
+  auto choice = [&](String id, GameType type) {
+    auto key = type == GameType::experimental ? "chooser.experiment" : "chooser." + id;
+    hotPicture(b, key, id, tr(id), [this, type] { start(type); });
   };
-  choice(2, "quick", GameType::quick);
-  choice(3, "full", GameType::full);
-  choice(4, "experimental", GameType::experimental);
-  push(sub(b, 99, 231, 71, 21, u), "cancel", tr("cancel"), [this] {
+  choice("quick", GameType::quick);
+  choice("full", GameType::full);
+  choice("experimental", GameType::experimental);
+  auto cancel = piece(b, "chooser.cancel");
+  push(inset(cancel, -2 * u), "cancel", tr("cancel"), [this] {
     if (started)
       close();
     else
       quit = true;
   });
-  choice(6, "tutorial", GameType::tutorial);
-  hotPicture(b, 2, 1, 7, "load", tr("load"), [this] {
+  choice("tutorial", GameType::tutorial);
+  hotPicture(b, "chooser.load", "load", tr("load"), [this] {
     chooserLoad = true;
     afterFile = 0;
     files(false);
@@ -352,7 +355,7 @@ void Game::sheet() {
   case Layer::about: return credits();
   case Layer::population:
   case Layer::status: {
-    int id = layer == Layer::status ? 13000 : 14002;
+    auto id = layer == Layer::status ? "panel.status" : "panel.population";
     auto &im = image(id);
     Point at{(W - im.width * u) / 2, (H - im.height * u) / 2};
     if (layer == Layer::status)
@@ -466,7 +469,7 @@ bool Game::dialogInput(const Input &in) {
           dialogMs = delayMs(150);
         else
           tailAt = dialogMs - delayMs(150);
-      } else if (d.art == 9110 && !frameIndex) {
+      } else if (d.art == &image("scene.eat") && !frameIndex) {
         dialogMs = delayMs(45);
         tickDialog(0);
       } else

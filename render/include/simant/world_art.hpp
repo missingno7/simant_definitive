@@ -1,6 +1,6 @@
 #pragma once
 
-#include "simant/engine.hpp"
+#include "simant/world_pictures.hpp"
 #include "simant/render.hpp"
 
 namespace simant::render {
@@ -27,18 +27,15 @@ struct Offset { IndividualId id; int dx, dy; };
 
 class WorldArt {
 public:
-    explicit WorldArt(const resources::Database& graphics);
+    explicit WorldArt(const resources::Artwork& art) : pictures(art), palette(art.at("palette.world")[0].pixels) {}
     // Native 16-pixel cells. The canvas starts at (left, top) in plane pixels.
     // Outside the plane the destination is unchanged. Tick drives only palp jitter.
     void draw(Canvas, const WorldView&, int left, int top, std::uint32_t tick,
               std::span<const Offset> movement = {}) const;
 
 private:
-    using Tile = std::array<Pixel, 256>;
-    std::array<std::vector<Tile>, 2> terrain;
-    std::array<std::vector<Tile>, 6> life;
-    std::array<resources::Image, 12> bodies;
-    std::array<Pixel, 16> palette;
+    resources::WorldPictures pictures;
+    std::span<const Pixel> palette;
     void draw_spider(Canvas, const SpiderState&, const Individual&, int x, int y, std::uint32_t tick) const;
 };
 
