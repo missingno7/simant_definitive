@@ -512,7 +512,7 @@ i16 get_defend_dir(Simulation& g, i16 x, i16 y, i16 dir) {
             r = get_dir(x, y, g.creatures.spider.x >> 4, g.creatures.spider.y >> 4);
         else {
             r = get_dis(x, y, g.player.fuzzy_x, g.player.fuzzy_y);
-            if (g.black.activity_counts[5] >> 1 < r)
+            if ((g.black.activity_counts[5] >> 1) < r)
                 r = get_dir(x, y, g.player.fuzzy_x, g.player.fuzzy_y);
             else
                 r = g.sim.below(8) + 1;
@@ -536,7 +536,7 @@ i16 get_red_defend_dir(Simulation& g, i16 x, i16 y, i16 dir) {
     switch (g.initiator.plane.raw()) {
     case 1:
         r = get_dis(x, y, g.initiator.x, g.initiator.y);
-        if (g.red.activity_counts[5] >> 1 < r)
+        if ((g.red.activity_counts[5] >> 1) < r)
             r = get_dir(x, y, g.initiator.x, g.initiator.y);
         else
             r = g.sim.below(8) + 1;

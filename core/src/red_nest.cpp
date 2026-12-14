@@ -641,7 +641,7 @@ void eat_food_r(Simulation& g, i16 x, i16 y) {
     if (g.red.food > 0)
         g.red.food--;
     g.red.eat_count += 5;
-    if ((g.red.adults + g.red.castes[2]) >> 4 < g.red.eat_count) {
+    if (((g.red.adults + g.red.castes[2]) >> 4) < g.red.eat_count) {
         g.red.eat_count = 0;
         if (g.red.health < 100)
             g.red.health++;

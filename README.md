@@ -24,6 +24,11 @@ warnings as errors and runs CTest. Set `CXX` to choose a compiler and
 use a separate `--build-dir DIR` per compiler. On Windows with MinGW,
 `--generator "MinGW Makefiles"` uses mingw32-make instead of Ninja.
 
+`tools\sanitize.cmd` builds the same targets with Clang under the address and
+undefined-behaviour sanitizers and runs the tests (`tools\sanitize.cmd soak` adds the
+long soak). It needs a Visual Studio command prompt and `SIMANT_LLVM` set to an LLVM
+installation.
+
 The original game files are required to play and are not part of this repository.
 
 Set `SIMANT_ASSETS` to the DOS files and `SIMANT_WINDOWS_ASSETS` to the

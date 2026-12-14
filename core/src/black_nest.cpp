@@ -692,7 +692,7 @@ void eat_food_b(Simulation& g, i16 x, i16 y) {
     if (g.black.food > 0)
         g.black.food--;
     g.black.eat_count += 5;
-    if ((g.black.adults + g.black.castes[2]) >> 4 < g.black.eat_count) {
+    if (((g.black.adults + g.black.castes[2]) >> 4) < g.black.eat_count) {
         g.black.eat_count = 0;
         if (g.black.health < 100)
             g.black.health++;

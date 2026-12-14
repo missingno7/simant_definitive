@@ -66,7 +66,7 @@ R researched, D documented, I implemented, V verified, C complete.
 | Simulation and rules | R D I V | Robust outcome instead of the remaining faults on states only an imported save can hold; fidelity review (D24) |
 | Lifecycle, commands and decisions | R D I; V by a client on the public headers only (every command, every refusal reason, stale identities) | Relocation continuation beyond six fixtures; review |
 | Identities and semantic observation | R D I V; observation per cell | Bulk layer access if the five clients need it |
-| Persistence | R D I V for the native format (56 named boundaries, 1,280 reloads in sweeps, every truncation and single-byte mutation of a save, frozen version-1 fixture). Import of original saves I V: of eleven distinct saves written by the original game, eight import and continue exactly, three are refused as designed (each holds a queen placed by the hidden key outside its map) | Sanitizer run (none installed); Windows save import if wanted |
+| Persistence | R D I V for the native format (56 named boundaries, 1,280 reloads in sweeps, every truncation and single-byte mutation of a save, frozen version-1 fixture). Import of original saves I V: of eleven distinct saves written by the original game, eight import and continue exactly, three are refused as designed (each holds a queen placed by the hidden key outside its map) | Windows save import if wanted |
 | Asset decoding and semantic artwork | Decoding I V; catalogue in the reconstruction | Catalogue consumed here; fifteen unassigned pictures resolved |
 | Rendering, animation, cameras | Evaluated ([docs/rendering.md](docs/rendering.md)); software drawing kept | Deferred until the engine contract is complete (D16) |
 | Audio | Semantic requests I V | Native backend with the frontend |
@@ -81,7 +81,7 @@ R researched, D documented, I implemented, V verified, C complete.
 | 2 | Semantic world observation at a common step | Done per cell; bulk layers open |
 | 3 | Native persistence with exact continuation, verified at diverse boundaries; isolated import of original saves producing valid engine state | Done |
 | 4 | Five small clients on the public API only (D19) | Done (`tests/clients/`); independent review done, its fixes and simplifications are the consolidation pass |
-| 5 | Quality gate: sanitizers, malformed saves, invalid commands, long runs | Alongside 3 and 4 |
+| 5 | Quality gate: sanitizers, malformed saves, invalid commands, long runs | Done: all tests and the 400-game soak pass under address and undefined-behaviour sanitizers (`tools/sanitize.cmd`) |
 | 6 | Consolidation and maintainability review; report removals | Done once (review, 8 correctness fixes, 17 simplifications); repeated after each later step |
 | 7 | Frontend technology trial (existing painter, Clay, RmlUi, Qt Quick), then the frontend | After 6 |
 | 8 | Gameplay fidelity review from an experienced player's perspective (D24) | Before release |
