@@ -35,8 +35,16 @@ validation shared by `can` and `apply` (31 typed reasons), 25 typed events, pend
 decisions, read-only state, statistics, yard map, plane snapshots and cell inspection, individuals and
 transitions. No original integer type appears in it.
 
-Arming a target selection pauses play. The simulation keeps its packed lists
-in a single internal `Simulation` object.
+Consolidation after an independent maintainer review (2026-12-14) removed the second
+observation interface inside the simulation, menu-index toggling, uncalled gestures,
+diagnostic-only state, the draw-trace interface and test access from public headers:
+577 net product lines, 12 state fields, 51 function bodies, both remaining virtual
+functions. Product code is 89 files, 18,321 lines.
+
+Still showing historical structure, deferred with estimates until after the fidelity
+review: whole-`Simulation` parameters on 384 functions (3 to 5 weeks to narrow), five
+files over 800 lines (4 to 7 days), 16 `goto` in original control flow (3 to 5 days,
+touches algorithms), and arming a target selection pauses play.
 
 ## What protects behaviour
 
@@ -74,7 +82,7 @@ R researched, D documented, I implemented, V verified, C complete.
 | 3 | Native persistence with exact continuation, verified at diverse boundaries; isolated import of original saves producing valid engine state | Done; import awaits a real original file |
 | 4 | Five small clients on the public API only (D19) | Done (`tests/clients/`); independent review done, its fixes and simplifications are the consolidation pass |
 | 5 | Quality gate: sanitizers, malformed saves, invalid commands, long runs | Alongside 3 and 4 |
-| 6 | Consolidation and maintainability review; report removals | After each step, and before 7 |
+| 6 | Consolidation and maintainability review; report removals | Done once (review, 8 correctness fixes, 17 simplifications); repeated after each later step |
 | 7 | Frontend technology trial (existing painter, Clay, RmlUi, Qt Quick), then the frontend | After 6 |
 | 8 | Gameplay fidelity review from an experienced player's perspective (D24) | Before release |
 
