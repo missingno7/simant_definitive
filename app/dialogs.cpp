@@ -76,6 +76,7 @@ void Game::queueDialog(const EventData &e) {
 }
 
 void Game::nextDialog() {
+  dialogPressed = false;
   dialogMs = frameIndex = 0;
   tailAt = -1;
   moving = -1;
@@ -127,9 +128,13 @@ void Game::dismissDialog() {
   dialogs.pop_front();
   if (d.type == Dialog::picture)
     sound.pictureDone();
+  else if (d.type != Dialog::yellow || dialogMs < delayMs(300) + waitMs(3))
+    sound.interrupt();
+  syncPose();
   if (d.type == Dialog::spiderBite) {
     dialogs.push_front({Dialog::picture, &image("scene.spider"), 10047 + SDL_rand(2)});
     dialogMs = 0;
+    dialogPressed = false;
     ui.down.clear();
     return;
   }
@@ -350,14 +355,17 @@ void Game::sheet() {
   case Layer::save: return fileDialog();
   case Layer::confirm:
   case Layer::finished: return filePrompt();
-  case Layer::sequence: return notices();
+  case Layer::sequence:
+    if (!eventPose)
+      notices();
+    return;
   case Layer::finish: return result();
   case Layer::about: return credits();
   case Layer::population:
   case Layer::status: {
     auto id = layer == Layer::status ? "panel.status" : "panel.population";
     auto &im = image(id);
-    Point at{(W - im.width * u) / 2, (H - im.height * u) / 2};
+    Point at{ribbon.x + ribbon.w - im.width * u, bar};
     if (layer == Layer::status)
       at = {middle(tiles[4]).x - im.width * u / 2, middle(tiles[4]).y - im.height * u / 2};
     auto b = popup(im.width, im.height, at);
@@ -414,8 +422,12 @@ bool Game::dialogInput(const Input &in) {
   auto a = in.action;
   bool chooser = layer == Layer::scenario || (!started && layer == Layer::none);
   if (a == A::shortcut && in.key == "Ctrl+F") {
-    int window = 0;
-    if (chooser)
+    int window = -1, child = -1;
+    if (propertyView.notice) {
+      window = 30;
+      propertyView.notice = 0;
+      sound.pictureDone();
+    } else if (chooser)
       window = 2;
     else if (layer == Layer::sequence) {
       auto type = dialogs.front().type;
@@ -428,17 +440,37 @@ bool Game::dialogInput(const Input &in) {
       window = 23;
     else if (layer == Layer::about)
       window = 31;
-    if (window) {
+    else if (layer == Layer::assign)
+      window = 36;
+    else if (layer == Layer::orders)
+      window = actions.empty() ? 29 : spider() ? 32 : founder() ? 8 : 7;
+    else if (layer == Layer::toolsMenu || layer == Layer::options) {
+      constexpr int menusByTool[]{9, 12, 15, 16, 17, 13, 14};
+      window = flyout > 0 && flyout < 7 ? menusByTool[flyout] : 9;
+    } else if (layer == Layer::switchMode)
+      window = state.type == GameType::quick ? 10 : 11;
+    else if (mini)
+      window = 20;
+    else if (place || pressed || moving >= 0 || !ui.down.empty()) {
+      constexpr int windowIds[]{0, 1, 18, 19, 21, 5};
+      child = place ? 1 : frontChild();
+      if (child >= 0)
+        window = child == 1 && yard ? 25 : windowIds[child];
+    }
+    if (window >= 0) {
+      releaseCapture();
       std::ostringstream label;
       label << tr("capturedWindow") << " 0x" << std::hex << (window << 8)
             << " " << tr("captureDebug");
-      messageBox("SimAnt Capture", label.str(), [this, window] {
+      messageBox("SimAnt Capture", label.str(), [this, window, child] {
         if (window == 4)
           finishResult();
         else if (!dialogs.empty())
           dismissDialog();
         else if (!started)
           quit = true;
+        else if (child >= 0)
+          children[child].open = false;
       });
       captureQuestion = true;
       return true;
@@ -455,7 +487,15 @@ bool Game::dialogInput(const Input &in) {
     }
   }
   if (layer == Layer::sequence) {
+    if (eventPose)
+      return true;
     auto d = dialogs.front();
+    if (a == A::press) {
+      dialogPressed = true;
+      return true;
+    }
+    if (a == A::release && !std::exchange(dialogPressed, false))
+      return true;
     bool mouse = a == A::release || a == A::context;
     if (mouse && d.type == Dialog::picture && !contains(overlay, in.at)) {
       effect(1);

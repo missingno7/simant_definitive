@@ -144,12 +144,36 @@ void exercise(Game &app) {
           "Electrocution");
   log.clear();
   app.command(0x34);
+  Event shock[]{
+      {app.state.step, {}, app.actor->cell,
+       Picture{TextKey::death_electrocuted, PictureKey::death_fight_or_electrocution, false}},
+      {app.state.step, {}, app.actor->cell, Death{DeathCause::electrocution}}};
+  app.audioRequests(shock, {}, &*app.actor);
+  event(LaserHit{});
+  ticks(93);
+  require(app.eventPose && log.size() == 31, "Shock poses before picture");
+  ticks(1);
+  require(!app.eventPose && log.size() == 32, "Shock finishes at W30");
+  log.clear();
+  sound.pictureDone();
+  expect({55}, "Dismiss electrocution picture");
   event(Picture{TextKey::humans_driven_out, PictureKey::none, true});
   event(LaserHit{});
   ticks(1);
   expect({}, "Picture holds subsequent cues");
   sound.pictureDone();
   expect({55}, "Picture dismiss");
+  app.state.decision = Decision{Decision::Kind::result, 1, {}, {}};
+  for (auto text : {TextKey::humans_driven_out, TextKey::eliminate_reds_to_win}) {
+    event(Picture{text, PictureKey::none, true});
+    event(LaserHit{});
+  }
+  expect({}, "First decision picture");
+  sound.pictureDone();
+  expect({55}, "Second decision picture still holds its own cue");
+  sound.pictureDone();
+  expect({55}, "Final decision picture released");
+  app.state.decision.reset();
   event(Payoff{});
   ticks(49);
   expect({}, "Payoff lead");
@@ -201,6 +225,22 @@ void fight(Game &app) {
   // Seed 0xa000, alternating SRand2 and SRand8.
   require(frames == std::vector<uint32_t>{1, 4, 7, 10}, "Six fight rolls");
   app.sound.trace = {};
+
+  Transition walk{};
+  walk.subject = app.actor->id;
+  walk.change = Change::moved;
+  walk.to = app.actor->cell;
+  walk.direction = Heading::north;
+  walk.colony = Side::black;
+  walk.caste = Caste::worker;
+  app.editTransitions({walk});
+  ++walk.step;
+  ++walk.to.x;
+  app.editTransitions({walk});
+  require(app.world.pose && app.world.pose->at == app.actor->cell &&
+              app.scenes.size() == 2, "Later advance interrupted walking");
+  app.animate(app.scenes.front().duration);
+  require(app.world.pose && app.world.pose->at == walk.to, "Next walking pose");
 }
 
 void speakers(Game &app) {

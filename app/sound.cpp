@@ -33,6 +33,8 @@ enum class ActionSound {
 struct Stage {
   ActionSound action;
   int value{};
+  std::vector<Camera::Pose> poses;
+  int interval = 1;
 };
 } // namespace
 
@@ -55,7 +57,8 @@ struct Sound::State {
   void service(Sound &out) {
     using A = ActionSound;
     while (!stages.empty()) {
-      auto &[action, value] = stages.front();
+      auto action = stages.front().action;
+      auto &value = stages.front().value;
       switch (action) {
       case A::effect:
         out.play(Kind::effect, value);
@@ -73,10 +76,8 @@ struct Sound::State {
           return;
         break;
       case A::picture:
-        // PictureDialog can also end on input or lose its window.
-        if (elapsed < 15 * 18)
-          return;
-        break;
+        // The individual W30 owns both input dismissal and timeout.
+        return;
       case A::spider:
         // SpiderDialog, AnTab repeats after four 8-Mac-tick frames.
         if (elapsed < 8 * 18) {
@@ -292,7 +293,7 @@ void Game::yardSound() {
 }
 
 void Game::audioRequests(std::span<const Event> events,
-                         std::span<const Transition> transitions) {
+                         std::span<const Transition> transitions, const Individual *old) {
   using A = ActionSound;
   auto &s = *sound.state;
   s.music = state.settings.music;
@@ -317,6 +318,30 @@ void Game::audioRequests(std::span<const Event> events,
       s.effect(14);
   };
 
+  auto death = std::ranges::find_if(events, [](auto &e) {
+    return std::holds_alternative<Death>(e.data);
+  });
+  auto animateStage = [&](const Event &e, int count, int interval) {
+    if (old && old->kind == Species::ant) {
+      auto &stage = s.stages.back();
+      stage.poses = poses(e, *old, count);
+      stage.interval = interval;
+    }
+  };
+  // YellowDeath emits Picture before Death. Both the confused walk and
+  // the electric shock are played before the picture, even with Events off.
+  if (death != events.end()) {
+    const auto &victim = std::get<Death>(death->data);
+    if (victim.surroundings) {
+      int count = frontChild() == 0 ? 32 : 8;
+      s.delay(1 + (count - 1) * 2);
+      animateStage(*death, count, 2);
+    } else if (victim.cause == DeathCause::electrocution) {
+      s.stages.push_back({A::shock});
+      animateStage(*death, 32, 3);
+    }
+  }
+
   auto event = [&](const Event &e) {
     if (std::holds_alternative<DoorMovement>(e.data) && propertyVisible)
       s.effect(24);
@@ -325,12 +350,14 @@ void Game::audioRequests(std::span<const Event> events,
       s.effect(10);
     if (std::holds_alternative<LaserHit>(e.data))
       s.effect(55);
-    if (auto f = std::get_if<Fight>(&e.data); f && f->opponent)
+    if (auto f = std::get_if<Fight>(&e.data); f && f->opponent) {
       s.stages.push_back({A::fight});
+      animateStage(e, 6, 3);
+    }
     if (auto p = std::get_if<Predator>(&e.data); p && state.settings.pictures) {
       s.stages.push_back({p->cause == DeathCause::spider ? A::spider : A::lion});
       if (p->cause == DeathCause::spider)
-        s.dialog(15); // SpiderDialog's forced PictStrnDialog before the song.
+        s.stages.push_back({A::picture}); // SpiderDialog's forced PictStrnDialog before the song.
     }
     if (std::holds_alternative<Meal>(e.data) && state.settings.pictures) {
       s.effect(42);
@@ -344,34 +371,28 @@ void Game::audioRequests(std::span<const Event> events,
     if (auto b = std::get_if<BirthSong>(&e.data))
       s.stages.push_back({A::waitSong, b->stage == BirthStage::founding ? 300 : 0});
     if (auto b = std::get_if<BroodDevelopment>(&e.data)) {
-      if (b->phase == 2)
+      if (b->phase == 2) {
         s.delay(15);
+        Event egg = e;
+        egg.data = BroodDevelopment{1};
+        animateStage(egg, 1, 15);
+      }
       s.delay(4);
+      animateStage(e, 1, 4);
     }
-    if (auto d = std::get_if<Death>(&e.data);
-        d && d->cause == DeathCause::electrocution && !state.settings.pictures)
-      s.stages.push_back({A::shock});
-    if (auto p = std::get_if<Picture>(&e.data)) {
-      if (p->text == TextKey::death_electrocuted)
-        s.stages.push_back({A::shock});
-      if (state.decision)
-        s.dialog(15);
-      else
-        s.stages.push_back({A::picture});
-    }
+    if (auto p = std::get_if<Picture>(&e.data);
+        std::holds_alternative<LessonGiven>(e.data) || (p && (p->mandatory || state.settings.pictures)))
+      s.stages.push_back({A::picture});
     if (auto n = std::get_if<Notice>(&e.data)) {
       if (n->message == PlayerNotice::predation) {
         // AnimYellowFight for the predator ends early when the song ends.
-        bool front = children[0].open;
-        for (auto it = stack.rbegin(); it != stack.rend() && *it != 0; ++it)
-          if (children[*it].open)
-            front = false;
-        int frames = front ? (s.music ? 64 : 32) : 8;
+        int frames = frontChild() == 0 ? (s.music ? 64 : 32) : 8;
         s.stages.push_back({s.music ? A::waitSong : A::delay, 1 + (frames - 1) * 3});
+        if (death != events.end())
+          animateStage(*death, frames, 3);
       }
       if (state.settings.pictures) {
-        s.delay(100);
-        s.dialog(3);
+        s.stages.push_back({A::dialog, 100 + 3 * 18});
       }
     }
     if (std::holds_alternative<Payoff>(e.data)) {
@@ -415,13 +436,51 @@ void Game::audioRequests(std::span<const Event> events,
   s.service(sound);
 }
 
-void Sound::pictureDone() {
-  if (!state->stages.empty() &&
-      state->stages.front().action == ActionSound::picture) {
-    state->stages.pop_front();
-    state->elapsed = 0;
-    state->service(*this);
+// Timed Edit actions use the very same stage as their cue. The queue
+// advances on the presentation clock, including while a notice is pending.
+void Game::syncPose() {
+  auto &s = *sound.state;
+  if (!s.stages.empty() && s.stages.front().action == ActionSound::waitSong &&
+      (s.stages.front().value == 300 || !s.stages.front().value)) {
+    eventPose = true;
+    scenes.clear();
+    return;
   }
+  if (s.stages.empty() || s.stages.front().poses.empty()) {
+    if (eventPose) {
+      world.pose.reset();
+      world.invalidate();
+      if (actor && (autoTrack || actor->cell.plane != world.plane))
+        world.show(actor->cell, true);
+    }
+    eventPose = false;
+    return;
+  }
+  auto &stage = s.stages.front();
+  auto index = size_t(s.elapsed / stage.interval);
+  const auto &pose = stage.poses.at(index);
+  if (!eventPose || !world.pose || world.pose->at.plane != pose.at.plane) {
+    scenes.clear();
+    world.show(pose.at, true);
+  }
+  eventPose = true;
+  if (!world.pose || world.pose->at != pose.at || world.pose->body != pose.body ||
+      world.pose->ground != pose.ground) {
+    world.pose = pose;
+    world.invalidate();
+  }
+}
+
+void Sound::pictureDone() {
+  // An earlier effect can still be draining when the user clicks through.
+  auto &queue = state->stages;
+  auto picture = std::ranges::find(queue, ActionSound::picture, &Stage::action);
+  if (picture == queue.end())
+    return;
+  if (picture == queue.begin())
+    state->elapsed = 0;
+  queue.erase(picture);
+  state->service(*this);
 }
 
 // BalloonIsVisible allows three tiles above the speaker. Test the source
@@ -523,7 +582,7 @@ void Game::balloon(Rect a, int z) {
 
   // PreDrawBalloons precedes DrawSpider. A current speaker that occurs
   // again wins over the last visible candidate of the same kind.
-  if (!scent) {
+  if (!scent && !world.layer) {
     auto group = [&](Candidates &g, Speaker &speaker, int list, int base) {
       if (!g.matched && g.last) {
         g.current = g.last;

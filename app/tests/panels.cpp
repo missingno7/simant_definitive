@@ -25,6 +25,27 @@ void exercise(Game &app) {
   };
   app.frame();
   click("quick");
+  auto button = app.users[0][0];
+  app.users[0][0] = 4;
+  click("surface");
+  auto hash = app.game.state_hash();
+  click("user0");
+  require(app.trails && !app.trailMap.empty(), "Trails must redraw without a step");
+  auto clean = app.trailMap;
+  Transition ant{};
+  ant.subject = app.state.player.body;
+  ant.change = Change::moved;
+  ant.kind = Species::ant;
+  ant.colony = Side::black;
+  ant.caste = Caste::worker;
+  ant.to = {Plane::surface, 55, 54};
+  app.recordTrails({&ant, 1});
+  require(app.trailMap != clean, "Missed intermediate ant mark");
+  click("user0");
+  require(!app.trails && app.trailMap == clean && app.game.state_hash() == hash,
+          "Trails did not restore the surface without a step");
+  app.users[0][0] = button;
+  click("blackNest");
   for (int i = 0; i < 2; ++i) {
     key(i ? "Ctrl+C" : "Ctrl+B");
     auto well = app.wells[i];
@@ -75,6 +96,8 @@ void exercise(Game &app) {
   app.animate(120);
   app.frame();
   require(app.layer == Game::Layer::population, "Population capture");
+  require(app.overlay.x + app.overlay.w == app.ribbon.x + app.ribbon.w &&
+          app.overlay.y == app.bar, "Population anchored under gauges");
   app.input({A::release, {0, 0}, 0, {}});
   require(app.layer == Game::Layer::none, "Population release");
   app.frame();

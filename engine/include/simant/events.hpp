@@ -82,6 +82,10 @@ struct Meal {
 };
 struct Death {
     DeathCause cause;
+    // At cargo release, before replacement or subsequent list updates.
+    // Row-major around the victim, including its own square.
+    enum class Passage { blocked, occupied, rough, clear };
+    std::optional<std::array<Passage, 9>> surroundings{};
     bool operator==(const Death&) const = default;
 };
 struct Predator {

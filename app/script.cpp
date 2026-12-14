@@ -12,6 +12,14 @@ static void report(const Game &app) {
   if (ant)
     std::cout << " plane " << int(ant->cell.plane) << " cell " << ant->cell.x
               << " " << ant->cell.y << " load " << int(ant->load);
+  if (s.tutorial)
+    std::cout << " lesson " << s.tutorial->number;
+  std::cout << " hp " << s.player.health << " dug " << s.black.dug
+            << " adults " << s.black.adults << " breeders " << s.black.males + s.black.young_queens
+            << " storage " << s.black.stored_queens << " colonies " << s.black.colonies
+            << " flight " << s.black.flight_remaining;
+  if (!app.dialogs.empty())
+    std::cout << " dialog " << app.dialogs.front().list;
   if (s.decision)
     std::cout << " decision " << int(s.decision->kind);
   std::cout << " focus " << app.ui.focus << '\n';
@@ -50,6 +58,7 @@ void script(const char *path) {
                                              {"down", Action::down},
                                              {"activate", Action::activate},
                                              {"cancel", Action::cancel}};
+  std::optional<uint64_t> remembered;
   for (String lineText; std::getline(file, lineText);) {
     std::istringstream read(lineText);
     String op, arg;
@@ -62,7 +71,11 @@ void script(const char *path) {
     else if (op == "desktop" && read >> arg >> n) {
       auto &edit = app.children[0];
       const std::map<String, int> values{
-          {"front", app.frontChild()}, {"max", edit.saved.w != 0},
+          {"tool", app.tool}, {"inspecting", app.layer == Game::Layer::orders && app.actions.empty()},
+          {"dialog", app.dialogs.empty() ? -1 : app.dialogs.front().list},
+          {"trails", app.trails}, {"flight", app.state.black.flight_remaining},
+          {"lesson", app.state.tutorial ? app.state.tutorial->number : 0},
+          {"win", app.state.winner == Side::black}, {"front", app.frontChild()}, {"max", edit.saved.w != 0},
           {"width", edit.rect.w}, {"x", edit.rect.x}, {"y", edit.rect.y - app.bar},
           {"left", int(app.world.left)}, {"top", int(app.world.top)},
           {"plane", int(app.world.plane)}, {"yard", app.yard ? app.mode : -1},
@@ -117,6 +130,49 @@ void script(const char *path) {
     else if (op == "decision") {
       if (!app.engine().pending())
         throw std::runtime_error("Expected a decision");
+    } else if (op == "lesson" && read >> n) {
+      app.step(160);
+      auto &lesson = app.state.tutorial;
+      if (!lesson || lesson->number != n || app.dialogs.empty() ||
+          app.dialogs.front().list != int(lesson->text)) {
+        report(app);
+        throw std::runtime_error("Expected " + lineText);
+      }
+    } else if (op == "remember") {
+      remembered = app.engine().state_hash();
+    } else if (op == "identical" || op == "changed") {
+      if (!remembered || (*remembered == app.engine().state_hash()) != (op == "identical"))
+        throw std::runtime_error("Expected " + op + " engine state");
+    } else if (op == "focus" && read >> n) {
+      app.focus(n != 0);
+    } else if (op == "colony") {
+      auto target = app.chosen;
+      if (!app.game.yard().at(size_t(target.x)).at(size_t(target.y)).black)
+        throw std::runtime_error("No black colony at placement");
+    } else if (op == "ending" && read >> n && n > 0) {
+      int budget = 1200;
+      while (app.layer != Game::Layer::finish && app.state.step < unsigned(n) && --budget) {
+        if (app.layer == Game::Layer::sequence) {
+          app.animate(550);
+          if (!app.eventPose && app.layer == Game::Layer::sequence)
+            app.input({Action::activate});
+        } else {
+          auto before = app.state.step;
+          app.step(unsigned(n) - before);
+          if (before == app.state.step)
+            throw std::runtime_error("Play stalled before result");
+        }
+      }
+      if (app.layer != Game::Layer::finish)
+        throw std::runtime_error("Expected game result");
+    } else if (op == "battle" && read >> n) {
+      while (n-- > 0 && app.layer == Game::Layer::none &&
+             (!app.world.pose || app.world.pose->body.caste != Caste::fight))
+        app.step(1);
+      if (!app.world.pose || app.world.pose->body.caste != Caste::fight) {
+        report(app);
+        throw std::runtime_error("Player never fought");
+      }
     } else if (op == "double" && read >> p.x >> p.y) {
       Location at{app.world.plane, p.x, p.y};
       if (!app.engine().inspect(at))
@@ -141,7 +197,7 @@ void script(const char *path) {
       if (!wgt || !wgt->interactive || wgt->disabled)
         throw std::runtime_error("Unavailable widget " + arg);
       click(middle(wgt->rect));
-    } else if ((op == "cell" || op == "aim" || op == "context") &&
+    } else if ((op == "cell" || op == "aim" || op == "hold" || op == "context") &&
                read >> p.x >> p.y) {
       Location at{app.world.plane, p.x, p.y};
       if (!app.engine().inspect(at))
@@ -154,6 +210,8 @@ void script(const char *path) {
       auto point = app.world.project(at);
       if (op == "cell")
         click(point);
+      else if (op == "hold")
+        app.input({Action::press, point});
       else
         app.input({op == "aim" ? Action::hover : Action::context, point});
     } else if ((op == "hover" || op == "press" || op == "release" ||

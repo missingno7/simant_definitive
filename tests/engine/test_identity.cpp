@@ -271,6 +271,26 @@ void player() {
     CHECK(g.fact(egg, Change::removed) && g.fact(id, Change::took_control));
 }
 
+// YellowDeath captures GetBestDir inputs before the adjacent egg hatches.
+void surroundings() {
+    World g;
+    g.start_player();
+    add_nest_ant(g, g.black.nest, 21, 10, 4, 8, 0);
+    set_map(g, 2, 20, 9, 0x30);
+    set_map(g, 2, 19, 10, 8);
+    yellow_death(g, 8);
+    auto it = std::ranges::find_if(g.events, [](const Event& e) {
+        return std::holds_alternative<Death>(e.data);
+    });
+    CHECK(it != g.events.end());
+    const auto& cells = std::get<Death>(it->data).surroundings.value();
+    CHECK(cells[1] == Death::Passage::blocked);
+    CHECK(cells[3] == Death::Passage::rough);
+    CHECK(cells[5] == Death::Passage::occupied);
+    CHECK(cells[7] == Death::Passage::clear);
+    CHECK(g.at(B, 21, 10, Caste::worker).controlled);
+}
+
 // YellowDeath scans the excluded suffix. The compacted egg survives separately.
 void stale() {
     World g;
@@ -583,6 +603,7 @@ int main() {
     brood(true);
     brood(false);
     player();
+    surroundings();
     stale();
     founding();
     creatures();

@@ -104,6 +104,7 @@ void Game::files(bool saving) {
 }
 
 void Game::listFiles() {
+  busy();
   fileIndex = 0;
   filenames.clear();
   std::error_code ec;
@@ -130,6 +131,7 @@ void Game::listFiles() {
 }
 
 void Game::commitFile() {
+  busy();
   bool saving = layer != Layer::load;
   if (filename.empty()) {
     auto previousLayer = layer;
@@ -329,7 +331,19 @@ void Game::fileDialog() {
   Rect list = row(firstRow);
   list.h = 7 * cap;
   list.w -= px(155);
+  int listWidth = list.w;
   box(list, white);
+  int limit = std::max(0, int(filenames.size()) - 7);
+  if (limit) {
+    list.w -= cap;
+    int x = list.x + list.w;
+    push({x, list.y, cap, cap}, "scrollUp", "\xe2\x86\x91", [this] { --fileIndex; }, false, {}, !fileIndex);
+    push({x, list.y + 6 * cap, cap, cap}, "scrollDown", "\xe2\x86\x93", [this] { ++fileIndex; },
+         false, {}, fileIndex == limit);
+    int thumb = std::max(dpi * 4, 35 * cap / (limit + 7));
+    fillBox({x, list.y + cap, cap, 5 * cap}, 0xe9e9e9);
+    fillBox({x, list.y + cap + (5 * cap - thumb) * fileIndex / limit, cap, thumb}, shade);
+  }
   for (int j = 0; j < 7 && j + fileIndex < int(filenames.size()); ++j) {
     int index = j + fileIndex;
     auto &name = filenames[size_t(index)];
@@ -344,8 +358,8 @@ void Game::fileDialog() {
   }
   for (int j = 0; j < 2; j++) {
     auto a = row(firstRow + 1 + j * 2);
-    a.x += list.w + px(16);
-    a.w -= list.w + px(16);
+    a.x += listWidth + px(16);
+    a.w -= listWidth + px(16);
     push(a, j ? "cancel" : "accept",
          tr(j ? "cancel" : saving ? "save" : "openFile"),
          [this, j] { j ? cancelFile() : commitFile(); }, !j);

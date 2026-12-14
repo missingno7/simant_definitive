@@ -41,14 +41,15 @@ For current implementation status see the [completion checklist](frontend-checkl
 ## Differences from the Windows edition
 
 * SDL draws all system controls. Noto Sans replaces the system and Gaia faces for live text. The caption and menu rows use measured line height and padding. Fixed picture apertures constrain some text and button sizes. Original lettering remains inside pictures. Czech covers part of the interface. Game resources and menus remain English.
-* The menu bar and popups support Alt, heading shortcuts, arrows, Enter, Escape, checks, dividers and accelerators. Alt opens File immediately. Options adds interface sizes. There is no native system menu, accessibility bridge or separate check box template.
-* Child frames raise, move by caption and hide with X. Reopen under Window. Edit, Map/Yard and Info resize at bottom right and maximize or restore by caption double-click. There is no iconization.
+* The menu bar and popups support Alt, heading shortcuts, arrows, Enter, Escape, checks, dividers and accelerators. Alt focuses the menu bar. Options adds interface sizes. There is no native system menu, accessibility bridge or separate check box template.
+* Child frames raise, move by caption and hide with X. Reopen under Window. Edit, Map/Yard and Info resize at bottom right and maximize or restore by caption double-click. Hiding preserves the bounds without an icon row over the playfield. Reopening from Window restores the child. Only the entire host minimizes to the taskbar.
 * Edit scroll bars have line arrows, page tracks and draggable thumbs. Drag and Ctrl+arrows pan Edit, with edge scroll after motion. Map pans when enlarged. Wheel zoom advances through integer stops around the pointer with nearest sampling.
 * Automatic, Manual and the three Sets retain their DOS bitmap lettering. Their widget labels remain localisable. Hover, press, selected, disabled, Tab, Shift+Tab, Enter and Escape are implemented in SDL. Text labels, messages and tooltips are measured. No platform theme or native focus service.
 * Modal dialogs and message boxes use in-client captions and push buttons. Menus and dialogs suspend the simulation clock. Picture menus stay open for a click. Hold and right-click show information. Pointer and feedback use simplified cues. Disabled pictures are dimmed where no third state was established. The locator uses the wide MAP arrow.
-* Open and Save use a scrolling list with Up/Down, wheel and double-click, static labels and a simple name field with letters, digits and Backspace. There is overwrite confirmation. Saves use engine data in Saves beside the executable. No system file browser, directory changes, clipboard, full edit control or DDE.
-* F1 presents decoded topic text, pictures, search and links. Info keeps live text and links over complete card layers. Tutorial coaching, About, event timing, speech selection, population, history, status and Yard animation are approximations.
-* No permanently unavailable simulation action identified in the five menus. Context limits include absent spider, tracking without a body, unavailable ant actions, Mate, Place and dispersal. Full Game uses the original experiment refusal picture. Tool strokes apply on release. Long Full Game victory, forced relocation, every lesson and physical audio output remain unverified.
+* The Win32 host opens common file dialogs. The in-client picker supports directories, list scrolling, double-click, UTF-8 editing and overwrite confirmation. The default folder is Saves beside the executable. Desktop bounds live in Desktop.ini. Native saves and DOS import are supported. Windows-authored saves still need a fixture.
+* F1 presents decoded topic text, pictures, search and links. Info keeps live text and links over card layers. Tutorial lesson 11 keeps the surviving MWINNT lettering and uses the same yellow and green dots as the surface Map. This is a colour adaptation.
+* Tool strokes begin on press. Scent and insecticide repeat once per logical tick while stationary. The original processExp loop has no fixed polling period. Trails retain ant marks between draws, clear on layer changes and hide moving Map sprites. W23 aligns below the right edge of the ribbon.
+* Each picture owns its wait and dismissal, including pictures ahead of decisions. Losing focus cancels transient capture and freezes host time. Logical cue and animation order is tested with dummy audio. Physical MIDI balance, device latency and native shell behaviour require a live host.
 
 ### Departures
 
@@ -599,7 +600,7 @@ dimensions. The monochrome MWINNT 9/20-21 faces match the BIOS style.
 | `world.nest.black` | L18:16x16*128 | T18:16x16*128 | Neutral vs blue-black bodies | DOS | One VGA palette across terrain and life |
 | `world.nest.red` | L19:16x16*128 | T19:16x16*128 | Red bodies with grey vs blue highlights | DOS | One VGA palette across terrain and life |
 | `world.nest.player` | L20:16x16*128 | T20:16x16*128 | Gold vs acid yellow, debug cells differ | DOS | One VGA palette across terrain and life |
-| `lesson.foodKey` | M17014:129x15 | - | Monochrome ant and food key, lesson 11 | Windows | Only surviving picture |
+| `lesson.foodKey` | M17014:129x15 | - | Ant and food key, lesson 11 | Windows/VGA | Surviving MWINNT lettering with surface Map inks |
 | `gauge.patch.black` | W14301/34.35:64x5 | D14000/1.27:64x5 | White vs grey live well, set threshold | Windows/VGA | Use ribbon geometry |
 | `population.patch.black` | W14301/34.37:64x8 | D14000/1.29:64x8 | White vs grey live well, open caste mix | Windows/VGA | Use ribbon geometry |
 | `gauge.yard.black` | W14300/35.32:64x5 | D14000/1.27:64x5 | White vs grey live well, set threshold | Windows/VGA | Use ribbon geometry |

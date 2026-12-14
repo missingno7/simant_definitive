@@ -655,6 +655,26 @@ void yellow_death(Simulation& g, i16 cause) {
         end_selection(g);
     auto& p = g.player;
     release_cargo(g);
+    Death death{static_cast<DeathCause>(cause.raw())};
+    // recon: AnimYellowInsane, GetBestDir (src/simulation/yellow_ant.c, src/simulation/black_nest.c)
+    // After leaving the origin each step reduces squared distance back
+    // to it. Only these nine squares can be candidates.
+    if (cause >= 7 && cause <= 9) {
+        auto& around = death.surroundings.emplace();
+        using Passage = Death::Passage;
+        for (i16 n = 0; n < 9; ++n) {
+            const i16 x = p.x + n % 3 - 1;
+            const i16 y = p.y + n / 3 - 1;
+            auto& cell = around.at(static_cast<std::size_t>(n.raw()));
+            if (!is_not_obstacle(g, p.plane, x, y) ||
+                is_this_pebble(p.plane, get_map(g, p.plane, x, y)))
+                cell = Passage::blocked;
+            else if (n != 4 && get_life(g, p.plane, x, y) > 0)
+                cell = Passage::occupied;
+            else
+                cell = is_clear_tile(g, p.plane, x, y) ? Passage::clear : Passage::rough;
+        }
+    }
     Cause loss = Cause::death;
     if (cause == 0) loss = Cause::combat;
     if (cause == 1 || cause == 2) loss = Cause::predation;
@@ -718,7 +738,7 @@ void yellow_death(Simulation& g, i16 cause) {
         break;
     }
     if (cause >= 1 && cause <= 2) notify(g, Notice{PlayerNotice::predation, PictureKey::yellow_death_dialog}, victim, place);
-    notify(g, Death{static_cast<DeathCause>(cause.raw())}, victim, place);
+    notify(g, death, victim, place);
     if (!p.mode) clear_player_life(g, p.plane, p.x, p.y, p.type, p.direction);
     unrecruit(g, 1);
     if (p.drop_alarm) set_alarm_drop_state(g, 0, 1);

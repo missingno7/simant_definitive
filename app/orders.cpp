@@ -253,6 +253,7 @@ bool Game::viewInput(Input in) {
         teach(LessonGoal::focus_local);
       if (human()) {
         if (tool) {
+          repeatStroke = 0;
           stroke = {*at};
           paintStroke();
         } else if (game.inspect(*at)->occupant) {

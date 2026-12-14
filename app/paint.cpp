@@ -84,7 +84,7 @@ void Game::push(Rect b, String id, String name, std::function<void()> fn,
   auto &w = ui.widgets().back();
   box(b,
       disabled    ? 0xececec
-      : w.pressed ? 0xcce4f7
+      : (w.pressed || (flashTime && flash == id)) ? 0xcce4f7
       : w.hovered ? 0xe4f2ff
       : on        ? 0xd7ecfc
                   : white,
@@ -114,7 +114,7 @@ void Game::hotPicture(Rect b, std::string_view name, String id,
   Rect dest = sub(b, im.dx, im.dy, im.width, im.height, k);
   control(dest, id, titleText, fn, on, tip, disabled);
   auto &w = ui.widgets().back();
-  if (w.pressed || on)
+  if (!disabled && (w.pressed || on || (flashTime && flash == id)))
     pic(name, dest, k, 1);
   if (w.focused)
     fillBox(dest, royal, dpi);

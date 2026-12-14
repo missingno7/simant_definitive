@@ -49,6 +49,7 @@ void Game::bookmark(int j) {
     prompt(tr("stored"));
   } else if (marks[j]) {
     auto m = *marks[j];
+    trailMap.clear();
     // DoBookMark calls SetMapModeAnt, including its second-press toggle.
     scent = !yard && m.scent == scent ? 0 : m.scent;
     yard = m.yard;
@@ -163,6 +164,7 @@ void Game::header() {
           [this, i] {
             if (world.plane != Plane::surface)
               view(Plane::surface);
+            trailMap.clear();
             scent = i == scent ? 0 : i;
             editScent = -1;
           },
@@ -212,7 +214,7 @@ void Game::header() {
     picture(
         base + n, String("button.user.") + names[f], "user" + to_string(n),
         tr(names[f]), [this, n] { user(n); },
-        f == 5 ? state.paused : checked(toggles[f]));
+        f == 4 ? trails : f == 5 ? state.paused : checked(toggles[f]));
   }
   for (int n = 0; n < 7; n++)
     picture(

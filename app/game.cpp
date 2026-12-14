@@ -75,11 +75,11 @@ void Game::refresh() {
                                            state.player.selection == Selection::prey ? 17 : 2);
   auto events = game.take_events();
   auto transitions = game.take_transitions();
-  audioRequests(events, transitions);
+  audioRequests(events, transitions, old ? &*old : nullptr);
   for (auto &e : events) {
     if (yardEvent(e))
       continue;
-    editEvent(e, old);
+    editEvent(e);
     if (auto a = std::get_if<Advice>(&e.data))
       if (a->message != AdviceKey::clear && state.settings.advice) {
         prompt(assets.lineAt(1020, int(a->message)), 120, !a->urgent);
@@ -107,7 +107,8 @@ void Game::refresh() {
         m.reset();
     }
   }
-  editTransitions(transitions);
+  if (trails && !yard && !scent && children[1].open)
+    recordTrails(transitions);
   snapshot.reset();
   lastScent = -1;
   world.invalidate();
@@ -127,6 +128,8 @@ void Game::refresh() {
       tracking = false;
     }
   }
+  syncPose();
+  editTransitions(transitions);
 }
 bool Game::apply(Command c) {
   auto a = game.can(c);
@@ -149,7 +152,13 @@ bool Game::apply(Command c) {
   refresh();
   return true;
 }
+// The desktop loop restores the appropriate pointer before the next frame.
+void Game::busy() {
+  if (busyCursor)
+    check(SDL_SetCursor(busyCursor));
+}
 void Game::start(GameType type) {
+  busy();
   close();
   started = true;
   current.clear();
@@ -213,7 +222,7 @@ void Game::step(unsigned count) {
   }
 }
 void Game::advance(int ms) {
-  if (!started || state.decision || game.over() || layer != Layer::none ||
+  if (!activeWindow || !started || state.decision || game.over() || layer != Layer::none ||
       drop >= 0 || systemChild >= 0 || adjusting >= 0 || place || propertyView.notice)
     return;
   if (mini || !stroke.empty() || (pressed && !drag && !mapDrag))
@@ -232,6 +241,8 @@ void Game::advance(int ms) {
   }
 }
 void Game::animate(int ms) {
+  if (!activeWindow)
+    return;
   now = (now + ms) % 1000000000;
   if (started && layer == Layer::none) {
     if (moving >= 20 && scrollPart && now >= repeatAt)
@@ -252,9 +263,18 @@ void Game::animate(int ms) {
     mapMotion(ms);
     editTime(ms);
   }
-  tickDialog(ms);
   ui.animate(ms);
-  sound.pump(ms);
+  // A single host frame can cross the end of a scene or a dialog.
+  // Never charge the next picture for time spent in the preceding scene.
+  for (int remaining = ms; remaining > 0;) {
+    int slice = eventPose || layer == Layer::sequence ? std::min(remaining, 55) : remaining;
+    bool playing = eventPose;
+    sound.pump(slice);
+    syncPose();
+    if (!playing && !eventPose)
+      tickDialog(slice);
+    remaining -= slice;
+  }
   for (int *timer :
        {&flashTime, &messageTime, &cueTime})
     *timer = std::max(0, *timer - ms);

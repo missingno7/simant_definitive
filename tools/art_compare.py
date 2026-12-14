@@ -71,7 +71,17 @@ def compare(out, index, records, mapping):
         if stamp:
             tool = load(*sources["D"], int(stamp))
             pic.alpha_composite(tool, ((pic.width-tool.width)//2, (pic.height-tool.height)//2))
-        if remap:
+        if remap and ref == "M17014":
+            # Lesson 11 uses surface Map symbols over the original lettering.
+            for y in range(pic.height):
+                for x in range(pic.width):
+                    if 1 <= x <= 4 and 7 <= y <= 10:
+                        pic.putpixel((x, y), vga[1])
+                    elif pic.getpixel((x, y))[0]:
+                        pic.putpixel((x, y), vga[11])
+                    elif x >= 110:
+                        pic.putpixel((x, y), vga[9])
+        elif remap:
             pic = recolour(pic)
         if inv:
             if code == "D" and inv == "!":

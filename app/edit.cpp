@@ -8,7 +8,7 @@ void Game::resetEdit() {
   flyout = editScent = -1;
   std::fill_n(variantsByTool, 7, 0);
   scenes.clear();
-  stagedMotion = false;
+  eventPose = false;
   world.laser.reset();
   world.pose.reset();
   world.resetViews();
@@ -19,20 +19,24 @@ void Game::resetEdit() {
 // reported heading and load at each intermediate player position.
 // Relocations and changes of plane cut directly to the new observation.
 void Game::editTransitions(const std::vector<Transition> &changes) {
-  if (stagedMotion && !changes.empty()) {
-    stagedMotion = false;
+  if (eventPose)
+    return;
+  if (!actor || spider() || (!scenes.empty() && scenes.front().pose.body.id != actor->id)) {
     scenes.clear();
     world.pose.reset();
+    if (!actor || spider())
+      return;
   }
-  if (!actor || spider() || !scenes.empty())
-    return;
   std::vector<const Transition *> poses;
   for (auto &t : changes) {
     if (t.subject != actor->id)
       continue;
     if (t.change == Change::relocated || t.change == Change::changed_plane ||
-        t.change == Change::took_control)
+        t.change == Change::took_control) {
       poses.clear();
+      scenes.clear();
+      world.pose.reset();
+    }
     if (t.change != Change::moved && t.change != Change::turned &&
         t.change != Change::changed_form)
       continue;
@@ -42,8 +46,8 @@ void Game::editTransitions(const std::vector<Transition> &changes) {
       poses.push_back(&t);
   }
   constexpr int intervals[] = {21, Engine::normal, 4, 1};
-  for (size_t i = 1; i < poses.size(); ++i) {
-    auto &t = *poses[i - 1];
+  for (auto *change : poses) {
+    auto &t = *change;
     if (t.to.plane != actor->cell.plane || !t.direction)
       continue;
     Occupant a{t.subject,   t.colony.value(), t.caste,
@@ -51,15 +55,20 @@ void Game::editTransitions(const std::vector<Transition> &changes) {
                t.direction, t.brood_phase,    true};
     scenes.push_back({{t.to, a}, (intervals[speed] * 55 + 2) / 3});
   }
-  if (!scenes.empty()) {
-    stagedMotion = true;
+  if (!scenes.empty())
     world.pose = scenes.front().pose;
-  }
 }
 
 void Game::editTime(int ms) {
-  if (pressed && !stroke.empty() && tool >= 5 && over(origin) == over(pointer))
-    extendStroke({Action::hover, pointer}, pick(pointer));
+  // processExp loops as fast as the machine allows. Sample a stationary
+  // brush once per logical tick, independent of the display refresh rate.
+  if (pressed && !stroke.empty() && tool >= 5 && over(origin) == over(pointer)) {
+    repeatStroke += ms * 5463;
+    while (repeatStroke >= 100000 && !stroke.empty()) {
+      repeatStroke -= 100000;
+      extendStroke({Action::hover, pointer}, pick(pointer));
+    }
+  }
   if (pressed && first && !drag && !mapDrag && !held && !human() &&
       !doublePress && !shift && state.player.selection == Selection::none &&
       now - downAt >= 6 * 55 &&
@@ -67,8 +76,6 @@ void Game::editTime(int ms) {
     held = true;
     open(*first);
   }
-  if (stagedMotion && !world.snapshot)
-    return;
   while (!scenes.empty() && ms >= scenes.front().duration) {
     ms -= scenes.front().duration;
     scenes.pop_front();
@@ -79,8 +86,6 @@ void Game::editTime(int ms) {
   }
   if (!scenes.empty())
     scenes.front().duration -= ms;
-  else
-    stagedMotion = false;
 }
 
 // DoLaserFire draws two lines displaced by (1, 1) and a 3x3 hit
@@ -102,14 +107,13 @@ void Camera::Laser::draw(render::Canvas canvas, bool map) const {
 void Game::local() {
   if (yard && world.plane != Plane::surface)
     world.switchPlane(Plane::surface);
-  world.setLayer(editScent >= 0 ? editScent : scent == 6 ? 0 : scent);
+  world.setLayer(editScent >= 0 ? editScent : scent);
   world.draw(ui, game, cursor);
   auto a = world.area;
   check(SDL_SetRenderClipRect(r, &a));
   // DoWater stamps the raindrops into terrain. DrawMapFoot is confined
   // to Map. Neither uses a second stretched bitmap over the Edit tiles.
-  if (!world.layer)
-    balloon(a, world.zoom);
+  balloon(a, world.zoom);
   check(SDL_SetRenderClipRect(r, nullptr));
 }
 
@@ -141,7 +145,7 @@ void Game::view(Plane plane) {
 // YellowBirth, AnimYellowFight, AnimYellowInsane. Work only on pose
 // copies. TickCount advances every 55 ms, MacTickCount = 3 * TickCount.
 // Local choices never consume a simulation draw (D12).
-void Game::editEvent(const Event &e, const std::optional<Individual> &old) {
+void Game::editEvent(const Event &e) {
   if (auto alarm = std::get_if<Alarm>(&e.data))
     editScent = alarm->depositing ? 1 : 0;
   if (std::holds_alternative<Transferred>(e.data)) {
@@ -153,54 +157,26 @@ void Game::editEvent(const Event &e, const std::optional<Individual> &old) {
                                 art.colour(1)};
     return;
   }
-  auto add = [&](Camera::Pose pose, int duration) {
-    if (stagedMotion) {
-      scenes.clear();
-      stagedMotion = false;
-    }
-    if (scenes.empty()) {
-      world.pose = pose;
-      world.invalidate();
-    }
-    scenes.push_back({pose, duration});
-  };
+}
+
+std::vector<Camera::Pose> Game::poses(const Event &e, const Individual &old, int count) {
+  std::vector<Camera::Pose> frames;
   Camera::Pose pose{e.place, {}};
   auto &body = pose.body;
   body.controlled = true;
   body.colony = Side::black;
   if (auto phase = std::get_if<BroodDevelopment>(&e.data)) {
     body.caste = Caste::brood;
-    if (phase->phase == 2) {
-      body.brood_phase = 1;
-      add(pose, 15 * 55);
-    }
     body.brood_phase = phase->phase;
-    add(pose, 4 * 55);
-    return;
+    return {pose};
   }
   auto fight = std::get_if<Fight>(&e.data);
   auto death = std::get_if<Death>(&e.data);
-  if ((!fight || !fight->opponent) && !death)
-    return;
-  if (!old || old->kind != Species::ant)
-    return;
   auto cause = death ? death->cause : DeathCause::combat;
   bool insane = cause >= DeathCause::drowning && cause <= DeathCause::spray;
   bool shock = cause == DeathCause::electrocution;
-  if (death && !insane && !shock && cause != DeathCause::antlion &&
-      cause != DeathCause::spider)
-    return;
-  bool front = children[0].open;
-  for (auto i = stack.rbegin(); i != stack.rend() && *i != 0; ++i)
-    if (children[*i].open)
-      front = false;
-  int count = fight                             ? 6
-              : shock                           ? 32
-              : !front                          ? 8
-              : !insane && state.settings.music ? 64
-                                                : 32;
-  body.caste = fight ? Caste::fight : old->caste;
-  body.load = fight ? Load::none : old->load;
+  body.caste = fight ? Caste::fight : old.caste;
+  body.load = Load::none;
   auto ground = game.inspect(e.place).value().terrain_art;
   for (int i = 0; i < count; ++i) {
     if (cause == DeathCause::antlion)
@@ -212,8 +188,8 @@ void Game::editEvent(const Event &e, const std::optional<Individual> &old) {
       // GetBestDir: try a nearby point, then return to the origin.
       auto goal = e.place;
       if (pose.at == goal && i + 1 != count) {
-        goal.x += SDL_rand(7) - 3;
         goal.y += SDL_rand(7) - 3;
+        goal.x += SDL_rand(7) - 3;
       }
       auto distance = [&](Location p) {
         int x = goal.x - p.x, y = goal.y - p.y;
@@ -224,14 +200,14 @@ void Game::editEvent(const Event &e, const std::optional<Individual> &old) {
       constexpr int dy[] = {-1, -1, 0, 1, 1, 1, 0, -1};
       for (int j = 0; j < 8; ++j) {
         Location n{e.place.plane, pose.at.x + dx[j], pose.at.y + dy[j]};
-        auto c = game.inspect(n);
-        if (!c || c->obstacle || c->pebble || distance(n) >= threshold)
+        if (distance(n) >= threshold)
+          continue;
+        auto index = (n.y - e.place.y + 1) * 3 + n.x - e.place.x + 1;
+        auto cell = death->surroundings.value().at(size_t(index));
+        if (cell == Death::Passage::blocked)
           continue;
         threshold = distance(n);
-        bool clear = n.plane == Plane::surface
-                         ? c->terrain_art < 16
-                         : ((c->terrain_art + 0x70) & 255) < 8;
-        if (clear && !c->occupant)
+        if (cell == Death::Passage::clear)
           direction = j;
         else
           fallback = j;
@@ -244,7 +220,8 @@ void Game::editEvent(const Event &e, const std::optional<Individual> &old) {
       }
     }
     body.heading = Heading(direction >= 0 ? direction : SDL_rand(8));
-    add(pose, (insane ? 2 : 3) * 55);
+    frames.push_back(pose);
   }
+  return frames;
 }
 } // namespace frontend

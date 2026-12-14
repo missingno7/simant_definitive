@@ -263,7 +263,7 @@ void Game::child(int i) {
   String names[] = {!editTitle.empty() ? editTitle : tr("title") + " - " + assets.lineAt(1001, int(state.type)),
                     assets.lineAt(1000, yard ? 9 + mode
                                         : world.plane != Plane::surface ||
-                                                !scent || scent == 6
+                                                !scent
                                             ? int(world.plane)
                                         : scent == 1 ? 8
                                                      : scent + 2),
@@ -285,7 +285,9 @@ void Game::child(int i) {
     Rect a{b.x + b.w - dpi - (n + 1) * cap, b.y + dpi, cap, cap - dpi};
     control(a, action + id, tr(action), fn);
     auto &w = ui.widgets().back();
-    if (w.hovered || w.focused)
+    if (w.pressed || (flashTime && flash == w.id))
+      fillBox(a, n ? 0x98c9ef : 0x9c2118);
+    else if (w.hovered || w.focused)
       fillBox(a, n ? 0xd4e7fc : 0xc42b1c);
     if (n)
       fillBox({middle(a).x - px(5), middle(a).y - px(5), px(10), px(10)}, pen,
@@ -315,13 +317,8 @@ void Game::child(int i) {
   } else if (i == 1) {
     if (yard)
       property();
-    else {
-      int overlayMode = scent;
-      if (trails && !scent)
-        scent = 6;
+    else
       overview();
-      scent = overlayMode;
-    }
   } else if (i <= 3) {
     auto &im = image(i == 2 ? "panel.behavior" : "panel.caste");
     int w = im.width * panelScale, h = im.height * panelScale;

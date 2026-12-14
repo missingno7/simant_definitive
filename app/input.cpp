@@ -10,6 +10,8 @@ void Game::activate(String id) {
     notify(w->tip);
     return;
   }
+  flash = id;
+  flashTime = 50;
   if (ui.keyboard && w->owner >= 0 && frontChild() != w->owner)
     raise(w->owner);
   auto fn = buttons.at(id);
@@ -268,10 +270,6 @@ void Game::shortcut(String key) {
     return;
   }
   if (key == "Space" || key == "Insert") {
-    if (auto w = ui.hit(pointer)) {
-      flash = w->id;
-      flashTime = 50;
-    }
     point({Action::press, pointer});
     point({Action::release, pointer});
     return;
@@ -373,13 +371,37 @@ void Game::shortcut(String key) {
   else if (key == "E")
     apply(PickUp{*at});
 }
+void Game::releaseCapture() {
+  ui.down.clear();
+  dialogPressed = pressed = edgePan = mini = miniDrag = miniPress = mapDrag = drag = false;
+  stroke.clear();
+  first.reset();
+  mapFocus.reset();
+  definition.clear();
+  if (moving >= 0 && moving < 20)
+    rememberChild(moving % 10);
+  moving = -1;
+  yardFocusLost();
+  if (layer == Layer::about || layer == Layer::population || layer == Layer::orders ||
+      layer == Layer::toolsMenu || layer == Layer::options || layer == Layer::switchMode ||
+      layer == Layer::assign || drop >= 0 || systemChild >= 0)
+    close();
+}
+
+void Game::focus(bool active) {
+  sound.focus(active);
+  activeWindow = active;
+  if (!active)
+    releaseCapture();
+}
+
 void Game::input(Input in) {
   using A = Action;
   auto action = in.action;
-  if (action == A::press || action == A::activate || action == A::cancel ||
-      action == A::shortcut)
+  if (layer != Layer::sequence && (action == A::press || action == A::activate ||
+      action == A::cancel || action == A::shortcut))
     sound.interrupt();
-  if (yardCapture(in) || dialogInput(in) || panelInput(in))
+  if (dialogInput(in) || yardCapture(in) || panelInput(in))
     return;
   if (action == A::activate)
     letters.clear();

@@ -35,7 +35,7 @@ def mapping():
         chosen = sides[int(policy != "dos")]
         if any((word[0] in "DSKTCFV") != (policy == "dos") for word in chosen):
             raise ValueError(f"{name}: {source} disagrees with source bank")
-        if policy == "vga" and any(word[0] not in "WH" for word in chosen):
+        if policy == "vga" and name != "lesson.foodKey" and any(word[0] not in "WH" for word in chosen):
             raise ValueError(f"{name}: no system palette for remapping")
         if not chosen:
             raise ValueError(f"{name}: absent {source} artwork")

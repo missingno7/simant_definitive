@@ -21,6 +21,34 @@ int Game::lifeRow(const Occupant &a) const {
   return int(resources::life_row(a));
 }
 
+static Uint8 antInk(const Occupant &a, bool nest) {
+  constexpr int life[32] = {11, 15, 15, 8, 15, 15, 15, 8, 15, 15, 15,
+                            0,  15, 15, 5, 0,  11, 3,  3, 2,  3,  3,
+                            3,  2,  3,  3, 3,  0,  3,  3, 5,  1};
+  if (a.controlled)
+    return 1;
+  bool red = a.colony == Side::red;
+  if (nest)
+    return red ? 3 : 15;
+  return Uint8(life[resources::life_row(a) + (red ? 16 : 0)]);
+}
+
+// GenOverMap and GenNestMap retain occupied pixels in lastMapMapBuf.
+// Include intermediate movement if several steps precede a single repaint.
+void Game::recordTrails(std::span<const Transition> changes) {
+  if (trailPlane != world.plane || trailMap.empty())
+    return;
+  int width = trailPlane == Plane::surface ? 128 : 64;
+  for (auto &t : changes) {
+    if (t.kind != Species::ant || t.change != Change::moved || t.to.plane != trailPlane ||
+        !t.colony || t.form == Form::carried)
+      continue;
+    Occupant mark{t.subject, *t.colony, t.caste, t.load, Segment::whole,
+                  t.activity, t.direction, t.brood_phase, t.subject == state.player.body};
+    trailMap.at(size_t(t.to.y * width + t.to.x)) = antInk(mark, width == 64);
+  }
+}
+
 void Game::miniMap() {
   int k = std::max(1, std::min({u, W / 128, (H - bar) / 64}));
   int x = ribbonCentre(6);
@@ -63,7 +91,8 @@ void Game::mapRaster(Rect dst, bool small) {
   Rect lens{(margin + std::clamp(left, 0, cols - width)) * k,
             std::clamp(top, 0, 64 - height) * k, width * k, height * k};
   auto dest = fr(dst);
-  if (!small && mapImage && lastPlane == world.plane && lastScent == scent &&
+  if (!small && mapImage && !trailMap.empty() &&
+      lastPlane == world.plane && lastScent == scent &&
       SDL_RectsEqual(&lens, &lastLens)) {
     check(SDL_RenderTexture(r, mapImage.get(), nullptr, &dest));
     return;
@@ -113,9 +142,6 @@ void Game::mapRaster(Rect dst, bool small) {
        0x9999, 0x9999, 0x9999, 0x9999, 0x9999, 0x9999, 0xdddd},
       {0xb333, 0x33b3, 0xb333, 0x3b3b, 0xb3bb, 0x3bbb, 0x9bbb, 0xb9b9, 0x9b99,
        0x9b99, 0x9999, 0x9999, 0x9999, 0x9999, 0x9999, 0xdddd}};
-  constexpr int life[32] = {11, 15, 15, 8, 15, 15, 15, 8, 15, 15, 15,
-                            0,  15, 15, 5, 0,  11, 3,  3, 2,  3,  3,
-                            3,  2,  3,  3, 3,  0,  3,  3, 5,  1};
   std::vector<render::Pixel> data(size_t(w * h), art.colour(15));
   render::Canvas canvas{w, h, data};
   bool fresh =
@@ -127,14 +153,8 @@ void Game::mapRaster(Rect dst, bool small) {
   for (auto &c : snapshot->cells) {
     auto &index = trailMap[size_t(c.at.y * cols + c.at.x)];
     if (c.occupant) {
-      auto &a = *c.occupant;
-      bool red = a.colony == Side::red;
-      index =
-          Uint8(cols == 64 ? (a.controlled ? 1
-                              : red        ? 3
-                                           : 15)
-                           : life[lifeRow(a) + (a.controlled || red ? 16 : 0)]);
-    } else if (fresh || scent != 6)
+      index = antInk(*c.occupant, cols == 64);
+    } else if (fresh || !trails || scent)
       index = Uint8(terrain(c.terrain_art, cols == 64, snapshot->house));
 
     int level = -1, ink = index;
@@ -158,7 +178,7 @@ void Game::mapRaster(Rect dst, bool small) {
     }
   }
   // ArtFrame carries the offset from each map anchor.
-  if (!small && cols == 128 && scent != 6) {
+  if (!small && cols == 128 && !trails) {
     if (state.spider) {
       auto &s = *state.spider;
       auto direction = game.individual(s.id).value().direction.value();

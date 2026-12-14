@@ -110,12 +110,14 @@ struct Camera {
 struct Game {
   Ui ui;
   Camera world;
-  bool quit{};
+  void releaseCapture();
+  bool quit{}, activeWindow = true, dialogPressed{};
   Game(SDL_Renderer *, const Assets &, EngineSeeds, bool = false);
   const Engine &engine() const { return game; }
   void resize(int, int, float, int = 0);
   void frame();
   void input(Input);
+  void focus(bool);
   void advance(int);
   void step(unsigned);
   void animate(int);
@@ -281,7 +283,7 @@ struct Game {
   void pollLesson();
   void credits();
   void result();
-  void audioRequests(std::span<const Event>, std::span<const Transition>);
+  void audioRequests(std::span<const Event>, std::span<const Transition>, const Individual * = nullptr);
   void rejected(const Command &, Admission);
   void buttonSound(const Widget &);
   void yardSound();
@@ -289,9 +291,11 @@ struct Game {
   void balloon(Rect, int);
   void miniMap();
   void mapRaster(Rect, bool);
+  void recordTrails(std::span<const Transition>);
   std::optional<Location> mapFocus;
   std::vector<Uint8> trailMap;
   Plane trailPlane{};
+  int repeatStroke{};
   int mapTime{};
   bool miniPress{}, miniDrag{}, mapDrag{}, doublePress{};
   int editScent = -1;
@@ -301,14 +305,16 @@ struct Game {
   bool holdMenu(Input);
   bool playerAt(Location) const;
   void orderKey(const Order &);
-  void editEvent(const Event &, const std::optional<Individual> &);
+  void editEvent(const Event &);
+  std::vector<Camera::Pose> poses(const Event &, const Individual &, int);
+  void syncPose();
   void editTime(int);
   struct Scene {
     Camera::Pose pose;
     int duration;
   };
   std::deque<Scene> scenes;
-  bool stagedMotion{};
+  bool eventPose{};
   int variantsByTool[7]{};
   int flyout = -1;
   int ribbonCentre(int object) const;
@@ -408,6 +414,8 @@ struct Game {
   void pic(std::string_view name, Rect b, int k, int index = 0) {
     pic(image(name, index), b, k);
   }
+  SDL_Cursor *busyCursor{};
+  void busy();
   SDL_Cursor *makeCursor(const resources::ArtFrame &);
   Texture texture(int, int, const std::vector<render::Pixel> &);
   void control(Rect, String, String, std::function<void()>, bool = false,

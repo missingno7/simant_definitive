@@ -153,6 +153,11 @@ int main() try {
     CHECK(&art.illustration(17005) == &art.at("lesson.yard"));
     CHECK(&art.illustration(17010) == &art.at("lesson.population"));
     CHECK(&art.illustration(17014) == &art.at("lesson.foodKey"));
+    const auto& key = art.illustration(17014).front();
+    const auto& inks = art.at("palette.world").front().pixels;
+    CHECK(key.pixels.at(8 * std::size_t(key.width) + 2) == inks.at(1));
+    CHECK(key.pixels.at(124) == inks.at(9));
+    CHECK(key.pixels.at(0) == inks.at(11));
     CHECK(&art.help("bm63") == &art.at("help.menu.worker"));
     CHECK(art.font("font.large").first == 32);
     CHECK(art.font("font.game.1").glyphs.size() == 257);

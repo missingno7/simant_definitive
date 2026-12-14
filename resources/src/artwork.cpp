@@ -277,6 +277,20 @@ Artwork::Artwork(const fs::path& dos, fs::path windows) {
                     frame.pixels.size() != static_cast<std::size_t>(r.width * r.height))
                     throw Error(name, {},
                                 std::to_string(r.width) + "x" + std::to_string(r.height) + " pixels");
+                // GiveLesson 11. Keep the surviving MWINNT lettering and
+                // use the actual surface Map inks for its two symbols.
+                if (name == "lesson.foodKey") {
+                    for (int y = 0; y < frame.height; ++y)
+                        for (int x = 0; x < frame.width; ++x) {
+                            auto& ink = frame.pixels.at(static_cast<std::size_t>(y * frame.width + x));
+                            if (x >= 1 && x <= 4 && y >= 7 && y <= 10)
+                                ink = vga[1];
+                            else if (x >= 110 && !ink.r)
+                                ink = vga[9];
+                            else if (ink.r)
+                                ink = vga[11];
+                        }
+                }
                 frame.dx += r.dx;
                 frame.dy += r.dy;
             }

@@ -71,7 +71,7 @@ if(BUILD_TESTING)
         list(APPEND frontend_tests frontend_${script})
     endforeach()
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
-    foreach(script edit-map-experimental-views sound property)
+    foreach(script edit-map-experimental-views sound property continuous)
         add_test(NAME frontend_${script}_captures
             COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/${script}.py" $<TARGET_FILE:simant>
             WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")

@@ -97,6 +97,9 @@ void Game::history(Rect b) {
   // bottom of the plot. Preserve vertical order so leaders don't cross.
   std::stable_sort(labels.begin(), labels.end(),
                    [](auto &a, auto &other) { return a.y < other.y; });
+  // Four ties still need four complete boxes at minimum scale. Fit
+  // the label gutter independently of the desktop font setting.
+  line = std::min(line, g.h / 4 - 4 * u);
   int pitch = line + 4 * u;
   int top = g.y + 2 * u, bottom = top + g.h - pitch * int(labels.size());
   for (auto &label : labels) {

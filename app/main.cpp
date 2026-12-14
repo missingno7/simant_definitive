@@ -165,6 +165,7 @@ static void desktop() {
       app.makeCursor(app.image("cursor.arrow")), SDL_DestroyCursor);
   std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)> busy(
       app.makeCursor(app.image("cursor.wait")), SDL_DestroyCursor);
+  app.busyCursor = busy.get();
   check(SDL_SetCursor(arrow.get()));
   auto profile = std::filesystem::path(reinterpret_cast<const char8_t *>(SDL_GetBasePath())) / "Desktop.ini";
   app.profile(profile, false);
@@ -210,20 +211,12 @@ static void desktop() {
           app.fileCommand(8);
         break;
       case SDL_EVENT_WINDOW_FOCUS_GAINED:
-        app.sound.focus(true);
+        app.focus(true);
         check(SDL_SetCursor(arrow.get()));
         break;
       case SDL_EVENT_WINDOW_FOCUS_LOST:
-        app.sound.focus(false);
+        app.focus(false);
         check(SDL_SetCursor(busy.get()));
-        app.ui.down.clear();
-        app.pressed = app.edgePan = false;
-        app.moving = -1;
-        app.yardFocusLost();
-        if (app.layer == Game::Layer::about)
-          app.close();
-        if (app.assigning || app.drop >= 0 || app.systemChild >= 0)
-          app.close();
         break;
       case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
       case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
@@ -294,6 +287,9 @@ int main(int argc, char **argv) try {
   SDL_Quit();
   return 0;
 } catch (const std::exception &e) {
+  if (argc == 1 && SDL_GetCurrentVideoDriver() &&
+      std::string_view(SDL_GetCurrentVideoDriver()) != "dummy")
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "SimAnt", e.what(), nullptr);
   std::cerr << "simant: " << e.what() << '\n';
   return 1;
 }

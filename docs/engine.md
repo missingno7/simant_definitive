@@ -120,6 +120,10 @@ T >= stamp + 7200. Audio playback never advances these clocks.
 Drain [events](../engine/include/simant/events.hpp) with `take_events()`.
 Each event records its step, subject when known, place and a typed
 payload. For example, `std::get_if<Death>(&event.data)` gives the cause.
+For drowning, starvation and spray, `Death::surroundings` records the nine
+passage classifications in row order around the victim after cargo release.
+This lets a viewer follow `GetBestDir` before replacement and later list edits,
+without replaying simulation mutations or consuming simulation randomness.
 A fight involving the player includes the opponent at the time of the
 encounter, even if it is gone by the end of the step. Equal timestamps
 retain emission order. `take_audio()` drains ordered sound and song
