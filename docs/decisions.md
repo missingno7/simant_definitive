@@ -449,6 +449,33 @@ does not need to expose two. This is a documented correction (D15, D24), listed 
 [engine.md](engine.md); the same rule applies to behaviour presets if the source shows
 the same split there.
 
+## D26. The interface is SDL3 with Clay and a small widget set (owner, 2026-12-14)
+
+Decided after the trial recorded in [rendering.md](rendering.md): one screen built four
+ways (hand-written painter, painter with Clay, RmlUi, Qt Quick), measured, and judged on
+anonymised screenshots by reviewers who built none of them. Clay and Qt Quick reached
+the same visible quality; Clay ships almost nothing and has no licence obligations.
+
+* SDL3 for window, input and drawing; Clay for layout; SDL3_ttf (FreeType and HarfBuzz)
+  for text. We do not write our own text shaping.
+* UTF-8 and Unicode throughout. Accented European languages, Czech included, are
+  supported properly from the start. Interface strings are localisable and layouts
+  accommodate translations of different lengths.
+* The text layer must be able to take additional scripts and font fallback later.
+  Right-to-left layout, complex input methods and screen-reader integration are not
+  required for the first release.
+* Keyboard navigation, scalable interface, high-DPI support and clear visual feedback
+  are required.
+* Nothing in the architecture may needlessly prevent later touch support or
+  accessibility improvements: widgets carry a role, a label and a state, and input
+  reaches them as abstract actions, not as mouse coordinates only.
+* A small, reusable collection of well-designed widgets. It must not grow into a general
+  interface framework: a widget exists because a game screen needs it.
+* The interface feels like a polished modern game, not a desktop application or a
+  developer tool.
+
+This closes D16's open question. No further technology evaluation.
+
 ## Owner decisions
 
 D1 (language), D6 (presentation), D7 (logical view), D8 (desktop first, chatter default), D9 (one sound-independent timeline), D10 (audio boundary) and D11 to D22 (engine-first direction, engine contract, causal verification, layer closure and source-driven method, 2026-12-13) above. Open candidates are raised in [../STATUS.md](../STATUS.md) with the original behaviour,

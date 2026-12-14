@@ -249,3 +249,30 @@ In the product client separate `game/play.hpp`’s Assets from Renderer. Replace
 9. **Future frontend.** Run the common UI trial. Separate static panels from changing values and graph overlays. Measure full repaint against versioned uploads independently of the world renderer.
 10. **Future frontend.** Replay the same busy scenario in software and with resident GPU batches on real hardware. Test one and four views with about 2,000 ants, moving cameras, scent and fractional zoom at 720p, 1080p and 4K. Record median and p95 frame time, draws, bytes uploaded, GPU time and input delay.
 11. **Future frontend.** Preserve `tests/render.cpp`, `tests/oracle/scene_compare.py` and headless shots. Compare integer-zoom unfiltered GPU pixels to verified software endpoints. Have independent reviewers inspect complete screens at multiple resolutions and scales.
+
+## Trial result (2026-12-14) and decision
+
+The trial of `trial/SPEC.md` built one screen (live world view, entity inspector,
+statistics) four ways on the public engine API. All four were built together and run by
+the supervisor; screenshots were scored blind by two reviewers who built none.
+
+| | Painter | Painter + Clay | RmlUi 6.3 | Qt Quick 6.8 |
+|---|---|---|---|---|
+| Lines of code | 1,316 | 1,194 | 989 | 1,155 |
+| Animated frame, 1080p, software (median) | 0.61 ms | 0.73 ms | 12.4 ms | 1.05 ms |
+| Animated frame, 4K at 200 percent | 1.20 ms | 2.35 ms | 48.4 ms | 4.22 ms |
+| Unchanged frame | no repaint | no repaint | no repaint | no repaint |
+| Review: states and conformance (40) | 30 | 31 | 28 | 28 |
+| Review: layout and text (40) | 32 | 35 | 29 | 35 |
+| Added runtime | SDL3, text library | the same | the same and RmlUi | 139 files, 48 MB, LGPLv3 |
+
+Scaling, text sharpness and accented characters were correct in all four. The
+hand-written layout failed the long-string case, which Clay and Qt handled. RmlUi needed
+the most adaptation and was the least finished. Qt Quick alone offers an accessibility
+tree and input methods, at the cost of deployment size, licence obligations and a second
+framework around the game. Most differences the reviewers found were decisions of the
+individual prototype, not limits of a toolkit.
+
+Decision D26: SDL3 with Clay, SDL3_ttf for text, and a small widget set. The losing
+prototypes were deleted; the Clay prototype stays under `trial/` only until the product
+frontend supersedes it.
