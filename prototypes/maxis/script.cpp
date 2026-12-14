@@ -1,0 +1,162 @@
+#include "four.hpp"
+#include <fstream>
+#include <iostream>
+#include <sstream>
+
+namespace four {
+static void report(const Game &app) {
+  auto s = app.engine().state();
+  auto ant = app.engine().individual(s.player.body);
+  std::cout << "step " << s.step << " hash " << app.engine().state_hash()
+            << " followers " << s.player.followers;
+  if (ant)
+    std::cout << " plane " << int(ant->cell.plane) << " cell " << ant->cell.x
+              << " " << ant->cell.y << " load " << int(ant->load);
+  if (s.decision)
+    std::cout << " decision " << int(s.decision->kind);
+  std::cout << " focus " << app.ui.focus << '\n';
+}
+
+void script(const char *path) {
+  std::ifstream file(
+      std::filesystem::path(std::u8string(path, path + SDL_strlen(path))));
+  int w{}, h{}, scale{};
+  String header, language;
+  if (!(file >> header >> w >> h >> scale >> language) || header != "display" ||
+      (language != "en" && language != "cs") || scale < 75 || scale > 250 ||
+      scale % 25 || w < 1280 * scale / 100 || h < 720 * scale / 100)
+    throw std::invalid_argument(String(path) +
+                                " needs display WIDTH HEIGHT SCALE en|cs");
+  Surface surface(SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBA32),
+                  SDL_DestroySurface);
+  check(bool(surface));
+  std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer(
+      SDL_CreateSoftwareRenderer(surface.get()), SDL_DestroyRenderer);
+  check(bool(renderer));
+  Assets assets;
+  Game app(renderer.get(), assets, {3, 12345, 305419896});
+  app.resize(w, h, 1, scale);
+  app.ui.tr.czech = language == "cs";
+  app.frame();
+  auto click = [&](Point p) {
+    app.input({Action::press, p});
+    app.input({Action::release, p});
+  };
+  static const std::map<String, Action> keys{{"next", Action::next},
+                                             {"previous", Action::previous},
+                                             {"left", Action::left},
+                                             {"right", Action::right},
+                                             {"up", Action::up},
+                                             {"down", Action::down},
+                                             {"activate", Action::activate},
+                                             {"cancel", Action::cancel}};
+  for (String lineText; std::getline(file, lineText);) {
+    std::istringstream read(lineText);
+    String op, arg;
+    if (!(read >> op) || op.starts_with("#"))
+      continue;
+    int n{};
+    Point p{};
+    if (op == "watch" && read >> arg >> n) {
+      // Stop on a real observation and position the camera just like aim.
+      std::optional<Location> subject;
+      while (n-- > 0 && !app.engine().pending() && !subject) {
+        app.step(1);
+        if (arg == "fight") {
+          for (auto &a : app.engine().individuals())
+            if (a.activity == Activity::fighting || a.caste == Caste::fight) {
+              subject = a.cell;
+              break;
+            }
+        } else if (arg == "foot") {
+          if (auto f = app.engine().state().environment.foot)
+            subject = Location{Plane::surface, f->left + f->width / 2,
+                               f->top + f->height / 2};
+        } else
+          throw std::invalid_argument(lineText);
+      }
+      if (!subject)
+        throw std::runtime_error("No subject: " + arg);
+      app.tracking = false;
+      app.world.show(*subject);
+    } else if (op == "ctrl" && read >> n)
+      app.ctrl = n != 0;
+    else if (op == "shift" && read >> n)
+      app.shift = n != 0;
+    else if (op == "decision") {
+      if (!app.engine().pending())
+        throw std::runtime_error("Expected a decision");
+    } else if (op == "double" && read >> p.x >> p.y) {
+      Location at{app.world.plane, p.x, p.y};
+      if (!app.engine().inspect(at))
+        throw std::runtime_error(lineText);
+      if (!contains(app.world.area, app.world.project(at)))
+        app.world.show(at);
+      auto pt = app.world.project(at);
+      app.input({Action::press, pt, 2});
+      app.input({Action::release, pt, 2});
+    } else if (op == "shot" && std::getline(read >> std::ws, arg))
+      check(SDL_SavePNG(surface.get(), arg.c_str()));
+    else if (op == "step" && read >> n && n >= 0)
+      app.step(unsigned(n));
+    else if (op == "wait" && read >> n && n >= 0 && n <= 60000)
+      app.animate(n);
+    else if (op == "advance" && read >> n && n >= 0 && n <= 60000)
+      app.advance(n);
+    else if (op == "key" && read >> arg)
+      app.input({Action::shortcut, {}, 0, arg});
+    else if (op == "click" && read >> arg) {
+      auto wgt = app.ui.find(arg);
+      if (!wgt || !wgt->interactive || wgt->disabled)
+        throw std::runtime_error("Unavailable widget " + arg);
+      click(middle(wgt->rect));
+    } else if ((op == "cell" || op == "aim" || op == "context") &&
+               read >> p.x >> p.y) {
+      Location at{app.world.plane, p.x, p.y};
+      if (!app.engine().inspect(at))
+        throw std::runtime_error("Outside map " + lineText);
+      if (!app.world.following ||
+          !contains(app.world.area, app.world.project(at))) {
+        app.world.show(at);
+        app.expose();
+        app.frame();
+      }
+      auto point = app.world.project(at);
+      if (op == "cell")
+        click(point);
+      else
+        app.input({op == "aim" ? Action::hover : Action::context, point});
+    } else if ((op == "hover" || op == "press" || op == "release" ||
+                op == "scroll") &&
+               read >> p.x >> p.y) {
+      if (op == "scroll" && !(read >> n))
+        throw std::invalid_argument(lineText);
+      app.input({op == "hover"     ? Action::hover
+                 : op == "press"   ? Action::press
+                 : op == "release" ? Action::release
+                                   : Action::scroll,
+                 p, n});
+    } else if (keys.contains(op))
+      app.input({keys.at(op)});
+    else if (op == "expect") {
+      String plane, load;
+      int x{}, y{}, followers{};
+      auto state = app.engine().state();
+      auto body = app.engine().individual(state.player.body);
+      if (!(read >> n >> plane >> x >> y >> load >> followers) || n < 0 ||
+          state.step != unsigned(n) || !body ||
+          plane != planes[int(body->cell.plane)] || x != body->cell.x ||
+          y != body->cell.y || load != loads[int(body->load)] ||
+          followers != state.player.followers) {
+        report(app);
+        throw std::runtime_error("Expectation failed " + lineText);
+      }
+    } else if (op == "report")
+      report(app);
+    else
+      throw std::invalid_argument("Unknown or incomplete script line " +
+                                  lineText);
+    app.frame();
+  }
+}
+} // namespace four
