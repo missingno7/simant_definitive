@@ -169,7 +169,7 @@ static void desktop() {
     if (w && h) {
       app.busy();
       app.resize(w, h, SDL_GetWindowDisplayScale(window.get()));
-      check(SDL_SetCursor(app.arrowCursor.get()));
+      app.pointerShape();
     }
   };
   size();
@@ -205,7 +205,7 @@ static void desktop() {
         break;
       case SDL_EVENT_WINDOW_FOCUS_GAINED:
         app.focus(true);
-        check(SDL_SetCursor(app.arrowCursor.get()));
+        app.pointerShape();
         break;
       case SDL_EVENT_WINDOW_FOCUS_LOST:
         app.focus(false);
@@ -251,7 +251,7 @@ static void desktop() {
       }
     }
     if (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_INPUT_FOCUS)
-      check(SDL_SetCursor(app.helpArmed ? app.questionCursor.get() : app.arrowCursor.get()));
+      app.pointerShape();
     app.frame();
     SDL_Delay(14);
   }

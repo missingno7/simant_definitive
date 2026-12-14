@@ -154,8 +154,7 @@ bool Game::apply(Command c) {
 }
 // The desktop loop restores the appropriate pointer before the next frame.
 void Game::busy() {
-  if (busyCursor)
-    check(SDL_SetCursor(busyCursor.get()));
+  shape(SDL_SYSTEM_CURSOR_WAIT);
 }
 void Game::start(GameType type) {
   busy();

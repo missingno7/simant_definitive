@@ -54,10 +54,10 @@ For current implementation status see the [completion checklist](frontend-checkl
 ### Departures
 
 * Centre the intact 636 by 73 ribbon in a full-width strip so controls stay together and within reach on wide displays.
-* Give Edit one full-height rectangle on the left with scroll bars along its edges. Centre the complete Map above Behavior and Caste in the right column. Stack the controls when that narrows the column and leaves room for the Map. Choose the whole Map scale closest to the controls' width that fits the height and keeps Edit largest. Show the Guide's ant on the teal desktop when it fits below the controls.
+* Give Edit one full-height rectangle on the left with scroll bars along its edges. Centre the complete Map above Behavior and Caste in the right column. Stack the controls when that narrows the column and leaves room for the Map. Choose the whole Map scale closest to the controls' width that fits the height and keeps Edit largest. Spare desktop is plain grey.
 * Start Behavior, Caste and History at ribbon scale. Offer whole scales that fit the ribbon, measured captions, a control row and a complete Map raster.
 * Drag a panel border or lower corner, or use its system menu's Size command, to snap independently to whole art sizes from 1× to the largest that fits. Save the bounds relative to interface scale.
-* Scale cursor pixels, inverse masks and hotspots with the ribbon, including the experimental tools and Help pointer.
+* Use the host's own arrow, wait and resize pointers (owner, 2026-12-14). Both editions drew their own arrow, which here hid the resize shapes at window borders. `cursor.arrow` and `cursor.wait` stay in the catalogue unused. The experimental tools and Help pointer remain the original drawings, with pixels, inverse masks and hotspots scaled with the ribbon.
 * Use the actual 64 or 128 columns for Map drawing and picking to remove the nest's empty side bands while preserving the original mini-map locator.
 * Fit the Yard family's 512 by 226 scene and 29-pixel message strip together at up to ribbon scale when tiled. Maximized Yard and Info use the largest whole scale that fits, capped at the player's explicit Options scale.
 * Place History, Info and the modal Status over the Map side first so players can still see the centre of Edit.
@@ -785,7 +785,7 @@ The frontend owns layout, input and live overlays.
 
 * **app/assets.cpp** (`Assets`, `Game::ribbonArt`), **app/game.cpp** (constructor)
   and **app/game.hpp**. Assets owns one Artwork. **app/main.cpp** uses its
-  shell icon states and colour pointers. Help and experiment cursors use
+  shell icon states and the host pointers. Help and experiment cursors use
   the stored hotspots and the inspect mask.
   Keep WINGANT 0/34,35 for ribbon layout, Windows SHARED 6/0 for menu text,
   read_winhelp for topics, and the DOS databases for content and sine.

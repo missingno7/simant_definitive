@@ -28,9 +28,6 @@ void Game::resize(int w, int h, float density, int scale) {
   if (oldScale != u)
     pictures.clear();
   if ((initial || oldScale != u) && SDL_GetRenderWindow(r)) {
-    arrowCursor.reset(makeCursor(image("cursor.arrow")));
-    check(SDL_SetCursor(arrowCursor.get()));
-    busyCursor.reset(makeCursor(image("cursor.wait")));
     pointers.clear();
     questionCursor.reset();
     if (helpArmed)
@@ -246,28 +243,13 @@ void Game::raise(int i) {
     teach(LessonGoal::focus_caste);
 }
 void Game::play() {
-  constexpr Ink desktop = 0x567475;
-  fillBox({0, 0, W, H}, desktop);
+  fillBox({0, 0, W, H}, 0xababab);
   // MapToYard swaps only Map and its ribbon. MapPlane2EditTab[0] and
   // BoundEditPosition keep the Edit origin and use the surface renderer.
   if (yard && world.plane != Plane::surface)
     world.switchPlane(Plane::surface);
   if (tiledYard != yard || tiledNest != (!yard && world.plane != Plane::surface))
     tile();
-  // At small interface scales the complete column can be much shorter
-  // than the desktop. Mark the spare space with the Guide's line drawing.
-  int bottom = tiles[3].y + tiles[3].h;
-  Rect spare{tiles[0].w, bottom, W - tiles[0].w, H - bottom};
-  const auto &ant = image("info.ant");
-  int k = std::min(spare.w / (2 * ant.width), spare.h / (ant.height + 24));
-  if (k > 0) {
-    auto t = texture(ant);
-    check(SDL_SetTextureColorMod(t, Uint8(desktop >> 16), Uint8(desktop >> 8), Uint8(desktop)));
-    check(SDL_SetTextureAlphaMod(t, 48));
-    pic(ant, spare, k);
-    check(SDL_SetTextureAlphaMod(t, 255));
-    check(SDL_SetTextureColorMod(t, 255, 255, 255));
-  }
   if (!snapshot || snapshot->cells.front().at.plane != world.plane)
     snapshot = game.plane(world.plane);
   header();
@@ -413,6 +395,43 @@ bool Game::moveChild(Input in) {
   }
   return false;
 }
+// Bit 1 left, 2 right, 4 top, 8 bottom: the borders a press here would drag.
+int Game::edgesAt(Point p, int front) const {
+  if (!started || layer != Layer::none || drop >= 0 || front < 0)
+    return 0;
+  auto b = children[front].rect;
+  int x = p.x - b.x, y = p.y - b.y, grip = px(16);
+  if (front < 2 || front == 5)
+    return !children[front].saved.w && x > b.w - grip && y > b.h - grip ? 2 | 8 : 0;
+  if (ui.hit(p))
+    return 0;
+  if (y >= b.h - grip && (x < grip || x >= b.w - grip))
+    return (x < grip ? 1 : 2) | 8;
+  int edge = px(4);
+  return (x < edge ? 1 : x >= b.w - edge ? 2 : 0) | (y < edge ? 4 : y >= b.h - edge ? 8 : 0);
+}
+void Game::shape(SDL_SystemCursor id) {
+  if (!SDL_GetRenderWindow(r))
+    return;
+  if (!shapes.contains(id)) {
+    auto cur = SDL_CreateSystemCursor(id);
+    check(cur != nullptr);
+    shapes.emplace(id, std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)>(cur, SDL_DestroyCursor));
+  }
+  check(SDL_SetCursor(shapes.at(id).get()));
+}
+void Game::pointerShape() {
+  if (helpArmed) {
+    check(SDL_SetCursor(questionCursor.get()));
+    return;
+  }
+  int e = moving >= 10 && moving < 20 ? resizeEdges : moving < 0 && !pressed ? edgesAt(pointer, over(pointer)) : 0;
+  shape(e == (1 | 4) || e == (2 | 8)   ? SDL_SYSTEM_CURSOR_NWSE_RESIZE
+        : e == (2 | 4) || e == (1 | 8) ? SDL_SYSTEM_CURSOR_NESW_RESIZE
+        : e & 3                        ? SDL_SYSTEM_CURSOR_EW_RESIZE
+        : e                            ? SDL_SYSTEM_CURSOR_NS_RESIZE
+                                       : SDL_SYSTEM_CURSOR_DEFAULT);
+}
 bool Game::pressChild(Input in, int front) {
   using A = Action;
   auto p = in.at;
@@ -423,28 +442,17 @@ bool Game::pressChild(Input in, int front) {
     beginRect = b;
     int buttonW = std::min(cap, b.w / 6);
     bool sizable = front < 2 || front == 5;
-    if (!sizable) {
-      int grip = px(16);
-      int x = p.x - b.x, y = p.y - b.y;
-      int edge = px(4);
-      resizeEdges = 0;
-      if (!ui.hit(p)) {
-        resizeEdges = (x < edge ? 1 : x >= b.w - edge ? 2 : 0) |
-                      (y < edge ? 4 : y >= b.h - edge ? 8 : 0);
-        if (y >= b.h - grip && (x < grip || x >= b.w - grip))
-          resizeEdges = (x < grip ? 1 : 2) | 8;
-      }
-      if (resizeEdges) {
-        moving = 10 + front;
-        return true;
-      }
+    resizeEdges = edgesAt(p, front);
+    if (resizeEdges && !sizable) {
+      moving = 10 + front;
+      return true;
     }
     if (children[front].saved.w && p.y < b.y + cap && in.delta == 2 &&
         p.x >= b.x + buttonW && p.x < b.x + b.w - 2 * buttonW) {
       activate("max" + to_string(front));
       return true;
     }
-    if (!children[front].saved.w && sizable && p.x > b.x + b.w - px(16) && p.y > b.y + b.h - px(16)) {
+    if (resizeEdges) {
       moving = 10 + front;
       return true;
     }

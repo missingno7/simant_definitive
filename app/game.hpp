@@ -417,8 +417,11 @@ struct Game {
   void pic(std::string_view name, Rect b, int k, int index = 0) {
     pic(image(name, index), b, k);
   }
-  std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)> arrowCursor{nullptr, SDL_DestroyCursor},
-      busyCursor{nullptr, SDL_DestroyCursor};
+  // The pointer is the host's own, so it changes shape as the player expects.
+  std::map<SDL_SystemCursor, std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)>> shapes;
+  void shape(SDL_SystemCursor);
+  void pointerShape();
+  int edgesAt(Point, int) const;
   void busy();
   SDL_Cursor *makeCursor(const resources::ArtFrame &);
   Texture texture(int, int, const std::vector<render::Pixel> &);
