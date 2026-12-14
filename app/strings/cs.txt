@@ -220,6 +220,7 @@ sizeWindow=Velikost
 restore=Obnovit
 emptyMark=Záložka nebyla uložena.
 speedNow=Rychlost hry
+arrange=Uspořádat
 nextWindow=Další
 surfaceFill=Na povrchu nelze zasypávat.
 helpSearch=Hledat

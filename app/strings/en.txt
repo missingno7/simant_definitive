@@ -215,6 +215,7 @@ max=Maximize
 unpause=Un&pause
 experimentMode=Experimental Mode
 windowMenu=Window menu
+arrange=Arrange
 moveWindow=Move
 sizeWindow=Size
 restore=Restore

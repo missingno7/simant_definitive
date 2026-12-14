@@ -2,11 +2,11 @@ display 1280 720 100 en
 # Hold the worker menu, slide to Recruit 10, then hold Shift on release.
 click quick
 expect 0 blackNest 35 10 empty 0
-press 424 455
+press 269 451
 wait 330
-hover 463 509
+hover 308 505
 shift 1
-release 463 509
+release 308 505
 shift 0
 expect 0 blackNest 35 10 empty 1
 key 4
@@ -46,10 +46,10 @@ step 2
 expect 2 surface 65 30 empty 1
 key Tab+J
 key Home
-press 424 455
+press 375 451
 wait 330
-hover 465 475
-release 465 475
+hover 416 471
+release 416 471
 key P
 key X
 key P

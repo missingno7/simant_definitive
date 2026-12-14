@@ -43,6 +43,14 @@ void Game::history(Rect b) {
   check(SDL_SetRenderClipRect(r, &g));
   fillBox(g, panelInk(0));
   const auto stats = game.statistics();
+  struct EndLabel {
+    String name;
+    Ink colour;
+    int x, y;
+  };
+  std::vector<EndLabel> labels;
+  int size = u > dpi ? 14 : 9;
+  int line = ui.fonts.measure("Ag", px(size), false).y;
   int offset = 0;
   for (auto [n, c] : graphs) {
     auto value = fields[n];
@@ -78,13 +86,27 @@ void Game::history(Rect b) {
     }
     auto name = numbers ? to_string(stats.retained_history.back().*value)
                         : assets.lineAt(1050, n);
-    int size = u > dpi ? 14 : 9;
-    auto m = ui.fonts.measure(name, px(size), false);
-    Rect labelBox{g.x + x * u, g.y + y * u - m.y / 2, m.x, m.y};
-    fillBox(labelBox, panelInk(0));
-    text(labelBox, name, size, colour);
-    fillBox(inset(labelBox, -u), colour, u);
+    labels.push_back({name, colour, g.x + x * u, g.y + y * u});
     ++offset;
+  }
+
+  // Reserve one line for each remaining series, including ties at the
+  // bottom of the plot. Preserve vertical order so leaders don't cross.
+  std::stable_sort(labels.begin(), labels.end(),
+                   [](auto &a, auto &other) { return a.y < other.y; });
+  int pitch = line + 4 * u;
+  int top = g.y + 2 * u, bottom = top + g.h - pitch * int(labels.size());
+  for (auto &label : labels) {
+    int y = std::clamp(label.y - line / 2, top, bottom);
+    Rect box{g.x + 256 * u, y, g.w - 258 * u, line};
+    auto ink = label.colour;
+    check(SDL_SetRenderDrawColor(r, Uint8(ink >> 16), Uint8(ink >> 8), Uint8(ink), 255));
+    check(SDL_RenderLine(r, float(label.x), float(label.y), float(box.x - u),
+                         float(middle(box).y)));
+    text(box, label.name, size, ink);
+    fillBox(inset(box, -u), ink, u);
+    top = y + pitch;
+    bottom += pitch;
   }
   check(SDL_SetRenderClipRect(r, nullptr));
 }

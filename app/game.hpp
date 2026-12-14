@@ -136,7 +136,12 @@ struct Game {
   int flashTime{};
   String flash, letters;
   void profile(const std::filesystem::path &, bool);
+  void tile();
   void fitChild(int);
+  void sizeChild(int, Rect &, int, int) const;
+  bool tiledNest{}, tiledYard{};
+  int panelScale = 1;
+  Rect tiles[6]{};
   void rememberChild(int);
   int frontChild() const;
   bool childKey(const String &);

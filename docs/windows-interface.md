@@ -42,14 +42,27 @@ For current implementation status see the [completion checklist](frontend-checkl
 
 * SDL draws all system controls. Noto Sans replaces the system and Gaia faces for live text. The caption and menu rows use measured line height and padding. Fixed picture apertures constrain some text and button sizes. Original lettering remains inside pictures. Czech covers part of the interface. Game resources and menus remain English.
 * The menu bar and popups support Alt, heading shortcuts, arrows, Enter, Escape, checks, dividers and accelerators. Alt opens File immediately. Options adds interface sizes. There is no native system menu, accessibility bridge or separate check box template.
-* Child frames raise, move by caption and hide with X. Reopen under Window. Edit, Map/Yard and Info resize at bottom right and maximize or restore by caption double-click. Triangle and History sizes follow the art. No iconization or saved desktop positions.
-* Resize retiles Edit left, Map right and the triangles below Map instead of preserving the overlapping authored bounds. Yard expands when necessary. The host minimum is 640 by 480. Small layouts constrain Map. Integer artwork defaults to twice the display scale when it fits. System text has a readability floor.
-* Edit scroll bars have clickable tracks and draggable thumbs without arrow buttons. Drag and Ctrl+arrows pan Edit, with edge scroll after motion. Map pans when enlarged. Wheel zoom eases around the pointer to integer stops with nearest sampling. Fractional motion can shimmer. No kinetic fling.
+* Child frames raise, move by caption and hide with X. Reopen under Window. Edit, Map/Yard and Info resize at bottom right and maximize or restore by caption double-click. There is no iconization.
+* Edit scroll bars have line arrows, page tracks and draggable thumbs. Drag and Ctrl+arrows pan Edit, with edge scroll after motion. Map pans when enlarged. Wheel zoom advances through integer stops around the pointer with nearest sampling.
 * Text buttons including Auto, Manual and Sets follow the owner's standard-control clarification even where WINGANT contains picture pairs. Hover, press, selected, disabled, Tab, Shift+Tab, Enter and Escape are implemented in SDL. Text labels, messages and tooltips are measured. No platform theme or native focus service.
 * Modal dialogs and message boxes use in-client captions and push buttons. Menus and dialogs suspend the simulation clock. Picture menus stay open for a click. Hold and right-click show information. Pointer and feedback use simplified cues. Disabled pictures are dimmed where no third state was established. The wider DOS mini-map picture uses extra space.
 * Open and Save use a scrolling list with Up/Down, wheel and double-click, static labels and a simple name field with letters, digits and Backspace. There is overwrite confirmation. Saves use engine data in Saves beside the executable. No system file browser, directory changes, clipboard, full edit control or DDE.
 * F1 presents decoded topic text and links without full WinHelp formatting, embedded illustrations or search. Info uses original card content with reflowed text. Missing DOS picture references remain missing. Tutorial coaching, About, event timing, speech selection, population, history, status and Yard animation are approximations.
 * No permanently unavailable simulation action identified in the five menus. Context limits include absent spider, tracking without a body, unavailable ant actions, Mate, Place and dispersal. Full Game uses the original experiment refusal picture. Tool strokes apply on release. Long Full Game victory, forced relocation, every lesson and physical audio output remain unverified.
+
+### Departures
+
+* Centre the intact 636 by 73 ribbon in a full-width strip so controls stay together and within reach on wide displays.
+* Replace WINGANT/9/8 overlapping defaults with full-height Edit and a fitted Map, so the four initially open windows remain usable together.
+* Scale Behavior and Caste together to the available space and stack them beside square nests or below Map on tall clients, so the controls stay visible at whole picture scales.
+* Use the actual 64 or 128 columns for Map drawing and picking to remove the nest's empty side bands while preserving the original mini-map locator.
+* Include the 29-pixel message strip when fitting and centring the Yard family's 512 by 226 scene, so every view and prompt fits at the largest available whole scale.
+* Place History, Info and the modal Status over the Map side first so players can still see the centre of Edit.
+* Reserve separate measured rows and colour-matched leaders for History endpoints so tied lines and held values remain readable.
+* Use measured compact captions and reserve only the buttons each child has to leave space for titles and whole map scale steps.
+* Retile untouched windows on resize and map shape changes, keeping player-adjusted bounds in the existing scale-relative Desktop.ini profile so temporary clamping loses no saved placement.
+* Add Window > Arrange after the eight SHARED/6/0 Window entries because moving, sizing or closing children otherwise leaves no way to recover the fitted desktop.
+* Limit Edit zoom-out to the smallest integer that fills the viewport so resizing or maximizing cannot expose space beyond the terrain.
 
 ## Artwork selection
 

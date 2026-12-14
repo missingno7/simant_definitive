@@ -1,38 +1,38 @@
 display 1280 720 100 en
 click quick
 desktop front 0
-desktop left 740
-press 812 710
-release 812 710
-desktop left 772
+desktop left 867
+press 531 710
+release 531 710
+desktop left 899
 key panLeft
-desktop left 740
-press 410 710
+desktop left 867
+press 269 710
 hover 0 710
-desktop left 740
+desktop left 867
 release 0 710
 desktop left 0
-press 600 710
-release 600 710
-desktop left 768
+press 450 710
+release 450 710
+desktop left 512
 key Ctrl+G
-press 410 710
+press 269 710
 hover 0 710
 desktop left 0
 release 0 710
 key Ctrl+G
-press 827 699
-release 827 699
+press 545 697
+release 545 697
 # Resize using the lower right grip, then restore the normal bounds.
-press 831 716
-release 795 682
-desktop width 772
+press 549 716
+release 513 682
+desktop width 518
 key Ctrl+Z
 key Ctrl+Z
-desktop width 772
-press 795 682
-release 831 716
-desktop width 808
+desktop width 518
+press 513 682
+release 549 716
+desktop width 554
 key Shift+F1
 click user0
 desktop topic 64839
@@ -83,7 +83,7 @@ key Space
 desktop paused 0
 desktop autoTrack 0
 desktop effects 1
-desktop x 28
+desktop x 0
 key Ctrl+Z
 desktop max 1
 key Ctrl+Z
@@ -92,7 +92,7 @@ key Ctrl+P
 right
 down
 activate
-desktop x 36
+desktop x 8
 key Ctrl+F6
 desktop front 3
 key Ctrl+Space
@@ -139,7 +139,7 @@ activate
 profile load
 desktop effects 0
 desktop autoTrack 1
-desktop x 36
+desktop x 8
 desktop mapSlot 1
 desktop yardSlot 0
 # PointInRect includes the left edge. Warning controls are inside the graph.
@@ -207,3 +207,8 @@ click quick
 desktop effects 0
 desktop autoTrack 1
 desktop mapSlot 1
+click menu1
+click item26
+desktop x 0
+desktop width 554
+desktop front 0

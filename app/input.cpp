@@ -399,8 +399,7 @@ void Game::input(Input in) {
         b.x = std::clamp(b.x + dx, 0, W - b.w);
         b.y = std::clamp(b.y + dy, bar, H - b.h);
       } else {
-        b.w = std::clamp(b.w + dx, px(160), W - b.x);
-        b.h = std::clamp(b.h + dy, px(100), H - b.y);
+        sizeChild(i, b, b.w + dx, b.h + dy);
       }
     }
     return;

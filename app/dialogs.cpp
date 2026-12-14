@@ -354,12 +354,12 @@ void Game::sheet() {
   case Layer::status: {
     int id = layer == Layer::status ? 13000 : 14002;
     auto &im = image(id);
-    auto b = popup(im.width, im.height,
-                   {(W - im.width * u) / 2, (H - im.height * u) / 2});
+    Point at{(W - im.width * u) / 2, (H - im.height * u) / 2};
+    if (layer == Layer::status)
+      at = {middle(tiles[4]).x - im.width * u / 2, middle(tiles[4]).y - im.height * u / 2};
+    auto b = popup(im.width, im.height, at);
     pic(id, b, u);
     statistics(b);
-    if (layer == Layer::status)
-      text(sub(b, 10, 171, 295, 9, u), dialogText.at(1010).at(14), 13);
     control(b, "dismiss", tr("dismiss"), [this] { close(); });
     return;
   }

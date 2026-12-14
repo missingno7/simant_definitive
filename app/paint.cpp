@@ -137,11 +137,12 @@ void Game::hotPicture(Rect b, int win, int base, int j, String id,
           .payload;
   int img = q[0] + 256 * q[1];
   Rect piece = crop(win, base, j);
-  Rect dest = sub(b, piece.x, piece.y, piece.w, piece.h, u);
+  int k = win == 18 || win == 19 ? panelScale : u;
+  Rect dest = sub(b, piece.x, piece.y, piece.w, piece.h, k);
   control(dest, id, titleText, fn, on, tip, disabled);
   auto &w = ui.widgets().back();
   if (w.pressed || on)
-    pic(-img, dest, u, piece);
+    pic(-img, dest, k, piece);
   if (w.focused)
     fillBox(dest, royal, dpi);
 }

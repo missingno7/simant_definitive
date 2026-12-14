@@ -54,9 +54,10 @@ void Game::miniMap() {
 }
 
 void Game::overview() {
-  int room = std::min(client.w / 128, client.h / 64);
+  int cols = snapshot->width;
+  int room = std::min(client.w / cols, client.h / 64);
   dot = room >= 4 ? (room / 4) * 4 : std::max(1, room);
-  map = {middle(client).x - 64 * dot, middle(client).y - 32 * dot, 128 * dot,
+  map = {middle(client).x - cols * dot / 2, middle(client).y - 32 * dot, cols * dot,
          64 * dot};
   mapX = std::clamp(std::round(mapX), 0., map.w * (mapScale - 1));
   mapY = std::clamp(std::round(mapY), 0., map.h * (mapScale - 1));
@@ -72,8 +73,8 @@ void Game::overview() {
 
 void Game::mapRaster(Rect dst, bool small) {
   int k = small ? 1 : 4;
-  int w = 128 * k, h = 64 * k;
-  int cols = snapshot->width, margin = (128 - cols) / 2;
+  int cols = snapshot->width, margin = small ? (128 - cols) / 2 : 0;
+  int w = (cols + 2 * margin) * k, h = 64 * k;
   int cell = world.zoom * 16;
   int width = std::min(cols, std::max(1, world.area.w / cell));
   int height = std::min(64, std::max(1, world.area.h / cell));
@@ -220,8 +221,6 @@ std::optional<Location> Game::pick(Point p) const {
   if (over(p) == 1 && !yard && contains(map, p)) {
     int x = int((p.x - map.x + mapX) / (mapScale * dot));
     int y = int((p.y - map.y + mapY) / (mapScale * dot));
-    if (world.plane != Plane::surface)
-      x -= 32;
     if (x >= 0 && x < (world.plane == Plane::surface ? 128 : 64) && y >= 0 &&
         y < 64)
       return Location{world.plane, x, y};

@@ -4,8 +4,8 @@ click quick
 click surface
 key Ctrl+M
 shift 1
-press 684 642
-release 684 642
+press 989 417
+release 989 417
 shift 0
 step 40
 expect 40 surface 55 54 empty 0

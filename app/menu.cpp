@@ -103,6 +103,11 @@ void Game::command(int id) {
   case 0x18:
     helpContext(0x100);
     break;
+  case 0x1a:
+    for (auto &c : children)
+      c = {};
+    layout();
+    break;
   case 0x31:
     autoTrack = !autoTrack;
     tracking = world.following = autoTrack && actor && actor->cell.plane == world.plane;
@@ -150,6 +155,10 @@ void Game::systemMenu() {
     rows.push_back(bytes(b));
   if (drop == 4 && state.paused)
     rows[0] = tr("unpause") + "\tShift+0";
+  if (drop == 1) {
+    rows.push_back("---");
+    rows.push_back(tr("arrange"));
+  }
   if (drop == 3) {
     rows.push_back("---");
     for (int n = 1; n <= std::min(7, W / 636); ++n)

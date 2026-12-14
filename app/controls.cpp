@@ -20,12 +20,12 @@ Ink Game::panelInk(int index) const {
 }
 
 void Game::triangle(Rect b, int id) {
-  pic(id ? 4620 : 4600, b, u);
+  pic(id ? 4620 : 4600, b, panelScale);
   auto group = AllocationKind(id);
   const auto &v = id ? state.settings.caste : state.settings.behavior;
   String key = id ? "caste" : "behavior";
   auto t = triangles[id];
-  auto tri = wells[id] = sub(b, t.x, t.y, t.w, t.h, u);
+  auto tri = wells[id] = sub(b, t.x, t.y, t.w, t.h, panelScale);
   control(tri, key, tr(key), [this, id] { change(id, middle(wells[id])); },
           false, tr("knob"));
   if (ui.widgets().back().focused)
@@ -33,12 +33,12 @@ void Game::triangle(Rect b, int id) {
   auto p = project(t, v);
   const auto &im = image(1400);
   pic(1400, sub(tri, p.x - im.width / 2, p.y - im.height / 2,
-                im.width, im.height, u), u);
+                im.width, im.height, panelScale), panelScale);
 
   for (int j = 0; j < 5; j++) {
     String slotName = j < 2 ? (j ? "manual" : "automatic") : to_string(j - 1);
     String titleText = j < 2 ? tr(slotName) : tr("set") + " " + slotName;
-    Rect a = sub(b, 4, 4 + j * 16 + (j > 1 ? 2 : 0), 45, 15, u);
+    Rect a = sub(b, 4, 4 + j * 16 + (j > 1 ? 2 : 0), 45, 15, panelScale);
     push(a, key + slotName, titleText,
          [this, group, j] {
            if (j < 2)
@@ -62,18 +62,18 @@ void Game::triangle(Rect b, int id) {
   for (int j = 0; j < 3; j++) {
     int level = v.shares[size_t(j)];
     auto field = crop(18 + id, 2, 9 + j);
-    Rect a = sub(b, field.x, field.y, field.w, field.h, u);
+    Rect a = sub(b, field.x, field.y, field.w, field.h, panelScale);
     auto scaled = [level](int n) {
       return to_string((level * 1LL * n + 0x3fff) / 65535);
     };
-    text(a, counts[id] ? scaled(total) : scaled(100) + "%", u > dpi ? 14 : 9,
+    text(a, counts[id] ? scaled(total) : scaled(100) + "%", panelScale > dpi ? 14 : 9,
          panelInk(15));
     int h = level * barArea.h / 65535;
     if (h > 1) {
       auto r0 = sub(b, barArea.x + 2 * w * j,
-                    barArea.y + barArea.h - 1 - h, w, h + 1, u);
+                    barArea.y + barArea.h - 1 - h, w, h + 1, panelScale);
       fillBox(r0, panelInk(colours[id][j]));
-      fillBox(r0, panelInk(15), u);
+      fillBox(r0, panelInk(15), panelScale);
     }
     hotPicture(b, 18 + id, 2, 15 + j, key + "count" + to_string(j),
                tr("toggle"), [this, id] { counts[id] = !counts[id]; },
@@ -90,13 +90,13 @@ void Game::change(int i, Point p) {
   // IsPointInIsoTri tests the initial press. BoundPointToTri uses one
   // fewer row while captured, including on motion outside the window.
   if (!ui.keyboard) {
-    int x0 = (origin.x - b.x) / u, y0 = (origin.y - b.y) / u;
+    int x0 = (origin.x - b.x) / panelScale, y0 = (origin.y - b.y) / panelScale;
     if (!contains(b, origin) || x0 < left(y0, t.h) || x0 > right(y0, t.h))
       return;
   }
   int h = t.h - 1;
-  int y = std::clamp((p.y - b.y) / u, 0, h);
-  int x = std::clamp((p.x - b.x) / u, left(y, h), right(y, h));
+  int y = std::clamp((p.y - b.y) / panelScale, 0, h);
+  int x = std::clamp((p.x - b.x) / panelScale, left(y, h), right(y, h));
 
   // GetTriLatDist. With odd widths the first row below the apex has
   // at least three pixels, so the narrow-row branch is the apex.

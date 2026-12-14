@@ -13,49 +13,132 @@ void Game::resize(int w, int h, float density, int scale) {
                             std::max(1, std::min(w / 640, h / 480)));
   dpi = displayScale;
   ui.scale = dpi * 100;
-  cap = ui.fonts.measure("Ag", px(14), false).y + px(10);
-  menuH = cap - px(3);
+  int margin = ui.fonts.measure("Ag", px(14), false).y + px(10);
   u = std::clamp(manualScale ? manualScale : 2 * dpi, 1,
-                 std::max(1, std::min(w / 636, (h - 3 * cap) / 251)));
+                 std::max(1, std::min(w / 636, (h - 3 * margin) / 251)));
   // Two native art pixels per logical picture pixel at normal desktop DPI.
   // Keep the text readable even when the smallest art size is requested.
   if (manualScale) {
     ui.scale = std::max(85, u * 50);
     dpi = std::max(1, (ui.scale + 50) / 100);
-    cap = ui.fonts.measure("Ag", px(14), false).y + px(10);
-    menuH = cap - px(3);
   }
+  int line = ui.fonts.measure("Ag", px(14), false).y;
+  cap = line + px(6);
+  menuH = line + px(7);
   bar = menuH + 73 * u;
   ribbon = {(W - 636 * u) / 2, menuH, 636 * u, 73 * u};
   if (initial)
     layout();
   else
-    for (int j = 0; j < 6; ++j)
-      fitChild(j);
+    tile();
 }
+
+// The square nests and the wide surface have different usable footprints.
+// Keep the full 4x4 scent dither per cell where possible. Reserve the rest
+// of the desktop for Edit, including any fractional map scale step.
+void Game::tile() {
+  tiledYard = yard;
+  tiledNest = !yard && world.plane != Plane::surface;
+  const int height = H - bar, frame = cap + dpi;
+  const int panelW = image(4600).width, panelH = image(4600).height;
+  const int cols = tiledNest ? 64 : 128;
+  const bool beside = tiledNest && W >= height + panelW + W / 3;
+  const bool tall = height >= W;
+  const int rows = beside || tall ? 2 : 1;
+  const int available = beside ? height : height - frame - 256;
+  const int limit = tall ? W / 2 : W / 4;
+  panelScale = std::max(1, std::min((available / rows - frame) / panelH,
+                                   (limit - 2 * dpi) / panelW));
+  int pw = panelW * panelScale + 2 * dpi;
+  int ph = panelH * panelScale + frame;
+  int mapH = height - frame - (beside ? 0 : rows * ph);
+  int mapW = (beside ? W - pw : W * 5 / 9) - 2 * dpi;
+  int rasterH = yard ? 226 + image(yardStrip).height : 256;
+  int k = std::min(mapH / rasterH, mapW / (cols * 4));
+  // With the panels beside Map, the two views share the same height
+  // budget. Step down until Edit has the larger area.
+  while (beside && k > 1) {
+    int width = cols * 4 * k + 2 * dpi;
+    if ((W - pw - width) * height > width * (rasterH * k + frame))
+      break;
+    --k;
+  }
+  int mw = cols * 4 * std::max(1, k) + 2 * dpi;
+  int mh = rasterH * std::max(1, k) + frame;
+  if (k <= 0 && !yard) {
+    // Below the supported desktop range use whole cells.
+    int dotSize = std::max(1, std::min(mapH / 64, mapW / cols));
+    mw = cols * dotSize + 2 * dpi;
+    mh = 64 * dotSize + frame;
+  }
+  int side = beside ? mw + pw : std::max(mw, tall ? pw : 2 * pw);
+  int left = W - side;
+  tiles[0] = {0, bar, left, height};
+  if (beside) {
+    tiles[1] = {left, bar + (height - mh) / 2, mw, mh};
+    tiles[2] = {W - pw, bar, pw, height / 2};
+    tiles[3] = {W - pw, bar + height / 2, pw, height - height / 2};
+  } else {
+    tiles[1] = {left + (side - mw) / 2, bar, mw, mh};
+    int split = tall ? (height - mh) / 2 : side / 2;
+    if (tall) {
+      tiles[2] = {left, bar + mh, side, split};
+      tiles[3] = {left, bar + mh + split, side, height - mh - split};
+    } else {
+      tiles[2] = {left, bar + mh, split, height - mh};
+      tiles[3] = {left + split, bar + mh, side - split, height - mh};
+    }
+  }
+  auto &im = image(16000);
+  int hw = im.width * u + 2 * dpi;
+  int iw = 320 * u + px(20) + 2 * dpi;
+  // Open reference material over Map first, leaving the colony controls
+  // accessible when there's room to extend a little way into Edit.
+  auto reference = [&](int w, int h) {
+    auto m = tiles[1];
+    int right = m.x + m.w;
+    if (right - w <= left / 2 || h > m.h)
+      return Rect{W - w, bar, w, h};
+    return Rect{std::min(right - w, middle(m).x - w / 2),
+                middle(m).y - h / 2, w, h};
+  };
+  tiles[4] = reference(hw, im.height * u + frame);
+  tiles[5] = reference(iw, 201 * u + frame + px(20));
+  for (int j = 0; j < 6; ++j)
+    fitChild(j);
+}
+
+void Game::sizeChild(int i, Rect &b, int w, int h) const {
+  int minW = px(160), minH = px(100);
+  if (i == 1 && yard) {
+    minW = 512 + 2 * dpi;
+    minH = 226 + image(yardStrip).height + cap + dpi;
+  } else if (i == 5) {
+    minW = std::max(minW, 320 + 2 * dpi);
+    minH = std::max(minH, 201 + cap + dpi);
+  }
+  b.w = std::min(W - b.x, std::max(minW, w));
+  b.h = std::min(H - b.y, std::max(minH, h));
+}
+
 void Game::fitChild(int i) {
   auto &c = children[i];
-  Rect b = authored[i];
-  // win_Open subtracts the ribbon height from the y offset. Clamp
-  // captions to the available client so every window can still be moved.
-  b = sub({0, menuH}, b.x, b.y, b.w, b.h, u);
+  Rect b = tiles[i];
   if (c.scale) {
     auto scale = [&](int v) { return (v * u + c.scale / 2) / c.scale; };
-    b = {scale(c.normal.x), bar + scale(c.normal.y), scale(c.normal.w), scale(c.normal.h)};
+    b.x = scale(c.normal.x);
+    b.y = bar + scale(c.normal.y);
+    if (i < 2 || i == 5) {
+      b.w = scale(c.normal.w);
+      b.h = scale(c.normal.h);
+    }
   }
-  if (i == 2 || i == 3 || i == 4) {
-    auto &im = image(i == 2 ? 4600 : i == 3 ? 4620 : 16000);
-    b.w = im.width * u + 2 * dpi;
-    b.h = im.height * u + cap + dpi;
-  }
-  if (i == 5 && !c.scale) {
-    b.w = 320 * u + px(20) + 2 * dpi;
-    b.h = 200 * u + cap + dpi + px(20);
-  }
-  b.w = std::min(W, std::max(px(160), b.w));
-  b.h = std::min(H - bar, std::max(px(100), b.h));
-  b.x = std::clamp(b.x, 0, W - b.w);
-  b.y = std::clamp(b.y, bar, H - b.h);
+  Point pos{b.x, b.y};
+  b.x = 0;
+  b.y = bar;
+  sizeChild(i, b, b.w, b.h);
+  b.x = std::clamp(pos.x, 0, W - b.w);
+  b.y = std::clamp(pos.y, bar, H - b.h);
   if (c.saved.w) {
     c.saved = b;
     c.rect = {0, bar, W, H - bar};
@@ -64,15 +147,16 @@ void Game::fitChild(int i) {
 }
 void Game::rememberChild(int i) {
   auto &c = children[i];
+  if (SDL_RectsEqual(&c.rect, &beginRect))
+    return;
   c.normal = c.rect;
   c.normal.y -= bar;
   c.scale = u;
 }
 void Game::layout() {
-  for (int j = 0; j < 6; ++j) {
+  tile();
+  for (int j = 0; j < 6; ++j)
     children[j].open = j < 4;
-    fitChild(j);
-  }
   stack = {3, 2, 1, 0, 4, 5};
   moving = adjusting = -1;
 }
@@ -151,6 +235,8 @@ void Game::play() {
   // BoundEditPosition keep the Edit origin and use the surface renderer.
   if (yard && world.plane != Plane::surface)
     world.switchPlane(Plane::surface);
+  if (tiledYard != yard || tiledNest != (!yard && world.plane != Plane::surface))
+    tile();
   if (!snapshot || snapshot->cells.front().at.plane != world.plane)
     snapshot = game.plane(world.plane);
   header();
@@ -190,7 +276,8 @@ void Game::child(int i) {
   if (ui.widgets().back().hovered)
     fillBox(sys, 0xd4e7fc);
   fillBox({middle(sys).x - px(5), middle(sys).y - dpi, px(10), dpi * 2}, pen);
-  text({b.x + cap, b.y, b.w - 3 * cap - px(2), cap}, names[i], 14,
+  int buttonsWidth = (i < 2 || i == 5 ? 3 : 2) * cap;
+  text({b.x + cap, b.y, b.w - buttonsWidth - px(2), cap}, names[i], 14,
        active ? pen : 0x555555, -1);
   auto id = to_string(i);
   auto caption = [&](int n, String action, String glyph,
@@ -236,7 +323,10 @@ void Game::child(int i) {
       scent = overlayMode;
     }
   } else if (i <= 3) {
-    triangle(client, i - 2);
+    auto &im = image(i == 2 ? 4600 : 4620);
+    int w = im.width * panelScale, h = im.height * panelScale;
+    triangle({client.x + (client.w - w) / 2, client.y + (client.h - h) / 2, w, h},
+             i - 2);
   } else if (i == 4)
     history(client);
   else
@@ -255,8 +345,7 @@ bool Game::moveChild(Input in) {
       auto &b = children[i].rect;
       int dx = p.x - origin.x, dy = p.y - origin.y;
       if (moving >= 10) {
-        b.w = std::clamp(beginRect.w + dx, std::min(px(160), W - b.x), W - b.x);
-        b.h = std::clamp(beginRect.h + dy, std::min(px(100), H - b.y), H - b.y);
+        sizeChild(i, b, beginRect.w + dx, beginRect.h + dy);
       } else {
         b.x = std::clamp(beginRect.x + dx, 0, std::max(0, W - b.w));
         b.y = std::clamp(beginRect.y + dy, bar, std::max(bar, H - b.h));

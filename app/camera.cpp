@@ -2,6 +2,11 @@
 #include <cmath>
 
 namespace frontend {
+static int minimumZoom(Plane plane, Rect area) {
+  int width = plane == Plane::surface ? 2048 : 1024;
+  return std::max({1, (area.w + width - 1) / width, (area.h + 1023) / 1024});
+}
+
 void Camera::clamp() {
   auto axis = [](double x, double length) {
     return length > 0 ? std::clamp(x, 0., length) : length / 2;
@@ -10,8 +15,15 @@ void Camera::clamp() {
   top = axis(top, 1024 * scale - area.h);
 }
 void Camera::resize(Rect b) {
-  left += (area.w - b.w) * 0.5;
-  top += (area.h - b.h) * 0.5;
+  // A larger viewport may outgrow even the entire plane at the old zoom.
+  // Keep the focal point in world coordinates when raising the minimum.
+  double minimum = minimumZoom(plane, b);
+  double next = std::max(scale, minimum);
+  left = (left + area.w * .5) * next / scale - b.w * .5;
+  top = (top + area.h * .5) * next / scale - b.h * .5;
+  scale = next;
+  zoom = int(scale);
+  goal = std::max(goal, minimum);
   area = b;
   clamp();
 }
@@ -63,7 +75,7 @@ void Camera::pan(double dx, double dy) {
 }
 void Camera::magnify(double d, Point p) {
   anchor = {p.x - area.x, p.y - area.y};
-  goal = std::clamp(goal + d, 1., 16.);
+  goal = std::clamp(goal + d, double(minimumZoom(plane, area)), 16.);
   zoomTime = 0;
 }
 void Camera::animate(int ms) {

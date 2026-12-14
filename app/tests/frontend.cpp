@@ -127,6 +127,78 @@ void exercise(Game& app) {
     require(app.engine().state().player.nest_started, "Colony founding");
 }
 
+void desktop(Game& app) {
+    click(app, "quick");
+    auto verify = [&] {
+        Rect bounds{0, app.bar, app.W, app.H - app.bar};
+        auto edit = app.children[0].rect;
+        require(edit.x == 0 && edit.h == bounds.h, "Edit must use the full client height");
+        for (int i = 0; i < 4; ++i) {
+            auto a = app.children[i].rect;
+            require(encloses(bounds, a) && app.children[i].open, "Window outside the desktop");
+            if (i)
+                require(a.w * a.h < edit.w * edit.h, "Edit must be the largest window");
+            for (int j = 0; j < i; ++j)
+                require(!SDL_HasRectIntersection(&a, &app.children[j].rect), "Default window overlap");
+            if (i >= 2)
+                require(a.w >= 210 * app.panelScale + 2 * app.dpi &&
+                        a.h >= 170 * app.panelScale + app.cap + app.dpi, "Allocation control clipped");
+        }
+        for (int i : {4, 5})
+            require(!contains(app.children[i].rect, middle(edit)), "Reference covers Edit centre");
+        auto m = app.children[1].rect;
+        int w = m.w - 2 * app.dpi, h = m.h - app.cap - app.dpi;
+        if (app.yard)
+            require(w % 512 == 0 && h == 255 * (w / 512), "Yard strip or picture clipped");
+        else
+            require(h % 256 == 0 && w == h * (app.world.plane == Plane::surface ? 2 : 1),
+                    "Map does not fit its raster");
+    };
+    for (auto size : {Point{1280,720}, Point{1366,768}, Point{1600,900}, Point{1920,1080},
+                      Point{2560,1440}, Point{3440,1440}, Point{3840,2160}, Point{1280,2160}}) {
+        for (app.manualScale = 0; app.manualScale <= size.x / 636; ++app.manualScale) {
+            for (int view : {0x27, 0x21, 0x26}) {
+                app.command(view);
+                app.resize(size.x, size.y, 1);
+                verify();
+            }
+        }
+    }
+    app.manualScale = 0;
+    app.resize(1280, 720, 1);
+    for (int view : {0x27, 0x21, 0x26}) {
+        app.command(view);
+        app.frame();
+        verify();
+        if (!app.yard) {
+            auto m = app.map;
+            require(m.w + 2 * app.dpi == app.children[1].rect.w, "Map did not fill window");
+            require(app.pick({m.x, m.y}) == Location{app.world.plane, 0, 0} &&
+                    app.pick({m.x + m.w - 1, m.y + m.h - 1}) ==
+                        Location{app.world.plane, view == 0x27 ? 63 : 127, 63}, "Map corners");
+        }
+    }
+    app.resize(1920, 1080, 1);
+    auto& edit = app.children[0].rect;
+    app.beginRect = edit;
+    edit.x = 900;
+    edit.w = 800;
+    app.rememberChild(0);
+    app.resize(1280, 720, 1);
+    require(edit.x == 480 && edit.w == 800, "Custom layout clamp");
+    app.resize(1920, 1080, 1);
+    require(edit.x == 900 && edit.w == 800, "Clamping overwrote custom layout");
+    app.command(0x1a);
+    verify();
+
+    app.command(0x27);
+    app.resize(3840, 720, 1);
+    app.frame();
+    app.world.magnify(-16, middle(app.world.area));
+    app.animate(1000);
+    require(app.world.zoom * 1024 >= app.world.area.w, "Exposed nest margin after resizing");
+}
+
 struct Display {
     int w, h, scale;
 };
@@ -178,6 +250,7 @@ void suite(String mode) {
     Assets assets;
     Display displays[]{{1280, 720, 100}, {1920, 1080, 100}, {1920, 1080, 150}, {3840, 2160, 200}};
     if (mode == "layout") {
+        run(assets, displays[0], false, desktop);
         for (auto d : displays)
             for (bool cs : {false, true})
                 run(assets, d, cs, exercise);
